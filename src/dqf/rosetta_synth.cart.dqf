@@ -1,0 +1,820 @@
+-- ============================================================================
+-- src/dqf/rosetta_synth.cart.dqf — Tier-4 Keyed Duplex Cartridge (RS1 • 102400..106495)
+-- 4-Tier Lineage: s20_damper.orbit.dqf -> rs1_s20_cell.mod.dqf
+--                 -> rs1_wave_chamber.base.dqf -> rosetta_synth.cart.dqf
+-- True 0-KB-LUT Native Rosetta 3-Seed Symplectic Rotor & Squeeze-Film Synthesizer.
+-- ============================================================================
+
+CARTRIDGE dqf.rosetta_synth (
+  layer: 1,
+  kind: "duplex",
+  socket: "pcm_source_int24",
+  pack: "studio_v4",
+  uiTitle: "RS1 Native Rosetta 3-Seed Rotor",
+  presetAlias: "RS_PRESETS_6",
+  out: "src/rosetta_synth.js",
+  installer: "install_rosetta_synth",
+  requires: ["z2.p0_quadrature"],
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  rosetta: ["KERNEL", "L01", "L02", "L04", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S34", "S36", "S38"]
+) {
+  doc {
+    summary: "Zero-wavetable, zero-FIR native Rosetta 3-Seed hardware synthesizer (RS1 102400..106495, 0 KB LUT): [S27]+[S38] bijective symplectic rotors tuned via dqf.osc_rotor [S36] half-angle isqrt53, Chebyshev-U H1..H16 pick-to-bloom harmonics + 1:2 sub-rotor, [S20] enclosed u27_mul_rail damper, [S34]/[S26] exact rational modes, [L12_EXT_4BAND] 2426/3431/4142 bps cushion, and Line 12 Galois conjugate stereo.",
+    in: "12-bit RS1 spec { seedKind: 0..3, hyperVoicing: 0..3, snapBloom: 0..3, l12DriveBand: 0..3, resonatorBody: 0..3, galoisStereo: 0..3 }, RS1 hex, or RS1_ORBIT_STATE on stepFwd/stepRev",
+    out: "RS1 Chiral16 1-bit self-healing patch code, receipt-free 0-LSB reversible RS1_ORBIT_STATE, and 48 kHz 24-bit 3-stage native Rosetta audio { tap1Pcm, tap2Pcm, tap3Pcm, pcmL, pcmR }",
+    guards: [
+      "Synthesize all oscillations strictly via [S27]/[S38] bijective 2-integer symplectic rotors tuned from dqf.osc_rotor [S36] isqrt53 half-angles with 0 KB wavetables, 0 FFT twiddle tables, and 0 external FIR tap arrays.",
+      "Execute receipt-free 0-LSB stepRev(stepFwd(s)) === s across the [S27]+[S38] rotor, [S17] full-period 2378/239 quasicrystal ring, and enclosed u27_mul_rail [S20]+[S38] wave chamber.",
+      "Route saturation through [L12_EXT_4BAND] 2426/3431/4142 bps algebraic knees and regulate joint |a| + |b*sqrt(2)| <= 8388607 before Line 12 Galois projection so pcmL + pcmR === 2 * tap3Pcm holds identically."
+    ]
+  }
+
+  MOUNT_BASE waveChamber = "./bases/rs1_wave_chamber.base.dqf";
+  UI_LAYOUT L01_4TAP [5858, 2426, 1005, 711] BG #050912FF FG #E2E8F0FF
+
+  # lattice RS1 keyway(102400..106495, mask: 46307) {
+    / seedKind      : u2 = 0 "Rosetta Physical Seed" options: [[0, "0: Metal String (S27 chi_4)"], [1, "1: Hyper-String + 1:2 Sub-Rotor"], [2, "2: Vibrating Skin (chi_-8 + P5)"], [3, "3: Bronze Plate (S17 Word_239)"]]
+    / hyperVoicing  : u2 = 0 "Harmonic Voicing" options: [[0, "0: 90s Hyper-Wall"], [1, "1: Liquid Singing Lead"], [2, "2: Industrial Razor Chug"], [3, "3: Glassy Shimmer Bell"]]
+    / snapBloom     : u2 = 2 "Pick-to-Bloom Motion" options: [[0, "0: Steady Organ Hold"], [1, "1: Gentle Finger Bloom"], [2, "2: 24 ms Pick Snap -> Bloom"], [3, "3: Aggressive Whip Attack"]]
+    / l12DriveBand  : u2 = 2 "L12 Cushion Drive Band" options: [[0, "0: Band 0 Linear Clean"], [1, "1: Band 1 (6,-4) Edge"], [2, "2: Band 2 (-1,1) Tube Wall"], [3, "3: Band 3 Hyper-Fold Sustain"]]
+    / resonatorBody : u2 = 1 "Symplectic Body Contour" options: [[0, "0: Open Direct Studio"], [1, "1: Closed Birch Thump & Silk"], [2, "2: Scooped Heavy Contour"], [3, "3: Vocal Mid Focus"]]
+    / galoisStereo  : u2 = 1 "Galois (a, +-b) Stereo" options: [[0, "0: Mono Center (a, 0)"], [1, "1: Tight Galois Double"], [2, "2: Wide Conjugate Wall"], [3, "3: L10_EXT_QUAD4 Orbit"]]
+
+    @ preset rs_hyper_wall_90s "90s Hyper-Guitar Wall (S27 String + L12 Cushion)" {
+      seedKind: 0, hyperVoicing: 0, snapBloom: 2, l12DriveBand: 2, resonatorBody: 1, galoisStereo: 1
+    }
+    @ preset rs_liquid_singing_lead "Liquid Octave-Bloom Singing Lead (S27 + S38)" {
+      seedKind: 0, hyperVoicing: 1, snapBloom: 2, l12DriveBand: 3, resonatorBody: 3, galoisStereo: 2
+    }
+    @ preset rs_sub_doom_stack "Sub-Octave Hyper-Stack (1:1 + 1:2 Dual Rotor)" {
+      seedKind: 1, hyperVoicing: 2, snapBloom: 3, l12DriveBand: 3, resonatorBody: 2, galoisStereo: 2
+    }
+    @ preset rs_glassy_clean_bell "Glassy Shimmer Arpeggio Bell (Band 0 Linear)" {
+      seedKind: 0, hyperVoicing: 3, snapBloom: 1, l12DriveBand: 0, resonatorBody: 0, galoisStereo: 2
+    }
+    @ preset rs_elliptic_drum_skin "Vibrating Skin (S27 chi_-8 + P5 Pitch Drop)" {
+      seedKind: 2, hyperVoicing: 0, snapBloom: 3, l12DriveBand: 1, resonatorBody: 1, galoisStereo: 1
+    }
+    @ preset rs_word239_bronze_plate "Bronze Plate (S17 Word_239 Quasicrystal Scatter)" {
+      seedKind: 3, hyperVoicing: 3, snapBloom: 2, l12DriveBand: 0, resonatorBody: 0, galoisStereo: 3
+    }
+  }
+
+  -- Bound upstream SISO ports (0 dqf.fourier_synth dependency => true 0-KB LUT!)
+  / wedge prngPort = bind("dqf.prng_weyl")
+  / wedge corePort = bind("dqf.music_core")
+  / wedge oscPort  = bind("dqf.osc_rotor")
+  / wedge envPort  = bind("dqf.env_s20")
+  / wedge rKernel  = rosetta_bind(KERNEL.Ceilings53)
+  / wedge rL01     = rosetta_bind(L01.Unity4)
+  / wedge rL04     = rosetta_bind(L04.Sqrt_Pell_665857)
+  / wedge rL12     = rosetta_bind(L12_EXT_4BAND.T_k)
+  / wedge rS17     = rosetta_bind(S17.Pell9_Cycle2378)
+  / wedge rS20     = rosetta_bind(S20.Window8_Cancel)
+  / wedge rS26     = rosetta_bind(S26.Combs)
+  / wedge rS34     = rosetta_bind(S34.Ratios)
+
+  ^ incline SAMPLE_RATE : int[8000..192000] = 48000
+  ^ incline FULL_SCALE_24 : int[1..8388607] = 8388607
+  ^ incline ONE_Q20 : int[1..1048576] = 1048576
+  ^ incline L01_UNITY_TAPS_BPS4 : intList (export: true) = [5858, 2426, 1005, 711]
+
+  @ anchor rs1OrbitDatum #@(0, 0) {
+    frameTag: "RS1_ORBIT_STATE",
+    wQ20: 10679,
+    x0Q20: 1048563,
+    xQ20: 1048563,
+    yQ20: 0,
+    dcA: 17,
+    dcB: -12,
+    weylK: 17,
+    wordIdx: 0,
+    band: 0
+  }
+
+  ~ spectrum RS1_ORBIT_STATE_SCHEMA (tag: "RS1_ORBIT_STATE") {
+    wQ20    : int[8..2097088] (required),
+    x0Q20   : int[65536..1048576] (required),
+    xQ20    : int[-2097152..2097152] (required),
+    yQ20    : int[-2097152..2097152] (required),
+    dcA     : int[-54794158..54794158] (required),
+    dcB     : int[-54794158..54794158] (required),
+    weylK   : int[0..2377] (required),
+    wordIdx : int[0..238] (required),
+    band    : int[0..3] (optional)
+  }
+
+  > gradient clampInt (params: ["v", "lo", "hi"], role: "reversible_fwd", export: false) {
+    = MESH {{{
+      var n = Math.trunc(v || 0);
+      return n < lo ? lo : (n > hi ? hi : cleanZero(n));
+    }}}
+  }
+
+  > gradient floorDivPow2 (params: ["num", "scalePow2"], role: "reversible_fwd", export: false) {
+    = MESH {{{
+      var rem = num % scalePow2;
+      if (rem < 0) rem += scalePow2;
+      var q = (num - rem) / scalePow2;
+      return q === 0 ? 0 : q;
+    }}}
+  }
+
+  > gradient phiCarryDivInto (params: ["rawProduct", "scaleDiv", "remArr", "remSlot"], role: "reversible_fwd", export: false) {
+    = MESH {{{
+      var total = rawProduct + remArr[remSlot];
+      var rem = total % scaleDiv;
+      if (rem < 0) rem += scaleDiv;
+      var q = (total - rem) / scaleDiv;
+      remArr[remSlot] = rem;
+      return cleanZero(q);
+    }}}
+  }
+
+  > gradient encodeRs12 (inParam: "specOrCode", role: "bijective_codec", export: true) {
+    = MESH {{{
+      return encodeRS1Strict(specOrCode);
+    }}}
+  }
+
+  > gradient decodeRs12 (inParam: "codeOrHex", role: "bijective_codec", export: true) {
+    = MESH {{{
+      return decodeRS1Strict(codeOrHex);
+    }}}
+  }
+
+  > gradient stepSymplecticRotorFwdInto (params: ["xyPair", "wQ20"], role: "reversible_fwd", export: true) {
+    + TORQUE {{{
+      var xNext = xyPair[0] - floorDivPow2(wQ20 * xyPair[1], ONE_Q20);
+      var yNext = xyPair[1] + floorDivPow2(wQ20 * xNext, ONE_Q20);
+      xyPair[0] = cleanZero(xNext);
+      xyPair[1] = cleanZero(yNext);
+      return xyPair;
+    }}}
+  }
+
+  > gradient stepSymplecticRotorRevInto (params: ["xyPair", "wQ20"], role: "reversible_rev", export: true) {
+    + TORQUE {{{
+      var yPrev = xyPair[1] - floorDivPow2(wQ20 * xyPair[0], ONE_Q20);
+      var xPrev = xyPair[0] + floorDivPow2(wQ20 * yPrev, ONE_Q20);
+      xyPair[0] = cleanZero(xPrev);
+      xyPair[1] = cleanZero(yPrev);
+      return xyPair;
+    }}}
+  }
+
+  > gradient computeS20PreloadBps (params: ["dcA", "dcB"], role: "reversible_fwd", export: false) {
+    ? DAMPER {{{
+      var realMag = Math.abs(ROSETTA_L04_PELL_A * dcA + ROSETTA_L04_TWO_PELL_B * dcB);
+      var bps = Math.trunc((realMag * ROSETTA_L12_BAND2_BPS) / ROSETTA_L04_REF_REAL_8X20);
+      return bps > 10000 ? 10000 : cleanZero(bps);
+    }}}
+  }
+
+  > gradient stepRs1OrbitFwd (
+    inParam: "stateIn",
+    schema: "RS1_ORBIT_STATE_SCHEMA",
+    tag: "RS1_ORBIT_STATE",
+    role: "reversible_fwd",
+    primary: "stepFwd",
+    export: true
+  ) {
+    + TORQUE {{{
+      var xy = [stateIn.xQ20, stateIn.yQ20];
+      stepSymplecticRotorFwdInto(xy, stateIn.wQ20);
+      var amp = clampInt(Math.trunc((xy[1] * 20) / ONE_Q20), -20, 20);
+    }}}
+    ? DAMPER {{{
+      var dcNext = chamber_waveChamber.stepSignedFwd([stateIn.dcA, stateIn.dcB, amp]);
+      var nextK = (stateIn.weylK + ROSETTA_S17_STEP_FWD) % ROSETTA_S17_MOD;
+      var nextW = (stateIn.wordIdx + 1) % ROSETTA_S17_WORD_LEN;
+      var nextBand = classifyPreloadBand4(computeS20PreloadBps(dcNext[0], dcNext[1]));
+      return {
+        frameTag: "RS1_ORBIT_STATE",
+        wQ20: stateIn.wQ20,
+        x0Q20: stateIn.x0Q20,
+        xQ20: xy[0],
+        yQ20: xy[1],
+        dcA: dcNext[0],
+        dcB: dcNext[1],
+        weylK: nextK,
+        wordIdx: nextW,
+        band: nextBand
+      };
+    }}}
+  }
+
+  > gradient stepRs1OrbitRev (
+    inParam: "stateOut",
+    schema: "RS1_ORBIT_STATE_SCHEMA",
+    tag: "RS1_ORBIT_STATE",
+    role: "reversible_rev",
+    primary: "stepRev",
+    export: true
+  ) {
+    ? DAMPER {{{
+      var amp = clampInt(Math.trunc((stateOut.yQ20 * 20) / ONE_Q20), -20, 20);
+      var dcPrev = chamber_waveChamber.stepSignedRev([stateOut.dcA, stateOut.dcB, amp]);
+      var xyPrev = [stateOut.xQ20, stateOut.yQ20];
+      stepSymplecticRotorRevInto(xyPrev, stateOut.wQ20);
+      var prevK = (stateOut.weylK + ROSETTA_S17_STEP_REV) % ROSETTA_S17_MOD;
+      var prevW = (stateOut.wordIdx + ROSETTA_S17_WORD_LEN - 1) % ROSETTA_S17_WORD_LEN;
+      var prevBand = classifyPreloadBand4(computeS20PreloadBps(dcPrev[0], dcPrev[1]));
+      return {
+        frameTag: "RS1_ORBIT_STATE",
+        wQ20: stateOut.wQ20,
+        x0Q20: stateOut.x0Q20,
+        xQ20: xyPrev[0],
+        yQ20: xyPrev[1],
+        dcA: dcPrev[0],
+        dcB: dcPrev[1],
+        weylK: prevK,
+        wordIdx: prevW,
+        band: prevBand
+      };
+    }}}
+  }
+
+  > gradient computeRotorParamsQ20 (inParam: "freqTenthsIn", role: "reversible_fwd", export: true) {
+    = MESH {{{
+      var fT = clampInt(freqTenthsIn || 778, 180, 160000);
+      var ratioCmd = corePort.ops.hzTenthsToTickRatio(fT, SAMPLE_RATE);
+      var tuned = oscPort.ops.tuneRotor(ratioCmd);
+      var wQ20 = clampInt(Math.trunc((tuned.wQ24 + 8) / 16), 8, ONE_Q20 * 2 - 64);
+      var x0Q20 = clampInt(Math.trunc((tuned.x0Q24 + 8) / 16), 65536, ONE_Q20);
+      return { wQ20: wQ20, x0Q20: x0Q20 };
+    }}}
+  }
+
+  > gradient applyL12FourBandCushionInt24 (params: ["xIn", "driveBandIdx"], role: "diverge_view", export: true) {
+    ? DAMPER {{{
+      var dIdx = clampInt(driveBandIdx, 0, 3);
+      if (dIdx === 0) {
+        return clampInt(xIn, -FULL_SCALE_24, FULL_SCALE_24);
+      }
+      var preGain10 = [1024, 1820, 3480, 5640][dIdx];
+      var postTrim10 = [1024, 1220, 1080, 990][dIdx];
+      var u = Math.trunc((xIn * preGain10) / 1024);
+      var neg = u < 0;
+      var mag = neg ? Math.trunc(((-u) * 223) / 200) : u;
+      var k0 = Math.trunc((4200000 * ROSETTA_L12_BAND0_BPS) / 10000);
+      var k1 = Math.trunc((4200000 * ROSETTA_L12_BAND1_BPS) / 10000);
+      var k2 = Math.trunc((4200000 * ROSETTA_L12_BAND2_BPS) / 10000);
+      var outMag = mag;
+      if (mag > k0) {
+        var s1 = Math.min(mag, k1) - k0;
+        outMag = k0 + Math.trunc((s1 * ROSETTA_L01_UNITY_BPS4[0]) / 10000);
+        if (mag > k1) {
+          var s2 = Math.min(mag, k2) - k1;
+          outMag += Math.trunc((s2 * ROSETTA_L01_UNITY_BPS4[1]) / 10000);
+          if (mag > k2) {
+            var s3 = mag - k2;
+            outMag += Math.trunc((s3 * 1350000) / (1900000 + s3));
+          }
+        }
+      }
+      var signedOut = neg ? -Math.trunc((outMag * 200) / 217) : outMag;
+      return clampInt(Math.trunc((signedOut * postTrim10) / 1024), -FULL_SCALE_24, FULL_SCALE_24);
+    }}}
+  }
+
+  > gradient renderRosettaSeedEventInt24 (params: ["freqsArr", "nSamplesIn", "opts"], role: "diverge_view", export: true) {
+    + TORQUE {{{
+      var coreOps = corePort.ops;
+      var prngOps = prngPort.ops;
+      var envOps = envPort.ops;
+      var nSamples = Math.max(128, Math.trunc(nSamplesIn || 4800));
+      var outA = new Int32Array(nSamples);
+      var outB = new Int32Array(nSamples);
+      var nV = freqsArr ? freqsArr.length : 0;
+      if (nV === 0) return { railA: outA, railB: outB };
+
+      var cfg = opts || {};
+      var rsSpec = cfg.rsSpec ? decodeRS1Strict(encodeRS1Strict(cfg.rsSpec)) : decodeRS1Strict(encodeRS1Strict({}));
+      var isPalm = Boolean(cfg.palmMute);
+      var isLegato = Boolean(!isPalm && cfg.legatoSlur);
+      var velQ10 = clampInt(cfg.velQ10 === undefined ? 920 : cfg.velQ10, 380, 1024);
+      var rollStep = Math.max(0, Math.trunc(cfg.rollSamples || 0));
+      var seedKind = rsSpec.seedKind;
+      var voicing = rsSpec.hyperVoicing;
+      var snapMode = rsSpec.snapBloom;
+
+      if (seedKind === 3) {
+        var basePlateT = Math.max(1400, Math.trunc(freqsArr[0] || 2800));
+        var plateRatios6 = [
+          [1, 1],
+          [99, 70],
+          ROSETTA_S34_2P,
+          ROSETTA_S34_E3,
+          ROSETTA_S26_COMB120,
+          ROSETTA_S34_E7
+        ];
+        var pW = new Int32Array(6);
+        var pX = new Int32Array(6), pY = new Int32Array(6), pX0 = new Int32Array(6);
+        for (var pm = 0; pm < 6; pm++) {
+          var rPair = plateRatios6[pm];
+          var rp = computeRotorParamsQ20(Math.min(145000, Math.trunc((basePlateT * rPair[0]) / rPair[1])));
+          pW[pm] = rp.wQ20;
+          pX0[pm] = rp.x0Q20;
+          pX[pm] = rp.x0Q20;
+          pY[pm] = 0;
+        }
+        var pAmp20 = ONE_Q20;
+        var pAir20 = ONE_Q20;
+        var pAmpTau = isPalm ? 4200 : [18000, 28000, 42000, 58000][snapMode];
+        var pAirTau = isPalm ? 2200 : 14000;
+        var hitSeedU32 = cfg.hitSeed !== undefined
+          ? (Math.trunc(cfg.hitSeed) >>> 0)
+          : (((basePlateT * 2654435761) + (snapMode * 40503) + (voicing * 65537)) >>> 0);
+        var weylCursor = (17 + (hitSeedU32 % ROSETTA_S17_STEP_FWD)) % ROSETTA_S17_MOD;
+        var wordIdx = hitSeedU32 % ROSETTA_S17_WORD_LEN;
+        var prevPlateA = 0;
+        var rngAir = (hitSeedU32 ^ 2166136261) >>> 0;
+        if (rngAir === 0) rngAir = 2166136261;
+
+        for (var pi = 0; pi < nSamples; pi++) {
+          if ((wordIdx % 17) === 0 && coreOps.AMMANN_239[wordIdx] === 1) {
+            var targetM = weylCursor % 6;
+            if (targetM >= 1) {
+              var tmpX = pX[targetM];
+              pX[targetM] = cleanZero(-pY[targetM]);
+              pY[targetM] = cleanZero(tmpX);
+            }
+          }
+          wordIdx = (wordIdx + 1) % ROSETTA_S17_WORD_LEN;
+          weylCursor = (weylCursor + ROSETTA_S17_STEP_FWD) % ROSETTA_S17_MOD;
+          var sumL = 0, sumQ = 0;
+          for (var m2 = 0; m2 < 6; m2++) {
+            var prevPx = pX[m2];
+            var xnP = prevPx - floorDivPow2(pW[m2] * pY[m2], ONE_Q20);
+            var ynP = pY[m2] + floorDivPow2(pW[m2] * xnP, ONE_Q20);
+            pX[m2] = xnP;
+            pY[m2] = ynP;
+            var cP = clampInt(Math.trunc(((prevPx + xnP) * ONE_Q20) / (2 * pX0[m2])), -ONE_Q20, ONE_Q20);
+            var h2P = Math.trunc((2 * ynP * cP) / ONE_Q20);
+            var wt = m2 >= 2 ? (pAir20 >>> 10) : 1024;
+            sumL += Math.trunc(((ynP + h2P) * wt) / 1024);
+            sumQ += ((m2 & 1) === 0 ? cP : -cP);
+          }
+          rngAir = prngPort.stepFwd(rngAir);
+          var sizzle = (((prngOps.mixU32(rngAir) & 2047) - 1024) * (pAir20 >>> 10));
+          var rawPlate = Math.trunc((sumL * 540) / 1024) + Math.trunc(sizzle / 4);
+          var hpPlate = rawPlate - prevPlateA;
+          prevPlateA = Math.trunc((prevPlateA * 820 + rawPlate * 204) / 1024);
+          var env14P = pAmp20 >>> 6;
+          var atkP = pi < 24 ? Math.trunc((pi * 1024) / 24) : 1024;
+          outA[pi] = clampInt(Math.trunc((Math.trunc((hpPlate * env14P) / 16384) * atkP) / 1024), -FULL_SCALE_24, FULL_SCALE_24);
+          outB[pi] = clampInt(Math.trunc((Math.trunc((sumQ * env14P) / 32768) * atkP) / 1024), -FULL_SCALE_24, FULL_SCALE_24);
+          pAmp20 = coreOps.stepEnvQ20(pAmp20, pAmpTau);
+          pAir20 = coreOps.stepEnvQ20(pAir20, pAirTau);
+        }
+        return { railA: outA, railB: outB };
+      }
+
+      if (seedKind === 2) {
+        var skinBaseT = clampInt(Math.trunc(freqsArr[0] || 920), 360, 4800);
+        var isSnareSkin = (skinBaseT >= 1550 || nV >= 2);
+        var rp0 = computeRotorParamsQ20(skinBaseT);
+        var rpEllip = computeRotorParamsQ20(Math.trunc((skinBaseT * 99) / 70));
+        var rpShell = computeRotorParamsQ20(Math.trunc((skinBaseT * ROSETTA_S34_E7[0]) / ROSETTA_S34_E7[1]));
+        var sx0 = rp0.x0Q20, sy0 = 0;
+        var sx1 = rpEllip.x0Q20, sy1 = 0;
+        var sx2 = rpShell.x0Q20, sy2 = 0;
+        var p5Drop20 = [320000, 680000, 1048576, 1480000][snapMode];
+        var bodyEnv20 = ONE_Q20;
+        var overEnv20 = ONE_Q20;
+        var wireEnv20 = isSnareSkin ? ONE_Q20 : 0;
+        var skinTau = skinBaseT < 750 ? 9200 : (isSnareSkin ? 6800 : 12400);
+        var rngWire = 305419896;
+        var wireBp = 0, wireLp = 0;
+        var s20Pair = [0, 0];
+
+        for (var si = 0; si < nSamples; si++) {
+          var curW0 = rp0.wQ20 + Math.trunc((rp0.wQ20 * (p5Drop20 >>> 10)) / 920);
+          var curW1 = rpEllip.wQ20 + Math.trunc((rpEllip.wQ20 * (p5Drop20 >>> 11)) / 1024);
+          p5Drop20 = coreOps.stepEnvQ20(p5Drop20, skinBaseT < 750 ? 780 : 1150);
+
+          var nx0 = sx0 - floorDivPow2(curW0 * sy0, ONE_Q20);
+          var ny0 = sy0 + floorDivPow2(curW0 * nx0, ONE_Q20);
+          sx0 = nx0; sy0 = ny0;
+
+          var nx1 = sx1 - floorDivPow2(curW1 * sy1, ONE_Q20);
+          var ny1 = sy1 + floorDivPow2(curW1 * nx1, ONE_Q20);
+          sx1 = nx1; sy1 = ny1;
+
+          var nx2 = sx2 - floorDivPow2(rpShell.wQ20 * sy2, ONE_Q20);
+          var ny2 = sy2 + floorDivPow2(rpShell.wQ20 * nx2, ONE_Q20);
+          sx2 = nx2; sy2 = ny2;
+
+          if ((si & 7) === 0) { s20Pair[0] = 0; s20Pair[1] = 0; }
+          envOps.stepS20FwdInto(s20Pair, clampInt(Math.trunc((ny0 * 12) / ONE_Q20), -20, 20));
+
+          var memA = Math.trunc((ny0 * (bodyEnv20 >>> 6)) / 16384) +
+            Math.trunc((ny1 * (overEnv20 >>> 6) * 440) / (16384 * 1024)) +
+            Math.trunc((ny2 * (overEnv20 >>> 6) * 260) / (16384 * 1024)) +
+            Math.trunc(s20Pair[0] / 64);
+          var memB = Math.trunc((nx1 * (overEnv20 >>> 6) * 380) / (16384 * 1024));
+
+          if (wireEnv20 > 2048) {
+            rngWire = prngPort.stepFwd(rngWire);
+            var wNoise = ((prngOps.mixU32(rngWire) & 4095) - 2048) * 512;
+            var wHp = wNoise - wireLp - Math.trunc((wireBp * 480) / 1024);
+            wireBp += Math.trunc((wHp * 310) / 1024);
+            wireLp += Math.trunc((wireBp * 310) / 1024);
+            var wireSig = Math.trunc((wireBp * (wireEnv20 >>> 6)) / 16384);
+            memA += wireSig;
+            memB -= Math.trunc(wireSig / 2);
+            wireEnv20 = coreOps.stepEnvQ20(wireEnv20, 4600);
+          }
+          var atkS = si < 16 ? Math.trunc((si * 1024) / 16) : 1024;
+          outA[si] = clampInt(Math.trunc((memA * 2280 * atkS) / (1024 * 1024)), -FULL_SCALE_24, FULL_SCALE_24);
+          outB[si] = clampInt(Math.trunc((memB * 1600 * atkS) / (1024 * 1024)), -FULL_SCALE_24, FULL_SCALE_24);
+          bodyEnv20 = coreOps.stepEnvQ20(bodyEnv20, skinTau);
+          overEnv20 = coreOps.stepEnvQ20(overEnv20, Math.trunc(skinTau / 3));
+        }
+        return { railA: outA, railB: outB };
+      }
+
+      var voiceWeights10 = new Int32Array(nV);
+      for (var vw = 0; vw < nV; vw++) {
+        if (nV <= 3) {
+          voiceWeights10[vw] = nV === 1 ? 1024 : (nV === 2 ? 780 : [680, 560, 480][vw]);
+        } else {
+          var tapBps = vw < 4 ? ROSETTA_L01_UNITY_BPS4[vw] : 520;
+          voiceWeights10[vw] = Math.max(220, Math.trunc((tapBps * 1480) / 10000));
+        }
+      }
+
+      var HARM_BASE16 = new Int32Array(16);
+      for (var hh = 1; hh <= 16; hh++) {
+        var baseW = Math.trunc((1024 * 18) / (12 + 3 * hh + Math.trunc((hh * hh) / 14)));
+        if (voicing === 0) {
+          if (hh === 2) baseW = Math.trunc((baseW * 1420) / 1024);
+          else if (hh === 3) baseW = Math.trunc((baseW * 1320) / 1024);
+          else if (hh === 5) baseW = Math.trunc((baseW * 560) / 1024);
+          else if (hh >= 6 && hh <= 12) baseW = Math.trunc((baseW * 1640) / 1024);
+        } else if (voicing === 1) {
+          if ((hh & 1) === 0 && hh <= 10) baseW = Math.trunc((baseW * 1680) / 1024);
+          else if (hh >= 11) baseW = Math.trunc((baseW * 780) / 1024);
+        } else if (voicing === 2) {
+          if (hh >= 3 && hh <= 15) baseW = Math.trunc((baseW * 1740) / 1024);
+        } else {
+          if (hh === 2 || hh === 3 || hh === 6 || hh === 9 || hh === 12 || hh === 15) baseW = Math.trunc((baseW * 1680) / 1024);
+        }
+        HARM_BASE16[hh - 1] = baseW;
+      }
+
+      var rW = new Int32Array(nV);
+      var rX0 = new Int32Array(nV);
+      var rX = new Int32Array(nV);
+      var rY = new Int32Array(nV);
+      var subW = seedKind === 1 ? new Int32Array(nV) : null;
+      var subX = seedKind === 1 ? new Int32Array(nV) : null;
+      var subY = seedKind === 1 ? new Int32Array(nV) : null;
+      var maxHarmArr = new Int32Array(nV);
+      var onsetV = new Int32Array(nV);
+      var ampEnv20 = new Int32Array(nV);
+      var bloomEnv20 = new Int32Array(nV);
+      var snapEnv20 = new Int32Array(nV);
+      var ampTauV = new Int32Array(nV);
+      var bloomTauV = new Int32Array(nV);
+      var snapTauV = new Int32Array(nV);
+
+      var slideFromT = cfg.slideFromTenths > 0 ? Math.trunc(cfg.slideFromTenths) : 0;
+      var slideSamples = slideFromT > 0 ? Math.min(Math.trunc(nSamples / 3), 2400) : 0;
+      var rStartW = slideSamples > 0 ? new Int32Array(nV) : null;
+
+      for (var v = 0; v < nV; v++) {
+        var fT = clampInt(Math.trunc(freqsArr[v] || 778), 280, 36000);
+        var rpS = computeRotorParamsQ20(fT);
+        rW[v] = rpS.wQ20;
+        rX0[v] = rpS.x0Q20;
+        rX[v] = rpS.x0Q20;
+        rY[v] = 0;
+        if (rStartW) {
+          var sT = v === 0 ? slideFromT : Math.max(250, Math.trunc((fT * slideFromT) / Math.max(1, freqsArr[0])));
+          rStartW[v] = computeRotorParamsQ20(sT).wQ20;
+        }
+        if (seedKind === 1) {
+          var rpSub = computeRotorParamsQ20(Math.max(220, Math.trunc(fT / 2)));
+          subW[v] = rpSub.wQ20;
+          subX[v] = rpSub.x0Q20;
+          subY[v] = 0;
+        }
+        maxHarmArr[v] = clampInt(Math.trunc(192000 / fT), 2, isPalm ? 10 : 16);
+        onsetV[v] = v * rollStep;
+        ampEnv20[v] = ONE_Q20;
+        bloomEnv20[v] = ONE_Q20;
+        snapEnv20[v] = isLegato ? 220000 : [0, 520000, 1048576, 1420000][snapMode];
+        ampTauV[v] = isPalm ? (voicing === 2 ? 4600 : 5800) : 118000;
+        bloomTauV[v] = isPalm ? 1350 : [140000, 42000, 24000, 16000][snapMode];
+        snapTauV[v] = isPalm ? 680 : [2400, 1800, 1250, 880][snapMode];
+      }
+
+      var velGain10 = 420 + Math.trunc((velQ10 * 604) / 1024);
+      var relRamp = Math.min(240, Math.max(32, Math.trunc(nSamples / 16)));
+      var rngPick = 19349663;
+      var pickLp = 0;
+
+      for (var i = 0; i < nSamples; i++) {
+        var slideQ10 = 1024;
+        if (slideSamples > 0 && i < slideSamples) {
+          var remSl = slideSamples - i;
+          var remPct = Math.trunc((remSl * 64) / slideSamples);
+          slideQ10 = 1024 - Math.trunc((remPct * remPct * remPct) / 256);
+        }
+
+        var sumA = 0;
+        var sumB = 0;
+        for (var k = 0; k < nV; k++) {
+          var locI = i - onsetV[k];
+          if (locI < 0) continue;
+
+          var wUse = rW[k];
+          if (rStartW && slideQ10 < 1024) {
+            wUse = rStartW[k] + Math.trunc(((rW[k] - rStartW[k]) * slideQ10) / 1024);
+          }
+
+          var xPrevK = rX[k];
+          var yCurK = rY[k];
+          var xNextK = xPrevK - floorDivPow2(wUse * yCurK, ONE_Q20);
+          var cCentered = clampInt(Math.trunc(((xPrevK + xNextK) * ONE_Q20) / (2 * rX0[k])), -ONE_Q20, ONE_Q20);
+          var yNextK = yCurK + floorDivPow2(wUse * xNextK, ONE_Q20);
+          rX[k] = xNextK;
+          rY[k] = yNextK;
+
+          var snap10 = snapEnv20[k] >>> 10;
+          var bloom10 = bloomEnv20[k] >>> 10;
+          var limH = maxHarmArr[k];
+          var uPrev = ONE_Q20;
+          var uCur = 2 * cCentered;
+
+          var strSigA = Math.trunc((yCurK * HARM_BASE16[0]) / 1024);
+          var strSigB = Math.trunc((cCentered * 380) / 1024);
+
+          for (var h = 2; h <= limH; h++) {
+            var sinH = Math.trunc((yCurK * uCur) / ONE_Q20);
+            var hWeight10 = HARM_BASE16[h - 1];
+            if (h >= 4) {
+              var dyn10 = 180 + Math.trunc((bloom10 * 844) / 1024) + Math.trunc((snap10 * Math.min(10, h - 2) * 145) / 1024);
+              hWeight10 = Math.trunc((hWeight10 * dyn10) / 1024);
+            } else if (h === 2 || h === 3) {
+              var lowBloom10 = 760 + Math.trunc((bloom10 * 264) / 1024) + Math.trunc((snap10 * 220) / 1024);
+              hWeight10 = Math.trunc((hWeight10 * lowBloom10) / 1024);
+            }
+            var termH = Math.trunc((sinH * hWeight10) / 1024);
+            strSigA += termH;
+            if ((h & 1) === 0) strSigB += Math.trunc((termH * 420) / 1024);
+            else strSigB -= Math.trunc((termH * 360) / 1024);
+
+            if (h < limH) {
+              var uNext = Math.trunc((2 * cCentered * uCur) / ONE_Q20) - uPrev;
+              uPrev = uCur;
+              uCur = uNext;
+            }
+          }
+
+          if (seedKind === 1 && k === 0) {
+            var sxN = subX[k] - floorDivPow2(subW[k] * subY[k], ONE_Q20);
+            var syN = subY[k] + floorDivPow2(subW[k] * sxN, ONE_Q20);
+            subX[k] = sxN;
+            subY[k] = syN;
+            strSigA += Math.trunc((syN * 540) / 1024);
+            strSigB += Math.trunc((sxN * 220) / 1024);
+          }
+
+          if (locI < 384 && snap10 > 64 && !isLegato) {
+            rngPick = prngPort.stepFwd(rngPick);
+            var pRaw = ((prngOps.mixU32(rngPick) & 2047) - 1024) * 512;
+            pickLp += Math.trunc(((pRaw - pickLp) * 380) / 1024);
+            var pickClick = Math.trunc(((pRaw - pickLp) * snap10 * (384 - locI)) / (1024 * 384));
+            strSigA += pickClick;
+            strSigB += Math.trunc(pickClick / 2);
+          }
+
+          var env14 = ampEnv20[k] >>> 6;
+          var atkRamp = locI < 16 ? Math.trunc((locI * 1024) / 16) : 1024;
+          var vScale10 = Math.trunc((voiceWeights10[k] * velGain10) / 1024);
+          sumA += Math.trunc((Math.trunc((strSigA * env14) / 16384) * vScale10 * atkRamp) / (1024 * 1024));
+          sumB += Math.trunc((Math.trunc((strSigB * env14) / 16384) * vScale10 * atkRamp) / (1024 * 1024));
+
+          ampEnv20[k] = coreOps.stepEnvQ20(ampEnv20[k], ampTauV[k]);
+          bloomEnv20[k] = coreOps.stepEnvQ20(bloomEnv20[k], bloomTauV[k]);
+          snapEnv20[k] = coreOps.stepEnvQ20(snapEnv20[k], snapTauV[k]);
+        }
+
+        var outValA = Math.trunc((sumA * 1820) / 1024);
+        var outValB = Math.trunc((sumB * 1420) / 1024);
+        if (i >= nSamples - relRamp) {
+          var remT = nSamples - 1 - i;
+          outValA = Math.trunc((outValA * remT) / relRamp);
+          outValB = Math.trunc((outValB * remT) / relRamp);
+        }
+        outA[i] = clampInt(outValA, -FULL_SCALE_24, FULL_SCALE_24);
+        outB[i] = clampInt(outValB, -FULL_SCALE_24, FULL_SCALE_24);
+      }
+      return { railA: outA, railB: outB };
+    }}}
+  }
+
+  > gradient processRosettaChain3TapInt24 (params: ["railA", "railB", "rsSpecIn"], role: "diverge_view", export: true) {
+    ? DAMPER {{{
+      var coreOps = corePort.ops;
+      var rs = decodeRS1Strict(encodeRS1Strict(rsSpecIn || {}));
+      var n = railA ? railA.length : 0;
+      var tap1 = new Int32Array(n);
+      var tap2 = new Int32Array(n);
+      var tap3 = new Int32Array(n);
+      var pcmL = new Int32Array(n);
+      var pcmR = new Int32Array(n);
+      if (n === 0) return { tap1Pcm: tap1, tap2Pcm: tap2, tap3Pcm: tap3, pcmL: pcmL, pcmR: pcmR };
+
+      var isPerc = (rs.seedKind === 2 || rs.seedKind === 3);
+      var preHpLp1 = 0, preHpLp2 = 0;
+      var preMidBp = 0, preMidLp = 0;
+      var cabChestLp = 0, cabChestBp = 0;
+      var cabBoxLp = 0, cabBoxBp = 0;
+      var cabConeLp = 0, cabConeBp = 0;
+      var silkPole1 = 0, trackHpLp = 0;
+      var dcAcc = 0;
+      var rem = new Int32Array(13);
+      var quadPhase = 0;
+
+      var bodyMode = rs.resonatorBody;
+      var stereoMode = rs.galoisStereo;
+      var bWidth10 = [0, 340, 640, 560][stereoMode];
+
+      for (var i = 0; i < n; i++) {
+        var aDry = railA[i];
+        var bDry = railB ? railB[i] : 0;
+        tap1[i] = aDry;
+
+        var driveIn = aDry;
+        if (!isPerc && rs.l12DriveBand >= 1) {
+          preHpLp1 += phiCarryDivInto((aDry - preHpLp1) * 28, 1024, rem, 0);
+          var hp1 = aDry - preHpLp1;
+          preHpLp2 += phiCarryDivInto((hp1 - preHpLp2) * 24, 1024, rem, 12);
+          var tight = hp1 - preHpLp2;
+          var mHp = tight - preMidLp - phiCarryDivInto(preMidBp * 540, 1024, rem, 1);
+          preMidBp = clampInt(preMidBp + phiCarryDivInto(mHp * 176, 1024, rem, 2), -FULL_SCALE_24, FULL_SCALE_24);
+          preMidLp = clampInt(preMidLp + phiCarryDivInto(preMidBp * 176, 1024, rem, 3), -FULL_SCALE_24, FULL_SCALE_24);
+          driveIn = tight + Math.trunc((preMidBp * 820) / 1024);
+        }
+        var driven24 = applyL12FourBandCushionInt24(driveIn, rs.l12DriveBand);
+        tap2[i] = driven24;
+
+        var shaped = driven24;
+        if (bodyMode > 0 && rs.seedKind !== 3) {
+          var chHp = shaped - cabChestLp - phiCarryDivInto(cabChestBp * 520, 1024, rem, 4);
+          cabChestBp = clampInt(cabChestBp + phiCarryDivInto(chHp * 15, 1024, rem, 5), -FULL_SCALE_24, FULL_SCALE_24);
+          cabChestLp = clampInt(cabChestLp + phiCarryDivInto(cabChestBp * 15, 1024, rem, 6), -FULL_SCALE_24, FULL_SCALE_24);
+
+          var bxHp = shaped - cabBoxLp - phiCarryDivInto(cabBoxBp * 540, 1024, rem, 7);
+          cabBoxBp = clampInt(cabBoxBp + phiCarryDivInto(bxHp * 62, 1024, rem, 8), -FULL_SCALE_24, FULL_SCALE_24);
+          cabBoxLp = clampInt(cabBoxLp + phiCarryDivInto(cabBoxBp * 62, 1024, rem, 9), -FULL_SCALE_24, FULL_SCALE_24);
+
+          var cnHp = shaped - cabConeLp - Math.trunc((cabConeBp * 480) / 1024);
+          cabConeBp = clampInt(cabConeBp + Math.trunc((cnHp * 322) / 1024), -FULL_SCALE_24, FULL_SCALE_24);
+          cabConeLp = clampInt(cabConeLp + Math.trunc((cabConeBp * 322) / 1024), -FULL_SCALE_24, FULL_SCALE_24);
+
+          var chestG = bodyMode === 2 ? 420 : 280;
+          var boxCut = bodyMode === 2 ? -560 : (bodyMode === 3 ? -240 : -380);
+          var coneG = bodyMode === 3 ? 920 : (bodyMode === 2 ? 780 : 720);
+          shaped = shaped +
+            Math.trunc((cabChestBp * chestG) / 1024) +
+            Math.trunc((cabBoxBp * boxCut) / 1024) +
+            Math.trunc((cabConeBp * coneG) / 1024);
+
+          silkPole1 += phiCarryDivInto((shaped - silkPole1) * 680, 1024, rem, 10);
+          trackHpLp += phiCarryDivInto((silkPole1 - trackHpLp) * (isPerc ? 5 : 15), 1024, rem, 11);
+          shaped = silkPole1 - trackHpLp;
+        }
+
+        var dcR = coreOps.stepDcBlockQ18(shaped, dcAcc);
+        dcAcc = dcR[1];
+        var finalA = clampInt(dcR[0], -FULL_SCALE_24, FULL_SCALE_24);
+        tap3[i] = finalA;
+
+        var bTerm = Math.trunc((bDry * bWidth10) / 1024);
+        if (stereoMode === 3) {
+          quadPhase = (quadPhase + 1) % 26666;
+          var qTri = quadPhase < 13333 ? (quadPhase - 6666) : (20000 - quadPhase);
+          bTerm = Math.trunc((bTerm * qTri) / 6666);
+        }
+        var bSqrt2 = floorDivPow2(bTerm * 92682, 65536);
+        pcmL[i] = bSqrt2;
+      }
+
+      var maxJointRs = 0;
+      for (var ji = 0; ji < n; ji++) {
+        var jAbs = Math.abs(tap3[ji]) + Math.abs(pcmL[ji]);
+        if (jAbs > maxJointRs) maxJointRs = jAbs;
+      }
+      var jointScale14 = maxJointRs > FULL_SCALE_24
+        ? Math.max(1, Math.trunc((FULL_SCALE_24 * 16384) / maxJointRs))
+        : 16384;
+      for (var pi2 = 0; pi2 < n; pi2++) {
+        var aReg = jointScale14 < 16384 ? cleanZero(Math.trunc((tap3[pi2] * jointScale14) / 16384)) : tap3[pi2];
+        var bReg = jointScale14 < 16384 ? cleanZero(Math.trunc((pcmL[pi2] * jointScale14) / 16384)) : pcmL[pi2];
+        tap3[pi2] = aReg;
+        pcmL[pi2] = cleanZero(aReg + bReg);
+        pcmR[pi2] = cleanZero(aReg - bReg);
+      }
+
+      if (n >= 64) {
+        tap1[0] = 0; tap1[n - 1] = 0;
+        tap2[0] = 0; tap2[n - 1] = 0;
+        tap3[0] = 0; tap3[n - 1] = 0;
+        pcmL[0] = 0; pcmL[n - 1] = 0;
+        pcmR[0] = 0; pcmR[n - 1] = 0;
+      }
+      return { tap1Pcm: tap1, tap2Pcm: tap2, tap3Pcm: tap3, pcmL: pcmL, pcmR: pcmR };
+    }}}
+  }
+
+  ! breaker rs1_rosetta_proofs {
+    prove_l12_bands_reachable: true,
+    prove_s20_sliding_bijection: 512,
+    prove_chamber_roundtrip_ticks: 1000,
+    runtime_checks {{{
+      // 1. Receipt-free 0-LSB duplex orbit stepping over 256 ticks
+      var orb0 = {
+        frameTag: "RS1_ORBIT_STATE",
+        wQ20: 10679,
+        x0Q20: 1048563,
+        xQ20: 1048563,
+        yQ20: 0,
+        dcA: 17,
+        dcB: -12,
+        weylK: 17,
+        wordIdx: 0,
+        band: 0
+      };
+      var curOrb = orb0;
+      for (var oi = 0; oi < 8; oi++) curOrb = stepRs1OrbitFwd(curOrb);
+      for (var oj = 0; oj < 8; oj++) curOrb = stepRs1OrbitRev(curOrb);
+      if (!DQF.deepEq(curOrb, orb0)) return false;
+
+      // 2. [S38] Bijective Symplectic Rotor Exact Bit-Reversal Proof across 12,000 samples (778 & 4400 dHz)
+      var testFreqs = [778, 4400];
+      for (var tf = 0; tf < testFreqs.length; tf++) {
+        var rp = computeRotorParamsQ20(testFreqs[tf]);
+        var xy = [rp.x0Q20, 0];
+        for (var s = 0; s < 12000; s++) stepSymplecticRotorFwdInto(xy, rp.wQ20);
+        if (xy[0] === rp.x0Q20 && xy[1] === 0) return false;
+        for (var r = 0; r < 12000; r++) stepSymplecticRotorRevInto(xy, rp.wQ20);
+        if (xy[0] !== rp.x0Q20 || xy[1] !== 0) return false;
+      }
+
+      // 3. All 4 seedKind topologies (0: String, 1: 1:2 Sub-Rotor, 2: Skin, 3: Word_239 Plate) produce distinct audio + Galois trace L+R == 2*tap3
+      var strEv = renderRosettaSeedEventInt24([778, 1167, 1556], 2400, { rsSpec: RS1_PRESETS[0].spec });
+      var subEv = renderRosettaSeedEventInt24([778], 1200, { rsSpec: { seedKind: 1, hyperVoicing: 0, snapBloom: 2, l12DriveBand: 1, resonatorBody: 1, galoisStereo: 1 } });
+      var dry0Ev = renderRosettaSeedEventInt24([778], 1200, { rsSpec: { seedKind: 0, hyperVoicing: 0, snapBloom: 2, l12DriveBand: 1, resonatorBody: 1, galoisStereo: 1 } });
+      var sknEv = renderRosettaSeedEventInt24([580], 2400, { rsSpec: RS1_PRESETS[4].spec });
+      var pltEv = renderRosettaSeedEventInt24([3200], 2400, { rsSpec: RS1_PRESETS[5].spec });
+      var subDiff = 0;
+      for (var sd = 0; sd < 1200; sd++) {
+        if (subEv.railA[sd] !== dry0Ev.railA[sd]) subDiff++;
+      }
+      if (subDiff < 100) return false;
+
+      var chStr = processRosettaChain3TapInt24(strEv.railA, strEv.railB, RS1_PRESETS[0].spec);
+      var pkStr = 0, pkSkn = 0, pkPlt = 0;
+      for (var i = 16; i < 2300; i++) {
+        pkStr = Math.max(pkStr, Math.abs(chStr.tap3Pcm[i]));
+        pkSkn = Math.max(pkSkn, Math.abs(sknEv.railA[i]));
+        pkPlt = Math.max(pkPlt, Math.abs(pltEv.railA[i]));
+        if ((chStr.pcmL[i] + chStr.pcmR[i]) !== (2 * chStr.tap3Pcm[i])) return false;
+      }
+
+      // 4. Hot over-scale wide-stereo stress proof: |a| + |b*sqrt(2)| > 8388607 preserves L + R === 2 * tap3
+      var hotA = new Int32Array(256);
+      var hotB = new Int32Array(256);
+      for (var hi = 1; hi < 255; hi++) {
+        hotA[hi] = ((hi & 1) === 0 ? 7400000 : -7400000);
+        hotB[hi] = ((hi & 2) === 0 ? 6200000 : -6200000);
+      }
+      var chHot = processRosettaChain3TapInt24(hotA, hotB, {
+        seedKind: 0, hyperVoicing: 0, snapBloom: 2, l12DriveBand: 3, resonatorBody: 0, galoisStereo: 2
+      });
+      for (var hj = 0; hj < 256; hj++) {
+        if ((chHot.pcmL[hj] + chHot.pcmR[hj]) !== (2 * chHot.tap3Pcm[hj])) return false;
+      }
+      if (pkStr < 250000 || pkStr > 6500000 || pkSkn < 150000 || pkPlt < 80000) return false;
+
+      // 5. Band 0 strict linearity (0 soft-knee above 5,200,000) & Euclidean Phi_s floor remainder (0..1023)
+      if (applyL12FourBandCushionInt24(6400000, 0) !== 6400000) return false;
+      if (applyL12FourBandCushionInt24(-6400000, 0) !== -6400000) return false;
+      var remTest = new Int32Array(1);
+      if (phiCarryDivInto(-500, 1024, remTest, 0) !== -1 || remTest[0] !== 524) return false;
+      var pltHitB = renderRosettaSeedEventInt24([3200], 512, { rsSpec: RS1_PRESETS[5].spec, hitSeed: 99 });
+      var hitDiff = 0;
+      for (var hd = 0; hd < 512; hd++) {
+        if (pltHitB.railA[hd] !== pltEv.railA[hd]) hitDiff++;
+      }
+      if (hitDiff < 64) return false;
+    }}}
+  }
+  SEAL LEN:37697 | CRC16:0x902E | F257:195 | F65537:26100 | ECC62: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
+}

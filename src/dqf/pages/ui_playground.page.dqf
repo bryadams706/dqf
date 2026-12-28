@@ -1,0 +1,34 @@
+-- Declarative 4-Channel Quadrature Studio Page Manifest: UI Playground & Socket Bench
+PAGE app.ui_playground (deck_slot: true, pg1: "PG171BC91D2") {
+  doc {
+    summary: "4-tab Zero-Float CSS Token Tuner, Q64/ECC Widget Bench, 390/768/1380 px Stage Auditor & Isolated SISO Socket."
+  }
+
+  UI_LAYOUT L01_4TAP [5858, 2426, 1005, 711] BG #050912FF FG #E2E8F0FF
+
+  CH_0_BRICKS [
+    "dqf.ui_q64_trig",
+    "dqf.page_cartridge",
+    "dqf.domain_skin",
+    "dqf.wire_ecc",
+    "dqf.sfx_cartridge",
+    "dqf.ambient_loop",
+    "dqf.feedback_seal",
+    "ui.lens"
+  ]
+
+  CH_90_CONTROLLER "../dqf-research/apps/ui_playground/controller.js" {
+    safe_int_bridge: true
+  }
+
+  CH_180_DATA "../dqf-research/apps/ui_playground/data.js"
+
+  CH_270_VIEW "../dqf-research/apps/ui_playground/view.html" {
+    sockets: [
+      { id: "hotSwapSlotA", socketKind: "music_shaper", defaultBrick: "dqf.guitar_arranger" },
+      { id: "hotSwapSlotB", socketKind: "any", defaultBrick: "dqf.page_cartridge" }
+    ],
+    select_domains: []
+  }
+  SEAL LEN:1017 | CRC16:0xA154 | F257:136 | F65537:31040 | ECC62:1RTD4IFeQBzY6kdGCT0JlG7V4uNEyp9de3E2H1tCYl3xR9C69Rh55w8eMBr8Fk69to8zsFhZ4xqD97ByT6uo9CeD389AE3jU2xF3jq9vc4NW6Q56xR9XE6xR1K60zi6SI52t49R9hV7uq9pTAqBBCa0Kg4ah1XXDLfA0UFk64h5Fnn8fKBYjAMA24dAqC21P7VD8FT2GP40m2sdBr86sT3Nc4pJFoI3jLBFPDwC0L24vr43A38ZBzLFBP2WW7kMCEO8e8El8Gxi879G5JCzl781DU44Q28FL7GQG2X4Pl3QY6X6DPd9hqE9C7bS2xA1ylBBC6xN2EREcK2BB4Q28FLGQjFrE1gB4Q28FLAKDE9C7bS2xA1ylBBCCEw1htGWd04K1ylBBCBft6ZF2i3E3755X35g9sy74uCLj4MQCtg8YcDUK4w26qdGaI7RtGkdFTbBCRAH99RhCc7Brk2pM76O2kR1yl5Xj8BM1e09mU9AE9sO3NcG5J3lF9wsFca4mv3qI22g52vD1s4xqD97ByT5aZ1xwBe0G5J7Wt3S8EIM4mv3qI22g52vD1s4xqD97ByTCFaAjCDUJ0Ls2iO7pG1Vi6L54Q2A18AaS0scDus6YdFxbBr8AfMDk14Tt13T9ANE7R5yeCMhCBW8FL5Ms3Ey63EAX51UH1ylBIuBvN1A0Bv74m7BgP2AXEb8BPmCVNFvLFyT7HvGW16M4A46CioFvbAf47qB1yl1cA4Q20fs2Tf4JM6m67H642eCNt
+}

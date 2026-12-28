@@ -1,0 +1,35 @@
+-- Declarative 4-Channel Quadrature Studio Page Manifest: Rosetta Transducer & Solver
+PAGE app.rosetta_solver (deck_slot: true, pg1: "PG17821077A") {
+  doc {
+    summary: "5-tab Rosetta Transducer, Blind Riddle Twin Finder, ZLQ-12 Linter, Dual-Thread Problem Solver & 0xDB Agent Ledger."
+  }
+
+  UI_LAYOUT L01_4TAP [5858, 2426, 1005, 711] BG #050912FF FG #E2E8F0FF
+
+  CH_0_BRICKS [
+    "dqf.wire_ecc",
+    "pipe.pair_l02_radix5",
+    "dqf.kinematic_lexicon",
+    "dqf.bare_prose",
+    "dqf.variation_gravity",
+    "dqf.kinematic_twin",
+    "dqf.problem_solver",
+    "dqf.agent_turn",
+    "dqf.feedback_seal",
+    "ui.lens"
+  ]
+
+  CH_90_CONTROLLER "../dqf-research/apps/rosetta_solver/controller.js" {
+    safe_int_bridge: true
+  }
+
+  CH_180_DATA "../dqf-research/apps/rosetta_solver/data.js"
+
+  CH_270_VIEW "../dqf-research/apps/rosetta_solver/view.html" {
+    sockets: [
+      { id: "txVxCartridgeSlot", socketKind: "prose_shaper", defaultBrick: "dqf.variation_gravity" }
+    ],
+    select_domains: []
+  }
+  SEAL LEN:1008 | CRC16:0xE2C4 | F257:250 | F65537:7718 | ECC62:1RTD4IFeQBzY6kdGCT0JlG7V4uNEyp9de3E2H1tCYlFKk8icFCu11q4kVCeg2y8FyG6aF3CV1b0B3I2y867Q9CeD389AE3jU2xF3jq5Op9rYCMy6xR9XE6xR1K60zi6SI45j1Vq8icFCu11q4kVFXo1bNB8RBR8DZ9AEUFGe7DDBgC0CR8kA3m50xWFHo0d58cx2y87VD2VI6XfAloEls2HWCl33Qn33y9RBBXDGDM9zo4GF9lJ0bR2dMCBb4pw63N8wE1iI2OP4RM5dG4MQFLhBaN50Z1ylBBC6Ih2x45b31ylGk8CIs4BrDW6FTpCdv1ylBBC1dB66aBH5DXa93b55X2xgB0f1ZR7VH4Ac4Q28FL4noFtmEpo9PoAGT1ylBBC1dB66aBH53lc3QY6X6DPd7dn6TdFxn0W71ylBBC1UyEau99h3QY6X6DPd0Ux4vf85nDht4Q256ADyyFrV9gt9QkBXbECW5XQ77X4mv3qI22g52vD1sBC8Dj5FxnDMe4gGCnI4txGXT4Q23o76bz1Tk4DMAqTDx2B6f9Qk4tYD8OFup4PpE6jBLUEzw61S1b0B3I2y87Rh1xwBe0G5J7Wt3S8EIM4mv3qI22g52vD1sBC8Dj5Fxn9CO6KUEVTGXT4Q2405Gek8l84Q23Z64Rv7irEPRAf4EwHEI54051uWAsH28M2fV9wIG36FyT7HvGW16M4GVU8srDTM8J6AHX5Wf4Q2B2v2iO7e97Ys2ERFRX82EBrj
+}

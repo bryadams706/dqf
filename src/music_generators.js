@@ -58,6 +58,7 @@
           ]
         },
         specRef: "PROC-AUDIO-STUDIO",
+        rosettaRef: ["KERNEL", "L01", "S17", "S23"],
         guards: [
           "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0 (Worker-safe)",
           "Maintain 4096-state bijection across [24576..28671] and 32/32 MSB-first 1-bit BX1 healing"
@@ -294,6 +295,7 @@
         in: "32-bit Weyl generator seed + BX1 baseline code + section/genre context",
         out: "Deterministic zero-float generator schedules, DX1/FX1 tone morphs, twin-pedal double-kick triplet bursts & chorus cymbal energy layers",
         specRef: "PROC-AUDIO-STUDIO",
+        rosettaRef: ["KERNEL", "L02", "S17", "S38"],
         guards: [
           "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0 (Worker-safe)",
           "Invertible stepRev(stepFwd(seed)) === seed via dqf.prng_weyl across all 32-bit states"

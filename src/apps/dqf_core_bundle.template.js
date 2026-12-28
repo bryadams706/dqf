@@ -34,6 +34,7 @@
 /* @dqf-import src/rosetta_modifiers.js */
 /* @dqf-import src/wasm_dsp_int24.js */
 /* @dqf-import src/music_fourier_synth.js */
+/* @dqf-import src/rosetta_synth.js */
 /* @dqf-import src/music_arrangement.js */
 /* @dqf-import src/music_generators.js */
 /* @dqf-import src/music_interest.js */

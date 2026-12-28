@@ -25,7 +25,7 @@ const CORE_ORDER_FULL = [
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
   "domain_skin.js", "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js",
-  "problem_solver.js", "agent_link.js", "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "music_arrangement.js",
+  "problem_solver.js", "agent_link.js", "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js",
   "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js",
   "music_lattice.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
@@ -112,6 +112,7 @@ function computeGoldenManifest(D) {
   const vxOps = D.bricks["dqf.variation_gravity"].ops;
   const ktOps = D.bricks["dqf.kinematic_twin"].ops;
   const pgOps = D.bricks["dqf.page_cartridge"].ops;
+  const rs1Ops = D.bricks["dqf.rosetta_synth"].ops;
   const sb1Ops = D.bricks["dqf.sieve_kitter"].ops;
   const sfxOps = D.bricks["dqf.sfx_cartridge"].ops;
   const styleBrick = D.bricks["dqf.style_harvester"];
@@ -179,6 +180,7 @@ function computeGoldenManifest(D) {
     VX1_natural_riddle: vxOps.packPatchHex({ freedomLevel: 2, gravityPull: 2, cadenceMode: 1, rubGuard: 2, delayEcho: 1, limiterLook: 1 }),
     KT1_classic_twin: ktOps.packPatchHex({ circuit: 6, vessel: 0, castFlag: 1, terminal: 2, genreIdx: 0 }),
     PG1_studio_cockpit: pgOps.packPatchHex({ archetype: 0, cockpitCapIdx: 1, shaperColsIdx: 1, drawerPolicy: 0, feedbackPlacement: 0, mobileStackFirst: 1 }),
+    RS1_hyper_wall_90s: rs1Ops.packPatchHex({ seedKind: 0, hyperVoicing: 0, snapBloom: 2, l12DriveBand: 2, resonatorBody: 1, galoisStereo: 1 }),
     SB1_bench_kitter: sb1Ops.packPatchHex({ sieveMode: 0, unitSystem: 0, preloadBand: 1, kitProfile: 0, tumbleGuard: 1, driveAnchor: 1, recircAuto: 1 }),
     SX1_wire_heal: sfxOps.packPatchHex({ cueId: "wire_heal", tonicIdx: 2, gainIdx: 5 }),
     MX1_harvest_dropd: styleBrick.ops.packStyleHex(styleDesc),

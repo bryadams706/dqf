@@ -1,0 +1,18 @@
+# Vertical-Slice Chamber Proof: b3_stage_box chaining p0_glide (-1) -> unit_u_gear (-1) == POLARITY +1
+BASE dqf.base.b3_stage_box
+  MOUNT_BASE    ROOT
+  RAIL          u27_mul_rail
+  POLARITY      +1
+  ROSETTA       L02
+  DATUM         (54794158, 54794158)
+  LATTICE       1 : 1
+
+  BULKHEAD_IN   in_pin  | Wa: u27, Wb: u27 | POLARITY +1
+  BULKHEAD_OUT  out_pin | Wc: u27, Wd: u27 | POLARITY +1
+
+  REF_ORBIT     b1 = "../orbits/p0_glide.orbit.dqf"
+  REF_ORBIT     b2 = "../orbits/unit_u_gear.orbit.dqf"
+
+  CLAMP_CHAIN   SELF.in_pin -> b1 -> b2 -> SELF.out_pin
+  SEAL LEN:562 | CRC16:0x0104 | F257:192 | F65537:49481 | ECC62:6bEA7M0faAfS6BZFqp52GCUbBHU64Z6SdEWhDGp6U5ElQ9gMC3f2n44IxGBvFhgC3f27W4lq6K29Rj1eBDPdBEg4xt2grC8RGDxFxE38mFg4BnY2IZ3Iw5du4Q24nWGD68bc1NjEL07979L94Q2CrvAmE1nv4Q2FwiAVj0GT6kO4Q2D0Y6eR97EAsZ1dB3FW7V02M9BAn4Q2D37915FpzCif1hmAMtBaF1SL9jsG1fGG4G8x4Sk8u1D1e0W504i8dIBhdCIQ00HAIM9fiG8x7i16yXFWV2xM5ej32k6AuBvoFZNDVa2vA6bW5Sq0KDAOEElQ9D00KD3WPFrVBvoFZNDVa1pb6bW5Sq0KDER65ISFKGB4b6T50aj6AuFfW4mL4Jz2Lv91rBaF0kN07V50e3H8AJn3F8EqlC88Bv4
+END

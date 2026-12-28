@@ -67,7 +67,7 @@
         i32_const: 0x41, i64_const: 0x42,
         i32_lt_s: 0x48, i32_gt_s: 0x4a, i32_ge_s: 0x4e, i64_lt_s: 0x53,
         i32_add: 0x6a, i32_sub: 0x6b, i32_mul: 0x6c, i32_div_s: 0x6d, i32_and: 0x71, i32_shl: 0x74,
-        i64_add: 0x7c, i64_sub: 0x7d, i64_mul: 0x7e, i64_div_s: 0x7f,
+        i64_add: 0x7c, i64_sub: 0x7d, i64_mul: 0x7e, i64_div_s: 0x7f, i64_shr_u: 0x88,
         i32_wrap_i64: 0xa7, i64_extend_i32_s: 0xac
       };
 
@@ -151,7 +151,7 @@
       var f1 = [
         OP.get, 2, OP.set, 6,
         OP.get, 2, OP.set, 8,
-        OP.i64_const].concat(slebWasm(1073741823), [OP.i64_const, 30, OP.i64_mul, OP.set, 11,
+        OP.i64_const].concat(slebWasm(1073741824), [OP.i64_const].concat(slebWasm(1073741824), [OP.i64_mul, OP.set, 11,
         OP.block, 0x40, OP.loop, 0x40,
           OP.get, 6, OP.get, 3, OP.i32_gt_s, OP.br_if, 1,
           OP.i64_const, 0, OP.set, 10,
@@ -179,8 +179,9 @@
         OP.end, OP.end,
         OP.get, 5, OP.get, 8, OP.i32_store, 2, 0,
         OP.get, 5, OP.i32_const, 4, OP.i32_add, OP.get, 11, OP.i32_wrap_i64, OP.i32_store, 2, 0,
+        OP.get, 5, OP.i32_const, 8, OP.i32_add, OP.get, 11, OP.i64_const, 32, OP.i64_shr_u, OP.i32_wrap_i64, OP.i32_store, 2, 0,
         OP.get, 8
-      ]);
+      ]));
 
       // Func 2: hadamard4(c0P:0, c1P:1, c2P:2, c3P:3, count:4, gainQ10:5) -> ()
       // Orthogonal 4x4 Hadamard step: s01 = x0+x1, d01 = x0-x1, s23 = x2+x3, d23 = x2-x3
@@ -339,7 +340,9 @@
       var mem32 = wasmState.i32;
       for (var i = 0; i < copyLen; i++) mem32[256 + i] = samples[i] | 0;
       var bestLag = wasmState.exports.amdfI64(256 << 2, winLen, minLag, maxLag, stride, 0) | 0;
-      return { bestLag: bestLag, minDiff: cleanZero(mem32[1]) };
+      var loU32 = mem32[1] >>> 0;
+      var hi21 = mem32[2] & 2097151;
+      return { bestLag: bestLag, minDiff: cleanZero(hi21 * 4294967296 + loU32) };
     }
 
     function hadamardFdn4BlockJs(c0, c1, c2, c3, countIn, gainQ10In) {
@@ -457,6 +460,16 @@
             var amW = amdfPitchPeriodI64(pWave, 900, 60, 500, 3, false);
             var amJ = amdfPitchPeriodJs(pWave, 900, 60, 500, 3);
             if (amW.bestLag !== 326 || amW.bestLag !== amJ.bestLag || amW.minDiff !== amJ.minDiff) return false;
+            // Verify >31-bit full-scale int24 AMDF accumulator parity (minDiff > 2^31 - 1, CLASS-01/10)
+            var fullWave = new Int32Array(1024);
+            var rngFull = 2654435769;
+            for (var fi = 0; fi < 1024; fi++) {
+              rngFull = (Math.imul(rngFull, 1664525) + 1013904223) >>> 0;
+              fullWave[fi] = ((rngFull & 16777215) - 8388608);
+            }
+            var fwW = amdfPitchPeriodI64(fullWave, 512, 40, 140, 1, false);
+            var fwJ = amdfPitchPeriodJs(fullWave, 512, 40, 140, 1);
+            if (fwW.bestLag !== fwJ.bestLag || fwW.minDiff !== fwJ.minDiff || fwW.minDiff <= 2147483647) return false;
             // Verify 4x4 Hadamard FDN Wasm vs JS parity & self-inverse property (H4 * H4 == I at gainQ10=1024)
             var h0W = new Int32Array([4000, -1200]), h1W = new Int32Array([2000, 3600]), h2W = new Int32Array([-800, 400]), h3W = new Int32Array([1200, -2000]);
             var h0J = new Int32Array(h0W), h1J = new Int32Array(h1W), h2J = new Int32Array(h2W), h3J = new Int32Array(h3W);

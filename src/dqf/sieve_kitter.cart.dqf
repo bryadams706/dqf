@@ -1,0 +1,812 @@
+-- ============================================================================
+-- src/dqf/sieve_kitter.cart.dqf — Tier-4 Keyed Cartridge (SB1 • 106496..110591)
+-- 4-Tier Lineage: s20_damper.orbit.dqf -> sieve_s20_cell.mod.dqf
+--                 -> sb1_conveyor_chamber.base.dqf -> sieve_kitter.cart.dqf
+-- USPTO Provisional 64/109,394 & 64/228,166.
+-- ============================================================================
+
+CARTRIDGE dqf.sieve_kitter (
+  layer: 1,
+  kind: "codec",
+  socket: "sieve_kitter",
+  pack: "layout",
+  out: "src/sieve_kitter.js",
+  installer: "install_sieve_kitter",
+  requires: ["z2.p0_quadrature"],
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  rosetta: ["KERNEL", "L01", "L02", "L04", "L12_EXT_4BAND", "S08", "S20", "S28", "S32", "S38"]
+) {
+  doc {
+    summary: "SB1 (106496..110591) 4-tier unsigned-rail [S20]+[S38] reversible 2-port & [S32] 4-port parity sieve, reverse Becklin ($) BOM project kitter, F_11 d_min=2 chiral 4-band tool codec, and [S08]/[S38] geometry classifier.",
+    in: "12-bit SB1 spec/code, [1..65535] mixed item stream, BOM tool list, 4-band F_11 observation, or (a, b) tool geometry",
+    out: "Chiral16-healed SB1 code, sorted even/odd Becklin ($) bins on enclosed Uint32Array u27_mul_rail bus, dispensed BOM tray + pulledSlots delta, orientation/erasure-healed tool ID, or Zone-II' tumble audit",
+    guards: [
+      "Execute [S20]+[S38] parity stepping across the enclosed Uint32Array u27_mul_rail b3 chamber (R = 54,794,158, 0..109,588,316, FUSE = 0xFFFFFFFF -> outer RangeError) with 8-tick (860928, -608768) sliding cancellation and 0 route-bitmask arrays.",
+      "Normalize Line-4 Pell (665857, 470832) preload against primary real rail 10,362,900 so [L12_EXT_4BAND] Bands 0..3 (2426/3431/4142 bps) are 100% reachable.",
+      "Preserve exact LIFO parity stack across dispenseBomKit <-> restockBomKit via compact $ becklin pulledSlots index deltas (0 state snapshots, CLASS-21).",
+      "Restrict F_11 free-roll 180-deg flip acceptance (driveAnchor === 0) to b2 in {4..10} (d_min == 2) so single-band grease smudges never false-flip.",
+      "Enforce strict DQF.assertOrbitalPort RangeError/TypeError boundaries across all SB1 operational ports and XX1 keyways (CLASS-35/39)."
+    ]
+  }
+
+  MOUNT_BASE conveyor = "./bases/sb1_conveyor_chamber.base.dqf";
+  UI_LAYOUT L01_4TAP [5858, 2426, 1005, 711] BG #050912FF FG #E2E8F0FF
+
+  # lattice SB1 keyway(106496..110591, mask: 54917) {
+    / sieveMode   : u2 = 0 "Sieve Mode" options: [[0, "0: 2-Port Parity Split"], [1, "1: F_11 Chiral Band Scan"], [2, "2: Reverse BOM Kitter"], [3, "3: L02 Scale+Shape Sieve"]]
+    / unitSystem  : u2 = 0 "Unit Mode (b3)" options: [[0, "0: Metric Whole mm"], [1, "1: Metric Tenth mm"], [2, "2: SAE 1/16 in"], [3, "3: SAE 1/32 in"]]
+    / preloadBand : u2 = 1 "Target L12 Band" options: [[0, "0: Laminar (<2426 bps)"], [1, "1: Squeeze Float (<3431 bps)"], [2, "2: Polarized (<4142 bps)"], [3, "3: Tick-3 Breaker (>=4142)"]]
+    / kitProfile  : u3 = 0 "BOM Kit Tray"
+    / tumbleGuard : u1 = 1 "Zone-II' V-Track" options: [[0, "0: Bypass"], [1, "1: Guard 1D <= L < 2D"]]
+    / driveAnchor : u1 = 1 "2x Drive Anchor" options: [[0, "0: Free-Roll 180-Deg Flip"], [1, "1: Upright 2x Band Locked"]]
+    / recircAuto  : u1 = 1 "4142 Recirculate" options: [[0, "0: Hold Gate"], [1, "1: Auto-Bypass Return"]]
+
+    @ preset metric_sae_bench_kitter "Metric + SAE 2-Port Bench Kitter" {
+      sieveMode: 0, unitSystem: 0, preloadBand: 1, kitProfile: 0, tumbleGuard: 1, driveAnchor: 1, recircAuto: 1
+    }
+    @ preset free_roll_socket_sorter "Free-Roll 180-Deg Chiral Socket Sorter" {
+      sieveMode: 1, unitSystem: 0, preloadBand: 1, kitProfile: 2, tumbleGuard: 1, driveAnchor: 0, recircAuto: 1
+    }
+    @ preset bom_project_dispense "Reverse Becklin ($) BOM Tray Dispenser" {
+      sieveMode: 2, unitSystem: 2, preloadBand: 0, kitProfile: 4, tumbleGuard: 1, driveAnchor: 1, recircAuto: 1
+    }
+    @ preset high_throughput_bowl "L12 4-Band Recirculating Bowl Sieve" {
+      sieveMode: 3, unitSystem: 1, preloadBand: 2, kitProfile: 6, tumbleGuard: 1, driveAnchor: 0, recircAuto: 1
+    }
+  }
+
+  -- Bound upstream SISO ports & Rosetta.txt algebraic clauses
+  / wedge l02Port = bind("dqf.l02_tape")
+  / wedge s20Port = bind("dqf.s20_damper")
+  / wedge rKernel = rosetta_bind(KERNEL.Ceilings53)
+  / wedge rL01    = rosetta_bind(L01.Unity4)
+  / wedge rL04    = rosetta_bind(L04.Sqrt_Pell_665857)
+  / wedge rL12    = rosetta_bind(L12_EXT_4BAND.T_k)
+  / wedge rS20    = rosetta_bind(S20.Window8_Cancel)
+  / wedge rS32    = rosetta_bind(S32.C_stem)
+
+  -- Bounded integer constants & exported domain tables
+  ^ incline INT24_MAX : int[1..8388607] = 8388607
+  ^ incline F11_PALETTE_NAMES : strList (export: true) = [
+    "Black", "Brown", "Red", "Orange", "Yellow", "Green", "Blue", "Violet", "Slate", "White", "Cyan"
+  ]
+  ^ incline UNIT_MODE_LABELS : strList (export: true) = [
+    "Metric_mm", "Metric_tenth_mm", "SAE_16th_in", "SAE_32nd_in"
+  ]
+
+  -- Typed SISO Orbital Port Schemas (`DQF.assertOrbitalPort`)
+  ~ spectrum SIEVE_SPLIT_IN_SCHEMA (tag: "SIEVE_SPLIT_IN") {
+    dcA     : int[-8388607..8388607] (required),
+    dcB     : int[-8388607..8388607] (required),
+    itemVal : int[1..65535] (required),
+    evenBin : intVec[0..4096] (required),
+    oddBin  : intVec[0..4096] (required)
+  }
+
+  ~ spectrum SIEVE_SPLIT_OUT_SCHEMA (tag: "SIEVE_SPLIT_OUT") {
+    dcA                  : int[-8388607..8388607] (required),
+    dcB                  : int[-8388607..8388607] (required),
+    preloadBps           : int[0..10000] (optional),
+    band                 : int[0..3] (optional),
+    routedPort           : int[0..1] (optional),
+    $ becklin evictedAmp : int[0..20] (optional),
+    evenBin              : intVec[0..4096] (required),
+    oddBin               : intVec[0..4096] (required)
+  }
+
+  ~ spectrum STREAM_SPLIT_SCHEMA (tag: "SIEVE_STREAM_IN") {
+    items : intVec[0..4096] (required)
+  }
+
+  ~ spectrum STREAM_REJOIN_SCHEMA (tag: "SIEVE_STREAM_SPLIT") {
+    evenBin      : intVec[0..4096] (required),
+    oddBin       : intVec[0..4096] (required),
+    dcFramesFlat : intVec[0..1024](strideMod: 2) (required),
+    totalCount   : int[0..4096] (required)
+  }
+
+  ~ spectrum BOM_DISPENSE_SCHEMA (tag: "BOM_KIT_CMD") {
+    evenBin       : intVec[0..4096] (required),
+    oddBin        : intVec[0..4096] (required),
+    requiredItems : intVec[0..1024] (required)
+  }
+
+  ~ spectrum BOM_RESTOCK_SCHEMA (tag: "BOM_KIT_TRAY") {
+    kitTray               : intVec[0..1024] (required),
+    $ becklin pulledSlots : intVec[0..1024] (optional),
+    missingItems          : intVec[0..1024] (optional),
+    evenBinRem            : intVec[0..4096] (required),
+    oddBinRem             : intVec[0..4096] (required),
+    kitComplete           : int[0..1] (optional),
+    conservedTotal        : int[0..8192] (optional)
+  }
+
+  ~ spectrum TOOL_BAND_SPEC_SCHEMA (tag: "TOOL_BAND_SPEC") {
+    b1 : int[0..10] (required),
+    b2 : int[0..10] (required),
+    b3 : int[0..3] (required)
+  }
+
+  ~ spectrum TOOL_BAND_OBS_SCHEMA (tag: "TOOL_BAND_OBS") {
+    bands4      : intVec[4..4] (required),
+    driveAnchor : int[0..1] (optional)
+  }
+
+  ~ spectrum GEOM_PAIR_SCHEMA (tag: "GEOM_PAIR_IN") {
+    a : int[-94906265..94906265] (required),
+    b : int[-67108863..67108863] (required)
+  }
+
+  ~ spectrum TUMBLE_SCHEMA (tag: "TUMBLE_DIM_IN") {
+    lengthMm10 : int[1..100000] (required),
+    diamMm10   : int[1..100000] (required)
+  }
+
+  ~ spectrum FEED_BAND_SCHEMA (tag: "FEED_LOAD_IN") {
+    loadBps : int[0..10000] (required)
+  }
+
+  ~ spectrum S32_CARRY_SCHEMA (tag: "S32_CARRY_IN") {
+    s1 : int[0..1] (required),
+    s2 : int[0..1] (required),
+    r2 : int[0..1] (required)
+  }
+
+  > gradient itemToParityAmp20 (inParam: "itemVal", role: "reversible_fwd", export: false) {
+    = MESH {{{
+      return cleanZero(((itemVal - 1) % 20) + 1);
+    }}}
+  }
+
+  > gradient computeLine4PreloadBps (params: ["dcA", "dcB"], role: "diverge_view", export: true) {
+    | interface {{{
+      var a = assertSafeNonNegZeroInt(dcA, "dqf.sieve_kitter.computeLine4PreloadBps.dcA");
+      var b = assertSafeNonNegZeroInt(dcB, "dqf.sieve_kitter.computeLine4PreloadBps.dcB");
+      var realScaled = Math.abs(ROSETTA_L04_PELL_A * a + ROSETTA_L04_TWO_PELL_B * b);
+      var bps = Math.trunc((realScaled * ROSETTA_L12_BAND2_BPS) / ROSETTA_L04_REF_REAL_8X20);
+      return bps > 10000 ? 10000 : cleanZero(bps);
+    }}}
+  }
+
+  -- Single-tick bidirectional [S20]+[S38] splitter stepping across the enclosed Uint32Array u27_mul_rail `conveyor` chamber
+  > gradient stepSieveSplitFwd (inParam: "frameIn", schema: "SIEVE_SPLIT_IN_SCHEMA", tag: "SIEVE_SPLIT_IN", role: "reversible_fwd", export: true) {
+    = MESH {{{
+      var evenIn = copyIntArray(frameIn.evenBin);
+      var oddIn = copyIntArray(frameIn.oddBin);
+      var evenOut = evenIn.slice();
+      var oddOut = oddIn.slice();
+      var itemVal = frameIn.itemVal;
+      var isOdd = (itemVal & 1) !== 0 ? 1 : 0;
+      if (isOdd === 1) oddOut.push(itemVal);
+      else evenOut.push(itemVal);
+      var amp = itemToParityAmp20(itemVal);
+    }}}
+    + TORQUE {{{
+      var chNext = chamber_conveyor.stepSignedFwd([frameIn.dcA, frameIn.dcB, amp]);
+      var nextA = chNext[0];
+      var nextB = chNext[1];
+    }}}
+    $ becklin {{{
+      var evictedAmp = 0;
+    }}}
+    ? DAMPER {{{
+      if ((evenIn.length + oddIn.length) >= 8) {
+        var eTmp = evenIn.slice();
+        var oTmp = oddIn.slice();
+        var curA = frameIn.dcA;
+        var curB = frameIn.dcB;
+        var oldestU = 0;
+        var validWindow = true;
+        for (var s = 0; s < 8; s++) {
+          var pullOdd = (curA & 1) !== 0;
+          if (pullOdd) {
+            if (oTmp.length === 0) { validWindow = false; break; }
+            oldestU = itemToParityAmp20(oTmp.pop());
+          } else {
+            if (eTmp.length === 0) { validWindow = false; break; }
+            oldestU = itemToParityAmp20(eTmp.pop());
+          }
+          var pStep = chamber_conveyor.stepSignedRev([curA, curB, oldestU]);
+          curA = pStep[0];
+          curB = pStep[1];
+        }
+        if (validWindow && curA === 0 && curB === 0 && oldestU > 0) {
+          evictedAmp = oldestU;
+          nextA = cleanZero(nextA - ROSETTA_S20_CANCEL8_A * evictedAmp);
+          nextB = cleanZero(nextB - ROSETTA_S20_CANCEL8_B * evictedAmp);
+        }
+      }
+      if (Math.abs(nextA) > INT24_MAX || Math.abs(nextB) > INT24_MAX) {
+        throw new RangeError("dqf.sieve_kitter: S20 int24 register ceiling exceeded on ungrounded arbitrary DC state.");
+      }
+      var preloadBps = computeLine4PreloadBps(nextA, nextB);
+      var outFrame = {
+        frameTag: "SIEVE_SPLIT_OUT",
+        dcA: nextA,
+        dcB: nextB,
+        preloadBps: preloadBps,
+        band: classifyPreloadBand4(preloadBps),
+        routedPort: isOdd,
+        evenBin: evenOut,
+        oddBin: oddOut
+      };
+      if (evictedAmp > 0) {
+        outFrame.evictedAmp = cleanZero(evictedAmp);
+      }
+      return outFrame;
+    }}}
+  }
+
+  > gradient stepSieveSplitRev (inParam: "frameOut", schema: "SIEVE_SPLIT_OUT_SCHEMA", tag: "SIEVE_SPLIT_OUT", role: "reversible_rev", export: true) {
+    = MESH {{{
+      var evenPrev = copyIntArray(frameOut.evenBin);
+      var oddPrev = copyIntArray(frameOut.oddBin);
+      var evAmp = frameOut.evictedAmp !== undefined ? frameOut.evictedAmp : 0;
+      var workA = cleanZero(frameOut.dcA + ROSETTA_S20_CANCEL8_A * evAmp);
+      var workB = cleanZero(frameOut.dcB + ROSETTA_S20_CANCEL8_B * evAmp);
+      var pullOdd = (workA & 1) !== 0 ? 1 : 0;
+      var itemVal = 0;
+    }}}
+    | interface {{{
+      if (pullOdd === 1) {
+        if (oddPrev.length === 0) {
+          throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: oddBin empty on odd dcA parity.");
+        }
+        itemVal = oddPrev.pop();
+        if ((itemVal & 1) === 0) {
+          throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: corrupted even item inside oddBin.");
+        }
+      } else {
+        if (evenPrev.length === 0) {
+          throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: evenBin empty on even dcA parity.");
+        }
+        itemVal = evenPrev.pop();
+        if ((itemVal & 1) !== 0) {
+          throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: corrupted odd item inside evenBin.");
+        }
+      }
+    }}}
+    + TORQUE {{{
+      var amp = itemToParityAmp20(itemVal);
+      var chPrev = chamber_conveyor.stepSignedRev([workA, workB, amp]);
+      return {
+        frameTag: "SIEVE_SPLIT_IN",
+        dcA: chPrev[0],
+        dcB: chPrev[1],
+        itemVal: cleanZero(itemVal),
+        evenBin: evenPrev,
+        oddBin: oddPrev
+      };
+    }}}
+  }
+
+  > gradient splitStreamZeroMask (inParam: "cmdIn", schema: "STREAM_SPLIT_SCHEMA", tag: "SIEVE_STREAM_IN", role: "reversible_fwd", export: true) {
+    + TORQUE {{{
+      var items = copyIntArray(cmdIn.items);
+      var evenBin = [];
+      var oddBin = [];
+      var dcFramesFlat = [];
+      var n = items.length;
+      var idx = 0;
+      var peakPreloadBps = 0;
+      while (idx < n) {
+        var winEnd = Math.min(n, idx + 8);
+        var dcA = 0;
+        var dcB = 0;
+        for (var k = idx; k < winEnd; k++) {
+          var v = items[k];
+          if (v < 1 || v > 65535) {
+            throw new RangeError("dqf.sieve_kitter.splitStreamZeroMask: item " + v + " outside [1..65535] (CLASS-39).");
+          }
+          if ((v & 1) !== 0) oddBin.push(v);
+          else evenBin.push(v);
+          var chOut = chamber_conveyor.stepSignedFwd([dcA, dcB, itemToParityAmp20(v)]);
+          dcA = chOut[0];
+          dcB = chOut[1];
+          var pBps = computeLine4PreloadBps(dcA, dcB);
+          if (pBps > peakPreloadBps) peakPreloadBps = pBps;
+        }
+        dcFramesFlat.push(dcA, dcB);
+        idx = winEnd;
+      }
+      return {
+        frameTag: "SIEVE_STREAM_SPLIT",
+        evenBin: evenBin,
+        oddBin: oddBin,
+        dcFramesFlat: dcFramesFlat,
+        totalCount: cleanZero(n),
+        peakPreloadBps: cleanZero(peakPreloadBps),
+        peakBand: classifyPreloadBand4(peakPreloadBps)
+      };
+    }}}
+  }
+
+  > gradient rejoinStreamZeroMask (inParam: "splitIn", role: "reversible_rev", export: true) {
+    | interface {{{
+      var probe = {
+        evenBin: splitIn && splitIn.evenBin,
+        oddBin: splitIn && splitIn.oddBin,
+        dcFramesFlat: splitIn && splitIn.dcFramesFlat,
+        totalCount: splitIn && splitIn.totalCount
+      };
+      if (splitIn && splitIn.frameTag !== undefined) probe.frameTag = splitIn.frameTag;
+      assertOrbitalPort("dqf.sieve_kitter", probe, "SIEVE_STREAM_SPLIT", STREAM_REJOIN_SCHEMA);
+      var evenStack = copyIntArray(probe.evenBin);
+      var oddStack = copyIntArray(probe.oddBin);
+      var dcFlat = copyIntArray(probe.dcFramesFlat);
+      var total = probe.totalCount;
+      if (evenStack.length + oddStack.length !== total) {
+        throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: bin count sum !== totalCount.");
+      }
+      var expectedWins = total === 0 ? 0 : Math.trunc((total + 7) / 8);
+      if (dcFlat.length !== expectedWins * 2) {
+        throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: dcFramesFlat length mismatch.");
+      }
+    }}}
+    + TORQUE {{{
+      var out = new Array(total);
+      for (var w = expectedWins - 1; w >= 0; w--) {
+        var winStart = w * 8;
+        var winEnd = Math.min(total, winStart + 8);
+        var dcA = dcFlat[w * 2];
+        var dcB = dcFlat[w * 2 + 1];
+        for (var pos = winEnd - 1; pos >= winStart; pos--) {
+          var isOdd = (dcA & 1) !== 0;
+          var val = 0;
+          if (isOdd) {
+            if (oddStack.length === 0) throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: oddBin underflow.");
+            val = oddStack.pop();
+          } else {
+            if (evenStack.length === 0) throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: evenBin underflow.");
+            val = evenStack.pop();
+          }
+          out[pos] = cleanZero(val);
+          var prevCh = chamber_conveyor.stepSignedRev([dcA, dcB, itemToParityAmp20(val)]);
+          dcA = prevCh[0];
+          dcB = prevCh[1];
+        }
+        if (dcA !== 0 || dcB !== 0) {
+          throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: S38 window did not ground to #@(0,0).");
+        }
+      }
+      return { frameTag: "SIEVE_STREAM_IN", items: out };
+    }}}
+  }
+
+  > gradient dispenseBomKit (inParam: "cmdIn", schema: "BOM_DISPENSE_SCHEMA", tag: "BOM_KIT_CMD", role: "reversible_fwd", export: true) {
+    $ becklin {{{
+      var evenPool = copyIntArray(cmdIn.evenBin);
+      var oddPool = copyIntArray(cmdIn.oddBin);
+      var reqs = copyIntArray(cmdIn.requiredItems);
+      var totalBefore = evenPool.length + oddPool.length;
+      var kitTray = [];
+      var pulledSlots = [];
+      var missingItems = [];
+    }}}
+    % LEVER {{{
+      for (var i = 0; i < reqs.length; i++) {
+        var reqId = reqs[i];
+        if (reqId < 1 || reqId > 65535) {
+          throw new RangeError("dqf.sieve_kitter.dispenseBomKit: required item " + reqId + " outside [1..65535] (CLASS-39).");
+        }
+        var targetBin = (reqId & 1) !== 0 ? oddPool : evenPool;
+        var hitIdx = targetBin.indexOf(reqId);
+        if (hitIdx >= 0) {
+          kitTray.push(targetBin[hitIdx]);
+          pulledSlots.push(hitIdx);
+          targetBin.splice(hitIdx, 1);
+        } else {
+          missingItems.push(reqId);
+        }
+      }
+      return {
+        frameTag: "BOM_KIT_TRAY",
+        kitTray: kitTray,
+        pulledSlots: pulledSlots,
+        missingItems: missingItems,
+        evenBinRem: evenPool,
+        oddBinRem: oddPool,
+        kitComplete: missingItems.length === 0 ? 1 : 0,
+        conservedTotal: cleanZero(totalBefore)
+      };
+    }}}
+  }
+
+  > gradient restockBomKit (inParam: "trayIn", schema: "BOM_RESTOCK_SCHEMA", tag: "BOM_KIT_TRAY", role: "reversible_rev", export: true) {
+    $ becklin {{{
+      var evenOut = copyIntArray(trayIn.evenBinRem);
+      var oddOut = copyIntArray(trayIn.oddBinRem);
+      var kit = copyIntArray(trayIn.kitTray);
+      var slots = Array.isArray(trayIn.pulledSlots) ? copyIntArray(trayIn.pulledSlots) : null;
+      if (slots !== null && slots.length !== kit.length) {
+        throw new RangeError("dqf.sieve_kitter.restockBomKit: pulledSlots length mismatch (CLASS-39).");
+      }
+    }}}
+    % LEVER {{{
+      if (slots !== null) {
+        for (var r = kit.length - 1; r >= 0; r--) {
+          var tid = kit[r];
+          if (tid < 1 || tid > 65535) {
+            throw new RangeError("dqf.sieve_kitter.restockBomKit: tray item " + tid + " outside [1..65535] (CLASS-39).");
+          }
+          var dstBin = (tid & 1) !== 0 ? oddOut : evenOut;
+          var insIdx = slots[r];
+          if (insIdx < 0 || insIdx > dstBin.length) {
+            throw new RangeError("dqf.sieve_kitter.restockBomKit: pulledSlots index " + insIdx + " out of bounds.");
+          }
+          dstBin.splice(insIdx, 0, tid);
+        }
+      } else {
+        for (var i = 0; i < kit.length; i++) {
+          var tid2 = kit[i];
+          if (tid2 < 1 || tid2 > 65535) {
+            throw new RangeError("dqf.sieve_kitter.restockBomKit: tray item " + tid2 + " outside [1..65535] (CLASS-39).");
+          }
+          if ((tid2 & 1) !== 0) oddOut.push(tid2);
+          else evenOut.push(tid2);
+        }
+      }
+      return {
+        frameTag: "BOM_RESTOCK_OUT",
+        evenBin: evenOut,
+        oddBin: oddOut,
+        restockedCount: cleanZero(kit.length),
+        totalItems: cleanZero(evenOut.length + oddOut.length)
+      };
+    }}}
+  }
+
+  > gradient computeF11CheckBand (params: ["b1", "b2", "b3"], role: "bijective_codec", export: false) {
+    % LEVER {{{
+      return cleanZero((b1 + 5 * b2 + 6 * b3 + 1) % 11);
+    }}}
+  }
+
+  > gradient encodeToolBands4 (inParam: "specIn", schema: "TOOL_BAND_SPEC_SCHEMA", tag: "TOOL_BAND_SPEC", role: "bijective_codec", export: true) {
+    % LEVER {{{
+      var b1 = specIn.b1;
+      var b2 = specIn.b2;
+      var b3 = specIn.b3;
+      var c = computeF11CheckBand(b1, b2, b3);
+      var sizeVal = b1 * 11 + b2;
+      return {
+        frameTag: "TOOL_BAND_CODE",
+        bands4: [b1, b2, b3, c],
+        colors4: [F11_PALETTE_NAMES[b1], F11_PALETTE_NAMES[b2], F11_PALETTE_NAMES[b3], F11_PALETTE_NAMES[c]],
+        sizeIndex: cleanZero(sizeVal),
+        unitSystem: cleanZero(b3),
+        unitLabel: UNIT_MODE_LABELS[b3],
+        freeRollSafe: b2 >= 4 ? 1 : 0
+      };
+    }}}
+  }
+
+  > gradient decodeOrHealToolBands4 (inParam: "obsIn", schema: "TOOL_BAND_OBS_SCHEMA", tag: "TOOL_BAND_OBS", role: "bijective_codec", export: true) {
+    | interface {{{
+      var raw4 = copyIntArray(obsIn.bands4);
+      var driveAnchor = obsIn.driveAnchor !== undefined ? obsIn.driveAnchor : 0;
+      var erasureCount = 0;
+      var erasurePos = -1;
+      for (var i = 0; i < 4; i++) {
+        if (raw4[i] < -1 || raw4[i] > 10) {
+          throw new RangeError("dqf.sieve_kitter.decodeOrHealToolBands4: band[" + i + "]=" + raw4[i] + " outside [-1..10] (CLASS-39).");
+        }
+        if (raw4[i] === -1) {
+          erasureCount++;
+          erasurePos = i;
+        }
+      }
+      if (erasureCount > 1) {
+        return { ok: 0, status: "MULTI_ERASURE_REJECT", bands4: raw4, orientation: 0, healedBand: -1, syndrome: -1 };
+      }
+    }}}
+    ? DAMPER {{{
+      if (erasureCount === 1) {
+        var h4 = raw4.slice();
+        if (erasurePos === 3) {
+          h4[3] = computeF11CheckBand(h4[0], h4[1], h4[2]);
+        } else if (erasurePos === 0) {
+          h4[0] = ((h4[3] - 5 * h4[1] - 6 * h4[2] - 1) % 11 + 11) % 11;
+        } else if (erasurePos === 1) {
+          var rhs1 = ((h4[3] - h4[0] - 6 * h4[2] - 1) % 11 + 11) % 11;
+          h4[1] = (rhs1 * 9) % 11;
+        } else {
+          var rhs2 = ((h4[3] - h4[0] - 5 * h4[1] - 1) % 11 + 11) % 11;
+          h4[2] = (rhs2 * 2) % 11;
+        }
+        if (h4[2] < 0 || h4[2] > 3) {
+          return { ok: 0, status: "UNIT_DOMAIN_FAULT", bands4: h4, orientation: 0, healedBand: erasurePos, syndrome: -1 };
+        }
+        return {
+          ok: 1,
+          status: "HEALED_1BAND_ERASURE",
+          bands4: h4,
+          b1: h4[0],
+          b2: h4[1],
+          b3: h4[2],
+          checkBand: h4[3],
+          sizeIndex: cleanZero(h4[0] * 11 + h4[1]),
+          orientation: 1,
+          flipped180: 0,
+          healedBand: erasurePos,
+          syndrome: 0
+        };
+      }
+
+      var expC = computeF11CheckBand(raw4[0], raw4[1], raw4[2]);
+      var synd = ((expC - raw4[3]) % 11 + 11) % 11;
+      if (synd === 0 && raw4[2] <= 3) {
+        return {
+          ok: 1,
+          status: "UPRIGHT_VALID",
+          bands4: raw4,
+          b1: raw4[0],
+          b2: raw4[1],
+          b3: raw4[2],
+          checkBand: raw4[3],
+          sizeIndex: cleanZero(raw4[0] * 11 + raw4[1]),
+          orientation: 1,
+          flipped180: 0,
+          healedBand: -1,
+          syndrome: 0
+        };
+      }
+
+      if (driveAnchor === 0 && synd === 2) {
+        var inv4 = [raw4[3], raw4[2], raw4[1], raw4[0]];
+        if (inv4[1] >= 4 && inv4[2] <= 3 && computeF11CheckBand(inv4[0], inv4[1], inv4[2]) === inv4[3]) {
+          return {
+            ok: 1,
+            status: "INVERTED_180_CORRECTED",
+            bands4: inv4,
+            b1: inv4[0],
+            b2: inv4[1],
+            b3: inv4[2],
+            checkBand: inv4[3],
+            sizeIndex: cleanZero(inv4[0] * 11 + inv4[1]),
+            orientation: -1,
+            flipped180: 1,
+            healedBand: -1,
+            syndrome: 2
+          };
+        }
+        if (inv4[1] <= 3 && inv4[2] <= 3) {
+          return {
+            ok: 0,
+            status: "COLOR_SUBSTITUTION_OR_AMBIGUOUS_ANCHOR_REQUIRED",
+            bands4: raw4,
+            orientation: 0,
+            healedBand: -1,
+            syndrome: 2
+          };
+        }
+      }
+
+      return { ok: 0, status: "COLOR_SUBSTITUTION_FAULT", bands4: raw4, orientation: 0, healedBand: -1, syndrome: synd };
+    }}}
+  }
+
+  > gradient routeS32CodonCarry (inParam: "bitsIn", schema: "S32_CARRY_SCHEMA", tag: "S32_CARRY_IN", role: "bijective_codec", export: true) {
+    = MESH {{{
+      var cStem = rosettaCStemCarry(bitsIn.s1, bitsIn.s2, bitsIn.r2);
+      var rumerFlip = rosettaCStemCarry(1 - bitsIn.s1, 1 - bitsIn.s2, 1 - bitsIn.r2);
+      var unitBin4 = ((cStem << 1) | (bitsIn.s1 & 1)) & 3;
+      return {
+        frameTag: "S32_CARRY_OUT",
+        cStem: cStem,
+        rumerFlip: rumerFlip,
+        involutionOk: (rumerFlip === (1 - cStem)) ? 1 : 0,
+        unitBin4: cleanZero(unitBin4),
+        unitLabel: UNIT_MODE_LABELS[unitBin4]
+      };
+    }}}
+  }
+
+  > gradient classifyL02Geometry (inParam: "pairIn", schema: "GEOM_PAIR_SCHEMA", tag: "GEOM_PAIR_IN", role: "diverge_view", export: true) {
+    - DIVERGE {{{
+      var normA = pairIn.a;
+      var normB = pairIn.b;
+      var chiralSign = 1;
+      if (normA < 0 || (normA === 0 && normB < 0)) {
+        normA = -normA;
+        normB = -normB;
+        chiralSign = -1;
+      }
+      var enc = l02Port.ops.encodeFull(normA, normB, false);
+      var leadP0 = 0;
+      for (var i = 0; i < enc.ops.length; i++) {
+        if (enc.ops[i] === 0) leadP0++;
+        else break;
+      }
+      var coreA = Array.isArray(enc.oddCore) ? Number(enc.oddCore[0]) : 0;
+      var coreB = Array.isArray(enc.oddCore) ? Number(enc.oddCore[1]) : 0;
+      var shapeClass = enc.dSnap === 0 ? "GROUND_DATUM" : (enc.dSnap <= 2 ? "SUPERHIGHWAY_FASTENER" : (enc.dSnap <= 4 ? "COMPACT_SOCKET_HEX" : "ELONGATED_WRENCH_SHAFT"));
+      return {
+        frameTag: "GEOM_CLASS_OUT",
+        a: cleanZero(pairIn.a),
+        b: cleanZero(pairIn.b),
+        chiralSign: chiralSign,
+        leadP0: cleanZero(leadP0),
+        crcV2: cleanZero(enc.crcV2),
+        dSnap: cleanZero(enc.dSnap),
+        lRad: cleanZero(enc.lRad),
+        oddCore: [cleanZero(coreA), cleanZero(coreB)],
+        shapeClass: shapeClass
+      };
+    }}}
+  }
+
+  > gradient detectZone2Tumble (inParam: "dimIn", schema: "TUMBLE_SCHEMA", tag: "TUMBLE_DIM_IN", role: "diverge_view", export: true) {
+    - DIVERGE {{{
+      var L = dimIn.lengthMm10;
+      var D = dimIn.diamMm10;
+      var inZone2 = (L >= D && L < 2 * D) ? 1 : 0;
+      var regime = L < D ? "PANCAKE_WASHER_FLAT" : (inZone2 === 1 ? "ZONE_II_STUBBY_TUMBLE" : "AXIAL_STABLE_DEEP");
+      return {
+        frameTag: "TUMBLE_AUDIT_OUT",
+        lengthMm10: L,
+        diamMm10: D,
+        tumbleRisk: inZone2,
+        requireVGrooveTrack: inZone2,
+        regime: regime
+      };
+    }}}
+  }
+
+  > gradient routeL12FeedBand (inParam: "feedIn", schema: "FEED_BAND_SCHEMA", tag: "FEED_LOAD_IN", role: "diverge_view", export: true) {
+    - DIVERGE {{{
+      var bps = feedIn.loadBps;
+      var band = classifyPreloadBand4(bps);
+      var action = band === 0 ? "FULL_FEED_ADVANCE" : (band === 1 ? "SQUEEZE_FLOAT_NOMINAL" : (band === 2 ? "POLARIZED_THROTTLE_50" : "TICK3_BYPASS_RECIRCULATE"));
+      return {
+        frameTag: "FEED_ROUTE_OUT",
+        loadBps: bps,
+        band: band,
+        recirculate: band >= 3 ? 1 : 0,
+        action: action
+      };
+    }}}
+  }
+
+  > gradient runConfiguredSieve (params: ["sb1SpecOrCode", "payloadIn"], role: "diverge_view", export: true) {
+    - DIVERGE {{{
+      var cfg = decodeSB1Strict(encodeSB1Strict(sb1SpecOrCode));
+      if (cfg.sieveMode === 1) {
+        return decodeOrHealToolBands4({
+          bands4: payloadIn && payloadIn.bands4 ? payloadIn.bands4 : [1, 5, cfg.unitSystem, computeF11CheckBand(1, 5, cfg.unitSystem)],
+          driveAnchor: cfg.driveAnchor
+        });
+      }
+      if (cfg.sieveMode === 2) {
+        return dispenseBomKit(payloadIn);
+      }
+      if (cfg.sieveMode === 3) {
+        var geom = classifyL02Geometry(payloadIn && payloadIn.a !== undefined ? payloadIn : { a: 172, b: 120 });
+        var tum = cfg.tumbleGuard === 1
+          ? detectZone2Tumble({ lengthMm10: Math.max(1, Math.abs(geom.a)), diamMm10: Math.max(1, Math.abs(geom.b)) })
+          : null;
+        return { geom: geom, tumble: tum, unitSystem: cfg.unitSystem };
+      }
+      var splitRes = splitStreamZeroMask(payloadIn && payloadIn.items ? payloadIn : { items: [10, 13, 14, 17] });
+      var feed = routeL12FeedBand({ loadBps: splitRes.peakPreloadBps });
+      return {
+        split: splitRes,
+        feed: feed,
+        targetBand: cfg.preloadBand,
+        autoRecirculated: (cfg.recircAuto === 1 && feed.recirculate === 1) ? 1 : 0
+      };
+    }}}
+  }
+
+  ! breaker verify_sb1_rosetta {
+    prove_l12_bands_reachable    : true,
+    prove_s20_sliding_bijection  : 32,
+    prove_chamber_roundtrip_ticks: 1000,
+    prove_f11_free_roll_dmin2    : true,
+    prove_l02_scale_invariance   : true
+
+    runtime_checks {{{
+      // 0. Verify compiled Uint32Array u27_mul_rail chamber matches reference s20Port to 0 LSB & inspectBus() dual readout!
+      var refStep = s20Port.stepFwd({ dc: [19, -13], amp: 11 });
+      var chStep = chamber_conveyor.stepSignedFwd([19, -13, 11]);
+      if (chStep[0] !== refStep.dc[0] || chStep[1] !== refStep.dc[1]) return false;
+      var busSnap = chamber_conveyor.inspectBus();
+      if (busSnap.railR !== 54794158 || busSnap.tripped !== 0 || busSnap.stages[0].delta[0] !== 19) return false;
+
+      // 1. Zero-Bitmask 19-Item Stream Split <-> Rejoin & Primary-Rail Preload Band Reachability
+      var stream19 = [10, 13, 8, 17, 12, 19, 14, 11, 21, 6, 15, 4, 9, 22, 7, 18, 5, 16, 3];
+      var sp = splitStreamZeroMask({ items: stream19 });
+      if (sp.evenBin.length + sp.oddBin.length !== 19 || sp.dcFramesFlat.length !== 6) return false;
+      if (sp.peakPreloadBps <= 0) return false;
+      var rj = rejoinStreamZeroMask(sp);
+      if (!DQF.deepEq(rj.items, stream19)) return false;
+
+      var max8 = splitStreamZeroMask({ items: [20, 20, 20, 20, 20, 20, 20, 20] });
+      if (max8.peakPreloadBps !== 4142 || max8.peakBand !== 3) return false;
+
+      // 2. Continuous 16-Tick Conveyor Rollover & Exact 0-LSB Reverse Rewind to #@(0, 0)
+      var conv = { frameTag: "SIEVE_SPLIT_IN", dcA: 0, dcB: 0, itemVal: 20, evenBin: [], oddBin: [] };
+      var outs = [];
+      for (var t = 0; t < 16; t++) {
+        var stepItem = ((t * 7 + 5) % 20) + 1;
+        var fOut = stepSieveSplitFwd({
+          frameTag: "SIEVE_SPLIT_IN",
+          dcA: conv.dcA,
+          dcB: conv.dcB,
+          itemVal: stepItem,
+          evenBin: conv.evenBin,
+          oddBin: conv.oddBin
+        });
+        outs.push(fOut);
+        conv = fOut;
+      }
+      var revCur = outs[outs.length - 1];
+      for (var rt = outs.length - 1; rt >= 0; rt--) {
+        var stepIn = stepSieveSplitRev({
+          frameTag: "SIEVE_SPLIT_OUT",
+          dcA: revCur.dcA,
+          dcB: revCur.dcB,
+          evictedAmp: outs[rt].evictedAmp || 0,
+          evenBin: revCur.evenBin,
+          oddBin: revCur.oddBin
+        });
+        revCur = stepIn;
+      }
+      if (revCur.dcA !== 0 || revCur.dcB !== 0 || revCur.evenBin.length !== 0 || revCur.oddBin.length !== 0) return false;
+
+      // 3. Closed Multi-Op Loop: splitStreamZeroMask -> dispenseBomKit -> restockBomKit -> rejoinStreamZeroMask === items!
+      var sp4 = splitStreamZeroMask({ items: [10, 14, 13, 17] });
+      var kit4 = dispenseBomKit({ evenBin: sp4.evenBin, oddBin: sp4.oddBin, requiredItems: [10, 13, 99] });
+      if (kit4.kitTray.length !== 2 || kit4.missingItems.length !== 1 || kit4.kitComplete !== 0) return false;
+      var rest4 = restockBomKit(kit4);
+      var rej4 = rejoinStreamZeroMask({
+        evenBin: rest4.evenBin,
+        oddBin: rest4.oddBin,
+        dcFramesFlat: sp4.dcFramesFlat,
+        totalCount: sp4.totalCount
+      });
+      if (!DQF.deepEq(rej4.items, [10, 14, 13, 17])) return false;
+
+      // 4. Exhaustive 484-Tool F_11 Codec: Upright + 1,936 Single Erasures + 308 Free-Roll d_min=2 Flips + 0 Smudge Aliases
+      for (var b1 = 0; b1 < 11; b1++) {
+        for (var b2 = 0; b2 < 11; b2++) {
+          for (var b3 = 0; b3 < 4; b3++) {
+            var enc = encodeToolBands4({ b1: b1, b2: b2, b3: b3 });
+            var cleanDec = decodeOrHealToolBands4({ bands4: enc.bands4, driveAnchor: 0 });
+            if (cleanDec.ok !== 1 || cleanDec.orientation !== 1 || cleanDec.b1 !== b1 || cleanDec.b2 !== b2 || cleanDec.b3 !== b3) return false;
+
+            for (var ep = 0; ep < 4; ep++) {
+              var erased = enc.bands4.slice();
+              erased[ep] = -1;
+              var healed = decodeOrHealToolBands4({ bands4: erased, driveAnchor: 1 });
+              if (healed.ok !== 1 || healed.healedBand !== ep || healed.b1 !== b1 || healed.b2 !== b2 || healed.b3 !== b3) return false;
+            }
+
+            var smudged = [b1, b2, b3, (enc.bands4[3] + 9) % 11];
+            if (decodeOrHealToolBands4({ bands4: smudged, driveAnchor: 0 }).ok !== 0) return false;
+            if (decodeOrHealToolBands4({ bands4: smudged, driveAnchor: 1 }).ok !== 0) return false;
+
+            var flipped = [enc.bands4[3], enc.bands4[2], enc.bands4[1], enc.bands4[0]];
+            var flipDec = decodeOrHealToolBands4({ bands4: flipped, driveAnchor: 0 });
+            if (b2 >= 4) {
+              if (flipDec.ok !== 1 || flipDec.orientation !== -1 || flipDec.flipped180 !== 1 || flipDec.b1 !== b1 || flipDec.b2 !== b2 || flipDec.b3 !== b3) return false;
+            } else {
+              if (flipDec.ok !== 0) return false;
+            }
+          }
+        }
+      }
+
+      // 5. [S08] Sign-Symmetric Scale Invariance, [S32] Rumer Involution & [S38] Zone-II' Tumble
+      var gPos = classifyL02Geometry({ a: 172, b: 120 });
+      var gNeg = classifyL02Geometry({ a: -172, b: -120 });
+      if (gPos.dSnap !== 4 || gNeg.dSnap !== 4 || gPos.leadP0 !== 4 || gPos.lRad !== 13 || gPos.oddCore[0] !== 43 || gNeg.oddCore[0] !== 43) return false;
+      if (routeS32CodonCarry({ s1: 1, s2: 0, r2: 1 }).involutionOk !== 1) return false;
+      if (detectZone2Tumble({ lengthMm10: 140, diamMm10: 100 }).tumbleRisk !== 1) return false;
+      if (routeL12FeedBand({ loadBps: 2450 }).band !== 1 || routeL12FeedBand({ loadBps: 4200 }).recirculate !== 1) return false;
+      if (runConfiguredSieve(SB1_PRESETS[0].spec, { items: [20, 20, 20, 20, 20, 20, 20, 20] }).autoRecirculated !== 1) return false;
+    }}}
+  }
+  SEAL LEN:34111 | CRC16:0x1A44 | F257:9 | F65537:18132 | ECC62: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
+}

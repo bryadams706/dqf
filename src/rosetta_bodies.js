@@ -159,6 +159,7 @@
       voiceCount: { kind: "int", min: 0, max: 12 },
       rootFreqTenths: { kind: "int", min: 200, max: 24000 },
       chordId: { kind: "int", min: 0, max: CHORD_PRESETS.length - 1 },
+      voiceFreqsTenths: { kind: "intVec", minLen: 1, maxLen: 12, elemMin: 200, elemMax: 806400 },
       sampleRate: { kind: "int", min: 8000, max: 192000 },
       rakeSamples: { kind: "int", min: 0, max: 24000 },
       strumDir: { kind: "int", values: [-1, 1] },
@@ -244,12 +245,13 @@
           var pickAir = cmdIn.pickAirGainQ10 === undefined ? 280 : cmdIn.pickAirGainQ10;
           var gainQ10 = cmdIn.gainQ10 === undefined ? ONE_Q10 : cmdIn.gainQ10;
           var saltU32 = cmdIn.saltU32 === undefined ? 2654435769 : ((cmdIn.saltU32 >>> 0) || 2654435769);
+          var hasExplicitFreqs = Array.isArray(cmdIn.voiceFreqsTenths) && cmdIn.voiceFreqsTenths.length > 0;
           var freqs = resolveVoiceFreqsTenths(rootFT, chordId, cmdIn.voiceFreqsTenths, sr);
           var kVoices = freqs.length;
           var railA = new Int32Array(n);
           var railB = new Int32Array(n);
           if (n === 0 || kVoices === 0) {
-            return {
+            var emptyBus = {
               frameTag: "POLY_STRING_BUS",
               railA: railA,
               railB: railB,
@@ -270,6 +272,8 @@
               peakInt24: 0,
               nonlinearCount: 0
             };
+            if (hasExplicitFreqs) emptyBus.voiceFreqsTenths = freqs.slice();
+            return emptyBus;
           }
           // Exact isqrt53 L2 energy pre-scale: 16384 / sqrt(kVoices)
           var sqrtK10 = Math.max(ONE_Q10, z2Ops.isqrt53(kVoices * ONE_Q20));
@@ -317,7 +321,7 @@
           }
           var targetPeak = Math.trunc((NOMINAL_PEAK_24 * gainQ10) / ONE_Q10);
           var peak = normalizeLinearPairToTarget(railA, railB, targetPeak);
-          return {
+          var outBus = {
             frameTag: "POLY_STRING_BUS",
             railA: railA,
             railB: railB,
@@ -338,11 +342,13 @@
             peakInt24: peak,
             nonlinearCount: 0
           };
+          if (hasExplicitFreqs) outBus.voiceFreqsTenths = freqs.slice();
+          return outBus;
         }
         function decodePolyStringDeck(busIn) {
           DQF.assertOrbitalPort("dqf.poly_string_deck", busIn, "POLY_STRING_BUS", SCHEMA_POLY_BUS);
           var n = busIn.railA.length;
-          return {
+          var outCmd = {
             frameTag: "POLY_STRING_CMD",
             rootFreqTenths: busIn.rootFreqTenths === undefined ? 824 : busIn.rootFreqTenths,
             chordId: busIn.chordId === undefined ? 1 : busIn.chordId,
@@ -358,6 +364,10 @@
             gainQ10: busIn.gainQ10 === undefined ? 1024 : busIn.gainQ10,
             saltU32: busIn.saltU32 === undefined ? 2654435769 : busIn.saltU32
           };
+          if (Array.isArray(busIn.voiceFreqsTenths) && busIn.voiceFreqsTenths.length > 0) {
+            outCmd.voiceFreqsTenths = busIn.voiceFreqsTenths.slice();
+          }
+          return outCmd;
         }
         function verifyPolyStringDeck() {
           // 6-voice Add9 chord with 336-sample (7 ms) strum rake
