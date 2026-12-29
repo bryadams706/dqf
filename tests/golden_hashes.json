@@ -58,8 +58,8 @@
     "pcm_b20_cymbal_16": {
       "frames": 66240,
       "peak": 4800000,
-      "hostFp": "48000:66240:48750:5",
-      "exactLsbFnv32": "0xC33EB8E0"
+      "hostFp": "48000:66240:43641:221",
+      "exactLsbFnv32": "0x6F4DF9EC"
     },
     "pcm_sfx_wire_heal": {
       "frames": 11040,
@@ -72,9 +72,9 @@
       "z12Fnv32": "0xA10589D0",
       "audio": {
         "frames": 645600,
-        "peak": 6543101,
-        "hostFp": "48000:645600:41442:237",
-        "exactLsbFnv32": "0x3541370F"
+        "peak": 6543104,
+        "hostFp": "48000:645600:16292:226",
+        "exactLsbFnv32": "0x4E113C7C"
       }
     },
     "pcm_kx1_snare_flam": {

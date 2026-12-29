@@ -1957,20 +1957,28 @@ CARTRIDGE dqf.music_lattice (
               LET rim504_24 = TRUNC_DIV(sin24FromPh24Lat(ph24) * eShell14, 16384);
               LET eMask = bronzePlateModal.tableSize - 1;
               LET chElec24 = bronzePlateModal.waveL[i & eMask];
+              LET chElec2_24 = bronzePlateModal.waveR[(TRUNC_DIV(i * 239, 169) + 53) & eMask];
               IF ((i & 1) == 0) {
                 SET pcmHold24 = kind == "crash_elec"
-                  ? TRUNC_DIV(hp24 * 380 + air24 * 280 + chElec24 * 480 + bp24 * 160, 1024)
-                  : TRUNC_DIV(hp24 * 290 + air24 * 340 + chElec24 * 560, 1024);
+                  ? TRUNC_DIV(chElec24 * 520 + chElec2_24 * 340 + hp24 * 150 + air24 * 140 + bp24 * 90, 1024)
+                  : TRUNC_DIV(chElec24 * 560 + chElec2_24 * 360 + hp24 * 120 + air24 * 150, 1024);
               }
               SET ph2_24 = (ph2_24 + TRUNC_DIV(4368 * 16777216, SAMPLE_RATE)) & 16777215;
               LET pingElec24 = kind == "ride_elec"
-                ? TRUNC_DIV(TRUNC_DIV(sin24FromPh24Lat(ph2_24) * eSnap14, 16384) * 320, 1024)
-                : TRUNC_DIV(TRUNC_DIV(hp24 * eSnap14, 16384) * 260, 1024);
-              LET bodyElec24 = TRUNC_DIV(TRUNC_DIV(pcmHold24 * eCym14, 16384) * (kind == "crash_elec" ? 840 : 760), 1024);
-              LET rawElec24 = bodyElec24 + pingElec24 + TRUNC_DIV(rim504_24 * (kind == "crash_elec" ? 180 : 105), 1024);
+                ? TRUNC_DIV(TRUNC_DIV(sin24FromPh24Lat(ph2_24) * eSnap14, 16384) * 360, 1024)
+                : TRUNC_DIV(TRUNC_DIV(hp24 * eSnap14, 16384) * 240, 1024);
+              LET bodyElec24 = TRUNC_DIV(TRUNC_DIV(pcmHold24 * eCym14, 16384) * (kind == "crash_elec" ? 860 : 780), 1024);
+              LET rawElec24 = bodyElec24 + pingElec24 + TRUNC_DIV(rim504_24 * (kind == "crash_elec" ? 160 : 96), 1024);
               SET cymLowL24 = cymLowL24 + fsOps.phiCarryDivInto((rawElec24 - cymLowL24) * (kind == "crash_elec" ? 130 : 240), 1024, remDrum, 4);
               LET hpElec24 = TRUNC_DIV((rawElec24 - cymLowL24) * eAtk10, 1024);
-              SET sigL24 = TRUNC_DIV(hpElec24 * 5200000, 1750000 + ABS_INT(hpElec24));
+              LET linElec24 = TRUNC_DIV(hpElec24 * 2460, 1024);
+              LET absElec24 = ABS_INT(linElec24);
+              IF (absElec24 > 4400000) {
+                LET exE = absElec24 - 4400000;
+                LET clE = 4400000 + TRUNC_DIV(exE * 2000000, 2000000 + exE);
+                SET linElec24 = linElec24 < 0 ? -clE : clE;
+              }
+              SET sigL24 = linElec24;
               SET sigR24 = sigL24;
             } ELSE {
               IF (isAnyHat || isAnyRide) {
@@ -1980,22 +1988,30 @@ CARTRIDGE dqf.music_lattice (
                 LET cAtk10 = i < 12 ? TRUNC_DIV(i * 1024, 12) : 1024;
                 LET brMask = bronzePlateModal.tableSize - 1;
                 LET pitchRate10 = isWarm15 ? 890 : (isAnyRide ? (kind == "ride_shoulder" ? 910 : 960) : (isTipHat ? 1140 : 1036));
-                LET posQ10 = i * pitchRate10 + TRUNC_DIV(air24, 8192);
+                LET weylCym = prngOps.weyl2378(i + 23, 1) - 1189;
+                LET posQ10 = i * pitchRate10 + TRUNC_DIV(weylCym * 5, 8);
                 LET idxB = SHR_U32(posQ10, 10) & brMask;
                 LET fracB = posQ10 & 1023;
-                LET metalHiL24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveL, brMask, idxB, fracB);
-                LET metalHiR24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveR, brMask, (idxB + 97) & brMask, fracB);
+                LET metal1L24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveL, brMask, idxB, fracB);
+                LET metal1R24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveR, brMask, (idxB + 97) & brMask, fracB);
+                LET pos2Q10 = TRUNC_DIV(i * pitchRate10 * 239, 169) - TRUNC_DIV(weylCym * 3, 8);
+                LET idxB2 = SHR_U32(pos2Q10, 10) & brMask;
+                LET fracB2 = pos2Q10 & 1023;
+                LET metal2L24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveR, brMask, (idxB2 + 41) & brMask, fracB2);
+                LET metal2R24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveL, brMask, (idxB2 + 173) & brMask, fracB2);
+                LET metalHiL24 = TRUNC_DIV(metal1L24 * 620 + metal2L24 * 460, 1024);
+                LET metalHiR24 = TRUNC_DIV(metal1R24 * 620 + metal2R24 * 460, 1024);
 
                 LET bronzeWashL24 = (kind == "hat_sizzle" || kind == "hat_bark")
-                  ? TRUNC_DIV(bp24 * (kind == "hat_bark" ? 260 : 130) + hp24 * 370 + air24 * 290 + metalHiL24 * 580, 1024)
+                  ? TRUNC_DIV(metalHiL24 * 820 + bp24 * (kind == "hat_bark" ? 130 : 70) + hp24 * 120 + air24 * 145, 1024)
                   : (isHat
-                    ? TRUNC_DIV(hp24 * 400 + air24 * 350 + metalHiL24 * 560, 1024)
-                    : TRUNC_DIV(bp24 * (kind == "ride_shoulder" ? 310 : 185) + hp24 * 310 + air24 * 170 + metalHiL24 * 610, 1024));
+                    ? TRUNC_DIV(metalHiL24 * 840 + hp24 * 115 + air24 * 145, 1024)
+                    : TRUNC_DIV(metalHiL24 * 850 + bp24 * (kind == "ride_shoulder" ? 150 : 95) + hp24 * 95 + air24 * 110, 1024));
                 LET bronzeWashR24 = (kind == "hat_sizzle" || kind == "hat_bark")
-                  ? TRUNC_DIV(bp24 * (kind == "hat_bark" ? 245 : 120) + hp24 * 355 + air24 * 275 + metalHiR24 * 595, 1024)
+                  ? TRUNC_DIV(metalHiR24 * 830 + bp24 * (kind == "hat_bark" ? 120 : 65) + hp24 * 115 + air24 * 140, 1024)
                   : (isHat
-                    ? TRUNC_DIV(hp24 * 385 + air24 * 335 + metalHiR24 * 575, 1024)
-                    : TRUNC_DIV(bp24 * (kind == "ride_shoulder" ? 295 : 170) + hp24 * 295 - air24 * 150 + metalHiR24 * 615, 1024));
+                    ? TRUNC_DIV(metalHiR24 * 850 + hp24 * 110 + air24 * 140, 1024)
+                    : TRUNC_DIV(metalHiR24 * 855 + bp24 * (kind == "ride_shoulder" ? 140 : 90) + hp24 * 90 - air24 * 95, 1024));
                 SET cymHaasRing[i & 31] = bronzeWashR24;
                 LET haasTap = (kind == "hat_open_close" || kind == "ride_shoulder") ? 29 : (kind == "hat_o" ? 17 : (kind == "hat_sizzle" ? 13 : 19));
                 LET haasWashR24 = cymHaasRing[(i - haasTap) & 31];
@@ -2083,27 +2099,39 @@ CARTRIDGE dqf.music_lattice (
                     }
                   }
                 }
-                LET lpCutCym = isTipHat ? 850 : (isWarm15 ? 730 : (isHat ? 790 : (kind == "ride_shoulder" ? 650 : 700)));
+                LET lpCutCym = isTipHat ? 965 : (isWarm15 ? 875 : (isHat ? 935 : (kind == "ride_shoulder" ? 845 : 890)));
                 SET cymLp1L24 = cymLp1L24 + fsOps.phiCarryDivInto((rawCymL24 - cymLp1L24) * lpCutCym, 1024, remDrum, 4);
                 SET cymLp2L24 = cymLp2L24 + fsOps.phiCarryDivInto((cymLp1L24 - cymLp2L24) * lpCutCym, 1024, remDrum, 5);
                 SET cymLp1R24 = cymLp1R24 + fsOps.phiCarryDivInto((rawCymR24 - cymLp1R24) * lpCutCym, 1024, remDrum, 6);
                 SET cymLp2R24 = cymLp2R24 + fsOps.phiCarryDivInto((cymLp1R24 - cymLp2R24) * lpCutCym, 1024, remDrum, 7);
-                LET hpAlpha = isTipHat ? 446 : (kind == "hat_pedal" ? 210 : ((kind == "hat_bark" || isWarm15) ? 260 : (kind == "hat_sizzle" ? 310 : (isHat ? 402 : (kind == "ride_shoulder" ? 225 : 250)))));
+                LET hpAlpha = isTipHat ? 420 : (kind == "hat_pedal" ? 195 : ((kind == "hat_bark" || isWarm15) ? 240 : (kind == "hat_sizzle" ? 285 : (isHat ? 375 : (kind == "ride_shoulder" ? 205 : 230)))));
                 SET cymLowL24 = cymLowL24 + fsOps.phiCarryDivInto((cymLp2L24 - cymLowL24) * hpAlpha, 1024, remDrum, 8);
                 SET cymLowR24 = cymLowR24 + fsOps.phiCarryDivInto((cymLp2R24 - cymLowR24) * hpAlpha, 1024, remDrum, 9);
                 LET hiStage1L24 = cymLp2L24 - cymLowL24;
                 LET hiStage1R24 = cymLp2R24 - cymLowR24;
                 IF (isHat || isAnyRide) {
-                  LET hpAlpha2 = kind == "hat_sizzle" ? 290 : (isAnyRide ? 210 : hpAlpha);
+                  LET hpAlpha2 = kind == "hat_sizzle" ? 265 : (isAnyRide ? 195 : hpAlpha);
                   SET cymLow2L24 = cymLow2L24 + TRUNC_DIV((hiStage1L24 - cymLow2L24) * hpAlpha2, 1024);
                   SET cymLow2R24 = cymLow2R24 + TRUNC_DIV((hiStage1R24 - cymLow2R24) * hpAlpha2, 1024);
                   SET hiStage1L24 = hiStage1L24 - cymLow2L24;
                   SET hiStage1R24 = hiStage1R24 - cymLow2R24;
                 }
-                LET smCymL24 = TRUNC_DIV(hiStage1L24 * cAtk10, 1024);
-                LET smCymR24 = TRUNC_DIV(hiStage1R24 * cAtk10, 1024);
-                SET sigL24 = TRUNC_DIV(smCymL24 * 5400000, 1650000 + ABS_INT(smCymL24));
-                SET sigR24 = TRUNC_DIV(smCymR24 * 5400000, 1650000 + ABS_INT(smCymR24));
+                LET smCymL24 = TRUNC_DIV(TRUNC_DIV(hiStage1L24 * cAtk10, 1024) * 2950, 1024);
+                LET smCymR24 = TRUNC_DIV(TRUNC_DIV(hiStage1R24 * cAtk10, 1024) * 2950, 1024);
+                LET absCymL = ABS_INT(smCymL24);
+                IF (absCymL > 4400000) {
+                  LET exCL = absCymL - 4400000;
+                  LET clCL = 4400000 + TRUNC_DIV(exCL * 2200000, 2200000 + exCL);
+                  SET smCymL24 = smCymL24 < 0 ? -clCL : clCL;
+                }
+                LET absCymR = ABS_INT(smCymR24);
+                IF (absCymR > 4400000) {
+                  LET exCR = absCymR - 4400000;
+                  LET clCR = 4400000 + TRUNC_DIV(exCR * 2200000, 2200000 + exCR);
+                  SET smCymR24 = smCymR24 < 0 ? -clCR : clCR;
+                }
+                SET sigL24 = smCymL24;
+                SET sigR24 = smCymR24;
               } ELSE {
                 LET tAtk10 = i < 16 ? TRUNC_DIV(i * 1024, 16) : 1024;
                 LET tBase = (kind == "tom_hi" || kind == "tom_room_hi") ? 156 : ((kind == "tom_mid" || kind == "tom_room_mid") ? 117 : (isBigRoomTom ? 86 : 88));
@@ -2810,5 +2838,5 @@ CARTRIDGE dqf.music_lattice (
       ASSERT(badRange);
     }
   }
-  SEAL LEN:141083 | BLK:256 | CRC16:0x6D29 | F257:0 | F65537:29664 | ECC62:FmQ5ovBMjGF2CMV7RYBPR6DQAde1jCF0sApxAoH9376sf3UA8NU0MZ5J4CRd6R38YuDy4136ERY7Q76xD7hiFCz0yWGDzEwLAKQCwnAmF56nDyRFLo7eZE54DWHAZA4pH4U3GMXCw193b2iU5iu2W29xd5UG5urB8H99RGIl0Sb2bh0FMBix4CiEzf35KAbg9Gd60c9d43TSDdf5YK2u68znGDl1eL98OA6M3j2AXg9Ik1W21YBEkY5SQ08I7j68DC78t24P7oaFO3CwX5lG9fc7bj6LIBIuCdlDVFCtK4Kt9YWAp25PH8lC6Cd1Yo8wr7J6EId93QDlCErN5uG2CEACgGDF4JxD0D59gEjp6mIA4L52oE588vEBId7d7ECRDaaELq7chC6QDCRBu74QR8YqARN4YoGNF1wb0cPCfL4RNCdc3LAGzY3eiC7cDIg43e8OO7ETCwM6Qe2ts5dEBEM2QkDrEFC55XU1DC5Mp4C8DXM7JSCm4Afx8qh8IT97p244FO04WSATeEAtC5R1fp0MAEZ9BT717f1eJDnn6kXAItBcJ3Vz2vo1cv8yQ7w2DhN8F56CdGkMCBl1xVEjf0Lw2raGoLBDk8S70oFDct3ldEuL2VMCluF563Ga415DD6BUd4SF5EN2MWCnUBwBBoRCzi55k066Gg57OS6Uc65RBxC18E1oDGH22oQ7ZMEzo5OP8VPDuz3E3ESK4lk0g15f35T6F5q57wFrM2R56863rhE3BFDt17U2dC3ay1tp432Gd018tE9wCMIFo0DQDB251jA6SIFzUDb4FIn0Pf0xuGaRGKZ5v5BpaB5XEGp9jABkK6PFEUtBq1EYB0G5CzR1iHELwE556vM1B65QtCX52yY3p40c42w68L39ag5wkFG3BRr2819PgH0iBgSFoi5InGIL9l16AgDfN2TVDkf9eW6w9GwT6JW4E1Gy5B2mCjBA8EDhk3xRGbf5moACW0214k73jh93K0GX2Hw6SP9CO0MU6md3zoDVO6BC4wk5q6GX02P1DEFFC0FNeDGDFldFKe1lz4Op47N2SB5AJ31a4LPBoE2JoBzIGdcBA60YZGD27PE0GbBxf3SW0cv8Z64nM4yT22iFi40sc5LXEDN87R0LL5fqCDPEaKBouC2LF6t2YMGoKA4wB8g1yG0X04Qp4AwA2BCC642b685D6S0axDIdBCY8foGve1mF1lG3kUCHEBL8BEr8lf1Ml0fpEDV4OvDclAxsF5M3iwC5p17Q8V50Qu2IOGyx8xiASSE3P2Mi6beFmk0YP2C9D1aDhT3mIBN769wC4J80fG4w5u33GuG8g1RY1u8EyGFjK2Z13L0F2B22GDvr1K48Y37bbDhY7jNC6SDYe0VmGya4MQ72W6Zn3g5AXv3FA0kT7I2DLDCSWEwK2tTBYaA4Y2JNFQ7Gm2BcO7Hg3bW7yNAa6EvyETR8PI6iv3c61Yf2yXCTW8bJ6sT3RNDAWFEgCPX6Lk7sP6EnBOWEvW3Rj2XY6AOAuz2s6GJH5mgFVmFi08n83Ud2B1AWe6pz7JH54qFNZ59YDktFeD2Sn0v22Xw535BUN8DK9SZ88G3PWAmh17TFTCC5Q2vsCpF9hw4XC7mk0LXGpBAVzDGl39v5aaAc421H9qc5O3GytAM1
+  SEAL LEN:142746 | BLK:256 | CRC16:0xBA2A | F257:251 | F65537:10448 | ECC62:FmQ5ovBMjGF2CMV7RYBPR6DQAde1jCF0sApxAoH9376sf3UA8NU0MZ5J4CRd6R38YuDy4136ERY7Q76xD7hiFCz0yWGDzEwLAKQCwnAmF56nDyRFLo7eZE54DWHAZA4pH4U3GMXCw193b2iU5iu2W29xd5UG5urB8H99RGIl0Sb2bh0FMBix4CiEzf35KAbg9Gd60c9d43TSDdf5YK2u68znGDl1eL98OA6M3j2AXg9Ik1W21YBEkY5SQ08I7j68DC78t24P7oaFO3CwX5lG9fc7bj6LIBIuCdlDVFCtK4Kt9YWAp25PH8lC6Cd1Yo8wr7J6EId93QDlCErN5uG2CEACgGDF4JxD0D59gEjp6mIA4L52oE588vEBId7d7ECRDaaELq7chC6QDCRBu74QR8YqARN4YoGNF1wb0cPCfL4RNCdc3LAGzY3eiC7cDIg43e8OO7ETCwM6Qe2ts5dEBEM2QkDrEFC55XU1DC5Mp4C8DXM7JSCm4Afx8qh8IT97p244FO04WSATeEAtC5R1fp0MAEZ9BT717f1eJDnn6kXAItBcJ3Vz2vo1cv8yQ7w2DhN8F56CdGkMCBl1xVEjf0Lw2raGoLBDk8S70oFDct3ldEuL2VMCluF563Ga415DD6BUd4SF5EN2MWCnUBwBBoRCzi55k066Gg57OS6Uc65RBxC18E1oDGH22oQ7ZMEzo5OP8VPDuz3E3ESK4lk0g15f35T6F5q57wFrM2R56863rhE3BFDt17U2dC3ay1tp432Gd018tE9wCMIFo0DQDB251jA6SIFzUDb4FIn0Pf0xuGaRGKZ5v5BpaB5XEGp9jABkK6PFEUtBq1EYB0G5CzR1iHELwE556vM1B65QtCX52yY3p40c42w68L39ag5wkFG3BRr2819PgH0iBgSFoi5InGIL9l16AgDfN2TVDkf9eW6w9GwT6JW4E1Gy5B2mCjBA8EDhk3xRGbf5moACW0214k73jh93K0GX2Hw6SP9CO0MU6md3zoDVO6BC4wk5q6GX02P1DEFFC0FNeDGDFldFKe1lz4Op47N2SB5AJ31a4LPBoE2JoBzIGdcBA60YZGD27PE0GbBxf3SW0cv8Z64nM4yT22iFi40sc5LXEDN87R0LL0Up9FKElKFXO0XG7sq1K08Z8GtnCdH1ck7JL4wm6s4EuI2adBaf8HO88oDUa0vxFGT0Zw5uVEeHDUPFBw6SvFE93rkF4c10lCQVAT10bfGStA3x3da5WP1XJ5lqBwvAds6ksAFc60D1edDlWGNq3EVBLZGha3TH52P5sF0F58ErGK8GczE5y8MM9XGBtD2fuAW8CfEDTyDeE8gvC533UF1qbBWS9OhGkVF5c1Yn3q00bl7sI7sp6dA51q2ge6csEWq19O6v69Zz5lv53VB0JGlDG5v9xqEtV0V6C8cGxFGLh6lf3MjAMx9T61PfGIQClhB5B4QD1riAsX0XdBlT6Q00mm6T96E922VCNs1m5D548RvCuMBWE1nM9C06MR5hODWa6BhGX6CGyF6f5gf2g448TFlw0rQ8gk6386IaBhC63uAzlGu62RvEZNEak7UeGIXGnR2COFOd98SEDOCwu0L9DWu5Sn1Iz5mw3xr2R3876EVe9iN2ic8907My5pUEzLE5x8k5DqA1VkCkj4k74B522p
 }

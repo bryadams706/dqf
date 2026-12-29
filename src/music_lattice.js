@@ -1838,16 +1838,24 @@
                     var rim504_24 = cleanZero(Math.trunc(((sin24FromPh24Lat(ph24) * eShell14)) / 16384));
                     var eMask = (bronzePlateModal.tableSize - 1);
                     var chElec24 = bronzePlateModal.waveL[(i & eMask)];
+                    var chElec2_24 = bronzePlateModal.waveR[((cleanZero(Math.trunc(((i * 239)) / 169)) + 53) & eMask)];
                     if (((i & 1) === 0)) {
-                      pcmHold24 = ((kind === "crash_elec") ? cleanZero(Math.trunc((((((hp24 * 380) + (air24 * 280)) + (chElec24 * 480)) + (bp24 * 160))) / 1024)) : cleanZero(Math.trunc(((((hp24 * 290) + (air24 * 340)) + (chElec24 * 560))) / 1024)));
+                      pcmHold24 = ((kind === "crash_elec") ? cleanZero(Math.trunc(((((((chElec24 * 520) + (chElec2_24 * 340)) + (hp24 * 150)) + (air24 * 140)) + (bp24 * 90))) / 1024)) : cleanZero(Math.trunc((((((chElec24 * 560) + (chElec2_24 * 360)) + (hp24 * 120)) + (air24 * 150))) / 1024)));
                     }
                     ph2_24 = ((ph2_24 + truncDivV3((4368 * 16777216), SAMPLE_RATE)) & 16777215);
-                    var pingElec24 = ((kind === "ride_elec") ? cleanZero(Math.trunc(((cleanZero(Math.trunc(((sin24FromPh24Lat(ph2_24) * eSnap14)) / 16384)) * 320)) / 1024)) : cleanZero(Math.trunc(((cleanZero(Math.trunc(((hp24 * eSnap14)) / 16384)) * 260)) / 1024)));
-                    var bodyElec24 = cleanZero(Math.trunc(((cleanZero(Math.trunc(((pcmHold24 * eCym14)) / 16384)) * ((kind === "crash_elec") ? 840 : 760))) / 1024));
-                    var rawElec24 = ((bodyElec24 + pingElec24) + cleanZero(Math.trunc(((rim504_24 * ((kind === "crash_elec") ? 180 : 105))) / 1024)));
+                    var pingElec24 = ((kind === "ride_elec") ? cleanZero(Math.trunc(((cleanZero(Math.trunc(((sin24FromPh24Lat(ph2_24) * eSnap14)) / 16384)) * 360)) / 1024)) : cleanZero(Math.trunc(((cleanZero(Math.trunc(((hp24 * eSnap14)) / 16384)) * 240)) / 1024)));
+                    var bodyElec24 = cleanZero(Math.trunc(((cleanZero(Math.trunc(((pcmHold24 * eCym14)) / 16384)) * ((kind === "crash_elec") ? 860 : 780))) / 1024));
+                    var rawElec24 = ((bodyElec24 + pingElec24) + cleanZero(Math.trunc(((rim504_24 * ((kind === "crash_elec") ? 160 : 96))) / 1024)));
                     cymLowL24 = (cymLowL24 + fsOps.phiCarryDivInto(((rawElec24 - cymLowL24) * ((kind === "crash_elec") ? 130 : 240)), 1024, remDrum, 4));
                     var hpElec24 = cleanZero(Math.trunc((((rawElec24 - cymLowL24) * eAtk10)) / 1024));
-                    sigL24 = truncDivV3((hpElec24 * 5200000), (1750000 + Math.abs(hpElec24)));
+                    var linElec24 = cleanZero(Math.trunc(((hpElec24 * 2460)) / 1024));
+                    var absElec24 = Math.abs(linElec24);
+                    if ((absElec24 > 4400000)) {
+                      var exE = (absElec24 - 4400000);
+                      var clE = (4400000 + truncDivV3((exE * 2000000), (2000000 + exE)));
+                      linElec24 = ((linElec24 < 0) ? (-clE) : clE);
+                    }
+                    sigL24 = linElec24;
                     sigR24 = sigL24;
                   } else {
                     if ((isAnyHat || isAnyRide)) {
@@ -1857,13 +1865,21 @@
                       var cAtk10 = ((i < 12) ? cleanZero(Math.trunc(((i * 1024)) / 12)) : 1024);
                       var brMask = (bronzePlateModal.tableSize - 1);
                       var pitchRate10 = (isWarm15 ? 890 : (isAnyRide ? ((kind === "ride_shoulder") ? 910 : 960) : (isTipHat ? 1140 : 1036)));
-                      var posQ10 = ((i * pitchRate10) + cleanZero(Math.trunc((air24) / 8192)));
+                      var weylCym = (prngOps.weyl2378((i + 23), 1) - 1189);
+                      var posQ10 = ((i * pitchRate10) + cleanZero(Math.trunc(((weylCym * 5)) / 8)));
                       var idxB = ((((posQ10) >>> 0) >>> (10)) & brMask);
                       var fracB = (posQ10 & 1023);
-                      var metalHiL24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveL, brMask, idxB, fracB);
-                      var metalHiR24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveR, brMask, ((idxB + 97) & brMask), fracB);
-                      var bronzeWashL24 = (((kind === "hat_sizzle") || (kind === "hat_bark")) ? cleanZero(Math.trunc((((((bp24 * ((kind === "hat_bark") ? 260 : 130)) + (hp24 * 370)) + (air24 * 290)) + (metalHiL24 * 580))) / 1024)) : (isHat ? cleanZero(Math.trunc(((((hp24 * 400) + (air24 * 350)) + (metalHiL24 * 560))) / 1024)) : cleanZero(Math.trunc((((((bp24 * ((kind === "ride_shoulder") ? 310 : 185)) + (hp24 * 310)) + (air24 * 170)) + (metalHiL24 * 610))) / 1024))));
-                      var bronzeWashR24 = (((kind === "hat_sizzle") || (kind === "hat_bark")) ? cleanZero(Math.trunc((((((bp24 * ((kind === "hat_bark") ? 245 : 120)) + (hp24 * 355)) + (air24 * 275)) + (metalHiR24 * 595))) / 1024)) : (isHat ? cleanZero(Math.trunc(((((hp24 * 385) + (air24 * 335)) + (metalHiR24 * 575))) / 1024)) : cleanZero(Math.trunc((((((bp24 * ((kind === "ride_shoulder") ? 295 : 170)) + (hp24 * 295)) - (air24 * 150)) + (metalHiR24 * 615))) / 1024))));
+                      var metal1L24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveL, brMask, idxB, fracB);
+                      var metal1R24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveR, brMask, ((idxB + 97) & brMask), fracB);
+                      var pos2Q10 = (cleanZero(Math.trunc((((i * pitchRate10) * 239)) / 169)) - cleanZero(Math.trunc(((weylCym * 3)) / 8)));
+                      var idxB2 = ((((pos2Q10) >>> 0) >>> (10)) & brMask);
+                      var fracB2 = (pos2Q10 & 1023);
+                      var metal2L24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveR, brMask, ((idxB2 + 41) & brMask), fracB2);
+                      var metal2R24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveL, brMask, ((idxB2 + 173) & brMask), fracB2);
+                      var metalHiL24 = cleanZero(Math.trunc((((metal1L24 * 620) + (metal2L24 * 460))) / 1024));
+                      var metalHiR24 = cleanZero(Math.trunc((((metal1R24 * 620) + (metal2R24 * 460))) / 1024));
+                      var bronzeWashL24 = (((kind === "hat_sizzle") || (kind === "hat_bark")) ? cleanZero(Math.trunc((((((metalHiL24 * 820) + (bp24 * ((kind === "hat_bark") ? 130 : 70))) + (hp24 * 120)) + (air24 * 145))) / 1024)) : (isHat ? cleanZero(Math.trunc(((((metalHiL24 * 840) + (hp24 * 115)) + (air24 * 145))) / 1024)) : cleanZero(Math.trunc((((((metalHiL24 * 850) + (bp24 * ((kind === "ride_shoulder") ? 150 : 95))) + (hp24 * 95)) + (air24 * 110))) / 1024))));
+                      var bronzeWashR24 = (((kind === "hat_sizzle") || (kind === "hat_bark")) ? cleanZero(Math.trunc((((((metalHiR24 * 830) + (bp24 * ((kind === "hat_bark") ? 120 : 65))) + (hp24 * 115)) + (air24 * 140))) / 1024)) : (isHat ? cleanZero(Math.trunc(((((metalHiR24 * 850) + (hp24 * 110)) + (air24 * 140))) / 1024)) : cleanZero(Math.trunc((((((metalHiR24 * 855) + (bp24 * ((kind === "ride_shoulder") ? 140 : 90))) + (hp24 * 90)) - (air24 * 95))) / 1024))));
                       cymHaasRing[(i & 31)] = bronzeWashR24;
                       var haasTap = (((kind === "hat_open_close") || (kind === "ride_shoulder")) ? 29 : ((kind === "hat_o") ? 17 : ((kind === "hat_sizzle") ? 13 : 19)));
                       var haasWashR24 = cymHaasRing[((i - haasTap) & 31)];
@@ -1952,27 +1968,39 @@
                           }
                         }
                       }
-                      var lpCutCym = (isTipHat ? 850 : (isWarm15 ? 730 : (isHat ? 790 : ((kind === "ride_shoulder") ? 650 : 700))));
+                      var lpCutCym = (isTipHat ? 965 : (isWarm15 ? 875 : (isHat ? 935 : ((kind === "ride_shoulder") ? 845 : 890))));
                       cymLp1L24 = (cymLp1L24 + fsOps.phiCarryDivInto(((rawCymL24 - cymLp1L24) * lpCutCym), 1024, remDrum, 4));
                       cymLp2L24 = (cymLp2L24 + fsOps.phiCarryDivInto(((cymLp1L24 - cymLp2L24) * lpCutCym), 1024, remDrum, 5));
                       cymLp1R24 = (cymLp1R24 + fsOps.phiCarryDivInto(((rawCymR24 - cymLp1R24) * lpCutCym), 1024, remDrum, 6));
                       cymLp2R24 = (cymLp2R24 + fsOps.phiCarryDivInto(((cymLp1R24 - cymLp2R24) * lpCutCym), 1024, remDrum, 7));
-                      var hpAlpha = (isTipHat ? 446 : ((kind === "hat_pedal") ? 210 : (((kind === "hat_bark") || isWarm15) ? 260 : ((kind === "hat_sizzle") ? 310 : (isHat ? 402 : ((kind === "ride_shoulder") ? 225 : 250))))));
+                      var hpAlpha = (isTipHat ? 420 : ((kind === "hat_pedal") ? 195 : (((kind === "hat_bark") || isWarm15) ? 240 : ((kind === "hat_sizzle") ? 285 : (isHat ? 375 : ((kind === "ride_shoulder") ? 205 : 230))))));
                       cymLowL24 = (cymLowL24 + fsOps.phiCarryDivInto(((cymLp2L24 - cymLowL24) * hpAlpha), 1024, remDrum, 8));
                       cymLowR24 = (cymLowR24 + fsOps.phiCarryDivInto(((cymLp2R24 - cymLowR24) * hpAlpha), 1024, remDrum, 9));
                       var hiStage1L24 = (cymLp2L24 - cymLowL24);
                       var hiStage1R24 = (cymLp2R24 - cymLowR24);
                       if ((isHat || isAnyRide)) {
-                        var hpAlpha2 = ((kind === "hat_sizzle") ? 290 : (isAnyRide ? 210 : hpAlpha));
+                        var hpAlpha2 = ((kind === "hat_sizzle") ? 265 : (isAnyRide ? 195 : hpAlpha));
                         cymLow2L24 = (cymLow2L24 + cleanZero(Math.trunc((((hiStage1L24 - cymLow2L24) * hpAlpha2)) / 1024)));
                         cymLow2R24 = (cymLow2R24 + cleanZero(Math.trunc((((hiStage1R24 - cymLow2R24) * hpAlpha2)) / 1024)));
                         hiStage1L24 = (hiStage1L24 - cymLow2L24);
                         hiStage1R24 = (hiStage1R24 - cymLow2R24);
                       }
-                      var smCymL24 = cleanZero(Math.trunc(((hiStage1L24 * cAtk10)) / 1024));
-                      var smCymR24 = cleanZero(Math.trunc(((hiStage1R24 * cAtk10)) / 1024));
-                      sigL24 = truncDivV3((smCymL24 * 5400000), (1650000 + Math.abs(smCymL24)));
-                      sigR24 = truncDivV3((smCymR24 * 5400000), (1650000 + Math.abs(smCymR24)));
+                      var smCymL24 = cleanZero(Math.trunc(((cleanZero(Math.trunc(((hiStage1L24 * cAtk10)) / 1024)) * 2950)) / 1024));
+                      var smCymR24 = cleanZero(Math.trunc(((cleanZero(Math.trunc(((hiStage1R24 * cAtk10)) / 1024)) * 2950)) / 1024));
+                      var absCymL = Math.abs(smCymL24);
+                      if ((absCymL > 4400000)) {
+                        var exCL = (absCymL - 4400000);
+                        var clCL = (4400000 + truncDivV3((exCL * 2200000), (2200000 + exCL)));
+                        smCymL24 = ((smCymL24 < 0) ? (-clCL) : clCL);
+                      }
+                      var absCymR = Math.abs(smCymR24);
+                      if ((absCymR > 4400000)) {
+                        var exCR = (absCymR - 4400000);
+                        var clCR = (4400000 + truncDivV3((exCR * 2200000), (2200000 + exCR)));
+                        smCymR24 = ((smCymR24 < 0) ? (-clCR) : clCR);
+                      }
+                      sigL24 = smCymL24;
+                      sigR24 = smCymR24;
                     } else {
                       var tAtk10 = ((i < 16) ? cleanZero(Math.trunc(((i * 1024)) / 16)) : 1024);
                       var tBase = (((kind === "tom_hi") || (kind === "tom_room_hi")) ? 156 : (((kind === "tom_mid") || (kind === "tom_room_mid")) ? 117 : (isBigRoomTom ? 86 : 88)));
@@ -2042,7 +2070,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": peak };
           }
           function buildRhombicClave(preset, strideIn, useTick3) {
-            /* @dqf:L2181 [= MESH] */
+            /* @dqf:L2209 [= MESH] */
             var prngOps = prngPort.ops;
             var stride = Math.max(1, cleanZero(Math.trunc((strideIn || 3))));
             var word = null;
@@ -2112,7 +2140,7 @@
             return { "len": len, "crest": crest, "ret": ret, "fill135": fill, "crestHits": crestHits, "retHits": retHits, "pinches": pinches };
           }
           function synthClaveStepInt24(claveObj, stepIdx, tonicHz, gainBps) {
-            /* @dqf:L2241 [= MESH] */
+            /* @dqf:L2269 [= MESH] */
             var len = ((claveObj && claveObj.crest) ? claveObj.crest.length : 0);
             if ((!len)) {
               return { "pcmL": new Int32Array(0), "pcmR": new Int32Array(0), "peak": 0, "label": "Empty", "ratio": "1:1", "centsTenths": 0 };
@@ -2141,7 +2169,7 @@
             return { "pcmL": new Int32Array(2400), "pcmR": new Int32Array(2400), "peak": 0, "label": "Rest", "ratio": "1:1", "centsTenths": 0, "hit": false };
           }
           function tokenizeLowerWordsLat(raw) {
-            /* @dqf:L2272 [= MESH] */
+            /* @dqf:L2300 [= MESH] */
             var s = String((raw || "")).toLowerCase();
             var words = [];
             var cur = "";
@@ -2162,7 +2190,7 @@
             return words;
           }
           function transduceTextToMotif(rawPassage) {
-            /* @dqf:L2293 [= MESH] */
+            /* @dqf:L2321 [= MESH] */
             var words = tokenizeLowerWordsLat(rawPassage);
             var list = [];
             var hasT3 = false;
@@ -2308,7 +2336,7 @@
             return { "tokens": list, "terminal": terminalId, "terminalBadge": badgeTxt, "z12Packet": z12Packet, "z12Valid": ((letters === 0) && (maxHops <= 3)), "maxColons": maxHops };
           }
           function parseZ12MotifPacket(z12Text) {
-            /* @dqf:L2474 [= MESH] */
+            /* @dqf:L2502 [= MESH] */
             var src = String((z12Text || ""));
             var tokens = [];
             var n = src.length;
@@ -2401,7 +2429,7 @@
             return tokens;
           }
           function resolveQuasicrystalStepMs(baseStepMsIn, isLongTile, ratioId) {
-            /* @dqf:L2545 [= MESH] */
+            /* @dqf:L2573 [= MESH] */
             var baseMs = Math.max(16, cleanZero(Math.trunc((baseStepMsIn || 120))));
             var rId = String((ratioId || "1:1"));
             var lNum = 1;
@@ -2426,7 +2454,7 @@
             return Math.max(14, truncDivV3(((2 * baseMs) * w), (lNum + sNum)));
           }
           function renderIsoLradCanonInt24(tonicHzIn, pulseMsIn, waveModeIn, gainBpsIn, optSeeds3) {
-            /* @dqf:L2564 [= MESH] */
+            /* @dqf:L2592 [= MESH] */
             var dspOps = dspPort.ops;
             var tonicHz = Math.max(55, cleanZero(Math.trunc((tonicHzIn || 147))));
             var tonicT = (tonicHz * 10);
@@ -2480,7 +2508,7 @@
             return { "pcmL": mixL, "pcmR": mixR, "peak": peak, "seeds": seeds, "convergePulse": convergePulse, "totalPulses": totalPulses };
           }
           function encodeLatticePair(pair) {
-            /* @dqf:L2624 [= MESH] */
+            /* @dqf:L2652 [= MESH] */
             if (((!Array.isArray(pair)) || (pair.length !== 2))) {
               throw new TypeError("dqf.music_lattice.encode: expected [a, b] integer pair");
             }
@@ -2492,7 +2520,7 @@
             return pairToRatioInfo(pair[0], pair[1]).centsTenths;
           }
           function decodeLatticeCents(ctIn) {
-            /* @dqf:L2638 [= MESH] */
+            /* @dqf:L2666 [= MESH] */
             if (((typeof (ctIn)) !== "number")) {
               throw new TypeError("dqf.music_lattice.decode: expected integer centsTenths");
             }

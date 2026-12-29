@@ -34642,7 +34642,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_wasm_dsp_int24: install_wasm_dsp_int24 };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_fourier_synth.js (82599 B) */
+/* @dqf-brick src/music_fourier_synth.js (82593 B) */
 /* @dqf-generated-from src/dqf/music_fourier_synth.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/music_fourier_synth.cart.dqf) */
 (function initCompiledDqfModule(root) {
 "use strict";
@@ -35018,14 +35018,14 @@ var SINGLE_HALF = 1024;
 var PAD_N = 16384;
 var PAD_HALF = 8192;
 var VF_PRESETS_6 = [{"id": "vf_neutral_datum", "title": "Neutral 0-LSB Studio Datum (Bypass)", "spec": {"evenOddMode": 1, "combFocus": 1, "harmonicDecay": 1, "scoopCenter": 1, "scoopDepth": 1, "eqTilt": 1}}, {"id": "vf_warm_triode_wood", "title": "Warm H2 Triode Octave & Ribbon Silk", "spec": {"evenOddMode": 2, "combFocus": 1, "harmonicDecay": 2, "scoopCenter": 1, "scoopDepth": 1, "eqTilt": 2}}, {"id": "vf_tight_rock_scoop", "title": "Tight 520 Hz 4x12 Rock Wall Scoop", "spec": {"evenOddMode": 2, "combFocus": 3, "harmonicDecay": 1, "scoopCenter": 1, "scoopDepth": 2, "eqTilt": 0}}, {"id": "vf_deep_metal_contour", "title": "Deep 780 Hz Heavy Chug V-Scoop", "spec": {"evenOddMode": 1, "combFocus": 3, "harmonicDecay": 0, "scoopCenter": 2, "scoopDepth": 3, "eqTilt": 3}}, {"id": "vf_singing_vocal_lead", "title": "Singing Octave-Bloom Lead Mid Bark", "spec": {"evenOddMode": 3, "combFocus": 2, "harmonicDecay": 2, "scoopCenter": 0, "scoopDepth": 0, "eqTilt": 2}}, {"id": "vf_vocal_pocket_carve", "title": "1150 Hz Vocal-Pocket Rhythm Carve", "spec": {"evenOddMode": 1, "combFocus": 0, "harmonicDecay": 1, "scoopCenter": 3, "scoopDepth": 2, "eqTilt": 1}}];
-var GTR_PAF_HARM32_Q14 = new Int16Array([16384, 13439, 9454, 8894, 6696, 4433, 2134, 3395, 1391, 1911, 773, 3637, 849, 1030, 1232, 3653, 475, 1023, 901, 3026, 1174, 599, 1626, 508, 417, 407, 1220, 308, 879, 258, 467, 352]);
+var GTR_PAF_HARM32_Q14 = new Int16Array([16384, 12964, 9270, 4822, 4316, 4277, 1810, 2713, 1462, 2183, 852, 1825, 945, 569, 877, 608, 365, 613, 555, 451, 412, 280, 691, 255, 223, 207, 556, 317, 411, 230, 238, 186]);
 var GTR_CLEAN_HARM32_Q14 = new Int16Array([16384, 14120, 10680, 6120, 5840, 4920, 3180, 1420, 2890, 2410, 1980, 1120, 2140, 1680, 1390, 820, 1460, 1180, 940, 640, 980, 760, 610, 420, 540, 430, 360, 280, 310, 240, 190, 150]);
 var GTR_PALM_HARM32_Q14 = new Int16Array([16384, 14680, 10240, 7180, 4320, 2640, 1580, 1120, 740, 520, 360, 290, 210, 160, 120, 96, 72, 56, 44, 34, 26, 20, 16, 12, 10, 8, 6, 5, 4, 3, 2, 2]);
-var ACOUSTIC_SITKA_HARM32_Q14 = new Int16Array([16384, 14920, 11480, 9240, 7380, 5920, 4680, 3840, 3260, 2780, 2340, 1980, 1760, 1540, 1380, 1220, 1080, 960, 850, 760, 680, 610, 540, 480, 420, 370, 320, 280, 240, 210, 180, 150]);
-var BASS_PICKED_HARM32_Q14 = new Int16Array([16384, 13840, 8960, 6420, 4680, 3520, 2680, 2140, 1890, 2120, 2380, 2240, 1860, 1480, 1120, 860, 640, 480, 360, 270, 200, 150, 110, 84, 64, 48, 36, 26, 20, 14, 10, 8]);
+var ACOUSTIC_SITKA_HARM32_Q14 = new Int16Array([16384, 8305, 5488, 4930, 619, 1652, 1729, 1691, 1172, 906, 440, 1296, 645, 744, 705, 625, 265, 429, 363, 320, 316, 305, 168, 426, 248, 361, 246, 253, 193, 161, 107, 162]);
+var BASS_PICKED_HARM32_Q14 = new Int16Array([16384, 10065, 6866, 6216, 1969, 1840, 2276, 1920, 1737, 1739, 1211, 797, 860, 999, 857, 940, 1314, 1494, 820, 782, 908, 1125, 769, 553, 568, 629, 968, 389, 397, 453, 558, 446]);
 var ORGAN_CHOIR_HARM32_Q14 = new Int16Array([16384, 15200, 11800, 12900, 3200, 8600, 2100, 7400, 1800, 3400, 1200, 4200, 900, 1400, 760, 2800, 520, 680, 420, 920, 340, 410, 280, 740, 210, 180, 160, 220, 130, 110, 90, 140]);
 var DRUM_BESSEL_MODES16 = [[1, 1, 16384], [51, 32, 9840], [137, 64, 7120], [147, 64, 6280], [85, 32, 4640], [187, 64, 3820], [101, 32, 3140], [7, 2, 2480], [115, 32, 2120], [249, 64, 1740], [65, 16, 1420], [133, 32, 1180], [287, 64, 940], [153, 32, 740], [41, 8, 580], [349, 64, 440]];
-var CYMBAL_CHLADNI_MODES24 = [[1000, 6200], [1347, 7800], [1729, 9400], [2183, 11600], [2671, 13800], [3194, 15400], [3763, 16384], [4359, 15800], [4987, 14900], [5641, 14100], [6329, 13200], [7043, 12400], [7789, 11500], [8563, 10600], [9367, 9800], [10199, 8900], [11057, 8100], [11943, 7300], [12859, 6500], [13801, 5700], [14773, 4900], [15771, 4200], [16799, 3500], [17853, 2800]];
+var CYMBAL_CHLADNI_MODES24 = [[1000, 4800], [1414, 6400], [1739, 8200], [2183, 10800], [2531, 13200], [3194, 15200], [3763, 16384], [4359, 16100], [4987, 15600], [5641, 15100], [6329, 14500], [7043, 13900], [7789, 13200], [8563, 12500], [9367, 11800], [10199, 11000], [11057, 10200], [11943, 9400], [12859, 8600], [13801, 7800], [14773, 7000], [15771, 6200], [16799, 5400], [17853, 4600]];
 var DYADIC_COS_Q24 = new Int32Array([0]);
 var DYADIC_SIN_Q24 = new Int32Array([0]);
 var STUDIO_WOOD_ROOM64_Q14 = new Int32Array([0]);
@@ -49149,7 +49149,7 @@ module.exports = { install_music_lead_vocal: install_music_lead_vocal };
     module.exports = { install_music_guitar_waveguide: install_music_guitar_waveguide };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_ref_amp.js (131067 B) */
+/* @dqf-brick src/music_ref_amp.js (131060 B) */
 /* @dqf-generated-from src/dqf/music_ref_amp.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/music_ref_amp.cart.dqf) */
 /* ============================================================================
  * Auto-compiled by tools/dqfc.py (v3 Zero-Raw-JS Unsigned-Rail) from src/dqf/music_ref_amp.cart.dqf
@@ -49762,8 +49762,8 @@ module.exports = { install_music_lead_vocal: install_music_lead_vocal };
           var REF_TARGET_ISOLATED_GUITAR_BPS4 = [2378, 3046, 3769, 807];
           var REF_TARGET_FULL_QUARTET_BPS4 = [5188, 2532, 1956, 323];
           var HELIX_SIN_QUAD65 = new Int16Array([0, 25, 50, 75, 100, 125, 150, 175, 200, 224, 249, 273, 297, 321, 345, 369, 392, 415, 438, 460, 483, 505, 526, 548, 569, 590, 610, 630, 650, 669, 688, 706, 724, 742, 759, 775, 792, 807, 822, 837, 851, 865, 878, 891, 903, 915, 926, 936, 946, 955, 964, 972, 980, 987, 993, 999, 1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024]);
-          var SPLICE_DRY_GTR_HARM32_Q14 = new Int16Array([16384, 13439, 9454, 8894, 6696, 4433, 2134, 3395, 1391, 1911, 773, 3637, 849, 1030, 1232, 3653, 475, 1023, 901, 3026, 1174, 599, 1626, 508, 417, 407, 1220, 308, 879, 258, 467, 352]);
-          var SPLICE_BASE_VOICES_6 = {"electric_guitar_dry": {"specimens": 11, "crestPermil": 6744, "holdBps": 8153, "bands4Bps": [3850, 3932, 2046, 172]}, "electric_guitar_palm_chug": {"specimens": 5, "crestPermil": 4439, "holdBps": 7465, "bands4Bps": [4355, 2828, 2460, 357]}, "acoustic_steel_guitar": {"specimens": 19, "crestPermil": 7316, "holdBps": 7790, "bands4Bps": [5770, 3077, 1072, 81]}, "electric_bass_picked_drop": {"specimens": 9, "crestPermil": 3766, "holdBps": 7359, "bands4Bps": [7321, 1977, 626, 76]}, "drums_shell_kick_snare_tom": {"specimens": 31, "crestPermil": 12185, "holdBps": 722, "bands4Bps": [6992, 2131, 777, 100]}, "drums_b20_cymbals_hats": {"specimens": 31, "crestPermil": 17448, "holdBps": 3785, "bands4Bps": [977, 1305, 4232, 3486]}};
+          var SPLICE_DRY_GTR_HARM32_Q14 = new Int16Array([16384, 12964, 9270, 4822, 4316, 4277, 1810, 2713, 1462, 2183, 852, 1825, 945, 569, 877, 608, 365, 613, 555, 451, 412, 280, 691, 255, 223, 207, 556, 317, 411, 230, 238, 186]);
+          var SPLICE_BASE_VOICES_6 = {"electric_guitar_dry": {"specimens": 19, "crestPermil": 6359, "holdBps": 7978, "bands4Bps": [3938, 3935, 1956, 171]}, "electric_guitar_palm_chug": {"specimens": 10, "crestPermil": 4122, "holdBps": 8278, "bands4Bps": [3326, 3259, 3055, 360]}, "acoustic_steel_guitar": {"specimens": 20, "crestPermil": 7484, "holdBps": 7648, "bands4Bps": [5714, 3115, 1087, 84]}, "electric_bass_picked_drop": {"specimens": 11, "crestPermil": 5928, "holdBps": 6887, "bands4Bps": [7345, 1999, 588, 68]}, "drums_shell_kick_snare_tom": {"specimens": 38, "crestPermil": 12630, "holdBps": 846, "bands4Bps": [6993, 2157, 752, 98]}, "drums_b20_cymbals_hats": {"specimens": 31, "crestPermil": 17448, "holdBps": 3785, "bands4Bps": [977, 1305, 4232, 3486]}};
           var CAB128_MCONE_BLEND_Q14 = new Int16Array([1569, 2196, 2064, 1579, 991, 428, -46, -398, -621, -722, -720, -644, -527, -395, -541, -549, -456, -329, -203, -91, 6, 89, 161, 222, 271, 307, 328, 332, 319, 289, 244, 188, 124, 58, -4, -60, -103, -133, -147, -147, -133, -109, -76, -39, -215, -263, -212, -118, -16, 74, 146, 194, 219, 222, 207, 179, 144, 106, 70, 38, 13, 122, 160, 140, 95, 43, -4, -44, -72, -89, -94, -88, -76, -58, -38, -19, -3, 10, 19, 23, 23, 21, 17, 12, 6, 1, -4, -9, -14, -18, -22, -26, -30, -33, -36, -37, -37, -37, -34, -31, -27, -23, -18, -13, -10, -6, -4, -2, -2, -2, -3, -4, -6, -7, -7, -8, -7, -7, -7, -6, -5, -4, -3, -2, -2, -1, -1, 0]);
           var CAB128_CAP_DYNAMIC_Q14 = new Int16Array([1740, 2279, 1999, 1393, 730, 137, -323, -628, -777, -793, -711, -573, -740, -697, -533, -346, -183, -54, 42, 112, 166, 209, 246, 276, 298, 308, 302, 279, 237, 180, 112, 40, -30, -91, -136, -163, -171, -159, -131, -313, -335, -252, -129, -6, 100, 180, 230, 252, 248, 226, 192, 153, 114, 78, 48, 24, 148, 177, 143, 84, 22, -32, -72, -96, -104, -98, -80, -55, -28, -3, 18, 33, 40, 42, 39, 32, 24, 15, 7, 0, -7, -12, -17, -22, -27, -31, -34, -37, -39, -39, -37, -34, -30, -25, -20, -15, -10, -7, -5, -4, -4, -5, -6, -9, -11, -13, -15, -16, -17, -17, -17, -16, -15, -12, -10, -8, -6, -4, -3, -1, -1, 0, 0, 0, 0, 0, 0, 0]);
           var CAB128_OPEN_ALNICO_Q14 = new Int16Array([1483, 2225, 2239, 1874, 1380, 891, 459, 105, -167, -359, -477, -750, -852, -796, -647, -458, -262, -78, 79, 204, 290, 337, 349, 328, 283, 220, 149, 77, 11, -43, -82, 91, 184, 196, 171, 138, 111, 92, 82, 77, 75, 75, 76, 76, 75, 74, 72, 69, 67, 64, 196, 260, 260, 227, 182, 138, 99, 68, 43, 26, 15, 10, 10, 14, 21, 29, 38, 46, 53, 58, 61, 61, 59, 55, 50, 43, 37, 30, 24, 19, 15, 12, 10, 9, 9, 10, 10, 11, 12, 12, 12, 12, 10, 9, 7, 4, 2, 0, -3, -5, -6, -8, -9, -10, -10, -11, -11, -11, -11, -11, -12, -12, -11, -11, -10, -10, -9, -9, -8, -7, -6, -5, -4, -3, -2, -1, 0, 0]);
@@ -53949,7 +53949,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_fx_rack: install_music_fx_rack };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_cymbal.js (45051 B) */
+/* @dqf-brick src/music_cymbal.js (45676 B) */
 /* @dqf-generated-from src/dqf/music_cymbal.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/music_cymbal.cart.dqf) */
 (function initCompiledDqfModule(root) {
 "use strict";
@@ -54327,10 +54327,10 @@ slowTau = Math.max(3200, cleanZero(Math.trunc((slowTau) / 2)));
 }
 var midGain10 = (((cfg.bellEdge === 1) || isChina) ? 840 : 540);
 var turbDepth = ((24 + (cfg.turbulence * 18)) + (isChina ? 20 : 0));
-var airSvfFreq = (295 + (cfg.shimmerCut * 24));
+var airSvfFreq = (305 + (cfg.shimmerCut * 25));
 var airSvfQ = (790 - (cfg.shimmerCut * 22));
-var hiShelfMix10 = (360 + (cfg.shimmerCut * 90));
-var outCutQ10 = (510 + (cfg.shimmerCut * 46));
+var hiShelfMix10 = (390 + (cfg.shimmerCut * 92));
+var outCutQ10 = (635 + (cfg.shimmerCut * 38));
 var midBusW = ((cfg.bellEdge === 1) ? 340 : 180);
 var edgeBusW = (((10000 - 780) - 110) - midBusW);
 var fdn0 = new Int32Array(1024);
@@ -54440,14 +54440,20 @@ var cymIdxL = ((((cymPosQ10) >>> 0) >>> (10)) & cymMask);
 var cymFrac = (cymPosQ10 & 1023);
 var chL24 = fsOps.readHermiteWaveInt24(cymModal.waveL, cymMask, cymIdxL, cymFrac);
 var chR24 = fsOps.readHermiteWaveInt24(cymModal.waveR, cymMask, ((cymIdxL + 137) & cymMask), cymFrac);
-var hiModalL = cleanZero(Math.trunc(((cleanZero(Math.trunc((chL24) / 2048)) * hiModalEnv10)) / 1024));
-var hiModalR = cleanZero(Math.trunc(((cleanZero(Math.trunc((chR24) / 2048)) * hiModalEnv10)) / 1024));
-var ringBurst = cleanZero(Math.trunc(((cleanZero(Math.trunc((((hiModalL - hiModalR) * floorDivPow2V3(((hiModalEnv10 * 540) + 320), 1024))) / 1024)) * 520)) / 1024));
+var weylScatter = (prngOps.weyl2378((i + 17), 1) - 1189);
+var cymPos2Q10 = (cleanZero(Math.trunc((((i * pitchScale) * 239)) / 169)) + floorDivPow2V3((weylScatter * (6 + (cfg.turbulence * 3))), 8));
+var cymIdx2 = ((((cymPos2Q10) >>> 0) >>> (10)) & cymMask);
+var cymFrac2 = (cymPos2Q10 & 1023);
+var ch2L24 = fsOps.readHermiteWaveInt24(cymModal.waveR, cymMask, ((cymIdx2 + 53) & cymMask), cymFrac2);
+var ch2R24 = fsOps.readHermiteWaveInt24(cymModal.waveL, cymMask, ((cymIdx2 + 193) & cymMask), cymFrac2);
+var hiModalL = cleanZero(Math.trunc(((cleanZero(Math.trunc((((chL24 * 640) + (ch2L24 * 460))) / 2097152)) * hiModalEnv10)) / 1024));
+var hiModalR = cleanZero(Math.trunc(((cleanZero(Math.trunc((((chR24 * 640) + (ch2R24 * 460))) / 2097152)) * hiModalEnv10)) / 1024));
+var ringBurst = cleanZero(Math.trunc(((cleanZero(Math.trunc((((hiModalL - hiModalR) * floorDivPow2V3(((hiModalEnv10 * 560) + 340), 1024))) / 1024)) * 560)) / 1024));
 var plateAbs = Math.abs(plateMod);
-var crestGate10 = ((310 + floorDivPow2V3((plateAbs * (520 + (cfg.turbulence * 150))), 1024)) + (floorDivPow2V3((plateAbs * plateAbs), 2048) * (1 + cfg.turbulence)));
-var washMod10 = (720 + floorDivPow2V3((plateAbs * 520), 1024));
-var airBurstL = floorDivPow2V3((((floorDivPow2V3((bronzeNoiseL * washMod10), 1024) * 840) + (hiModalL * 360)) + (ringBurst * 260)), 1024);
-var airBurstR = floorDivPow2V3((((floorDivPow2V3((bronzeNoiseR * washMod10), 1024) * 820) + (hiModalR * 360)) - (ringBurst * 260)), 1024);
+var crestGate10 = ((320 + floorDivPow2V3((plateAbs * (520 + (cfg.turbulence * 150))), 1024)) + (floorDivPow2V3((plateAbs * plateAbs), 2048) * (1 + cfg.turbulence)));
+var washMod10 = (640 + floorDivPow2V3((plateAbs * 460), 1024));
+var airBurstL = floorDivPow2V3((((hiModalL * 760) + (ringBurst * 320)) + (floorDivPow2V3((bronzeNoiseL * washMod10), 1024) * 310)), 1024);
+var airBurstR = floorDivPow2V3((((hiModalR * 760) - (ringBurst * 320)) + (floorDivPow2V3((bronzeNoiseR * washMod10), 1024) * 300)), 1024);
 var edgeInL = floorDivPow2V3((floorDivPow2V3((airBurstL * bloom10), 1024) * crestGate10), 512);
 var edgeInR = floorDivPow2V3((floorDivPow2V3((airBurstR * bloom10), 1024) * crestGate10), 512);
 lfoPhA = ((lfoPhA + 3) & 16383);
@@ -54528,13 +54534,14 @@ pR2 = 0;
 }
 dspOps.stepSvfQ10(diffL, svfL, airSvfFreq, airSvfQ);
 dspOps.stepSvfQ10(diffR, svfR, airSvfFreq, airSvfQ);
-var formL = (diffL + floorDivPow2V3(((svfL.bp * 130) + (svfL.hp * hiShelfMix10)), 1024));
-var formR = (diffR + floorDivPow2V3(((svfR.bp * 130) + (svfR.hp * hiShelfMix10)), 1024));
+var curHiShelf10 = floorDivPow2V3((hiShelfMix10 * slowQ10), 1024);
+var formL = (diffL + floorDivPow2V3(((svfL.bp * 130) + (svfL.hp * curHiShelf10)), 1024));
+var formR = (diffR + floorDivPow2V3(((svfR.bp * 130) + (svfR.hp * curHiShelf10)), 1024));
 lowMudL = (lowMudL + floorDivPow2V3(((formL - lowMudL) * 46), 1024));
 lowMudR = (lowMudR + floorDivPow2V3(((formR - lowMudR) * 46), 1024));
 formL = (formL - lowMudL);
 formR = (formR - lowMudR);
-var dynOutCut = clampIntV3((outCutQ10 - floorDivPow2V3(((1024 - slowQ10) * 190), 1024)), 290, 780);
+var dynOutCut = clampIntV3((outCutQ10 - floorDivPow2V3(((1024 - slowQ10) * 360), 1024)), 295, 820);
 outLp1L = (outLp1L + floorDivPow2V3(((formL - outLp1L) * dynOutCut), 1024));
 outLp2L = (outLp2L + floorDivPow2V3(((outLp1L - outLp2L) * dynOutCut), 1024));
 outLp1R = (outLp1R + floorDivPow2V3(((formR - outLp1R) * dynOutCut), 1024));
@@ -54552,19 +54559,19 @@ dcAccR = dcR[1];
 var acL = floorDivPow2V3((floorDivPow2V3((dcL[0] * atk10), 1024) * endFade10), 1024);
 var acR = floorDivPow2V3((floorDivPow2V3((dcR[0] * atk10), 1024) * endFade10), 1024);
 var absL = Math.abs(acL);
-if ((absL > 1800)) {
-var exLimL = (absL - 1800);
-var cL = (1800 + truncDivV3((exLimL * 1400), (1400 + exLimL)));
+if ((absL > 2450)) {
+var exLimL = (absL - 2450);
+var cL = (2450 + truncDivV3((exLimL * 950), (950 + exLimL)));
 acL = ((acL < 0) ? (-cL) : cL);
 }
 var absR = Math.abs(acR);
-if ((absR > 1800)) {
-var exLimR = (absR - 1800);
-var cR = (1800 + truncDivV3((exLimR * 1400), (1400 + exLimR)));
+if ((absR > 2450)) {
+var exLimR = (absR - 2450);
+var cR = (2450 + truncDivV3((exLimR * 950), (950 + exLimR)));
 acR = ((acR < 0) ? (-cR) : cR);
 }
-var outL = clampIntV3(cleanZero(Math.trunc(((acL * targetCeil)) / 2850)), (-targetCeil), targetCeil);
-var outR = clampIntV3(cleanZero(Math.trunc(((acR * targetCeil)) / 2850)), (-targetCeil), targetCeil);
+var outL = clampIntV3(cleanZero(Math.trunc(((acL * targetCeil)) / 3150)), (-targetCeil), targetCeil);
+var outR = clampIntV3(cleanZero(Math.trunc(((acR * targetCeil)) / 3150)), (-targetCeil), targetCeil);
 pcmL[i] = outL;
 pcmR[i] = outR;
 var mag = Math.max(Math.abs(outL), Math.abs(outR));
@@ -54930,7 +54937,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_cymbal: install_music_cymbal };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_lattice.js (133993 B) */
+/* @dqf-brick src/music_lattice.js (135410 B) */
 /* @dqf-generated-from src/dqf/music_lattice.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/music_lattice.cart.dqf) */
 (function initCompiledDqfModule(root) {
 "use strict";
@@ -56723,16 +56730,24 @@ ph24 = ((ph24 + truncDivV3((504 * 16777216), SAMPLE_RATE)) & 16777215);
 var rim504_24 = cleanZero(Math.trunc(((sin24FromPh24Lat(ph24) * eShell14)) / 16384));
 var eMask = (bronzePlateModal.tableSize - 1);
 var chElec24 = bronzePlateModal.waveL[(i & eMask)];
+var chElec2_24 = bronzePlateModal.waveR[((cleanZero(Math.trunc(((i * 239)) / 169)) + 53) & eMask)];
 if (((i & 1) === 0)) {
-pcmHold24 = ((kind === "crash_elec") ? cleanZero(Math.trunc((((((hp24 * 380) + (air24 * 280)) + (chElec24 * 480)) + (bp24 * 160))) / 1024)) : cleanZero(Math.trunc(((((hp24 * 290) + (air24 * 340)) + (chElec24 * 560))) / 1024)));
+pcmHold24 = ((kind === "crash_elec") ? cleanZero(Math.trunc(((((((chElec24 * 520) + (chElec2_24 * 340)) + (hp24 * 150)) + (air24 * 140)) + (bp24 * 90))) / 1024)) : cleanZero(Math.trunc((((((chElec24 * 560) + (chElec2_24 * 360)) + (hp24 * 120)) + (air24 * 150))) / 1024)));
 }
 ph2_24 = ((ph2_24 + truncDivV3((4368 * 16777216), SAMPLE_RATE)) & 16777215);
-var pingElec24 = ((kind === "ride_elec") ? cleanZero(Math.trunc(((cleanZero(Math.trunc(((sin24FromPh24Lat(ph2_24) * eSnap14)) / 16384)) * 320)) / 1024)) : cleanZero(Math.trunc(((cleanZero(Math.trunc(((hp24 * eSnap14)) / 16384)) * 260)) / 1024)));
-var bodyElec24 = cleanZero(Math.trunc(((cleanZero(Math.trunc(((pcmHold24 * eCym14)) / 16384)) * ((kind === "crash_elec") ? 840 : 760))) / 1024));
-var rawElec24 = ((bodyElec24 + pingElec24) + cleanZero(Math.trunc(((rim504_24 * ((kind === "crash_elec") ? 180 : 105))) / 1024)));
+var pingElec24 = ((kind === "ride_elec") ? cleanZero(Math.trunc(((cleanZero(Math.trunc(((sin24FromPh24Lat(ph2_24) * eSnap14)) / 16384)) * 360)) / 1024)) : cleanZero(Math.trunc(((cleanZero(Math.trunc(((hp24 * eSnap14)) / 16384)) * 240)) / 1024)));
+var bodyElec24 = cleanZero(Math.trunc(((cleanZero(Math.trunc(((pcmHold24 * eCym14)) / 16384)) * ((kind === "crash_elec") ? 860 : 780))) / 1024));
+var rawElec24 = ((bodyElec24 + pingElec24) + cleanZero(Math.trunc(((rim504_24 * ((kind === "crash_elec") ? 160 : 96))) / 1024)));
 cymLowL24 = (cymLowL24 + fsOps.phiCarryDivInto(((rawElec24 - cymLowL24) * ((kind === "crash_elec") ? 130 : 240)), 1024, remDrum, 4));
 var hpElec24 = cleanZero(Math.trunc((((rawElec24 - cymLowL24) * eAtk10)) / 1024));
-sigL24 = truncDivV3((hpElec24 * 5200000), (1750000 + Math.abs(hpElec24)));
+var linElec24 = cleanZero(Math.trunc(((hpElec24 * 2460)) / 1024));
+var absElec24 = Math.abs(linElec24);
+if ((absElec24 > 4400000)) {
+var exE = (absElec24 - 4400000);
+var clE = (4400000 + truncDivV3((exE * 2000000), (2000000 + exE)));
+linElec24 = ((linElec24 < 0) ? (-clE) : clE);
+}
+sigL24 = linElec24;
 sigR24 = sigL24;
 } else {
 if ((isAnyHat || isAnyRide)) {
@@ -56742,13 +56757,21 @@ var isWarm15 = (kind === "hat_15_warm");
 var cAtk10 = ((i < 12) ? cleanZero(Math.trunc(((i * 1024)) / 12)) : 1024);
 var brMask = (bronzePlateModal.tableSize - 1);
 var pitchRate10 = (isWarm15 ? 890 : (isAnyRide ? ((kind === "ride_shoulder") ? 910 : 960) : (isTipHat ? 1140 : 1036)));
-var posQ10 = ((i * pitchRate10) + cleanZero(Math.trunc((air24) / 8192)));
+var weylCym = (prngOps.weyl2378((i + 23), 1) - 1189);
+var posQ10 = ((i * pitchRate10) + cleanZero(Math.trunc(((weylCym * 5)) / 8)));
 var idxB = ((((posQ10) >>> 0) >>> (10)) & brMask);
 var fracB = (posQ10 & 1023);
-var metalHiL24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveL, brMask, idxB, fracB);
-var metalHiR24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveR, brMask, ((idxB + 97) & brMask), fracB);
-var bronzeWashL24 = (((kind === "hat_sizzle") || (kind === "hat_bark")) ? cleanZero(Math.trunc((((((bp24 * ((kind === "hat_bark") ? 260 : 130)) + (hp24 * 370)) + (air24 * 290)) + (metalHiL24 * 580))) / 1024)) : (isHat ? cleanZero(Math.trunc(((((hp24 * 400) + (air24 * 350)) + (metalHiL24 * 560))) / 1024)) : cleanZero(Math.trunc((((((bp24 * ((kind === "ride_shoulder") ? 310 : 185)) + (hp24 * 310)) + (air24 * 170)) + (metalHiL24 * 610))) / 1024))));
-var bronzeWashR24 = (((kind === "hat_sizzle") || (kind === "hat_bark")) ? cleanZero(Math.trunc((((((bp24 * ((kind === "hat_bark") ? 245 : 120)) + (hp24 * 355)) + (air24 * 275)) + (metalHiR24 * 595))) / 1024)) : (isHat ? cleanZero(Math.trunc(((((hp24 * 385) + (air24 * 335)) + (metalHiR24 * 575))) / 1024)) : cleanZero(Math.trunc((((((bp24 * ((kind === "ride_shoulder") ? 295 : 170)) + (hp24 * 295)) - (air24 * 150)) + (metalHiR24 * 615))) / 1024))));
+var metal1L24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveL, brMask, idxB, fracB);
+var metal1R24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveR, brMask, ((idxB + 97) & brMask), fracB);
+var pos2Q10 = (cleanZero(Math.trunc((((i * pitchRate10) * 239)) / 169)) - cleanZero(Math.trunc(((weylCym * 3)) / 8)));
+var idxB2 = ((((pos2Q10) >>> 0) >>> (10)) & brMask);
+var fracB2 = (pos2Q10 & 1023);
+var metal2L24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveR, brMask, ((idxB2 + 41) & brMask), fracB2);
+var metal2R24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveL, brMask, ((idxB2 + 173) & brMask), fracB2);
+var metalHiL24 = cleanZero(Math.trunc((((metal1L24 * 620) + (metal2L24 * 460))) / 1024));
+var metalHiR24 = cleanZero(Math.trunc((((metal1R24 * 620) + (metal2R24 * 460))) / 1024));
+var bronzeWashL24 = (((kind === "hat_sizzle") || (kind === "hat_bark")) ? cleanZero(Math.trunc((((((metalHiL24 * 820) + (bp24 * ((kind === "hat_bark") ? 130 : 70))) + (hp24 * 120)) + (air24 * 145))) / 1024)) : (isHat ? cleanZero(Math.trunc(((((metalHiL24 * 840) + (hp24 * 115)) + (air24 * 145))) / 1024)) : cleanZero(Math.trunc((((((metalHiL24 * 850) + (bp24 * ((kind === "ride_shoulder") ? 150 : 95))) + (hp24 * 95)) + (air24 * 110))) / 1024))));
+var bronzeWashR24 = (((kind === "hat_sizzle") || (kind === "hat_bark")) ? cleanZero(Math.trunc((((((metalHiR24 * 830) + (bp24 * ((kind === "hat_bark") ? 120 : 65))) + (hp24 * 115)) + (air24 * 140))) / 1024)) : (isHat ? cleanZero(Math.trunc(((((metalHiR24 * 850) + (hp24 * 110)) + (air24 * 140))) / 1024)) : cleanZero(Math.trunc((((((metalHiR24 * 855) + (bp24 * ((kind === "ride_shoulder") ? 140 : 90))) + (hp24 * 90)) - (air24 * 95))) / 1024))));
 cymHaasRing[(i & 31)] = bronzeWashR24;
 var haasTap = (((kind === "hat_open_close") || (kind === "ride_shoulder")) ? 29 : ((kind === "hat_o") ? 17 : ((kind === "hat_sizzle") ? 13 : 19)));
 var haasWashR24 = cymHaasRing[((i - haasTap) & 31)];
@@ -56837,27 +56860,39 @@ rawCymR24 = (cleanZero(Math.trunc(((cleanZero(Math.trunc(((bronzeWashR24 * eTail
 }
 }
 }
-var lpCutCym = (isTipHat ? 850 : (isWarm15 ? 730 : (isHat ? 790 : ((kind === "ride_shoulder") ? 650 : 700))));
+var lpCutCym = (isTipHat ? 965 : (isWarm15 ? 875 : (isHat ? 935 : ((kind === "ride_shoulder") ? 845 : 890))));
 cymLp1L24 = (cymLp1L24 + fsOps.phiCarryDivInto(((rawCymL24 - cymLp1L24) * lpCutCym), 1024, remDrum, 4));
 cymLp2L24 = (cymLp2L24 + fsOps.phiCarryDivInto(((cymLp1L24 - cymLp2L24) * lpCutCym), 1024, remDrum, 5));
 cymLp1R24 = (cymLp1R24 + fsOps.phiCarryDivInto(((rawCymR24 - cymLp1R24) * lpCutCym), 1024, remDrum, 6));
 cymLp2R24 = (cymLp2R24 + fsOps.phiCarryDivInto(((cymLp1R24 - cymLp2R24) * lpCutCym), 1024, remDrum, 7));
-var hpAlpha = (isTipHat ? 446 : ((kind === "hat_pedal") ? 210 : (((kind === "hat_bark") || isWarm15) ? 260 : ((kind === "hat_sizzle") ? 310 : (isHat ? 402 : ((kind === "ride_shoulder") ? 225 : 250))))));
+var hpAlpha = (isTipHat ? 420 : ((kind === "hat_pedal") ? 195 : (((kind === "hat_bark") || isWarm15) ? 240 : ((kind === "hat_sizzle") ? 285 : (isHat ? 375 : ((kind === "ride_shoulder") ? 205 : 230))))));
 cymLowL24 = (cymLowL24 + fsOps.phiCarryDivInto(((cymLp2L24 - cymLowL24) * hpAlpha), 1024, remDrum, 8));
 cymLowR24 = (cymLowR24 + fsOps.phiCarryDivInto(((cymLp2R24 - cymLowR24) * hpAlpha), 1024, remDrum, 9));
 var hiStage1L24 = (cymLp2L24 - cymLowL24);
 var hiStage1R24 = (cymLp2R24 - cymLowR24);
 if ((isHat || isAnyRide)) {
-var hpAlpha2 = ((kind === "hat_sizzle") ? 290 : (isAnyRide ? 210 : hpAlpha));
+var hpAlpha2 = ((kind === "hat_sizzle") ? 265 : (isAnyRide ? 195 : hpAlpha));
 cymLow2L24 = (cymLow2L24 + cleanZero(Math.trunc((((hiStage1L24 - cymLow2L24) * hpAlpha2)) / 1024)));
 cymLow2R24 = (cymLow2R24 + cleanZero(Math.trunc((((hiStage1R24 - cymLow2R24) * hpAlpha2)) / 1024)));
 hiStage1L24 = (hiStage1L24 - cymLow2L24);
 hiStage1R24 = (hiStage1R24 - cymLow2R24);
 }
-var smCymL24 = cleanZero(Math.trunc(((hiStage1L24 * cAtk10)) / 1024));
-var smCymR24 = cleanZero(Math.trunc(((hiStage1R24 * cAtk10)) / 1024));
-sigL24 = truncDivV3((smCymL24 * 5400000), (1650000 + Math.abs(smCymL24)));
-sigR24 = truncDivV3((smCymR24 * 5400000), (1650000 + Math.abs(smCymR24)));
+var smCymL24 = cleanZero(Math.trunc(((cleanZero(Math.trunc(((hiStage1L24 * cAtk10)) / 1024)) * 2950)) / 1024));
+var smCymR24 = cleanZero(Math.trunc(((cleanZero(Math.trunc(((hiStage1R24 * cAtk10)) / 1024)) * 2950)) / 1024));
+var absCymL = Math.abs(smCymL24);
+if ((absCymL > 4400000)) {
+var exCL = (absCymL - 4400000);
+var clCL = (4400000 + truncDivV3((exCL * 2200000), (2200000 + exCL)));
+smCymL24 = ((smCymL24 < 0) ? (-clCL) : clCL);
+}
+var absCymR = Math.abs(smCymR24);
+if ((absCymR > 4400000)) {
+var exCR = (absCymR - 4400000);
+var clCR = (4400000 + truncDivV3((exCR * 2200000), (2200000 + exCR)));
+smCymR24 = ((smCymR24 < 0) ? (-clCR) : clCR);
+}
+sigL24 = smCymL24;
+sigR24 = smCymR24;
 } else {
 var tAtk10 = ((i < 16) ? cleanZero(Math.trunc(((i * 1024)) / 16)) : 1024);
 var tBase = (((kind === "tom_hi") || (kind === "tom_room_hi")) ? 156 : (((kind === "tom_mid") || (kind === "tom_room_mid")) ? 117 : (isBigRoomTom ? 86 : 88)));
@@ -61163,7 +61198,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_song_producer: install_music_song_producer };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_orbital_song.js (452825 B) */
+/* @dqf-brick src/music_orbital_song.js (456173 B) */
 /* @dqf-generated-from src/dqf/music_orbital_song.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/music_orbital_song.cart.dqf) */
 (function initCompiledDqfModule(root) {
 "use strict";
@@ -62525,6 +62560,14 @@ var dTag = ((mode === "dqf_dist") ? (((((effDist + "|") + _ctx_renderSongPlanInt
 var key = ((((((((((((((((((((((((((((((((freqs.join(",") + "|") + durMs) + "|") + mode) + "|") + pan) + "|") + slideT) + "|") + velQ) + "|") + dTag) + "|") + _ctx_renderSongPlanInt24.pickupModeOpt) + "|") + vibBit) + "|") + pAng) + "|") + fMuteBit) + "|") + obqBit) + "|") + pnhBit) + "|") + pComb) + "|") + resBit) + "|") + palmBit) + "|") + slurBit);
 if ((!_ctx_renderSongPlanInt24.cache[key])) {
 _ctx_renderSongPlanInt24.cache[key] = mPort.ops.renderVoicesInt24(freqs, durMs, mode, 8500, pan, { "slideFromTenths": slideT, "velQ10": velQ, "distCode": effDist, "gwCode12": ((_ctx_renderSongPlanInt24.gwCode12 > 0) ? _ctx_renderSongPlanInt24.gwCode12 : undefined), "tfCode12": ((_ctx_renderSongPlanInt24.tfCode12 > 0) ? _ctx_renderSongPlanInt24.tfCode12 : undefined), "fsCode12": ((_ctx_renderSongPlanInt24.fsCode12 > 0) ? _ctx_renderSongPlanInt24.fsCode12 : undefined), "vfCode12": ((_ctx_renderSongPlanInt24.vfCode12 > 0) ? _ctx_renderSongPlanInt24.vfCode12 : undefined), "bassVfCode12": ((_ctx_renderSongPlanInt24.bassVfCode12 > 0) ? _ctx_renderSongPlanInt24.bassVfCode12 : undefined), "pickupMode": _ctx_renderSongPlanInt24.pickupModeOpt, "allowVibrato": Boolean(optAllowVib), "pickAngle": pAng, "fretMute": Boolean(optFretMute), "obliqueBend": Boolean(optObliqueBend), "pinchHarmonic": Boolean(optPinchHarmonic), "pickCombShift": pComb, "residualCarry": Boolean(optResidualCarry), "palmMute": Boolean(optPalmMute), "legatoSlur": Boolean(optLegatoSlur) });
+var vbNote = _ctx_renderSongPlanInt24.voiceBank;
+if ((vbNote && Array.isArray(vbNote.noteKeys))) {
+if ((vbNote.noteKeys.length >= vbNote.maxNotes)) {
+var evictNoteK = vbNote.noteKeys.shift();
+(delete (vbNote.noteCache)[evictNoteK]);
+}
+vbNote.noteKeys.push(key);
+}
 }
 return _ctx_renderSongPlanInt24.cache[key];
 }
@@ -62699,14 +62742,17 @@ var rawPct = (isCym ? renderSongPlanInt24__cymGain(_ctx_renderSongPlanInt24, gai
 var drumCalib = (isCym ? 124 : 142);
 var effPct = Math.max(4, Math.min(168, cleanZero(Math.trunc((((rawPct * _ctx_renderSongPlanInt24.drumMixPct) * drumCalib)) / 10000))));
 var seg = renderSongPlanInt24__getCachedDrum(_ctx_renderSongPlanInt24, kind, snOverride);
-if ((((((kind === "hat_c") || (kind === "hat_c_tip")) || (kind === "hat_pedal")) && (_ctx_renderSongPlanInt24.openHatEndSample > startSample)) && (_ctx_renderSongPlanInt24.lastOpenHatStart >= 0))) {
+var isClosedHatChoke = (((kind === "hat_c") || (kind === "hat_c_tip")) || (kind === "hat_pedal"));
+var isOpenHatRestrike = (((((kind === "hat_o") || (kind === "hat_sizzle")) || (kind === "hat_bark")) || (kind === "hat_15_warm")) || (kind === "hat_open_close"));
+if ((((isClosedHatChoke || isOpenHatRestrike) && (_ctx_renderSongPlanInt24.openHatEndSample > startSample)) && (_ctx_renderSongPlanInt24.lastOpenHatStart >= 0))) {
 var hatOSeg = renderSongPlanInt24__getCachedDrum(_ctx_renderSongPlanInt24, _ctx_renderSongPlanInt24.lastOpenHatKind);
 var chokeLim = Math.min(_ctx_renderSongPlanInt24.totalSamples, _ctx_renderSongPlanInt24.openHatEndSample);
+var chokePct = (isClosedHatChoke ? 82 : 58);
 for (var c = (startSample + 48); c < chokeLim; c++) {
 var ohIdx = (c - _ctx_renderSongPlanInt24.lastOpenHatStart);
 if (((ohIdx >= 0) && (ohIdx < hatOSeg.pcmL.length))) {
-_ctx_renderSongPlanInt24.mixL[c] -= cleanZero(Math.trunc((((hatOSeg.pcmL[ohIdx] * _ctx_renderSongPlanInt24.lastOpenHatGainPct) * 78)) / 10000));
-_ctx_renderSongPlanInt24.mixR[c] -= cleanZero(Math.trunc((((hatOSeg.pcmR[ohIdx] * _ctx_renderSongPlanInt24.lastOpenHatGainPct) * 78)) / 10000));
+_ctx_renderSongPlanInt24.mixL[c] -= cleanZero(Math.trunc((((hatOSeg.pcmL[ohIdx] * _ctx_renderSongPlanInt24.lastOpenHatGainPct) * chokePct)) / 10000));
+_ctx_renderSongPlanInt24.mixR[c] -= cleanZero(Math.trunc((((hatOSeg.pcmR[ohIdx] * _ctx_renderSongPlanInt24.lastOpenHatGainPct) * chokePct)) / 10000));
 }
 }
 _ctx_renderSongPlanInt24.openHatEndSample = (startSample + 48);
@@ -63187,7 +63233,7 @@ return;
 }
 var lvSeedHere = (((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.generatorSeedU32 || 2654435769)) >>> 0);
 var lvRat = (Array.isArray(ev.ratio) ? ev.ratio : [1, 1]);
-var lvKey = [lvRat[0], lvRat[1], (ev.durPulses || 1), _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.pulseMs, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.lvCode12, (ev.vowelIdx || 0), (ev.nextVowelIdx || 0), (ev.consKind || 0), (ev.scoopOn ? 1 : 0), (ev.intakeBreath ? 1 : 0), _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicHz, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.gBps].join("|");
+var lvKey = [lvRat[0], lvRat[1], (ev.durPulses || 1), _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.pulseMs, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.lvCode12, (ev.vowelIdx || 0), (ev.nextVowelIdx || 0), (ev.consKind || 0), (ev.scoopOn ? 1 : 0), (ev.intakeBreath ? 1 : 0), _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicHz, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.gBps, lvSeedHere].join("|");
 var lvSeg = _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.lvSegCache[lvKey];
 if ((!lvSeg)) {
 lvSeg = _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.lvOps.renderLeadVocalSyllableInt24(ev, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.pulseMs, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.lvCode12, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicHz, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.gBps, lvSeedHere);
@@ -63480,7 +63526,7 @@ function renderSongPlanInt24__resolveChorusCymbal(_ctx_renderSongPlanInt24, defa
 return (_ctx_renderSongPlanInt24.useCrashRideHere ? (_ctx_renderSongPlanInt24.isElecKit ? "crash_elec" : "crash_ride") : defaultCym);
 }
 function renderSongPlanInt24(plan, opts) {
-var _ctx_renderSongPlanInt24 = { "plan": plan, "activeSnareStyle": undefined, "activeTransModeRender": undefined, "allowLeadVib": undefined, "alwaysDistLead": undefined, "backupVoxSlabs": undefined, "bassMixPct": undefined, "bassQueue": undefined, "bassVfCode12": undefined, "cache": undefined, "cymbalCode": undefined, "cymbalTrimPct": undefined, "distCode": undefined, "drumCache": undefined, "drumMixPct": undefined, "emitGtr2": undefined, "emitHarm": undefined, "emitLead": undefined, "emitLeadVox": undefined, "fsCode12": undefined, "gBps": undefined, "genreCfg": undefined, "gtr2Slabs": undefined, "gwCode12": undefined, "harmSlabs": undefined, "hasActiveDistCart": undefined, "humanPocketSeed": undefined, "isElecKit": undefined, "isNativeSynthGenre": undefined, "keysDelayNotes": undefined, "keysDstL": undefined, "keysDstR": undefined, "keysMixPct": undefined, "kickStarts": undefined, "kxActive": undefined, "kxCfg": undefined, "kxDrumElec": undefined, "kxDrumPh": undefined, "kxDrumRelB": undefined, "lastOpenHatGainPct": undefined, "lastOpenHatKind": undefined, "lastOpenHatStart": undefined, "leadArtic": undefined, "leadDelayNotes": undefined, "leadDstL": undefined, "leadDstR": undefined, "leadMixPct": undefined, "leadVoxSlabs": undefined, "lvActive": undefined, "lvCode12": undefined, "lvOps": undefined, "lvSegCache": undefined, "mainDistCfg": undefined, "mixL": undefined, "mixR": undefined, "nextLeadQ12At": undefined, "o": undefined, "openHatEndSample": undefined, "padTailMs": undefined, "pickupModeOpt": undefined, "pingPongEvents": undefined, "planTimeSig": undefined, "playBass": undefined, "playChords": undefined, "playHarm": undefined, "playLead": undefined, "pocketMask8Opt": undefined, "powerWallMode": undefined, "prevConnectedLead": undefined, "pulseSamples": undefined, "rigMode": undefined, "rightWallDistCode": undefined, "soloActive": undefined, "soloLiftOn": undefined, "tfCode12": undefined, "tonicHz": undefined, "tonicT": undefined, "totalSamples": undefined, "useApcNativeDelay": undefined, "useCrashRideHere": undefined, "useGenreDsp": undefined, "useKeyboardRhythm": undefined, "usePedalDrone": undefined, "verseDistCode": undefined, "verseLeadDistCode": undefined, "vfCode12": undefined, "wMode": undefined };
+var _ctx_renderSongPlanInt24 = { "plan": plan, "activeSnareStyle": undefined, "activeTransModeRender": undefined, "allowLeadVib": undefined, "alwaysDistLead": undefined, "backupVoxSlabs": undefined, "bassMixPct": undefined, "bassQueue": undefined, "bassVfCode12": undefined, "cache": undefined, "cymbalCode": undefined, "cymbalTrimPct": undefined, "distCode": undefined, "drumCache": undefined, "drumMixPct": undefined, "emitGtr2": undefined, "emitHarm": undefined, "emitLead": undefined, "emitLeadVox": undefined, "fsCode12": undefined, "gBps": undefined, "genreCfg": undefined, "gtr2Slabs": undefined, "gwCode12": undefined, "harmSlabs": undefined, "hasActiveDistCart": undefined, "humanPocketSeed": undefined, "isElecKit": undefined, "isNativeSynthGenre": undefined, "keysDelayNotes": undefined, "keysDstL": undefined, "keysDstR": undefined, "keysMixPct": undefined, "kickStarts": undefined, "kxActive": undefined, "kxCfg": undefined, "kxDrumElec": undefined, "kxDrumPh": undefined, "kxDrumRelB": undefined, "lastOpenHatGainPct": undefined, "lastOpenHatKind": undefined, "lastOpenHatStart": undefined, "leadArtic": undefined, "leadDelayNotes": undefined, "leadDstL": undefined, "leadDstR": undefined, "leadMixPct": undefined, "leadVoxSlabs": undefined, "lvActive": undefined, "lvCode12": undefined, "lvOps": undefined, "lvSegCache": undefined, "mainDistCfg": undefined, "mixL": undefined, "mixR": undefined, "nextLeadQ12At": undefined, "o": undefined, "openHatEndSample": undefined, "padTailMs": undefined, "pickupModeOpt": undefined, "pingPongEvents": undefined, "planTimeSig": undefined, "playBass": undefined, "playChords": undefined, "playHarm": undefined, "playLead": undefined, "pocketMask8Opt": undefined, "powerWallMode": undefined, "prevConnectedLead": undefined, "pulseSamples": undefined, "rigMode": undefined, "rightWallDistCode": undefined, "soloActive": undefined, "soloLiftOn": undefined, "tfCode12": undefined, "tonicHz": undefined, "tonicT": undefined, "totalSamples": undefined, "useApcNativeDelay": undefined, "useCrashRideHere": undefined, "useGenreDsp": undefined, "useKeyboardRhythm": undefined, "usePedalDrone": undefined, "verseDistCode": undefined, "verseLeadDistCode": undefined, "vfCode12": undefined, "voiceBank": undefined, "wMode": undefined };
 var t0 = 0;
 _ctx_renderSongPlanInt24.o = (opts || {});
 _ctx_renderSongPlanInt24.playLead = (_ctx_renderSongPlanInt24.o.lead !== false);
@@ -63584,12 +63630,14 @@ var zxOps = getChamberPaletteOps();
 var zxCode12 = (((((typeof (_ctx_renderSongPlanInt24.o.zxCode12)) === "number") && (_ctx_renderSongPlanInt24.o.zxCode12 >= 57344)) && (_ctx_renderSongPlanInt24.o.zxCode12 < 61440)) ? cleanZero(Math.trunc(_ctx_renderSongPlanInt24.o.zxCode12)) : (((((typeof (_ctx_renderSongPlanInt24.plan.zxCode12)) === "number") && (_ctx_renderSongPlanInt24.plan.zxCode12 >= 57344)) && (_ctx_renderSongPlanInt24.plan.zxCode12 < 61440)) ? cleanZero(Math.trunc(_ctx_renderSongPlanInt24.plan.zxCode12)) : 0));
 var zxCfg = ((zxOps && (zxCode12 >= 57344)) ? zxOps.decodeZx12(zxCode12) : null);
 var zxActive = Boolean((zxCfg && ((((zxCfg.celloMode > 0) || (zxCfg.hammondMode > 0)) || (zxCfg.bassArticMode > 0)) || (zxCfg.pluckTextureMode > 0))));
-var zxSegCache = (zxActive ? Object.create(null) : null);
+var sharedVbIn = (((_ctx_renderSongPlanInt24.o && _ctx_renderSongPlanInt24.o._voiceBank) && ((typeof (_ctx_renderSongPlanInt24.o._voiceBank)) === "object")) ? _ctx_renderSongPlanInt24.o._voiceBank : null);
+_ctx_renderSongPlanInt24.voiceBank = sharedVbIn;
+var zxSegCache = (zxActive ? ((sharedVbIn && sharedVbIn.zxSegCache) ? sharedVbIn.zxSegCache : Object.create(null)) : null);
 _ctx_renderSongPlanInt24.lvOps = getLeadVocalOps();
 _ctx_renderSongPlanInt24.lvCode12 = (((((typeof (_ctx_renderSongPlanInt24.o.lvCode12)) === "number") && (_ctx_renderSongPlanInt24.o.lvCode12 >= 69632)) && (_ctx_renderSongPlanInt24.o.lvCode12 < 73728)) ? cleanZero(Math.trunc(_ctx_renderSongPlanInt24.o.lvCode12)) : (((((typeof (_ctx_renderSongPlanInt24.plan.lvCode12)) === "number") && (_ctx_renderSongPlanInt24.plan.lvCode12 >= 69632)) && (_ctx_renderSongPlanInt24.plan.lvCode12 < 73728)) ? cleanZero(Math.trunc(_ctx_renderSongPlanInt24.plan.lvCode12)) : 0));
 var lvCfg = ((_ctx_renderSongPlanInt24.lvOps && (_ctx_renderSongPlanInt24.lvCode12 >= 69632)) ? _ctx_renderSongPlanInt24.lvOps.decodeLv12(_ctx_renderSongPlanInt24.lvCode12) : null);
 _ctx_renderSongPlanInt24.lvActive = Boolean((lvCfg && (lvCfg.leadRole > 0)));
-_ctx_renderSongPlanInt24.lvSegCache = (_ctx_renderSongPlanInt24.lvActive ? Object.create(null) : null);
+_ctx_renderSongPlanInt24.lvSegCache = (_ctx_renderSongPlanInt24.lvActive ? ((sharedVbIn && sharedVbIn.lvSegCache) ? sharedVbIn.lvSegCache : Object.create(null)) : null);
 var wantVocalGuitarCarve = Boolean((((_ctx_renderSongPlanInt24.lvActive && playLeadVox) && _ctx_renderSongPlanInt24.plan.leadVocalPlan) && _ctx_renderSongPlanInt24.plan.leadVocalPlan.active));
 var effGravityCode16 = (((((typeof (_ctx_renderSongPlanInt24.o.gravityCode16)) === "number") && (_ctx_renderSongPlanInt24.o.gravityCode16 >= 131072)) && (_ctx_renderSongPlanInt24.o.gravityCode16 < 196608)) ? cleanZero(Math.trunc(_ctx_renderSongPlanInt24.o.gravityCode16)) : (((((typeof (_ctx_renderSongPlanInt24.plan.gravityCode16)) === "number") && (_ctx_renderSongPlanInt24.plan.gravityCode16 >= 131072)) && (_ctx_renderSongPlanInt24.plan.gravityCode16 < 196608)) ? cleanZero(Math.trunc(_ctx_renderSongPlanInt24.plan.gravityCode16)) : 131072));
 _ctx_renderSongPlanInt24.activeTransModeRender = gravPort.ops.decodeGravity16(effGravityCode16).transitionMode;
@@ -63633,8 +63681,8 @@ _ctx_renderSongPlanInt24.leadDstL = (useSplitLeadBus ? stemL : _ctx_renderSongPl
 _ctx_renderSongPlanInt24.leadDstR = (useSplitLeadBus ? stemR : _ctx_renderSongPlanInt24.mixR);
 _ctx_renderSongPlanInt24.leadDelayNotes = [];
 _ctx_renderSongPlanInt24.keysDelayNotes = [];
-_ctx_renderSongPlanInt24.cache = Object.create(null);
-_ctx_renderSongPlanInt24.drumCache = Object.create(null);
+_ctx_renderSongPlanInt24.cache = ((_ctx_renderSongPlanInt24.voiceBank && _ctx_renderSongPlanInt24.voiceBank.noteCache) ? _ctx_renderSongPlanInt24.voiceBank.noteCache : Object.create(null));
+_ctx_renderSongPlanInt24.drumCache = ((_ctx_renderSongPlanInt24.voiceBank && _ctx_renderSongPlanInt24.voiceBank.drumCache) ? _ctx_renderSongPlanInt24.voiceBank.drumCache : Object.create(null));
 _ctx_renderSongPlanInt24.rightWallDistCode = (_ctx_renderSongPlanInt24.mainDistCfg ? distPort.ops.encodeDist13({ "topology": _ctx_renderSongPlanInt24.mainDistCfg.topology, "driveIdx": _ctx_renderSongPlanInt24.mainDistCfg.driveIdx, "midFocus": ((_ctx_renderSongPlanInt24.mainDistCfg.midFocus + 1) & 3), "cabBody": Math.max(0, (_ctx_renderSongPlanInt24.mainDistCfg.cabBody - 1)), "sustainComp": _ctx_renderSongPlanInt24.mainDistCfg.sustainComp }) : _ctx_renderSongPlanInt24.distCode);
 _ctx_renderSongPlanInt24.cymbalTrimPct = Math.max(40, Math.min(180, cleanZero(Math.trunc((_ctx_renderSongPlanInt24.o.cymbalTrimPct || 100)))));
 _ctx_renderSongPlanInt24.pingPongEvents = null;
@@ -64911,7 +64959,7 @@ if (((slot8 === 2) || (slot8 === 6))) {
 renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, "snare", dSample, 70);
 }
 if (cymAllowHere) {
-renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, ((useRideSec && ((slot8 & 1) === 0)) ? rideVoice : (((slot8 & 1) === 1) ? "hat_sizzle" : closedHatSlot)), dSample, 50);
+renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, ((useRideSec && ((slot8 & 1) === 0)) ? rideVoice : ((slot8 === 7) ? "hat_sizzle" : (((slot8 & 1) === 1) ? "hat_bark" : closedHatSlot))), dSample, 50);
 }
 } else {
 if (((slot8 === 0) || (slot8 === 5))) {
@@ -64936,7 +64984,7 @@ if ((slot8 === 4)) {
 renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, "snare", dSample, cleanZero(Math.trunc(((72 * dScale)) / 100)));
 }
 if (((!hasCrashHere) && ((slot8 & 1) === 0))) {
-renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, renderSongPlanInt24__resolveChorusCymbal(_ctx_renderSongPlanInt24, (useRideSec ? rideVoice : (isLoudD ? "hat_sizzle" : closedHatSlot))), dSample, cleanZero(Math.trunc(((50 * dScale)) / 100)));
+renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, renderSongPlanInt24__resolveChorusCymbal(_ctx_renderSongPlanInt24, (useRideSec ? rideVoice : (isLoudD ? ((slot8 === 6) ? "hat_sizzle" : (((slot8 & 3) === 0) ? "hat_15_warm" : "hat_bark")) : closedHatSlot))), dSample, cleanZero(Math.trunc(((50 * dScale)) / 100)));
 } else if (((((!hasCrashHere) && isLoudD) && (slot8 === 7)) && (!isHyperBpm))) {
 renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, (_ctx_renderSongPlanInt24.useCrashRideHere ? "crash_ride" : "hat_c_tip"), dSample, 44);
 }
@@ -65005,7 +65053,7 @@ renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, "ghost", dSample
 }
 if (cymAllowHere) {
 var sloshyChorus = Boolean((isLoudD && (actPh.chorusSizzleMode === "sloshy_open_hats")));
-var cym0 = (_ctx_renderSongPlanInt24.useCrashRideHere ? (_ctx_renderSongPlanInt24.isElecKit ? "crash_elec" : "crash_ride") : ((sloshyChorus && ((slot8 & 1) === 0)) ? (_ctx_renderSongPlanInt24.isElecKit ? "hat_o" : "hat_sizzle") : ((isLoudD && ((slot8 === 3) || (slot8 === 7))) ? (((slot8 === 7) && (!_ctx_renderSongPlanInt24.isElecKit)) ? "hat_sizzle" : "hat_o") : (useRideSec ? rideVoice : ((((!isLoudD) && (slot8 === 7)) && (!isIntroSec)) ? "hat_o" : closedHatSlot)))));
+var cym0 = (_ctx_renderSongPlanInt24.useCrashRideHere ? (_ctx_renderSongPlanInt24.isElecKit ? "crash_elec" : "crash_ride") : ((sloshyChorus && ((slot8 & 1) === 0)) ? (_ctx_renderSongPlanInt24.isElecKit ? "hat_o" : (((slot8 & 3) === 0) ? "hat_15_warm" : "hat_bark")) : ((isLoudD && ((slot8 === 3) || (slot8 === 7))) ? (((slot8 === 7) && (!_ctx_renderSongPlanInt24.isElecKit)) ? "hat_sizzle" : "hat_o") : (useRideSec ? rideVoice : ((((!isLoudD) && (slot8 === 7)) && (!isIntroSec)) ? "hat_o" : closedHatSlot)))));
 var cym0Heavy = ((((((cym0 === "crash_ride") || (cym0 === "crash_elec")) || (cym0 === "hat_o")) || (cym0 === "hat_sizzle")) || (cym0 === "ride")) || (cym0 === "ride_elec"));
 renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, cym0, dSample, cleanZero(Math.trunc((((cym0Heavy ? 50 : 44) * dScale)) / 100)));
 }
@@ -65228,8 +65276,12 @@ var plan = compileOrbitalSongPlan(previewSpec);
 var audio = renderSongPlanInt24(plan, (renderOptsIn || {}));
 return { "plan": plan, "pcmL": audio.pcmL, "pcmR": audio.pcmR, "peak": audio.peak, "totalPulses": plan.totalPulses, "grTenthsDb": Math.min(120, ((audio.compGrTenthsDb || 0) + (audio.grTenthsDb || 0))), "elapsedMs": audio.elapsedMs };
 }
-function createStemCache(frameIn) {
-return { "planKey": "", "totalSamples": 0, "chordsKey": "", "leadKey": "", "drumsKey": "", "bassKey": "", "overdubsKey": "", "kickSig": "", "kickStarts": [], "chordsL": null, "chordsR": null, "leadL": null, "leadR": null, "drumsL": null, "drumsR": null, "bassL": null, "bassR": null, "gtr2Slabs": [], "harmSlabs": [], "leadVoxSlabs": [], "backupVoxSlabs": [], "preRoomL": null, "preRoomR": null };
+function createVoiceBank(frameIn) {
+return { "noteCache": Object.create(null), "noteKeys": [], "maxNotes": 1536, "drumCache": Object.create(null), "lvSegCache": Object.create(null), "zxSegCache": Object.create(null) };
+}
+function createStemCache(optVoiceBank) {
+var vb = ((optVoiceBank && ((typeof (optVoiceBank)) === "object")) ? optVoiceBank : createVoiceBank());
+return { "planKey": "", "totalSamples": 0, "chordsKey": "", "leadKey": "", "drumsKey": "", "bassKey": "", "overdubsKey": "", "kickSig": "", "kickStarts": [], "chordsL": null, "chordsR": null, "leadL": null, "leadR": null, "drumsL": null, "drumsR": null, "bassL": null, "bassR": null, "gtr2Slabs": [], "harmSlabs": [], "leadVoxSlabs": [], "backupVoxSlabs": [], "preRoomL": null, "preRoomR": null, "voiceBank": vb };
 }
 function hashPlanEventsU32(plan) {
 var h = 2166136261;
@@ -65285,10 +65337,14 @@ var extraDelayTail = ((effLeadDelaySubdiv > 0) ? Math.min((SAMPLE_RATE * 2), Mat
 var tailMsDynamic = ((plan.pulseMs >= 100) ? 2450 : Math.max(680, (plan.pulseMs * 12)));
 var tailSamples = (cleanZero(Math.trunc(((SAMPLE_RATE * tailMsDynamic)) / 1000)) + extraDelayTail);
 var totalSamples = ((plan.totalPulses * pulseSamples) + tailSamples);
-var MAX_STEM_CACHE_SAMPLES = 7200000;
+var MAX_STEM_CACHE_SAMPLES = 9600000;
 if ((((fxCfg.routing === 3) || (totalSamples <= 0)) || (totalSamples > MAX_STEM_CACHE_SAMPLES))) {
 return renderSongPlanInt24(plan, _ctx_renderSongPlanWithStemCacheInt24.o);
 }
+if ((!cacheObj.voiceBank)) {
+cacheObj.voiceBank = createVoiceBank();
+}
+_ctx_renderSongPlanWithStemCacheInt24.o._voiceBank = cacheObj.voiceBank;
 var leadMixPct = Math.max(0, Math.min(180, cleanZero(Math.trunc(((_ctx_renderSongPlanWithStemCacheInt24.o.leadMixPct !== undefined) ? _ctx_renderSongPlanWithStemCacheInt24.o.leadMixPct : 100)))));
 var keysMixPct = Math.max(0, Math.min(180, cleanZero(Math.trunc(((_ctx_renderSongPlanWithStemCacheInt24.o.keysMixPct !== undefined) ? _ctx_renderSongPlanWithStemCacheInt24.o.keysMixPct : 100)))));
 var bassMixPct = Math.max(0, Math.min(180, cleanZero(Math.trunc(((_ctx_renderSongPlanWithStemCacheInt24.o.bassMixPct !== undefined) ? _ctx_renderSongPlanWithStemCacheInt24.o.bassMixPct : 100)))));
@@ -65467,6 +65523,9 @@ cacheObj.overdubsKey = overdubsKey;
 rebuiltOverdubSlabs = 1;
 }
 }
+if (Boolean(_ctx_renderSongPlanWithStemCacheInt24.o._skipMasterMix)) {
+return { "pcmL": null, "pcmR": null, "peak": 0, "grTenthsDb": 0, "compGrTenthsDb": 0, "elapsedMs": (0 - t0), "durationSec": truncDivV3((totalSamples + 24000), SAMPLE_RATE), "cacheHit": warmPlan, "stemsRebuilt": rebuiltStems, "overdubSlabsRebuilt": rebuiltOverdubSlabs, "stemsReused": Math.max(0, (4 - rebuiltStems)) };
+}
 var outL = new Int32Array(cacheObj.preRoomL);
 var outR = new Int32Array(cacheObj.preRoomR);
 if (((playGtr2 && cacheObj.gtr2Slabs) && (cacheObj.gtr2Slabs.length > 0))) {
@@ -65575,7 +65634,7 @@ var driveIdx = (((dCode >= 4096) && (dCode < 8192)) ? ((((dCode) >>> 0) >>> (3))
 var bodyPermil = ((390 + cleanZero(Math.trunc(((loudPermil * 50)) / 1000))) + (driveIdx * 6));
 return Math.max(600000, cleanZero(Math.trunc(((targetCeil * bodyPermil)) / 1000)));
 }
-function renderLiveBarWindowDeck(fullPlan, optsIn, startBarIn, endBarIn, optRefBodyPeak) {
+function renderLiveBarWindowDeck(fullPlan, optsIn, startBarIn, endBarIn, optRefBodyPeak, optVoiceBank, optSkipThumb) {
 var p = (fullPlan || {});
 var phrases = (Array.isArray(p.phrases) ? p.phrases : []);
 var nBars = phrases.length;
@@ -65645,12 +65704,18 @@ subPlan.bandOrbit = subOrbit;
 subPlan.events = subEvents;
 subPlan.targetPulses = spanPulses;
 subPlan.totalPulses = (spanPulses + ((b1 >= nBars) ? 4 : 2));
-var winCache = createStemCache();
-var baseO = Object.create(null);
 var srcOpts = (optsIn || {});
+var sharedVb = ((optVoiceBank && ((typeof (optVoiceBank)) === "object")) ? optVoiceBank : ((srcOpts && srcOpts._voiceBank) ? srcOpts._voiceBank : createVoiceBank()));
+var skipThumb = Boolean(optSkipThumb);
+var winCache = createStemCache(sharedVb);
+var baseO = Object.create(null);
 var oks = Object.keys(srcOpts);
 for (var m = 0; m < oks.length; m++) {
 baseO[oks[m]] = srcOpts[oks[m]];
+}
+baseO._voiceBank = sharedVb;
+if (skipThumb) {
+baseO._skipMasterMix = true;
 }
 baseO.lead = true;
 baseO.chords = true;
@@ -65676,7 +65741,8 @@ winCache.windowStartBar = b0;
 winCache.windowEndBar = b1;
 winCache.windowStartSample = windowStartSample;
 winCache.windowCoreFrames = windowCoreFrames;
-return { "cache": winCache, "startBar": b0, "endBar": b1, "windowStartSample": windowStartSample, "windowCoreFrames": windowCoreFrames, "totalFrames": winCache.totalSamples, "waveThumb": buildWaveformThumb1024(winRes.pcmL, winRes.pcmR) };
+var thumbOut = ((skipThumb || (!winRes.pcmL)) ? null : buildWaveformThumb1024(winRes.pcmL, winRes.pcmR));
+return { "cache": winCache, "voiceBank": sharedVb, "startBar": b0, "endBar": b1, "windowStartSample": windowStartSample, "windowCoreFrames": windowCoreFrames, "totalFrames": winCache.totalSamples, "waveThumb": thumbOut };
 }
 function prepareLive8StemDeck(plan, optsIn, cacheIn) {
 var cacheObj = (cacheIn || createStemCache());
@@ -66120,6 +66186,13 @@ var stems8 = extract8StemsInt24(bus8Plan, bus8Opts, bus8Cache, 24000);
 if (!((!((((((!Array.isArray(stems8)) || (stems8.length !== 8)) || (stems8[0].frames !== 24000)) || (stems8[3].frames !== 24000)) || (!stems8[1].active)) || (!stems8[3].active))))) return false;
 var voxSolo = renderSongPlanWithStemCacheInt24(bus8Plan, { "kxCode12": 52219, "lxCode12": 35395, "yxCode12": 54545, "zxCode12": 59573, "hxCode12": hxVerifyCode, "lvCode12": lvVerifyCode, "tonicHz": 147, "gainBps": 7800, "lead": false, "chords": false, "bass": false, "drum": false, "gtr2": false, "harm": false, "leadvox": false, "backupvox": true, "soloActive": true }, bus8Cache);
 if (!((!(((!voxSolo) || (voxSolo.peak <= 0)) || (voxSolo.overdubSlabsRebuilt !== 1))))) return false;
+var sharedWinVb = createVoiceBank();
+var winA = renderLiveBarWindowDeck(bus8Plan, bus8Opts, 0, 2, 2400000, sharedWinVb, false);
+var drumsAfterWinA = Object.keys(sharedWinVb.drumCache).length;
+var winB = renderLiveBarWindowDeck(bus8Plan, bus8Opts, 2, 4, 2400000, sharedWinVb, true);
+if (!((((winA && winB) && (winA.waveThumb !== null)) && (winB.waveThumb === null)))) return false;
+if (!(((winA.cache.voiceBank === sharedWinVb) && (winB.cache.voiceBank === sharedWinVb)))) return false;
+if (!((((drumsAfterWinA >= 2) && (winB.startBar === 2)) && (winB.windowStartSample === (winA.windowStartSample + winA.windowCoreFrames))))) return false;
 }
 var badDur = false;
 try {
@@ -66145,6 +66218,7 @@ decodeSongPhraseSeeds: decodeSongPhraseSeeds,
 guardBassPitchTenths: guardBassPitchTenths,
 renderSongPlanInt24: renderSongPlanInt24,
 render4BarPreviewInt24: render4BarPreviewInt24,
+createVoiceBank: createVoiceBank,
 createStemCache: createStemCache,
 renderSongPlanWithStemCacheInt24: renderSongPlanWithStemCacheInt24,
 buildWaveformThumb1024: buildWaveformThumb1024,

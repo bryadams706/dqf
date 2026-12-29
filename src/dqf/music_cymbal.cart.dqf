@@ -424,10 +424,10 @@ CARTRIDGE dqf.cymbal_cartridge (
       }
       LET midGain10 = (cfg.bellEdge == 1 || isChina) ? 840 : 540;
       LET turbDepth = 24 + cfg.turbulence * 18 + (isChina ? 20 : 0);
-      LET airSvfFreq = 295 + cfg.shimmerCut * 24;
+      LET airSvfFreq = 305 + cfg.shimmerCut * 25;
       LET airSvfQ = 790 - cfg.shimmerCut * 22;
-      LET hiShelfMix10 = 360 + cfg.shimmerCut * 90;
-      LET outCutQ10 = 510 + cfg.shimmerCut * 46;
+      LET hiShelfMix10 = 390 + cfg.shimmerCut * 92;
+      LET outCutQ10 = 635 + cfg.shimmerCut * 38;
       LET midBusW = cfg.bellEdge == 1 ? 340 : 180;
       LET edgeBusW = 10000 - 780 - 110 - midBusW;
 
@@ -551,15 +551,21 @@ CARTRIDGE dqf.cymbal_cartridge (
         LET cymFrac = cymPosQ10 & 1023;
         LET chL24 = fsOps.readHermiteWaveInt24(cymModal.waveL, cymMask, cymIdxL, cymFrac);
         LET chR24 = fsOps.readHermiteWaveInt24(cymModal.waveR, cymMask, (cymIdxL + 137) & cymMask, cymFrac);
-        LET hiModalL = TRUNC_DIV(TRUNC_DIV(chL24, 2048) * hiModalEnv10, 1024);
-        LET hiModalR = TRUNC_DIV(TRUNC_DIV(chR24, 2048) * hiModalEnv10, 1024);
-        LET ringBurst = TRUNC_DIV(TRUNC_DIV((hiModalL - hiModalR) * FLOOR_DIV_POW2(hiModalEnv10 * 540 + 320, 1024), 1024) * 520, 1024);
+        LET weylScatter = prngOps.weyl2378(i + 17, 1) - 1189;
+        LET cymPos2Q10 = TRUNC_DIV(i * pitchScale * 239, 169) + FLOOR_DIV_POW2(weylScatter * (6 + cfg.turbulence * 3), 8);
+        LET cymIdx2 = SHR_U32(cymPos2Q10, 10) & cymMask;
+        LET cymFrac2 = cymPos2Q10 & 1023;
+        LET ch2L24 = fsOps.readHermiteWaveInt24(cymModal.waveR, cymMask, (cymIdx2 + 53) & cymMask, cymFrac2);
+        LET ch2R24 = fsOps.readHermiteWaveInt24(cymModal.waveL, cymMask, (cymIdx2 + 193) & cymMask, cymFrac2);
+        LET hiModalL = TRUNC_DIV(TRUNC_DIV(chL24 * 640 + ch2L24 * 460, 2097152) * hiModalEnv10, 1024);
+        LET hiModalR = TRUNC_DIV(TRUNC_DIV(chR24 * 640 + ch2R24 * 460, 2097152) * hiModalEnv10, 1024);
+        LET ringBurst = TRUNC_DIV(TRUNC_DIV((hiModalL - hiModalR) * FLOOR_DIV_POW2(hiModalEnv10 * 560 + 340, 1024), 1024) * 560, 1024);
 
         LET plateAbs = ABS_INT(plateMod);
-        LET crestGate10 = 310 + FLOOR_DIV_POW2(plateAbs * (520 + cfg.turbulence * 150), 1024) + FLOOR_DIV_POW2(plateAbs * plateAbs, 2048) * (1 + cfg.turbulence);
-        LET washMod10 = 720 + FLOOR_DIV_POW2(plateAbs * 520, 1024);
-        LET airBurstL = FLOOR_DIV_POW2(FLOOR_DIV_POW2(bronzeNoiseL * washMod10, 1024) * 840 + hiModalL * 360 + ringBurst * 260, 1024);
-        LET airBurstR = FLOOR_DIV_POW2(FLOOR_DIV_POW2(bronzeNoiseR * washMod10, 1024) * 820 + hiModalR * 360 - ringBurst * 260, 1024);
+        LET crestGate10 = 320 + FLOOR_DIV_POW2(plateAbs * (520 + cfg.turbulence * 150), 1024) + FLOOR_DIV_POW2(plateAbs * plateAbs, 2048) * (1 + cfg.turbulence);
+        LET washMod10 = 640 + FLOOR_DIV_POW2(plateAbs * 460, 1024);
+        LET airBurstL = FLOOR_DIV_POW2(hiModalL * 760 + ringBurst * 320 + FLOOR_DIV_POW2(bronzeNoiseL * washMod10, 1024) * 310, 1024);
+        LET airBurstR = FLOOR_DIV_POW2(hiModalR * 760 - ringBurst * 320 + FLOOR_DIV_POW2(bronzeNoiseR * washMod10, 1024) * 300, 1024);
         LET edgeInL = FLOOR_DIV_POW2(FLOOR_DIV_POW2(airBurstL * bloom10, 1024) * crestGate10, 512);
         LET edgeInR = FLOOR_DIV_POW2(FLOOR_DIV_POW2(airBurstR * bloom10, 1024) * crestGate10, 512);
 
@@ -641,13 +647,14 @@ CARTRIDGE dqf.cymbal_cartridge (
 
         CALL dspOps.stepSvfQ10(diffL, svfL, airSvfFreq, airSvfQ);
         CALL dspOps.stepSvfQ10(diffR, svfR, airSvfFreq, airSvfQ);
-        LET formL = diffL + FLOOR_DIV_POW2(svfL.bp * 130 + svfL.hp * hiShelfMix10, 1024);
-        LET formR = diffR + FLOOR_DIV_POW2(svfR.bp * 130 + svfR.hp * hiShelfMix10, 1024);
+        LET curHiShelf10 = FLOOR_DIV_POW2(hiShelfMix10 * slowQ10, 1024);
+        LET formL = diffL + FLOOR_DIV_POW2(svfL.bp * 130 + svfL.hp * curHiShelf10, 1024);
+        LET formR = diffR + FLOOR_DIV_POW2(svfR.bp * 130 + svfR.hp * curHiShelf10, 1024);
         SET lowMudL = lowMudL + FLOOR_DIV_POW2((formL - lowMudL) * 46, 1024);
         SET lowMudR = lowMudR + FLOOR_DIV_POW2((formR - lowMudR) * 46, 1024);
         SET formL = formL - lowMudL;
         SET formR = formR - lowMudR;
-        LET dynOutCut = CLAMP_INT(outCutQ10 - FLOOR_DIV_POW2((1024 - slowQ10) * 190, 1024), 290, 780);
+        LET dynOutCut = CLAMP_INT(outCutQ10 - FLOOR_DIV_POW2((1024 - slowQ10) * 360, 1024), 295, 820);
         SET outLp1L = outLp1L + FLOOR_DIV_POW2((formL - outLp1L) * dynOutCut, 1024);
         SET outLp2L = outLp2L + FLOOR_DIV_POW2((outLp1L - outLp2L) * dynOutCut, 1024);
         SET outLp1R = outLp1R + FLOOR_DIV_POW2((formR - outLp1R) * dynOutCut, 1024);
@@ -667,20 +674,20 @@ CARTRIDGE dqf.cymbal_cartridge (
         LET acR = FLOOR_DIV_POW2(FLOOR_DIV_POW2(dcR[0] * atk10, 1024) * endFade10, 1024);
 
         LET absL = ABS_INT(acL);
-        IF (absL > 1800) {
-          LET exLimL = absL - 1800;
-          LET cL = 1800 + TRUNC_DIV(exLimL * 1400, 1400 + exLimL);
+        IF (absL > 2450) {
+          LET exLimL = absL - 2450;
+          LET cL = 2450 + TRUNC_DIV(exLimL * 950, 950 + exLimL);
           SET acL = acL < 0 ? -cL : cL;
         }
         LET absR = ABS_INT(acR);
-        IF (absR > 1800) {
-          LET exLimR = absR - 1800;
-          LET cR = 1800 + TRUNC_DIV(exLimR * 1400, 1400 + exLimR);
+        IF (absR > 2450) {
+          LET exLimR = absR - 2450;
+          LET cR = 2450 + TRUNC_DIV(exLimR * 950, 950 + exLimR);
           SET acR = acR < 0 ? -cR : cR;
         }
 
-        LET outL = CLAMP_INT(TRUNC_DIV(acL * targetCeil, 2850), -targetCeil, targetCeil);
-        LET outR = CLAMP_INT(TRUNC_DIV(acR * targetCeil, 2850), -targetCeil, targetCeil);
+        LET outL = CLAMP_INT(TRUNC_DIV(acL * targetCeil, 3150), -targetCeil, targetCeil);
+        LET outR = CLAMP_INT(TRUNC_DIV(acR * targetCeil, 3150), -targetCeil, targetCeil);
         SET pcmL[i] = outL;
         SET pcmR[i] = outR;
         LET mag = MAX_INT(ABS_INT(outL), ABS_INT(outR));
@@ -1001,5 +1008,5 @@ CARTRIDGE dqf.cymbal_cartridge (
       ASSERT(badHex);
     }
   }
-  SEAL LEN:44194 | BLK:256 | CRC16:0xC9F4 | F257:67 | F65537:57170 | ECC62:95PGvq5BJD550Ws80W0aq8LP4lh7Kv15777eFQk03RCA88G48vWG6c7QV18CC1N5es8WD1UWBbGCsP8cQ8Ym3FX8ug7pp6hg6rvBt9ElE5o08RzG0sG6Y8dpBH18zNDL91F0BnfGAq8MiCPd9nT4Ka5xq8d1DnE9N9CLqCH5ESY0WD6bI4Rq8Yp5SH0LfDsyEUO8Nn05BFZuBQM2ykAxnDOZ6XrDrT6phDPTAC50QA1ux6OZ5Je4EmE8p1BT3H8DbVCjS5vNDfo1iN97aAQv7DZ2pW24DAAg9sM8DKEsHDfTF7iEWqBSU5eQ7SM4XL0sOGUm1WkFF94L17lZ43j5Kd0h424d86WBb56oh1kJ3Vk6GF5HH0Rq08IAko3ODCCa5Zj8Zu1hu2C653U0nnB0WGZSAUVFV2CMGAd8D1D5n96eg51HDZw2Tk6haDrLGmzCZtAo0AxA7p66zE8sGDyx8ED1WB5KYCMP2rzGSLBa7AQY7TYEtv2FiAUrFSl3gcDtgFrY4rS
+  SEAL LEN:44816 | BLK:256 | CRC16:0x99FD | F257:69 | F65537:47717 | ECC62:95PGvq5BJD550Ws80W0aq8LP4lh7Kv15777eFQk03RCA88G48vWG6c7QV18CC1N5es8WD1UWBbGCsP8cQ8Ym3FX8ug7pp6hg6rvBt9ElE5o08RzG0sG6Y8dpBH18zNDL91F0BnfGAq8MiCPd9nT4Ka5xq8d1DnE9N9CLqCH5ESY0WD6bI4Rq8Yp5SH0LfDsyEUO8NnEPwFZuBQM2ykAxnDOZ6XrDrT6phDPTAC50QA1ux6OZ5Je4EmE8p1BT3H8DbVCjS5vNDfo1iN7uDB0v84v4BFFfG5nf9ch3k2BUKD5t1iYB346Lx85U41q6OY0MP4QoD1JGzg0FS8IYCJd86q5cC9WH0EXEknFsV5jz1zp1BNCFYBxhERM31SBJ61UnFwg21k4vS74CEj74OZCKvEY0E4o19c0L9H1EDTqA2f8jQ0Y5FPZ01X7lfFeV6JODXh86R10w6Wo174EF7BmF7jGBZf9Fq1Is4mI90KEzbAb03RVGHH0JjBGkDr60hMAupGA04lL1oVD4K4gW
 }

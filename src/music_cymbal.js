@@ -407,10 +407,10 @@
             }
             var midGain10 = (((cfg.bellEdge === 1) || isChina) ? 840 : 540);
             var turbDepth = ((24 + (cfg.turbulence * 18)) + (isChina ? 20 : 0));
-            var airSvfFreq = (295 + (cfg.shimmerCut * 24));
+            var airSvfFreq = (305 + (cfg.shimmerCut * 25));
             var airSvfQ = (790 - (cfg.shimmerCut * 22));
-            var hiShelfMix10 = (360 + (cfg.shimmerCut * 90));
-            var outCutQ10 = (510 + (cfg.shimmerCut * 46));
+            var hiShelfMix10 = (390 + (cfg.shimmerCut * 92));
+            var outCutQ10 = (635 + (cfg.shimmerCut * 38));
             var midBusW = ((cfg.bellEdge === 1) ? 340 : 180);
             var edgeBusW = (((10000 - 780) - 110) - midBusW);
             var fdn0 = new Int32Array(1024);
@@ -520,14 +520,20 @@
               var cymFrac = (cymPosQ10 & 1023);
               var chL24 = fsOps.readHermiteWaveInt24(cymModal.waveL, cymMask, cymIdxL, cymFrac);
               var chR24 = fsOps.readHermiteWaveInt24(cymModal.waveR, cymMask, ((cymIdxL + 137) & cymMask), cymFrac);
-              var hiModalL = cleanZero(Math.trunc(((cleanZero(Math.trunc((chL24) / 2048)) * hiModalEnv10)) / 1024));
-              var hiModalR = cleanZero(Math.trunc(((cleanZero(Math.trunc((chR24) / 2048)) * hiModalEnv10)) / 1024));
-              var ringBurst = cleanZero(Math.trunc(((cleanZero(Math.trunc((((hiModalL - hiModalR) * floorDivPow2V3(((hiModalEnv10 * 540) + 320), 1024))) / 1024)) * 520)) / 1024));
+              var weylScatter = (prngOps.weyl2378((i + 17), 1) - 1189);
+              var cymPos2Q10 = (cleanZero(Math.trunc((((i * pitchScale) * 239)) / 169)) + floorDivPow2V3((weylScatter * (6 + (cfg.turbulence * 3))), 8));
+              var cymIdx2 = ((((cymPos2Q10) >>> 0) >>> (10)) & cymMask);
+              var cymFrac2 = (cymPos2Q10 & 1023);
+              var ch2L24 = fsOps.readHermiteWaveInt24(cymModal.waveR, cymMask, ((cymIdx2 + 53) & cymMask), cymFrac2);
+              var ch2R24 = fsOps.readHermiteWaveInt24(cymModal.waveL, cymMask, ((cymIdx2 + 193) & cymMask), cymFrac2);
+              var hiModalL = cleanZero(Math.trunc(((cleanZero(Math.trunc((((chL24 * 640) + (ch2L24 * 460))) / 2097152)) * hiModalEnv10)) / 1024));
+              var hiModalR = cleanZero(Math.trunc(((cleanZero(Math.trunc((((chR24 * 640) + (ch2R24 * 460))) / 2097152)) * hiModalEnv10)) / 1024));
+              var ringBurst = cleanZero(Math.trunc(((cleanZero(Math.trunc((((hiModalL - hiModalR) * floorDivPow2V3(((hiModalEnv10 * 560) + 340), 1024))) / 1024)) * 560)) / 1024));
               var plateAbs = Math.abs(plateMod);
-              var crestGate10 = ((310 + floorDivPow2V3((plateAbs * (520 + (cfg.turbulence * 150))), 1024)) + (floorDivPow2V3((plateAbs * plateAbs), 2048) * (1 + cfg.turbulence)));
-              var washMod10 = (720 + floorDivPow2V3((plateAbs * 520), 1024));
-              var airBurstL = floorDivPow2V3((((floorDivPow2V3((bronzeNoiseL * washMod10), 1024) * 840) + (hiModalL * 360)) + (ringBurst * 260)), 1024);
-              var airBurstR = floorDivPow2V3((((floorDivPow2V3((bronzeNoiseR * washMod10), 1024) * 820) + (hiModalR * 360)) - (ringBurst * 260)), 1024);
+              var crestGate10 = ((320 + floorDivPow2V3((plateAbs * (520 + (cfg.turbulence * 150))), 1024)) + (floorDivPow2V3((plateAbs * plateAbs), 2048) * (1 + cfg.turbulence)));
+              var washMod10 = (640 + floorDivPow2V3((plateAbs * 460), 1024));
+              var airBurstL = floorDivPow2V3((((hiModalL * 760) + (ringBurst * 320)) + (floorDivPow2V3((bronzeNoiseL * washMod10), 1024) * 310)), 1024);
+              var airBurstR = floorDivPow2V3((((hiModalR * 760) - (ringBurst * 320)) + (floorDivPow2V3((bronzeNoiseR * washMod10), 1024) * 300)), 1024);
               var edgeInL = floorDivPow2V3((floorDivPow2V3((airBurstL * bloom10), 1024) * crestGate10), 512);
               var edgeInR = floorDivPow2V3((floorDivPow2V3((airBurstR * bloom10), 1024) * crestGate10), 512);
               lfoPhA = ((lfoPhA + 3) & 16383);
@@ -608,13 +614,14 @@
               }
               dspOps.stepSvfQ10(diffL, svfL, airSvfFreq, airSvfQ);
               dspOps.stepSvfQ10(diffR, svfR, airSvfFreq, airSvfQ);
-              var formL = (diffL + floorDivPow2V3(((svfL.bp * 130) + (svfL.hp * hiShelfMix10)), 1024));
-              var formR = (diffR + floorDivPow2V3(((svfR.bp * 130) + (svfR.hp * hiShelfMix10)), 1024));
+              var curHiShelf10 = floorDivPow2V3((hiShelfMix10 * slowQ10), 1024);
+              var formL = (diffL + floorDivPow2V3(((svfL.bp * 130) + (svfL.hp * curHiShelf10)), 1024));
+              var formR = (diffR + floorDivPow2V3(((svfR.bp * 130) + (svfR.hp * curHiShelf10)), 1024));
               lowMudL = (lowMudL + floorDivPow2V3(((formL - lowMudL) * 46), 1024));
               lowMudR = (lowMudR + floorDivPow2V3(((formR - lowMudR) * 46), 1024));
               formL = (formL - lowMudL);
               formR = (formR - lowMudR);
-              var dynOutCut = clampIntV3((outCutQ10 - floorDivPow2V3(((1024 - slowQ10) * 190), 1024)), 290, 780);
+              var dynOutCut = clampIntV3((outCutQ10 - floorDivPow2V3(((1024 - slowQ10) * 360), 1024)), 295, 820);
               outLp1L = (outLp1L + floorDivPow2V3(((formL - outLp1L) * dynOutCut), 1024));
               outLp2L = (outLp2L + floorDivPow2V3(((outLp1L - outLp2L) * dynOutCut), 1024));
               outLp1R = (outLp1R + floorDivPow2V3(((formR - outLp1R) * dynOutCut), 1024));
@@ -632,19 +639,19 @@
               var acL = floorDivPow2V3((floorDivPow2V3((dcL[0] * atk10), 1024) * endFade10), 1024);
               var acR = floorDivPow2V3((floorDivPow2V3((dcR[0] * atk10), 1024) * endFade10), 1024);
               var absL = Math.abs(acL);
-              if ((absL > 1800)) {
-                var exLimL = (absL - 1800);
-                var cL = (1800 + truncDivV3((exLimL * 1400), (1400 + exLimL)));
+              if ((absL > 2450)) {
+                var exLimL = (absL - 2450);
+                var cL = (2450 + truncDivV3((exLimL * 950), (950 + exLimL)));
                 acL = ((acL < 0) ? (-cL) : cL);
               }
               var absR = Math.abs(acR);
-              if ((absR > 1800)) {
-                var exLimR = (absR - 1800);
-                var cR = (1800 + truncDivV3((exLimR * 1400), (1400 + exLimR)));
+              if ((absR > 2450)) {
+                var exLimR = (absR - 2450);
+                var cR = (2450 + truncDivV3((exLimR * 950), (950 + exLimR)));
                 acR = ((acR < 0) ? (-cR) : cR);
               }
-              var outL = clampIntV3(cleanZero(Math.trunc(((acL * targetCeil)) / 2850)), (-targetCeil), targetCeil);
-              var outR = clampIntV3(cleanZero(Math.trunc(((acR * targetCeil)) / 2850)), (-targetCeil), targetCeil);
+              var outL = clampIntV3(cleanZero(Math.trunc(((acL * targetCeil)) / 3150)), (-targetCeil), targetCeil);
+              var outR = clampIntV3(cleanZero(Math.trunc(((acR * targetCeil)) / 3150)), (-targetCeil), targetCeil);
               pcmL[i] = outL;
               pcmR[i] = outR;
               var mag = Math.max(Math.abs(outL), Math.abs(outR));
@@ -691,7 +698,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": cleanZero(peak) };
           }
           function renderCymbalRollInt24(codeOrSpec, gainBpsIn, optDurMs) {
-            /* @dqf:L716 [= MESH] */
+            /* @dqf:L723 [= MESH] */
             var cfg = (((typeof (codeOrSpec)) === "number") ? decodeCymbal12(codeOrSpec) : ((codeOrSpec && ((typeof (codeOrSpec)) === "object")) ? decodeCymbal12(encodeCymbal12(codeOrSpec)) : decodeCymbal12(encodeCymbal12(CYMBAL_PRESETS_6[0]))));
             var alloy = (ALLOY_SPECS_8[cfg.alloyDiameter] || ALLOY_SPECS_8[1]);
             var gainBps = clampIntV3(((gainBpsIn === undefined) ? 8200 : cleanZero(Math.trunc(gainBpsIn))), 500, 10000);
