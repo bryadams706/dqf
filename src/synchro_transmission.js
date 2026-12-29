@@ -134,13 +134,13 @@
         requires: ["z2.p0_quadrature", "dqf.osc_rotor"],
         pins: { in: "synchro_gear_frame", out: "synchro_gear_frame" },
         doc: {
-          summary: "Layer-0 domain-blind 8-tick half-orbit self-clocked SISO transmission & zero-cross dog-clutch: op density (0, 1, 2, 4, or 8 active ops per 8-tick frame) bijectively self-encodes {Neutral, 8:1, 4:1, 2:1, 1:1} with 0 dGear/dClutch receipt bits while pulling reflected load floor(loadBps / N^2) below (-1, 1) = 4142 bps.",
-          in: "SYNCHRO_GEAR_FRAME { frameTag: 'SYNCHRO_GEAR_FRAME', dcCur, dcMin, loadBps, accA, accB, ring8, ringHead, inputs8 }",
-          out: "{ state: SYNCHRO_GEAR_FRAME, receipt: { emittedOps, evictedAmps } } where emittedOps.length in {0,1,2,4,8} self-encodes gear with 0 dGear/dClutch bits and stepRev(stepFwd(x)) === x to 0 LSB",
+          summary: "Layer-0 domain-blind 8-slot parity self-clocked SISO transmission & asymmetric zero-cross dog-clutch: encodes coast slots as 2*u (even P0 rail) and actuated tooth slots as 2*u + 1 (odd snap rail) for signed int24 inputs u, deducing {Neutral, 8:1, 4:1, 2:1, 1:1} with 0 dGear/dClutch/toothMask bits while keeping op-clocked S20 preload inside u27_mul_rail.",
+          in: "SYNCHRO_GEAR_FRAME { frameTag: 'SYNCHRO_GEAR_FRAME', dcCur, dcMin, loadBps, accA, accB, ring8, ringHead, driveOut, inputs8 }",
+          out: "{ state: SYNCHRO_GEAR_FRAME, receipt: { evictedQ, dDrive } } where odd-slot count opCount in {0,1,2,4,8} self-clocks gear with 0 dGear/dClutch/toothMask bits and stepRev(stepFwd(x)) === x to 0 LSB",
           rosettaRef: ["KERNEL", "L02", "L12_EXT_4BAND", "S20", "S27", "S38"],
-          guards: ["Deduce reverse gear strictly from receipt.emittedOps.length in {0, 1, 2, 4, 8} -> {0, 8, 4, 2, 1} with 0 dGear or dClutch fields (CLASS-21).", "Pre-evict C_7 = (-178304, 126080) * oldAmp before CHAMBER_BLOCK_FWD on u27_mul_rail (R = 54,794,158) so 8-op windowed |accA| <= 35,980,320 across arbitrary N <= 8 frames.", "Trigger rotor clutch/gear transitions strictly on discrete sign-crossing ((yPrev <= 0 && yCur >= 0) || (yPrev >= 0 && yCur <= 0)) and reject all domain nouns at Layer 0 (CLASS-39/40)."]
+          guards: ["Encode coast slots as 2*u (even P0) and actuated tooth slots as 2*u + 1 (odd snap) for signed int24 u (|2*u + 1| <= 16,777,215 <= 54,794,158); on stepRev assert canonical tooth phase t % (8 / opCount) == 0 via RangeError and recover u = FLOOR_SHR1(slot) (CLASS-21/39).", "Advance the 8-op S20.Window8_Cancel ring strictly on actuated work strokes using bounded preload quanta q in [-4..4] (|q * gear| <= 32 -> pre-cancel 34,745,760 < 54,794,158, post-cancel 7,196,064 < 8,388,607) while scaling linear driveOut separately up to CEIL_MUL53 (CLASS-10).", "Trigger rotor clutch/gear transitions strictly on asymmetric half-open sign-crossing ((bPrev < 0 && bCur >= 0) || (bPrev > 0 && bCur <= 0)) so exact 0 hits and parked 0->0 rotors never double-fire, and reject all domain nouns at Layer 0 (CLASS-40)."]
         },
-        datum: function () { return {"frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": 8192, "dcMin": 8192, "loadBps": 6000, "accA": 0, "accB": 0, "ring8": [0, 0, 0, 0, 0, 0, 0, 0], "ringHead": 0, "inputs8": [10, -8, 12, -6, 14, -10, 16, -12]}; },
+        datum: function () { return {"frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": 8192, "dcMin": 8192, "loadBps": 6000, "accA": 0, "accB": 0, "ring8": [0, 0, 0, 0, 0, 0, 0, 0], "ringHead": 0, "driveOut": 0, "inputs8": [1200000, -900000, 1600000, -600000, 1400000, -1000000, 1800000, -1200000]}; },
         create: function (ports) {
           // --- Enclosed `BASE` Chamber `dqf.base.tx1_gear_chamber` (alias: `gear_bus`, rail: `u27_mul_rail`, R=54794158) ---
           var CHAMBER_GEAR_BUS_R = 54794158;
@@ -429,23 +429,54 @@
           var FRAME_TICKS = 8;
           var INV_CEIL_BPS = 4142;
           var PILOT_PASS_BPS = 1716;
-          var S20_PRE_CANCEL7_A = -178304;
-          var S20_PRE_CANCEL7_B = 126080;
-          var MAX_ACC_WINDOW8 = 35980320;
+          var FULL_SCALE_INT24 = 8388607;
+          var SLOT_PARITY_MIN = -16777214;
+          var SLOT_PARITY_MAX = 16777215;
+          var MAX_ACC_PRE_CANCEL = 34745760;
+          var MAX_ACC_POST_CANCEL = 7196064;
           var GEAR_CHAMBER_SCRATCH3 = new Int32Array([0, 0, 0]);
-          var SCHEMA_GEAR_FRAME = {"dcCur": {"kind": "int", "min": 0, "max": 54794158, "required": true}, "dcMin": {"kind": "int", "min": 1, "max": 54794158, "required": true}, "loadBps": {"kind": "int", "min": 0, "max": 54794158, "required": true}, "accA": {"kind": "int", "min": -35980320, "max": 35980320, "required": true}, "accB": {"kind": "int", "min": -35980320, "max": 35980320, "required": true}, "ring8": {"kind": "intVec", "minLen": 8, "maxLen": 8, "elemMin": -160, "elemMax": 160, "required": true}, "ringHead": {"kind": "int", "min": 0, "max": 7, "required": true}, "inputs8": {"kind": "intVec", "minLen": 8, "maxLen": 8, "elemMin": -20, "elemMax": 20, "required": true}};
-          var SCHEMA_GEAR_RECEIPT = {"emittedOps": {"kind": "intVec", "minLen": 0, "maxLen": 8, "elemMin": -20, "elemMax": 20, "required": true}, "evictedAmps": {"kind": "intVec", "minLen": 0, "maxLen": 8, "elemMin": -160, "elemMax": 160, "required": true}};
+          var SCHEMA_GEAR_FRAME = {"dcCur": {"kind": "int", "min": 0, "max": 54794158, "required": true}, "dcMin": {"kind": "int", "min": 1, "max": 54794158, "required": true}, "loadBps": {"kind": "int", "min": 0, "max": 54794158, "required": true}, "accA": {"kind": "int", "min": -7196064, "max": 7196064, "required": true}, "accB": {"kind": "int", "min": -7196064, "max": 7196064, "required": true}, "ring8": {"kind": "intVec", "minLen": 8, "maxLen": 8, "elemMin": -32, "elemMax": 32, "required": true}, "ringHead": {"kind": "int", "min": 0, "max": 7, "required": true}, "driveOut": {"kind": "int", "min": -54794158, "max": 54794158, "required": true}, "inputs8": {"kind": "intVec", "minLen": 8, "maxLen": 8, "elemMin": -16777214, "elemMax": 16777215, "required": true}};
+          var SCHEMA_GEAR_RECEIPT = {"evictedQ": {"kind": "intVec", "minLen": 0, "maxLen": 8, "elemMin": -32, "elemMax": 32, "required": true}, "dDrive": {"kind": "int", "min": -109588316, "max": 109588316, "required": true}};
           var SCHEMA_GEAR_BUNDLE = {"state": {"kind": "frame", "required": true}, "receipt": {"kind": "frame", "required": true}};
           var SCHEMA_ROTOR_TICK_STATE = {"wQ24": {"kind": "int", "min": 4, "max": 33554176, "required": true}, "x0Q24": {"kind": "int", "min": 1048576, "max": 16777216, "required": true}, "x": {"kind": "int", "min": -67108864, "max": 67108864, "required": true}, "y": {"kind": "int", "min": -67108864, "max": 67108864, "required": true}, "dcCur": {"kind": "int", "min": 0, "max": 54794158, "required": true}, "dcMin": {"kind": "int", "min": 1, "max": 54794158, "required": true}, "loadBps": {"kind": "int", "min": 0, "max": 54794158, "required": true}, "clutch": {"kind": "int", "min": 0, "max": 1, "required": true}, "gear": {"kind": "int", "min": 1, "max": 8, "values": [1, 2, 4, 8], "required": true}, "subPhase": {"kind": "int", "min": 0, "max": 7, "required": true}, "subOutQ24": {"kind": "int", "min": -67108864, "max": 67108864, "required": true}};
           var SCHEMA_ROTOR_TICK_RECEIPT = {"dClutch": {"kind": "int", "min": -1, "max": 1, "required": true}, "dGear": {"kind": "int", "min": -7, "max": 7, "required": true}, "dPhase": {"kind": "int", "min": -7, "max": 7, "required": true}, "dSubOut": {"kind": "int", "min": -134217728, "max": 134217728, "required": true}};
           function isTurnaroundSeam(bPrev, bCur) {
-            /* @dqf:L102 [| interface] */
+            /* @dqf:L106 [| interface] */
             var p = assertSafeNonNegZeroInt(bPrev, "dqf.synchro_gear_frame.bPrev");
             var c = assertSafeNonNegZeroInt(bCur, "dqf.synchro_gear_frame.bCur");
-            return (((p <= 0) && (c >= 0)) || ((p >= 0) && (c <= 0)));
+            return (((p < 0) && (c >= 0)) || ((p > 0) && (c <= 0)));
+          }
+          function quantizePreloadQ4(uIn) {
+            /* @dqf:L114 [% LEVER] */
+            var u = assertSafeNonNegZeroInt(uIn, "dqf.synchro_gear_frame.u");
+            if (((u < (-FULL_SCALE_INT24)) || (u > FULL_SCALE_INT24))) {
+              throw new RangeError("dqf.synchro_gear_frame.quantizePreloadQ4: signed int24 input outside [-8388607..8388607].");
+            }
+            if ((u === 0)) {
+              return 0;
+            }
+            if ((u > 0)) {
+              return clampIntV3((1 + truncDivV3((u * 3), FULL_SCALE_INT24)), 1, 4);
+            }
+            return (-clampIntV3((1 + truncDivV3(((-u) * 3), FULL_SCALE_INT24)), 1, 4));
+          }
+          function recoverInputs8(slotsIn) {
+            /* @dqf:L130 [= MESH] */
+            if (((!Array.isArray(slotsIn)) || (slotsIn.length !== FRAME_TICKS))) {
+              throw new RangeError("dqf.synchro_gear_frame.recoverInputs8: expects 8 parity-tagged slots.");
+            }
+            var out = [0, 0, 0, 0, 0, 0, 0, 0];
+            for (var t = 0; t < FRAME_TICKS; t++) {
+              var sv = assertSafeNonNegZeroInt(slotsIn[t], "recoverInputs8.slot");
+              if (((sv < SLOT_PARITY_MIN) || (sv > SLOT_PARITY_MAX))) {
+                throw new RangeError("dqf.synchro_gear_frame.recoverInputs8: slot outside [-16777214..16777215].");
+              }
+              out[t] = floorShr1(sv);
+            }
+            return out;
           }
           function pickFrameGear(dcCurIn, dcMinIn, loadBpsIn) {
-            /* @dqf:L110 [% LEVER] */
+            /* @dqf:L147 [% LEVER] */
             var dcCur = assertSafeNonNegZeroInt(dcCurIn, "pickFrameGear.dcCur");
             var dcMin = assertSafeNonNegZeroInt(dcMinIn, "pickFrameGear.dcMin");
             var loadBps = assertSafeNonNegZeroInt(loadBpsIn, "pickFrameGear.loadBps");
@@ -464,7 +495,7 @@
             return g;
           }
           function targetGearHysteresis(loadBpsIn, curGearIn) {
-            /* @dqf:L129 [% LEVER] */
+            /* @dqf:L166 [% LEVER] */
             var loadBps = assertSafeNonNegZeroInt(loadBpsIn, "targetGearHysteresis.loadBps");
             var curGear = assertSafeNonNegZeroInt(curGearIn, "targetGearHysteresis.curGear");
             if (((loadBps < 0) || (loadBps > ROSETTA_CEIL_MUL53))) {
@@ -488,7 +519,7 @@
             return g;
           }
           function inferGearFromOpCount(opCountIn) {
-            /* @dqf:L153 [= MESH] */
+            /* @dqf:L190 [= MESH] */
             var cnt = assertSafeNonNegZeroInt(opCountIn, "inferGearFromOpCount.opCount");
             if ((cnt === 0)) {
               return 0;
@@ -499,7 +530,7 @@
             return truncDivV3(FRAME_TICKS, cnt);
           }
           function reflectedLoadBps(loadBpsIn, gearIn) {
-            /* @dqf:L164 [% LEVER] */
+            /* @dqf:L201 [% LEVER] */
             var loadBps = assertSafeNonNegZeroInt(loadBpsIn, "reflectedLoadBps.loadBps");
             var g = assertSafeNonNegZeroInt(gearIn, "reflectedLoadBps.gear");
             if ((g === 0)) {
@@ -511,73 +542,109 @@
             return cleanZero(truncDivV3(loadBps, (g * g)));
           }
           function stepGearFrameFwd(frameIn) {
-            /* @dqf:L176 [$ becklin] */
+            /* @dqf:L213 [$ becklin] */
             assertOrbitalPort("dqf.synchro_gear_frame", frameIn, "SYNCHRO_GEAR_FRAME", SCHEMA_GEAR_FRAME);
+            for (var chkIdx = 0; chkIdx < FRAME_TICKS; chkIdx++) {
+              var uChk = frameIn.inputs8[chkIdx];
+              if (((uChk < (-FULL_SCALE_INT24)) || (uChk > FULL_SCALE_INT24))) {
+                throw new RangeError((("dqf.synchro_gear_frame.stepFwd: inputs8[" + String(chkIdx)) + "] outside signed int24 [-8388607..8388607]."));
+              }
+            }
             var gear = pickFrameGear(frameIn.dcCur, frameIn.dcMin, frameIn.loadBps);
             var curA = cleanZero(frameIn.accA);
             var curB = cleanZero(frameIn.accB);
             var nextRing = copyIntArray(frameIn.ring8);
             var head = frameIn.ringHead;
-            var inVec = copyIntArray(frameIn.inputs8);
-            var emitted = [];
+            var outSlots = [0, 0, 0, 0, 0, 0, 0, 0];
             var evicted = [];
-            if ((gear > 0)) {
-              for (var t = 0; t < FRAME_TICKS; t += gear) {
-                var rawIn = inVec[t];
-                var scaledAmp = cleanZero((rawIn * gear));
-                var oldAmp = nextRing[head];
-                nextRing[head] = scaledAmp;
+            var driveSum = 0;
+            var opCount = 0;
+            for (var t = 0; t < FRAME_TICKS; t++) {
+              var u = frameIn.inputs8[t];
+              var isTooth = (((gear > 0) && ((t % gear) === 0)) ? 1 : 0);
+              outSlots[t] = cleanZero(((2 * u) + isTooth));
+              if ((isTooth === 1)) {
+                var q = quantizePreloadQ4(u);
+                var scaledQ = cleanZero((q * gear));
+                var oldQ = nextRing[head];
+                nextRing[head] = scaledQ;
                 head = ((head + 1) & 7);
-                var preA = cleanZero((curA - (S20_PRE_CANCEL7_A * oldAmp)));
-                var preB = cleanZero((curB - (S20_PRE_CANCEL7_B * oldAmp)));
-                GEAR_CHAMBER_SCRATCH3[0] = preA;
-                GEAR_CHAMBER_SCRATCH3[1] = preB;
-                GEAR_CHAMBER_SCRATCH3[2] = scaledAmp;
+                GEAR_CHAMBER_SCRATCH3[0] = curA;
+                GEAR_CHAMBER_SCRATCH3[1] = curB;
+                GEAR_CHAMBER_SCRATCH3[2] = scaledQ;
                 stepBlockFwd_gear_bus(chamber_gear_bus, GEAR_CHAMBER_SCRATCH3, GEAR_CHAMBER_SCRATCH3, 1);
-                curA = GEAR_CHAMBER_SCRATCH3[0];
-                curB = GEAR_CHAMBER_SCRATCH3[1];
-                emitted.push(rawIn);
-                evicted.push(oldAmp);
+                var preCancelA = GEAR_CHAMBER_SCRATCH3[0];
+                var preCancelB = GEAR_CHAMBER_SCRATCH3[1];
+                if (((Math.abs(preCancelA) > MAX_ACC_PRE_CANCEL) || (Math.abs(preCancelB) > MAX_ACC_PRE_CANCEL))) {
+                  throw new RangeError("dqf.synchro_gear_frame.stepFwd: pre-cancel S20 bus exceeded 34,745,760.");
+                }
+                curA = cleanZero((preCancelA - (ROSETTA_S20_CANCEL8_A * oldQ)));
+                curB = cleanZero((preCancelB - (ROSETTA_S20_CANCEL8_B * oldQ)));
+                evicted.push(oldQ);
+                driveSum += u;
+                opCount += 1;
               }
             }
-            return { "state": { "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": frameIn.dcCur, "dcMin": frameIn.dcMin, "loadBps": frameIn.loadBps, "accA": curA, "accB": curB, "ring8": nextRing, "ringHead": head, "inputs8": inVec }, "receipt": { "frameTag": "SYNCHRO_GEAR_RECEIPT", "emittedOps": emitted, "evictedAmps": evicted } };
+            var nextDrive = ((opCount === 0) ? 0 : clampIntV3(truncDivV3((driveSum * gear), opCount), (-ROSETTA_CEIL_MUL53), ROSETTA_CEIL_MUL53));
+            return { "state": { "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": frameIn.dcCur, "dcMin": frameIn.dcMin, "loadBps": frameIn.loadBps, "accA": curA, "accB": curB, "ring8": nextRing, "ringHead": head, "driveOut": cleanZero(nextDrive), "inputs8": outSlots }, "receipt": { "frameTag": "SYNCHRO_GEAR_RECEIPT", "evictedQ": evicted, "dDrive": cleanZero((nextDrive - frameIn.driveOut)) } };
           }
           function stepGearFrameRev(bundleIn) {
-            /* @dqf:L227 [$ becklin] */
+            /* @dqf:L282 [$ becklin] */
             assertOrbitalPort("dqf.synchro_gear_frame", bundleIn, "SYNCHRO_GEAR_BUNDLE", SCHEMA_GEAR_BUNDLE);
             var st = bundleIn.state;
             var rc = bundleIn.receipt;
             assertOrbitalPort("dqf.synchro_gear_frame", st, "SYNCHRO_GEAR_FRAME", SCHEMA_GEAR_FRAME);
             assertOrbitalPort("dqf.synchro_gear_frame", rc, "SYNCHRO_GEAR_RECEIPT", SCHEMA_GEAR_RECEIPT);
-            var opCount = rc.emittedOps.length;
-            if ((rc.evictedAmps.length !== opCount)) {
-              throw new RangeError("dqf.synchro_gear_frame.stepRev: evictedAmps length mismatch against emittedOps.");
+            var opCount = 0;
+            for (var tCnt = 0; tCnt < FRAME_TICKS; tCnt++) {
+              if ((((st.inputs8[tCnt]) & 1) === 1)) {
+                opCount += 1;
+              }
             }
             var inferredGear = inferGearFromOpCount(opCount);
+            if ((rc.evictedQ.length !== opCount)) {
+              throw new RangeError("dqf.synchro_gear_frame.stepRev: evictedQ length mismatch against odd tooth count.");
+            }
+            var prevInputs = [0, 0, 0, 0, 0, 0, 0, 0];
+            for (var t = 0; t < FRAME_TICKS; t++) {
+              var slotVal = st.inputs8[t];
+              var isOdd = ((slotVal) & 1);
+              var expectOdd = (((inferredGear > 0) && ((t % inferredGear) === 0)) ? 1 : 0);
+              if ((isOdd !== expectOdd)) {
+                throw new RangeError((((("dqf.synchro_gear_frame.stepRev: non-canonical tooth phase at slot " + String(t)) + " for gear ") + String(inferredGear)) + "."));
+              }
+              prevInputs[t] = floorShr1(slotVal);
+            }
             var curA = cleanZero(st.accA);
             var curB = cleanZero(st.accB);
             var prevRing = copyIntArray(st.ring8);
             var head = st.ringHead;
             if ((inferredGear > 0)) {
               for (var idx = (opCount - 1); idx >= 0; idx--) {
-                var scaledAmp = cleanZero((rc.emittedOps[idx] * inferredGear));
-                var oldAmp = rc.evictedAmps[idx];
-                GEAR_CHAMBER_SCRATCH3[0] = curA;
-                GEAR_CHAMBER_SCRATCH3[1] = curB;
-                GEAR_CHAMBER_SCRATCH3[2] = scaledAmp;
+                var toothSlot = (idx * inferredGear);
+                var qTooth = quantizePreloadQ4(prevInputs[toothSlot]);
+                var scaledQ = cleanZero((qTooth * inferredGear));
+                var oldQ = rc.evictedQ[idx];
+                var preRevA = cleanZero((curA + (ROSETTA_S20_CANCEL8_A * oldQ)));
+                var preRevB = cleanZero((curB + (ROSETTA_S20_CANCEL8_B * oldQ)));
+                GEAR_CHAMBER_SCRATCH3[0] = preRevA;
+                GEAR_CHAMBER_SCRATCH3[1] = preRevB;
+                GEAR_CHAMBER_SCRATCH3[2] = scaledQ;
                 stepBlockRev_gear_bus(chamber_gear_bus, GEAR_CHAMBER_SCRATCH3, GEAR_CHAMBER_SCRATCH3, 1);
-                var preA = GEAR_CHAMBER_SCRATCH3[0];
-                var preB = GEAR_CHAMBER_SCRATCH3[1];
-                curA = cleanZero((preA + (S20_PRE_CANCEL7_A * oldAmp)));
-                curB = cleanZero((preB + (S20_PRE_CANCEL7_B * oldAmp)));
+                curA = GEAR_CHAMBER_SCRATCH3[0];
+                curB = GEAR_CHAMBER_SCRATCH3[1];
                 head = ((head + 7) & 7);
-                prevRing[head] = oldAmp;
+                prevRing[head] = oldQ;
               }
             }
-            return { "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": st.dcCur, "dcMin": st.dcMin, "loadBps": st.loadBps, "accA": curA, "accB": curB, "ring8": prevRing, "ringHead": head, "inputs8": copyIntArray(st.inputs8) };
+            var prevDrive = cleanZero((st.driveOut - rc.dDrive));
+            if (((prevDrive < (-ROSETTA_CEIL_MUL53)) || (prevDrive > ROSETTA_CEIL_MUL53))) {
+              throw new RangeError("dqf.synchro_gear_frame.stepRev: reconstructed driveOut outside [-54794158..54794158].");
+            }
+            return { "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": st.dcCur, "dcMin": st.dcMin, "loadBps": st.loadBps, "accA": curA, "accB": curB, "ring8": prevRing, "ringHead": head, "driveOut": prevDrive, "inputs8": prevInputs };
           }
           function stepSynchroRotorTickFwd(tickIn) {
-            /* @dqf:L274 [+ TORQUE] */
+            /* @dqf:L351 [+ TORQUE] */
             assertOrbitalPort("dqf.synchro_gear_frame", tickIn, "SYNCHRO_ROTOR_TICK", SCHEMA_ROTOR_TICK_STATE);
             var rNext = oscPort.stepFwd({ "frameTag": "ROTOR_STATE", "wQ24": tickIn.wQ24, "x0Q24": tickIn.x0Q24, "x": tickIn.x, "y": tickIn.y });
             var seam = isTurnaroundSeam(tickIn.y, rNext.y);
@@ -603,7 +670,7 @@
             return { "state": { "frameTag": "SYNCHRO_ROTOR_TICK", "wQ24": tickIn.wQ24, "x0Q24": tickIn.x0Q24, "x": rNext.x, "y": rNext.y, "dcCur": tickIn.dcCur, "dcMin": tickIn.dcMin, "loadBps": tickIn.loadBps, "clutch": nextClutch, "gear": nextGear, "subPhase": nextPhase, "subOutQ24": nextSubOut }, "receipt": { "frameTag": "SYNCHRO_ROTOR_RECEIPT", "dClutch": cleanZero((nextClutch - tickIn.clutch)), "dGear": cleanZero((nextGear - tickIn.gear)), "dPhase": cleanZero((nextPhase - tickIn.subPhase)), "dSubOut": cleanZero((nextSubOut - tickIn.subOutQ24)) } };
           }
           function stepSynchroRotorTickRev(bundleIn) {
-            /* @dqf:L330 [+ TORQUE] */
+            /* @dqf:L407 [+ TORQUE] */
             if (((!bundleIn) || ((typeof (bundleIn)) !== "object"))) {
               throw new TypeError("dqf.synchro_gear_frame.stepSynchroRotorTickRev expects { state, receipt }.");
             }
@@ -621,22 +688,36 @@
             var threwFuse_gear_bus = false;
             try { chamber_gear_bus.stepBusFwd([4294967295, 54794158, 54794158]); } catch (ef) { threwFuse_gear_bus = ef instanceof RangeError; }
             if (!threwFuse_gear_bus || chamber_gear_bus.inspectBus().tripped !== 1) return false;
+            if (!(((isTurnaroundSeam((-900), 0) === true) && (isTurnaroundSeam(0, 900) === false)))) return false;
+            if (!(((isTurnaroundSeam(900, 0) === true) && (isTurnaroundSeam(0, (-900)) === false)))) return false;
+            if (!((isTurnaroundSeam(0, 0) === false))) return false;
             var loads = [2000, 1200, 6000, 19000, 72000, 9000, 1500, 25000];
             var dcs = [2048, 8192, 8192, 8192, 8192, 8192, 8192, 4096];
-            var s0 = { "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": 8192, "dcMin": 8192, "loadBps": 1200, "accA": 0, "accB": 0, "ring8": [0, 0, 0, 0, 0, 0, 0, 0], "ringHead": 0, "inputs8": [20, (-18), 16, (-14), 19, (-17), 15, (-20)] };
+            var baseWave8 = [8388607, (-8388607), 4194304, (-4194304), 2097152, (-2097152), 1, (-1)];
+            var s0 = { "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": 8192, "dcMin": 8192, "loadBps": 1200, "accA": 0, "accB": 0, "ring8": [0, 0, 0, 0, 0, 0, 0, 0], "ringHead": 0, "driveOut": 0, "inputs8": copyIntArray(baseWave8) };
             var cur = s0;
             var rcTape = [];
             var dcHist = [];
             var loadHist = [];
+            var slotHist = [];
             var seenMask = 0;
             for (var f = 0; f < 256; f++) {
               var idx = (f & 7);
               dcHist.push(cur.dcCur);
               loadHist.push(cur.loadBps);
-              cur = { "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": dcs[idx], "dcMin": 8192, "loadBps": loads[idx], "accA": cur.accA, "accB": cur.accB, "ring8": cur.ring8, "ringHead": cur.ringHead, "inputs8": cur.inputs8 };
+              slotHist.push(copyIntArray(cur.inputs8));
+              var rawVec = ((f === 0) ? copyIntArray(cur.inputs8) : recoverInputs8(cur.inputs8));
+              cur = { "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": dcs[idx], "dcMin": 8192, "loadBps": loads[idx], "accA": cur.accA, "accB": cur.accB, "ring8": cur.ring8, "ringHead": cur.ringHead, "driveOut": cur.driveOut, "inputs8": rawVec };
               var stp = stepGearFrameFwd(cur);
-              if (!(((stp.receipt.dGear === undefined) && (stp.receipt.dClutch === undefined)))) return false;
-              var infG = inferGearFromOpCount(stp.receipt.emittedOps.length);
+              if (!(((((stp.receipt.dGear === undefined) && (stp.receipt.dClutch === undefined)) && (stp.receipt.toothMask === undefined)) && (stp.receipt.emittedOps === undefined)))) return false;
+              var oddCnt = 0;
+              for (var tc = 0; tc < 8; tc++) {
+                if ((((stp.state.inputs8[tc]) & 1) === 1)) {
+                  oddCnt += 1;
+                }
+                if (!((floorShr1(stp.state.inputs8[tc]) === baseWave8[tc]))) return false;
+              }
+              var infG = inferGearFromOpCount(oddCnt);
               if ((infG === 0)) {
                 seenMask = (seenMask | 1);
               }
@@ -655,15 +736,16 @@
               if ((infG > 0)) {
                 if (!(((reflectedLoadBps(loads[idx], infG) < INV_CEIL_BPS) || (infG === 8)))) return false;
               }
-              if (!(((Math.abs(stp.state.accA) <= MAX_ACC_WINDOW8) && (Math.abs(stp.state.accB) <= MAX_ACC_WINDOW8)))) return false;
+              if (!(((Math.abs(stp.state.accA) <= MAX_ACC_POST_CANCEL) && (Math.abs(stp.state.accB) <= MAX_ACC_POST_CANCEL)))) return false;
               rcTape.push(stp.receipt);
               cur = stp.state;
             }
             if (!((seenMask === 31))) return false;
             for (var r = 255; r >= 0; r--) {
-              var scrubbed = { "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": 0, "dcMin": 8192, "loadBps": 0, "accA": cur.accA, "accB": cur.accB, "ring8": cur.ring8, "ringHead": cur.ringHead, "inputs8": cur.inputs8 };
+              var scrubbed = { "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": 0, "dcMin": 8192, "loadBps": 0, "accA": cur.accA, "accB": cur.accB, "ring8": cur.ring8, "ringHead": cur.ringHead, "driveOut": cur.driveOut, "inputs8": cur.inputs8 };
               var prev = stepGearFrameRev({ "state": scrubbed, "receipt": rcTape[r] });
-              cur = { "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": dcHist[r], "dcMin": 8192, "loadBps": loadHist[r], "accA": prev.accA, "accB": prev.accB, "ring8": prev.ring8, "ringHead": prev.ringHead, "inputs8": prev.inputs8 };
+              if (!(DQF.deepEq(prev.inputs8, baseWave8))) return false;
+              cur = { "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": dcHist[r], "dcMin": 8192, "loadBps": loadHist[r], "accA": prev.accA, "accB": prev.accB, "ring8": prev.ring8, "ringHead": prev.ringHead, "driveOut": prev.driveOut, "inputs8": slotHist[r] };
             }
             if (!(DQF.deepEq(cur, s0))) return false;
             var rot0 = oscPort.ops.tuneRotor({ "frameTag": "ROTOR_RATIO_CMD", "ratioNum": 1, "ratioDen": 32 });
@@ -696,20 +778,34 @@
               }
             }
             try {
-              stepGearFrameFwd({ "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": 8192, "dcMin": 8192, "loadBps": 1000, "accA": 0, "accB": 0, "ring8": [0, 0, 0, 0, 0, 0, 0, 0], "ringHead": 0, "inputs8": [0, 0, 0, 0, 0, 0, 0, 25] });
+              stepGearFrameFwd({ "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": 8192, "dcMin": 8192, "loadBps": 1000, "accA": 0, "accB": 0, "ring8": [0, 0, 0, 0, 0, 0, 0, 0], "ringHead": 0, "driveOut": 0, "inputs8": [0, 0, 0, 0, 0, 0, 0, 8388608] });
             } catch (e3) {
               if ((e3 instanceof RangeError)) {
                 blocked += 1;
               }
             }
             try {
-              stepGearFrameFwd({ "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": 8192, "dcMin": 8192, "loadBps": 1000, "accA": 0, "accB": 0, "ring8": [0, 0, 0, 0, 0, 0, 0, 0], "ringHead": 0, "inputs8": [0, 0, 0, 0, 0, 0, 0, 0], "foreignKey": 1 });
+              stepGearFrameRev({ "state": { "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": 8192, "dcMin": 8192, "loadBps": 19000, "accA": 0, "accB": 0, "ring8": [0, 0, 0, 0, 0, 0, 0, 0], "ringHead": 2, "driveOut": 0, "inputs8": [21, 10, 12, 15, 14, 16, 18, 20] }, "receipt": { "frameTag": "SYNCHRO_GEAR_RECEIPT", "evictedQ": [0, 0], "dDrive": 0 } });
             } catch (e4) {
-              if ((e4 instanceof TypeError)) {
+              if ((e4 instanceof RangeError)) {
                 blocked += 1;
               }
             }
-            if (!((blocked === 4))) return false;
+            try {
+              stepGearFrameRev({ "state": { "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": 8192, "dcMin": 8192, "loadBps": 6000, "accA": 0, "accB": 0, "ring8": [0, 0, 0, 0, 0, 0, 0, 0], "ringHead": 3, "driveOut": 0, "inputs8": [21, 11, 13, 10, 12, 14, 16, 18] }, "receipt": { "frameTag": "SYNCHRO_GEAR_RECEIPT", "evictedQ": [0, 0, 0], "dDrive": 0 } });
+            } catch (e5) {
+              if ((e5 instanceof RangeError)) {
+                blocked += 1;
+              }
+            }
+            try {
+              stepGearFrameFwd({ "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": 8192, "dcMin": 8192, "loadBps": 1000, "accA": 0, "accB": 0, "ring8": [0, 0, 0, 0, 0, 0, 0, 0], "ringHead": 0, "driveOut": 0, "inputs8": [0, 0, 0, 0, 0, 0, 0, 0], "foreignKey": 1 });
+            } catch (e6) {
+              if ((e6 instanceof TypeError)) {
+                blocked += 1;
+              }
+            }
+            if (!((blocked === 6))) return false;
             return true;
             return true;
           }
@@ -722,7 +818,10 @@
             FRAME_TICKS: FRAME_TICKS,
             INV_CEIL_BPS: INV_CEIL_BPS,
             PILOT_PASS_BPS: PILOT_PASS_BPS,
+            FULL_SCALE_INT24: FULL_SCALE_INT24,
             isTurnaroundSeam: isTurnaroundSeam,
+            quantizePreloadQ4: quantizePreloadQ4,
+            recoverInputs8: recoverInputs8,
             pickFrameGear: pickFrameGear,
             targetGearHysteresis: targetGearHysteresis,
             inferGearFromOpCount: inferGearFromOpCount,
@@ -746,8 +845,8 @@
       var TX1_PRESETS = [
       {
             "id": "tx_auto_synchro_2x",
-            "title": "Auto 4142/1716 Zero-Cross Synchro (6000 -> 1500 bps 2:1)",
-            "label": "Auto 4142/1716 Zero-Cross Synchro (6000 -> 1500 bps 2:1)",
+            "title": "Auto 4142/1716 Clock-Divided 2:1 Sub-Rotor (6000 -> 1500 bps)",
+            "label": "Auto 4142/1716 Clock-Divided 2:1 Sub-Rotor (6000 -> 1500 bps)",
             "spec": {
                   "clutchMode": 1,
                   "baseGearIdx": 0,
@@ -759,8 +858,8 @@
       },
       {
             "id": "tx_heavy_wall_4x",
-            "title": "Heavy Slam 4:1 Torque Downshift (19000 -> 1187 bps)",
-            "label": "Heavy Slam 4:1 Torque Downshift (19000 -> 1187 bps)",
+            "title": "Heavy Slam 4:1 Clock-Divided Sub-Rotor (19000 -> 1187 bps)",
+            "label": "Heavy Slam 4:1 Clock-Divided Sub-Rotor (19000 -> 1187 bps)",
             "spec": {
                   "clutchMode": 1,
                   "baseGearIdx": 0,
@@ -785,8 +884,8 @@
       },
       {
             "id": "tx_p0_octave_cascade",
-            "title": "Click-Free L02 P0 Octave Cascade (1:1 <-> 2:1 <-> 4:1)",
-            "label": "Click-Free L02 P0 Octave Cascade (1:1 <-> 2:1 <-> 4:1)",
+            "title": "Zero-Cross Chebyshev H1 <-> H2 <-> H4 Upward Octave Cascade",
+            "label": "Zero-Cross Chebyshev H1 <-> H2 <-> H4 Upward Octave Cascade",
             "spec": {
                   "clutchMode": 3,
                   "baseGearIdx": 0,
@@ -812,11 +911,11 @@
                   "options": [
                         [
                               0,
-                              "0: Manual Locked P0 Gear"
+                              "0: Manual Clock-Divided Sub"
                         ],
                         [
                               1,
-                              "1: Auto 4142/1716 Hysteresis"
+                              "1: Auto 4142/1716 Sub-Rate"
                         ],
                         [
                               2,
@@ -824,13 +923,13 @@
                         ],
                         [
                               3,
-                              "3: L02 P0 Octave Cascade"
+                              "3: Chebyshev H1/H2/H4/H8 Octave"
                         ]
                   ]
             },
             {
                   "key": "baseGearIdx",
-                  "label": "Base P0 Gear Ratio",
+                  "label": "Base Ratio / Octave Tap",
                   "kind": "select",
                   "min": 0,
                   "max": 3,
@@ -838,19 +937,19 @@
                   "options": [
                         [
                               0,
-                              "0: 1:1 Direct Drive"
+                              "0: 1:1 Direct / H1"
                         ],
                         [
                               1,
-                              "1: 2:1 Half-Rate Octave"
+                              "1: 2:1 Sub / 2x H2"
                         ],
                         [
                               2,
-                              "2: 4:1 Quarter-Rate Sub"
+                              "2: 4:1 Sub / 4x H4"
                         ],
                         [
                               3,
-                              "3: 8:1 Eighth-Rate Low"
+                              "3: 8:1 Sub / 8x H8"
                         ]
                   ]
             },
@@ -894,21 +993,21 @@
                         ],
                         [
                               1,
-                              "1: Mid Surge 6000 bps (->2:1)"
+                              "1: Mid Surge 6000 bps (->2x)"
                         ],
                         [
                               2,
-                              "2: Heavy Slam 19000 bps (->4:1)"
+                              "2: Heavy Slam 19000 bps (->4x)"
                         ],
                         [
                               3,
-                              "3: Stall Wall 72000 bps (->8:1)"
+                              "3: Stall Wall 72000 bps (->8x)"
                         ]
                   ]
             },
             {
                   "key": "subHarmBlend",
-                  "label": "Prime + Sub Shaft Mix",
+                  "label": "Prime + Geared Shaft Mix",
                   "kind": "select",
                   "min": 0,
                   "max": 3,
@@ -916,7 +1015,7 @@
                   "options": [
                         [
                               0,
-                              "0: Pure Geared Output Shaft"
+                              "0: Pure Geared / Octave Shaft"
                         ],
                         [
                               1,
@@ -924,7 +1023,7 @@
                         ],
                         [
                               2,
-                              "2: P0 Sub-Octave Wall"
+                              "2: P0 Sub/Octave Wall"
                         ],
                         [
                               3,
@@ -942,11 +1041,11 @@
                   "options": [
                         [
                               0,
-                              "0: Rising Zero-Cross Only"
+                              "0: Rising Half-Open Only"
                         ],
                         [
                               1,
-                              "1: Both 180-Deg Zero-Crosses"
+                              "1: Both Half-Open Zero-Crosses"
                         ],
                         [
                               2,
@@ -954,7 +1053,7 @@
                         ],
                         [
                               3,
-                              "3: 4-Quadrant 90-Deg Seams"
+                              "3: 4-Quadrant Half-Open Seams"
                         ]
                   ]
             }
@@ -969,12 +1068,12 @@
         optional: ["dqf.music_core"],
         pins: { in: "xx1_spec", out: "xx1_code" },
         doc: {
-          summary: "TX1 (110592..114687) 12-bit Chiral16-sealed Zero-Cross P0 Synchro-Gearbox & Operational Neutral Pre-Charge Cartridge: shifts [S27]+[S38] symplectic rotor octaves and multi-rate sub-harmonics strictly at quadrature zero-crossings without re-bootstrapping [S36] half-angles.",
+          summary: "TX1 (110592..114687) 12-bit Chiral16-sealed Zero-Cross P0 Synchro-Gearbox & Chebyshev Octave Cartridge: drives 2:1/4:1/8:1 sub-rates via clock division on a constant-(wQ24, x0Q24) symplectic rotor and 2x/4x/8x upward octaves via Chebyshev H2/H4/H8 tap switching strictly at asymmetric half-open y-rail crossings.",
           in: "12-bit TX1 spec { clutchMode, baseGearIdx, prechargeIdx, loadProfile, subHarmBlend, seamStrict } or TX1 hex wire",
           out: "Chiral16 1-bit self-healing TX1 patch code and zero-click 24-bit stereo synchro-geared wave frame { pcmL, pcmR, shiftCount, minGear, maxGear, maxOnsetJump, peakReflectedBps }",
-          rosettaRef: ["KERNEL", "L01", "L02", "L12_EXT_4BAND", "S20", "S27", "S36", "S38"],
+          rosettaRef: ["KERNEL", "L01", "L02", "L12_EXT_4BAND", "S20", "S21", "S27", "S36", "S38"],
           patch: {"prefix": "TX1", "base": 110592, "span": 4096, "fields": [["clutchMode", 2], ["baseGearIdx", 2], ["prechargeIdx", 2], ["loadProfile", 2], ["subHarmBlend", 2], ["seamStrict", 2]]},
-          guards: ["Shift P0 dyadic ratios (1:1, 2:1, 4:1, 8:1) and latch Operational Neutral strictly at discrete quadrature sign-crossings with 0 [S36] rotor re-tuning.", "Keep reflected load floor(loadBps / N^2) < 4142 bps across engaged gears (or 8:1 maximum torque clamp) and regulate stereo projection through dqf.galois_dac.", "Enforce disjoint TX1 110592..114687 XX1 keyway with 32/32 MSB-first 1-bit Chiral16 healing (CLASS-34/35/39)."]
+          guards: ["Drive 2:1/4:1/8:1 downward sub-rates via clock division on a constant-(wQ24, x0Q24) rotor and 2x/4x/8x upward octaves via Chebyshev H2/H4/H8 taps switched strictly at asymmetric y-rail crossings so the invariant ellipse never deforms mid-note.", "Keep reflected load floor(loadBps / N^2) < 4142 bps across engaged gears (or 8:1 maximum torque clamp) and regulate stereo projection through dqf.galois_dac.", "Enforce disjoint TX1 110592..114687 XX1 keyway with 32/32 MSB-first 1-bit Chiral16 healing (CLASS-34/35/39)."]
         },
         uiSpec: TX1_UI_SPEC,
         create: function (ports) {
@@ -998,6 +1097,7 @@
           };
           var ROSETTA_L01_UNITY_BPS4 = [5858, 2426, 1005, 711];
           var SAMPLE_RATE_DEFAULT = 48000;
+          var ONE_Q20_TX = 1048576;
           var GEAR_TABLE_4 = [1, 2, 4, 8];
           var LOAD_PEAK_TABLE_4 = [1200, 6000, 19000, 72000];
           var PRECHARGE_SEAMS_4 = [0, 1, 4, 8];
@@ -1054,15 +1154,15 @@
             return rawTX1Codec.packPatchHex(encodeTX1Strict(specOrCode));
           }
           function encodeTx12(specOrCode) {
-            /* @dqf:L571 [= MESH] */
+            /* @dqf:L713 [= MESH] */
             return encodeTX1Strict(specOrCode);
           }
           function decodeTx12(codeOrHex) {
-            /* @dqf:L575 [= MESH] */
+            /* @dqf:L717 [= MESH] */
             return decodeTX1Strict(codeOrHex);
           }
           function loadEnvelopeAtSample(spec, idx, total) {
-            /* @dqf:L579 [= MESH] */
+            /* @dqf:L721 [= MESH] */
             var peakLoad = LOAD_PEAK_TABLE_4[spec.loadProfile];
             if ((spec.clutchMode === 3)) {
               var qtr = Math.max(1, cleanZero(Math.trunc((total) / 4)));
@@ -1076,7 +1176,7 @@
               if ((sec === 2)) {
                 return 19000;
               }
-              return 6000;
+              return peakLoad;
             }
             var third = Math.max(1, cleanZero(Math.trunc((total) / 3)));
             if ((idx < third)) {
@@ -1087,8 +1187,28 @@
             }
             return 1200;
           }
+          function evalChebyshevOctaveSin(yCur, cQ20, octMult) {
+            /* @dqf:L739 [= MESH] */
+            if ((octMult <= 1)) {
+              return yCur;
+            }
+            var u0 = ONE_Q20_TX;
+            var u1 = (2 * cQ20);
+            if ((octMult === 2)) {
+              return truncDivV3((yCur * u1), ONE_Q20_TX);
+            }
+            var uPrev = u0;
+            var uCur = u1;
+            var targetIdx = ((octMult === 4) ? 3 : 7);
+            for (var k = 2; k <= targetIdx; k++) {
+              var uNext = (truncDivV3(((2 * cQ20) * uCur), ONE_Q20_TX) - uPrev);
+              uPrev = uCur;
+              uCur = uNext;
+            }
+            return truncDivV3((yCur * uCur), ONE_Q20_TX);
+          }
           function renderSynchroWaveInt24(specOrCode, freqTenthsIn, nSamplesIn) {
-            /* @dqf:L597 [+ TORQUE] */
+            /* @dqf:L761 [+ TORQUE] */
             var spec = ((((typeof (specOrCode)) === "number") || ((typeof (specOrCode)) === "string")) ? decodeTX1Strict(specOrCode) : decodeTX1Strict(encodeTX1Strict(specOrCode)));
             var fT = clampIntV3(assertSafeNonNegZeroInt(freqTenthsIn, "TX1.freqTenths"), 200, 48000);
             var n = clampIntV3(assertSafeNonNegZeroInt(nSamplesIn, "TX1.nSamples"), 64, 96000);
@@ -1100,6 +1220,7 @@
               ratioDen = rCmd.ratioDen;
             }
             var reg = oscPort.ops.createRotorReg({ "frameTag": "ROTOR_RATIO_CMD", "ratioNum": ratioNum, "ratioDen": ratioDen });
+            var subReg = oscPort.ops.createRotorReg({ "frameTag": "ROTOR_RATIO_CMD", "ratioNum": ratioNum, "ratioDen": ratioDen });
             var railA = new Int32Array(n);
             var railB = new Int32Array(n);
             var needSeams = PRECHARGE_SEAMS_4[spec.prechargeIdx];
@@ -1112,39 +1233,36 @@
             var minGear = curGear;
             var maxGear = curGear;
             var shiftCount = 0;
-            var subSign = 1;
-            var subDivCount = 0;
+            var subTickPhase = 0;
+            var prevSubY = subReg[3];
+            var curSubY = subReg[3];
+            var curSubX = subReg[2];
             var prevY = reg[3];
+            var prevX = reg[2];
             var prevOutA = 0;
             var maxOnsetJump = 0;
             var peakReflected = 0;
             for (var i = 0; i < n; i++) {
+              var xBefore = reg[2];
+              var yBefore = reg[3];
               oscPort.ops.stepRotorFwdInto(reg);
-              var curY = reg[3];
               var curX = reg[2];
-              var isRise = ((prevY <= 0) && (curY > 0));
-              var isBoth = (gearPort.ops.isTurnaroundSeam(prevY, curY) && (prevY !== curY));
-              var isQuad = (isBoth || (((reg[5] <= 0) && (curX > 0)) || ((reg[5] >= 0) && (curX < 0))));
-              var seamHit = ((spec.seamStrict === 0) ? isRise : ((spec.seamStrict === 3) ? isQuad : isBoth));
-              if (seamHit) {
+              var curY = reg[3];
+              var isRise = ((prevY < 0) && (curY >= 0));
+              var isBoth = gearPort.ops.isTurnaroundSeam(prevY, curY);
+              var isQuad = (isBoth || gearPort.ops.isTurnaroundSeam(prevX, curX));
+              var primeSeam = ((spec.seamStrict === 0) ? isRise : ((spec.seamStrict === 3) ? isQuad : isBoth));
+              if (primeSeam) {
                 seenSeams += 1;
-                var prevClutch = clutch;
                 if ((seenSeams >= needSeams)) {
                   clutch = 1;
                 }
-                if ((clutch === 1)) {
-                  var loadCur = loadEnvelopeAtSample(spec, i, n);
-                  var nextG = curGear;
-                  if (((spec.clutchMode === 0) || (spec.clutchMode === 2))) {
-                    nextG = GEAR_TABLE_4[spec.baseGearIdx];
-                  } else {
-                    nextG = gearPort.ops.targetGearHysteresis(loadCur, curGear);
-                  }
-                  if (((nextG !== curGear) || (prevClutch === 0))) {
-                    if (((prevClutch === 1) && (nextG !== curGear))) {
-                      shiftCount += 1;
-                    }
-                    curGear = nextG;
+                if (((clutch === 1) && (spec.clutchMode === 3))) {
+                  var loadOct = loadEnvelopeAtSample(spec, i, n);
+                  var nextOct = gearPort.ops.targetGearHysteresis(loadOct, curGear);
+                  if ((nextOct !== curGear)) {
+                    shiftCount += 1;
+                    curGear = nextOct;
                     if ((curGear < minGear)) {
                       minGear = curGear;
                     }
@@ -1152,31 +1270,63 @@
                       maxGear = curGear;
                     }
                   }
-                  var zRef = gearPort.ops.reflectedLoadBps(loadCur, curGear);
-                  if ((zRef > peakReflected)) {
-                    peakReflected = zRef;
-                  }
-                  subDivCount += 1;
-                  if (((subDivCount % curGear) === 0)) {
-                    subSign = (-subSign);
+                  var zRefOct = gearPort.ops.reflectedLoadBps(loadOct, curGear);
+                  if ((zRefOct > peakReflected)) {
+                    peakReflected = zRefOct;
                   }
                 }
               }
               prevY = curY;
-              var primeA = cleanZero(Math.trunc((curY) / 5));
+              prevX = curX;
+              var cQ20 = clampIntV3(truncDivV3(((xBefore + curX) * ONE_Q20_TX), (2 * reg[1])), (-ONE_Q20_TX), ONE_Q20_TX);
+              var primeA = cleanZero(Math.trunc((yBefore) / 5));
               var primeB = cleanZero(Math.trunc((curX) / 8));
               var gearedA = 0;
               var gearedB = 0;
               if ((clutch === 1)) {
-                var absPrime = Math.abs(primeA);
-                gearedA = ((subSign > 0) ? absPrime : (-absPrime));
-                gearedB = truncDivV3(primeB, curGear);
+                if ((spec.clutchMode === 3)) {
+                  var chebY = evalChebyshevOctaveSin(yBefore, cQ20, curGear);
+                  gearedA = cleanZero(Math.trunc((chebY) / 5));
+                  gearedB = cleanZero(Math.trunc((curX) / 8));
+                } else {
+                  subTickPhase += 1;
+                  if ((subTickPhase >= curGear)) {
+                    subTickPhase = 0;
+                    var subYBefore = subReg[3];
+                    oscPort.ops.stepRotorFwdInto(subReg);
+                    prevSubY = subYBefore;
+                    curSubY = subReg[3];
+                    curSubX = subReg[2];
+                    var subSeam = ((spec.seamStrict === 0) ? ((prevSubY < 0) && (curSubY >= 0)) : gearPort.ops.isTurnaroundSeam(prevSubY, curSubY));
+                    if (subSeam) {
+                      var loadSub = loadEnvelopeAtSample(spec, i, n);
+                      var nextSubG = (((spec.clutchMode === 0) || (spec.clutchMode === 2)) ? GEAR_TABLE_4[spec.baseGearIdx] : gearPort.ops.targetGearHysteresis(loadSub, curGear));
+                      if ((nextSubG !== curGear)) {
+                        shiftCount += 1;
+                        curGear = nextSubG;
+                        if ((curGear < minGear)) {
+                          minGear = curGear;
+                        }
+                        if ((curGear > maxGear)) {
+                          maxGear = curGear;
+                        }
+                      }
+                      var zRefSub = gearPort.ops.reflectedLoadBps(loadSub, curGear);
+                      if ((zRefSub > peakReflected)) {
+                        peakReflected = zRefSub;
+                      }
+                    }
+                  }
+                  var interpSubY = ((curGear <= 1) ? curSubY : (prevSubY + truncDivV3(((curSubY - prevSubY) * (subTickPhase + 1)), curGear)));
+                  gearedA = cleanZero(Math.trunc((interpSubY) / 5));
+                  gearedB = truncDivV3(curSubX, (8 * curGear));
+                }
               }
               var outA = 0;
               var outB = 0;
               if ((clutch === 1)) {
                 if ((spec.subHarmBlend === 0)) {
-                  outA = ((curGear === 1) ? primeA : gearedA);
+                  outA = (((spec.clutchMode !== 3) && (curGear === 1)) ? primeA : gearedA);
                   outB = gearedB;
                 } else if ((spec.subHarmBlend === 1)) {
                   outA = cleanZero(Math.trunc((((primeA * ROSETTA_L01_UNITY_BPS4[0]) + (gearedA * (10000 - ROSETTA_L01_UNITY_BPS4[0])))) / 10000));
@@ -1226,6 +1376,9 @@
             if (!(((hl.code === c0) && (!hl.healed)))) return false;
             var wAuto = renderSynchroWaveInt24(c0, 2200, 12000);
             if (!(((((wAuto.shiftCount >= 2) && (wAuto.maxGear === 2)) && (wAuto.peakReflectedBps < 4142)) && (wAuto.galoisExact === 1)))) return false;
+            var cCheb = encodeTx12({ "clutchMode": 3, "baseGearIdx": 0, "prechargeIdx": 1, "loadProfile": 3, "subHarmBlend": 0, "seamStrict": 1 });
+            var wCheb = renderSynchroWaveInt24(cCheb, 2200, 12000);
+            if (!(((((wCheb.shiftCount >= 3) && (wCheb.maxGear === 8)) && (wCheb.galoisExact === 1)) && (wCheb.peakInt24 > 100000)))) return false;
             var cCold = encodeTx12({ "clutchMode": 2, "baseGearIdx": 1, "prechargeIdx": 2, "loadProfile": 0, "subHarmBlend": 0, "seamStrict": 0 });
             var wCold = renderSynchroWaveInt24(cCold, 2200, 6000);
             if (!((((wCold.railA[0] === 0) && (wCold.maxOnsetJump === 0)) && (wCold.peakInt24 > 100000)))) return false;
@@ -1244,6 +1397,7 @@
             TX_PRESETS_4: TX1_PRESETS,
             encodeTx12: encodeTx12,
             decodeTx12: decodeTx12,
+            evalChebyshevOctaveSin: evalChebyshevOctaveSin,
             renderSynchroWaveInt24: renderSynchroWaveInt24
           };
           _compiledOpsRef = _opsObj;

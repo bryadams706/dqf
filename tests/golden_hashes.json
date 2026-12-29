@@ -123,9 +123,9 @@
     },
     "pcm_tx1_synchro_auto_2x": {
       "frames": 12000,
-      "peak": 3436477,
-      "hostFp": "48000:12000:39425:101",
-      "exactLsbFnv32": "0x90D02E1C"
+      "peak": 3651616,
+      "hostFp": "48000:12000:48929:91",
+      "exactLsbFnv32": "0x71C02F5B"
     }
   }
 }

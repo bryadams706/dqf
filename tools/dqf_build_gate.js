@@ -1644,13 +1644,28 @@ function runGate3And4HeadlessFuzz() {
     "dqf.synchro_gear_frame",
     DFull.bricks["dqf.synchro_gear_frame"].datum(),
     function (rev, inp, fwd) {
+      let rejectedBadPhase = false;
+      try {
+        const badSlots = fwd.state.inputs8.slice();
+        badSlots[1] = badSlots[1] + 1;
+        badSlots[2] = badSlots[2] - 1;
+        DFull.bricks["dqf.synchro_gear_frame"].stepRev({
+          state: Object.assign({}, fwd.state, { inputs8: badSlots }),
+          receipt: fwd.receipt
+        });
+      } catch (errPhase) {
+        rejectedBadPhase = (errPhase instanceof RangeError);
+      }
       return (
+        rejectedBadPhase &&
         fwd &&
         fwd.receipt &&
         fwd.receipt.dGear === undefined &&
         fwd.receipt.dClutch === undefined &&
-        Array.isArray(fwd.receipt.emittedOps) &&
-        fwd.receipt.emittedOps.length === 4 &&
+        fwd.receipt.toothMask === undefined &&
+        fwd.receipt.emittedOps === undefined &&
+        Array.isArray(fwd.receipt.evictedQ) &&
+        fwd.receipt.evictedQ.length === 4 &&
         DFull.deepEq(rev, inp)
       );
     }

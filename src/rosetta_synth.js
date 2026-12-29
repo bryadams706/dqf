@@ -375,7 +375,7 @@
       var _registeredBrick = DQF.defineBrick({
         id: "dqf.rosetta_synth",
         kind: "duplex",
-        requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.music_core", "dqf.osc_rotor", "dqf.env_s20"],
+        requires: ["z2.p0_quadrature", "dqf.synchro_gear_frame", "dqf.prng_weyl", "dqf.music_core", "dqf.osc_rotor", "dqf.env_s20"],
         pins: { in: "xx1_spec", out: "xx1_code" },
         doc: {
           summary: "Zero-wavetable, zero-FIR native Rosetta 3-Seed hardware synthesizer (RS1 102400..106495, 0 KB LUT): [S27]+[S38] bijective symplectic rotors tuned via dqf.osc_rotor [S36] half-angle isqrt53, Chebyshev-U H1..H16 pick-to-bloom harmonics + 1:2 sub-rotor, [S20] enclosed u27_mul_rail damper, [S34]/[S26] exact rational modes, [L12_EXT_4BAND] 2426/3431/4142 bps cushion, and Line 12 Galois conjugate stereo.",
@@ -915,6 +915,7 @@
           var corePort = ports["dqf.music_core"];
           var oscPort = ports["dqf.osc_rotor"];
           var envPort = ports["dqf.env_s20"];
+          var gearPort = ports["dqf.synchro_gear_frame"];
           var ROSETTA_CEIL_SQ53 = 94906265;
           var ROSETTA_CEIL_B_NORM53 = 67108863;
           var ROSETTA_CEIL_MUL53 = 54794158;
@@ -1001,7 +1002,7 @@
           }
           var RS1_ORBIT_STATE_SCHEMA = {"wQ20": {"kind": "int", "min": 8, "max": 2097088, "required": true}, "x0Q20": {"kind": "int", "min": 65536, "max": 1048576, "required": true}, "xQ20": {"kind": "int", "min": -2097152, "max": 2097152, "required": true}, "yQ20": {"kind": "int", "min": -2097152, "max": 2097152, "required": true}, "dcA": {"kind": "int", "min": -54794158, "max": 54794158, "required": true}, "dcB": {"kind": "int", "min": -54794158, "max": 54794158, "required": true}, "weylK": {"kind": "int", "min": 0, "max": 2377, "required": true}, "wordIdx": {"kind": "int", "min": 0, "max": 238, "required": true}, "band": {"kind": "int", "min": 0, "max": 3}};
           function phiCarryDivInto(rawProduct, scaleDiv, remArr, remSlot) {
-            /* @dqf:L110 [= MESH] */
+            /* @dqf:L111 [= MESH] */
             var total = (rawProduct + remArr[remSlot]);
             var rem = euclidModV3(total, scaleDiv);
             var q = truncDivV3((total - rem), scaleDiv);
@@ -1009,15 +1010,15 @@
             return cleanZero(q);
           }
           function encodeRs12(specOrCode) {
-            /* @dqf:L120 [= MESH] */
+            /* @dqf:L121 [= MESH] */
             return encodeRS1Strict(specOrCode);
           }
           function decodeRs12(codeOrHex) {
-            /* @dqf:L126 [= MESH] */
+            /* @dqf:L127 [= MESH] */
             return decodeRS1Strict(codeOrHex);
           }
           function stepSymplecticRotorFwdInto(xyPair, wQ20) {
-            /* @dqf:L132 [+ TORQUE] */
+            /* @dqf:L133 [+ TORQUE] */
             var xNext = (xyPair[0] - floorDivPow2V3((wQ20 * xyPair[1]), ONE_Q20));
             var yNext = (xyPair[1] + floorDivPow2V3((wQ20 * xNext), ONE_Q20));
             xyPair[0] = cleanZero(xNext);
@@ -1025,7 +1026,7 @@
             return xyPair;
           }
           function stepSymplecticRotorRevInto(xyPair, wQ20) {
-            /* @dqf:L142 [+ TORQUE] */
+            /* @dqf:L143 [+ TORQUE] */
             var yPrev = (xyPair[1] - floorDivPow2V3((wQ20 * xyPair[0]), ONE_Q20));
             var xPrev = (xyPair[0] + floorDivPow2V3((wQ20 * yPrev), ONE_Q20));
             xyPair[0] = cleanZero(xPrev);
@@ -1033,18 +1034,18 @@
             return xyPair;
           }
           function computeS20PreloadBps(dcA, dcB) {
-            /* @dqf:L152 [? DAMPER] */
+            /* @dqf:L153 [? DAMPER] */
             var realMag = Math.abs(((ROSETTA_L04_PELL_A * dcA) + (ROSETTA_L04_TWO_PELL_B * dcB)));
             var bps = truncDivV3((realMag * ROSETTA_L12_BAND2_BPS), ROSETTA_L04_REF_REAL_8X20);
             return ((bps > 10000) ? 10000 : cleanZero(bps));
           }
           function stepRs1OrbitFwd(stateIn) {
             assertOrbitalPort("dqf.rosetta_synth", stateIn, "RS1_ORBIT_STATE", RS1_ORBIT_STATE_SCHEMA);
-            /* @dqf:L169 [+ TORQUE] */
+            /* @dqf:L170 [+ TORQUE] */
             var xy = [stateIn.xQ20, stateIn.yQ20];
             stepSymplecticRotorFwdInto(xy, stateIn.wQ20);
             var amp = clampIntV3(truncDivV3((xy[1] * 20), ONE_Q20), (-20), 20);
-            /* @dqf:L174 [? DAMPER] */
+            /* @dqf:L175 [? DAMPER] */
             RS1_WAVE_SCRATCH3[0] = stateIn.dcA;
             RS1_WAVE_SCRATCH3[1] = stateIn.dcB;
             RS1_WAVE_SCRATCH3[2] = amp;
@@ -1058,7 +1059,7 @@
           }
           function stepRs1OrbitRev(stateOut) {
             assertOrbitalPort("dqf.rosetta_synth", stateOut, "RS1_ORBIT_STATE", RS1_ORBIT_STATE_SCHEMA);
-            /* @dqf:L207 [? DAMPER] */
+            /* @dqf:L208 [? DAMPER] */
             var amp = clampIntV3(truncDivV3((stateOut.yQ20 * 20), ONE_Q20), (-20), 20);
             RS1_WAVE_SCRATCH3[0] = stateOut.dcA;
             RS1_WAVE_SCRATCH3[1] = stateOut.dcB;
@@ -1074,7 +1075,7 @@
             return { "frameTag": "RS1_ORBIT_STATE", "wQ20": stateOut.wQ20, "x0Q20": stateOut.x0Q20, "xQ20": xyPrev[0], "yQ20": xyPrev[1], "dcA": dcPrevA, "dcB": dcPrevB, "weylK": prevK, "wordIdx": prevW, "band": prevBand };
           }
           function computeRotorParamsQ20(freqTenthsIn) {
-            /* @dqf:L236 [= MESH] */
+            /* @dqf:L237 [= MESH] */
             var fT = clampIntV3((freqTenthsIn || 778), 180, 160000);
             var ratioCmd = corePort.ops.hzTenthsToTickRatio(fT, SAMPLE_RATE);
             var tuned = oscPort.ops.tuneRotor(ratioCmd);
@@ -1083,7 +1084,7 @@
             return { "wQ20": wQ20, "x0Q20": x0Q20 };
           }
           function applyL12FourBandCushionInt24(xIn, driveBandIdx) {
-            /* @dqf:L247 [? DAMPER] */
+            /* @dqf:L248 [? DAMPER] */
             var dIdx = clampIntV3(driveBandIdx, 0, 3);
             if ((dIdx === 0)) {
               return clampIntV3(xIn, (-FULL_SCALE_24), FULL_SCALE_24);
@@ -1113,7 +1114,7 @@
             return clampIntV3(cleanZero(Math.trunc(((signedOut * postTrim10)) / 1024)), (-FULL_SCALE_24), FULL_SCALE_24);
           }
           function renderRosettaSeedEventInt24(freqsArr, nSamplesIn, opts) {
-            /* @dqf:L279 [+ TORQUE] */
+            /* @dqf:L280 [+ TORQUE] */
             var coreOps = corePort.ops;
             var prngOps = prngPort.ops;
             var envOps = envPort.ops;
@@ -1308,6 +1309,12 @@
             var subW = ((seedKind === 1) ? new Int32Array(nV) : null);
             var subX = ((seedKind === 1) ? new Int32Array(nV) : null);
             var subY = ((seedKind === 1) ? new Int32Array(nV) : null);
+            var subPrevY = ((seedKind === 1) ? new Int32Array(nV) : null);
+            var subPhase = ((seedKind === 1) ? new Int32Array(nV) : null);
+            var subGear = ((seedKind === 1) ? new Int32Array(nV) : null);
+            var octTarget = ((((cfg.synchroOctave === 2) || (cfg.synchroOctave === 4)) || (cfg.synchroOctave === 8)) ? cleanZero(Math.trunc(cfg.synchroOctave)) : 1);
+            var synLoadBps = ((cfg.synchroLoadBps > 0) ? clampIntV3(cleanZero(Math.trunc(cfg.synchroLoadBps)), 0, 54794158) : 0);
+            var octTapV = new Int32Array(nV);
             var maxHarmArr = new Int32Array(nV);
             var onsetV = new Int32Array(nV);
             var ampEnv20 = new Int32Array(nV);
@@ -1331,11 +1338,14 @@
                 rStartW[v] = computeRotorParamsQ20(sT).wQ20;
               }
               if ((seedKind === 1)) {
-                var rpSub = computeRotorParamsQ20(Math.max(220, cleanZero(Math.trunc((fT) / 2))));
-                subW[v] = rpSub.wQ20;
-                subX[v] = rpSub.x0Q20;
+                subW[v] = rpS.wQ20;
+                subX[v] = rpS.x0Q20;
                 subY[v] = 0;
+                subPrevY[v] = 0;
+                subPhase[v] = 0;
+                subGear[v] = 2;
               }
+              octTapV[v] = 1;
               maxHarmArr[v] = clampIntV3(truncDivV3(192000, fT), 2, (isPalm ? 10 : 16));
               onsetV[v] = (v * rollStep);
               ampEnv20[v] = ONE_Q20;
@@ -1374,6 +1384,9 @@
                 var yNextK = (yCurK + floorDivPow2V3((wUse * xNextK), ONE_Q20));
                 rX[k] = xNextK;
                 rY[k] = yNextK;
+                if (((octTarget > 1) && gearPort.ops.isTurnaroundSeam(yCurK, yNextK))) {
+                  octTapV[k] = octTarget;
+                }
                 var snap10 = (((snapEnv20[k]) >>> 0) >>> (10));
                 var bloom10 = (((bloomEnv20[k]) >>> 0) >>> (10));
                 var limH = maxHarmArr[k];
@@ -1392,6 +1405,9 @@
                     hWeight10 = cleanZero(Math.trunc(((hWeight10 * lowBloom10)) / 1024));
                   }
                   var termH = cleanZero(Math.trunc(((sinH * hWeight10)) / 1024));
+                  if (((octTapV[k] > 1) && (h === octTapV[k]))) {
+                    termH += cleanZero(Math.trunc(((sinH * 620)) / 1024));
+                  }
                   strSigA += termH;
                   if (((h & 1) === 0)) {
                     strSigB += cleanZero(Math.trunc(((termH * 420)) / 1024));
@@ -1405,12 +1421,22 @@
                   }
                 }
                 if (((seedKind === 1) && (k === 0))) {
-                  var sxN = (subX[k] - floorDivPow2V3((subW[k] * subY[k]), ONE_Q20));
-                  var syN = (subY[k] + floorDivPow2V3((subW[k] * sxN), ONE_Q20));
-                  subX[k] = sxN;
-                  subY[k] = syN;
-                  strSigA += cleanZero(Math.trunc(((syN * 540)) / 1024));
-                  strSigB += cleanZero(Math.trunc(((sxN * 220)) / 1024));
+                  subPhase[k] += 1;
+                  if ((subPhase[k] >= subGear[k])) {
+                    subPhase[k] = 0;
+                    var syPrev = subY[k];
+                    var sxN = (subX[k] - floorDivPow2V3((subW[k] * syPrev), ONE_Q20));
+                    var syN = (syPrev + floorDivPow2V3((subW[k] * sxN), ONE_Q20));
+                    subPrevY[k] = syPrev;
+                    subX[k] = sxN;
+                    subY[k] = syN;
+                    if (((synLoadBps > 0) && gearPort.ops.isTurnaroundSeam(syPrev, syN))) {
+                      subGear[k] = gearPort.ops.targetGearHysteresis(synLoadBps, subGear[k]);
+                    }
+                  }
+                  var syInterp = ((subGear[k] <= 1) ? subY[k] : (subPrevY[k] + truncDivV3(((subY[k] - subPrevY[k]) * (subPhase[k] + 1)), subGear[k])));
+                  strSigA += cleanZero(Math.trunc(((syInterp * 540)) / 1024));
+                  strSigB += cleanZero(Math.trunc(((subX[k] * 220)) / 1024));
                 }
                 if ((((locI < 384) && (snap10 > 64)) && (!isLegato))) {
                   rngPick = prngPort.stepFwd(rngPick);
@@ -1442,7 +1468,7 @@
             return { "railA": outA, "railB": outB };
           }
           function processRosettaChain3TapInt24(railA, railB, rsSpecIn) {
-            /* @dqf:L652 [? DAMPER] */
+            /* @dqf:L680 [? DAMPER] */
             var coreOps = corePort.ops;
             var rs = decodeRS1Strict(encodeRS1Strict((rsSpecIn || {})));
             var n = (railA ? railA.length : 0);
@@ -1558,7 +1584,7 @@
             return { "tap1Pcm": tap1, "tap2Pcm": tap2, "tap3Pcm": tap3, "pcmL": pcmL, "pcmR": pcmR };
           }
           function unmixRosettaStereoBlockInt24(pcmL, pcmR) {
-            /* @dqf:L788 [+ TORQUE] */
+            /* @dqf:L816 [+ TORQUE] */
             var n = (pcmL ? pcmL.length : 0);
             if (((!pcmR) || (pcmR.length !== n))) {
               throw new RangeError("dqf.rosetta_synth.unmixRosettaStereoBlockInt24: mismatched L/R lengths.");
@@ -1674,6 +1700,18 @@
               }
             }
             if (!((hitDiff >= 64))) return false;
+            var synEv = renderRosettaSeedEventInt24([778], 1200, { "rsSpec": { "seedKind": 1, "hyperVoicing": 0, "snapBloom": 2, "l12DriveBand": 1, "resonatorBody": 1, "galoisStereo": 1 }, "synchroLoadBps": 19000, "synchroOctave": 4 });
+            var synDiff = 0;
+            for (var sdi = 0; sdi < 1200; sdi++) {
+              if ((synEv.railA[sdi] !== subEv.railA[sdi])) {
+                synDiff += 1;
+              }
+            }
+            if (!((synDiff >= 100))) return false;
+            var chSyn = processRosettaChain3TapInt24(synEv.railA, synEv.railB, RS1_PRESETS[2].spec);
+            for (var syi = 0; syi < chSyn.tap3Pcm.length; syi++) {
+              if (!(((chSyn.pcmL[syi] + chSyn.pcmR[syi]) === (2 * chSyn.tap3Pcm[syi])))) return false;
+            }
             return true;
           }
           var _opsObj = {

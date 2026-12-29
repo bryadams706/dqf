@@ -39,6 +39,7 @@ const { install_problem_solver } = require(path.join(ROOT, "src/problem_solver.j
 const { install_agent_link } = require(path.join(ROOT, "src/agent_link.js"));
 const { install_music_core } = require(path.join(ROOT, "src/music_core.js"));
 const { install_rosetta_atoms } = require(path.join(ROOT, "src/rosetta_atoms.js"));
+const { install_synchro_transmission } = require(path.join(ROOT, "src/synchro_transmission.js"));
 const { install_rosetta_seeds } = require(path.join(ROOT, "src/rosetta_seeds.js"));
 const { install_rosetta_bodies } = require(path.join(ROOT, "src/rosetta_bodies.js"));
 const { install_rosetta_modifiers } = require(path.join(ROOT, "src/rosetta_modifiers.js"));
@@ -78,7 +79,6 @@ const { install_ui_math_q64 } = require(path.join(ROOT, "src/ui_math_q64.js"));
 const { install_ui_studio } = require(path.join(ROOT, "src/ui_studio.js"));
 const { install_ui_page_layout } = require(path.join(ROOT, "src/ui_page_layout.js"));
 const { install_sieve_kitter } = require(path.join(ROOT, "src/sieve_kitter.js"));
-const { install_synchro_transmission } = require(path.join(ROOT, "src/synchro_transmission.js"));
 
 function assert(cond, msg) {
   if (!cond) throw new Error("ASSERTION FAILED: " + msg);

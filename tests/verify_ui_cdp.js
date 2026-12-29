@@ -1060,8 +1060,12 @@ async function verifySinglePage(cdp, htmlPath) {
         "const l1LoopLive = Boolean(btnL1Loop && (btnL1Loop.textContent || '').indexOf('Loop: Live') >= 0);" +
         "const selL1Seed = document.getElementById('selL1Seed'); if (selL1Seed) { selL1Seed.value = '2'; selL1Seed.dispatchEvent(new Event('change')); }" +
         "const l1HotSwapOk = Boolean(l1LoopLive && ((document.getElementById('txtL1Receipt') && document.getElementById('txtL1Receipt').textContent) || '').indexOf('1C dqf.base_membrane') >= 0);" +
+        "if (selL1Seed) { selL1Seed.value = '4'; selL1Seed.dispatchEvent(new Event('change')); }" +
+        "const l1Tx1SwapOk = Boolean(((document.getElementById('txtL1Receipt') && document.getElementById('txtL1Receipt').textContent) || '').indexOf('1E dqf.synchro_transmission') >= 0);" +
+        "const btnL1Fw = document.getElementById('btnL1Firewall'); if (btnL1Fw) btnL1Fw.click();" +
+        "const l1FwOk = Boolean(((document.getElementById('v4L1Badge') && document.getElementById('v4L1Badge').textContent) || '').indexOf('10/10') === 0);" +
         "const btnL1Orb = document.getElementById('btnL1OrbitalLoop'); if (btnL1Orb) btnL1Orb.click();" +
-        "const l1OrbOk = Boolean(btnL1Orb && ((document.getElementById('v4L1Badge') && document.getElementById('v4L1Badge').textContent) || '').indexOf('0-LSB Orbit Rewind=0') === 0);" +
+        "const l1OrbOk = Boolean(btnL1Orb && l1Tx1SwapOk && l1FwOk && ((document.getElementById('v4L1Badge') && document.getElementById('v4L1Badge').textContent) || '').indexOf('0-LSB Orbit Rewind=0') === 0);" +
         "if (selL1Seed) { selL1Seed.value = '0'; selL1Seed.dispatchEvent(new Event('change')); }" +
         "const btnL1Stop = document.getElementById('btnL1Stop'); if (btnL1Stop) btnL1Stop.click();" +
         "const l1Ok = Boolean(l1Stats.indexOf('H2/H1') >= 0 && l1HotSwapOk && l1OrbOk && btnL1Loop && (btnL1Loop.textContent || '').indexOf('Loop: Off') >= 0 && document.getElementById('btnL1ExportWav'));" +

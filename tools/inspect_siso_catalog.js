@@ -86,6 +86,7 @@ const CORE_BRICK_FILES = [
   "agent_link.js",
   "music_core.js",
   "rosetta_atoms.js",
+  "synchro_transmission.js",
   "rosetta_seeds.js",
   "rosetta_bodies.js",
   "rosetta_modifiers.js",
@@ -124,8 +125,7 @@ const CORE_BRICK_FILES = [
   "ui_math_q64.js",
   "ui_studio.js",
   "ui_page_layout.js",
-  "sieve_kitter.js",
-  "synchro_transmission.js"
+  "sieve_kitter.js"
 ];
 
 for (let i = 0; i < CORE_BRICK_FILES.length; i++) {

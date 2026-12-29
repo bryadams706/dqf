@@ -1,7 +1,7 @@
 -- ============================================================================
 -- src/dqf/synchro_transmission.cart.dqf — Synchro-Transmission & Self-Clocked Gear
 -- Bricks (2):
---   1. dqf.synchro_gear_frame (Layer 0 • Domain-Blind 8-Tick Self-Clocked Stepper)
+--   1. dqf.synchro_gear_frame (Layer 0 • Domain-Blind 8-Slot Parity Self-Clocked Stepper)
 --   2. dqf.synchro_transmission (Layer 1 • TX1 110592..114687 Keyed Cartridge)
 -- 4-Tier Lineage: s20_damper.orbit.dqf -> tx1_s20_cell.mod.dqf
 --                 -> tx1_gear_chamber.base.dqf -> synchro_transmission.cart.dqf
@@ -19,13 +19,13 @@ CARTRIDGE dqf.synchro_gear_frame (
   rosetta: ["KERNEL", "L02", "L12_EXT_4BAND", "S20", "S27", "S38"]
 ) {
   doc {
-    summary: "Layer-0 domain-blind 8-tick half-orbit self-clocked SISO transmission & zero-cross dog-clutch: op density (0, 1, 2, 4, or 8 active ops per 8-tick frame) bijectively self-encodes {Neutral, 8:1, 4:1, 2:1, 1:1} with 0 dGear/dClutch receipt bits while pulling reflected load floor(loadBps / N^2) below (-1, 1) = 4142 bps.",
-    in: "SYNCHRO_GEAR_FRAME { frameTag: 'SYNCHRO_GEAR_FRAME', dcCur, dcMin, loadBps, accA, accB, ring8, ringHead, inputs8 }",
-    out: "{ state: SYNCHRO_GEAR_FRAME, receipt: { emittedOps, evictedAmps } } where emittedOps.length in {0,1,2,4,8} self-encodes gear with 0 dGear/dClutch bits and stepRev(stepFwd(x)) === x to 0 LSB",
+    summary: "Layer-0 domain-blind 8-slot parity self-clocked SISO transmission & asymmetric zero-cross dog-clutch: encodes coast slots as 2*u (even P0 rail) and actuated tooth slots as 2*u + 1 (odd snap rail) for signed int24 inputs u, deducing {Neutral, 8:1, 4:1, 2:1, 1:1} with 0 dGear/dClutch/toothMask bits while keeping op-clocked S20 preload inside u27_mul_rail.",
+    in: "SYNCHRO_GEAR_FRAME { frameTag: 'SYNCHRO_GEAR_FRAME', dcCur, dcMin, loadBps, accA, accB, ring8, ringHead, driveOut, inputs8 }",
+    out: "{ state: SYNCHRO_GEAR_FRAME, receipt: { evictedQ, dDrive } } where odd-slot count opCount in {0,1,2,4,8} self-clocks gear with 0 dGear/dClutch/toothMask bits and stepRev(stepFwd(x)) === x to 0 LSB",
     guards: [
-      "Deduce reverse gear strictly from receipt.emittedOps.length in {0, 1, 2, 4, 8} -> {0, 8, 4, 2, 1} with 0 dGear or dClutch fields (CLASS-21).",
-      "Pre-evict C_7 = (-178304, 126080) * oldAmp before CHAMBER_BLOCK_FWD on u27_mul_rail (R = 54,794,158) so 8-op windowed |accA| <= 35,980,320 across arbitrary N <= 8 frames.",
-      "Trigger rotor clutch/gear transitions strictly on discrete sign-crossing ((yPrev <= 0 && yCur >= 0) || (yPrev >= 0 && yCur <= 0)) and reject all domain nouns at Layer 0 (CLASS-39/40)."
+      "Encode coast slots as 2*u (even P0) and actuated tooth slots as 2*u + 1 (odd snap) for signed int24 u (|2*u + 1| <= 16,777,215 <= 54,794,158); on stepRev assert canonical tooth phase t % (8 / opCount) == 0 via RangeError and recover u = FLOOR_SHR1(slot) (CLASS-21/39).",
+      "Advance the 8-op S20.Window8_Cancel ring strictly on actuated work strokes using bounded preload quanta q in [-4..4] (|q * gear| <= 32 -> pre-cancel 34,745,760 < 54,794,158, post-cancel 7,196,064 < 8,388,607) while scaling linear driveOut separately up to CEIL_MUL53 (CLASS-10).",
+      "Trigger rotor clutch/gear transitions strictly on asymmetric half-open sign-crossing ((bPrev < 0 && bCur >= 0) || (bPrev > 0 && bCur <= 0)) so exact 0 hits and parked 0->0 rotors never double-fire, and reject all domain nouns at Layer 0 (CLASS-40)."
     ]
   }
 
@@ -39,9 +39,11 @@ CARTRIDGE dqf.synchro_gear_frame (
   ^ incline FRAME_TICKS : int[8..8] (export: true) = 8;
   ^ incline INV_CEIL_BPS : int[1..10000] (export: true) = 4142;
   ^ incline PILOT_PASS_BPS : int[1..10000] (export: true) = 1716;
-  ^ incline S20_PRE_CANCEL7_A : int[-1000000..1000000] = -178304;
-  ^ incline S20_PRE_CANCEL7_B : int[-1000000..1000000] = 126080;
-  ^ incline MAX_ACC_WINDOW8 : int[1..54794158] = 35980320;
+  ^ incline FULL_SCALE_INT24 : int[1..8388607] (export: true) = 8388607;
+  ^ incline SLOT_PARITY_MIN : int[-16777214..0] = -16777214;
+  ^ incline SLOT_PARITY_MAX : int[0..16777215] = 16777215;
+  ^ incline MAX_ACC_PRE_CANCEL : int[1..54794158] = 34745760;
+  ^ incline MAX_ACC_POST_CANCEL : int[1..8388607] = 7196064;
   ^ incline GEAR_CHAMBER_SCRATCH3 : i32Table = [0, 0, 0];
 
   @ anchor datum #@(0, 0) {
@@ -53,23 +55,25 @@ CARTRIDGE dqf.synchro_gear_frame (
     accB: 0,
     ring8: [0, 0, 0, 0, 0, 0, 0, 0],
     ringHead: 0,
-    inputs8: [10, -8, 12, -6, 14, -10, 16, -12]
+    driveOut: 0,
+    inputs8: [1200000, -900000, 1600000, -600000, 1400000, -1000000, 1800000, -1200000]
   }
 
   ~ spectrum SCHEMA_GEAR_FRAME (tag: "SYNCHRO_GEAR_FRAME") {
     dcCur    : int[0..54794158] (required),
     dcMin    : int[1..54794158] (required),
     loadBps  : int[0..54794158] (required),
-    accA     : int[-35980320..35980320] (required),
-    accB     : int[-35980320..35980320] (required),
-    ring8    : intVec[8..8] (elemMin: -160, elemMax: 160) (required),
+    accA     : int[-7196064..7196064] (required),
+    accB     : int[-7196064..7196064] (required),
+    ring8    : intVec[8..8] (elemMin: -32, elemMax: 32) (required),
     ringHead : int[0..7] (required),
-    inputs8  : intVec[8..8] (elemMin: -20, elemMax: 20) (required)
+    driveOut : int[-54794158..54794158] (required),
+    inputs8  : intVec[8..8] (elemMin: -16777214, elemMax: 16777215) (required)
   }
 
   ~ spectrum SCHEMA_GEAR_RECEIPT (tag: "SYNCHRO_GEAR_RECEIPT") {
-    $ becklin emittedOps  : intVec[0..8] (elemMin: -20, elemMax: 20) (required),
-    $ becklin evictedAmps : intVec[0..8] (elemMin: -160, elemMax: 160) (required)
+    $ becklin evictedQ : intVec[0..8] (elemMin: -32, elemMax: 32) (required),
+    $ becklin dDrive   : int[-109588316..109588316] (required)
   }
 
   ~ spectrum SCHEMA_GEAR_BUNDLE (tag: "SYNCHRO_GEAR_BUNDLE") {
@@ -102,7 +106,40 @@ CARTRIDGE dqf.synchro_gear_frame (
     | interface {
       LET p = ASSERT_SAFE_INT(bPrev, "dqf.synchro_gear_frame.bPrev");
       LET c = ASSERT_SAFE_INT(bCur, "dqf.synchro_gear_frame.bCur");
-      RETURN (p <= 0 && c >= 0) || (p >= 0 && c <= 0);
+      RETURN (p < 0 && c >= 0) || (p > 0 && c <= 0);
+    }
+  }
+
+  > gradient quantizePreloadQ4 (params: ["uIn"], role: "diverge_view") {
+    % LEVER {
+      LET u = ASSERT_SAFE_INT(uIn, "dqf.synchro_gear_frame.u");
+      IF (u < -FULL_SCALE_INT24 || u > FULL_SCALE_INT24) {
+        RAISE_RANGE("dqf.synchro_gear_frame.quantizePreloadQ4: signed int24 input outside [-8388607..8388607].");
+      }
+      IF (u == 0) {
+        RETURN 0;
+      }
+      IF (u > 0) {
+        RETURN CLAMP_INT(1 + TRUNC_DIV(u * 3, FULL_SCALE_INT24), 1, 4);
+      }
+      RETURN -CLAMP_INT(1 + TRUNC_DIV((-u) * 3, FULL_SCALE_INT24), 1, 4);
+    }
+  }
+
+  > gradient recoverInputs8 (params: ["slotsIn"], role: "diverge_view") {
+    = MESH {
+      IF (!IS_ARRAY(slotsIn) || slotsIn.length != FRAME_TICKS) {
+        RAISE_RANGE("dqf.synchro_gear_frame.recoverInputs8: expects 8 parity-tagged slots.");
+      }
+      LET out = [0, 0, 0, 0, 0, 0, 0, 0];
+      FOR t IN 0 ..< FRAME_TICKS {
+        LET sv = ASSERT_SAFE_INT(slotsIn[t], "recoverInputs8.slot");
+        IF (sv < SLOT_PARITY_MIN || sv > SLOT_PARITY_MAX) {
+          RAISE_RANGE("dqf.synchro_gear_frame.recoverInputs8: slot outside [-16777214..16777215].");
+        }
+        SET out[t] = FLOOR_SHR1(sv);
+      }
+      RETURN out;
     }
   }
 
@@ -175,33 +212,50 @@ CARTRIDGE dqf.synchro_gear_frame (
   > gradient stepGearFrameFwd (params: ["frameIn"], role: "reversible_fwd", primary: "stepFwd", export: false) {
     $ becklin {
       CALL ASSERT_PORT(frameIn, "SYNCHRO_GEAR_FRAME", SCHEMA_GEAR_FRAME);
+      FOR chkIdx IN 0 ..< FRAME_TICKS {
+        LET uChk = frameIn.inputs8[chkIdx];
+        IF (uChk < -FULL_SCALE_INT24 || uChk > FULL_SCALE_INT24) {
+          RAISE_RANGE("dqf.synchro_gear_frame.stepFwd: inputs8[" + STR_VAL(chkIdx) + "] outside signed int24 [-8388607..8388607].");
+        }
+      }
       LET gear = pickFrameGear(frameIn.dcCur, frameIn.dcMin, frameIn.loadBps);
       LET curA = CLEAN_ZERO(frameIn.accA);
       LET curB = CLEAN_ZERO(frameIn.accB);
       LET nextRing = COPY_INT_VEC(frameIn.ring8);
       LET head = frameIn.ringHead;
-      LET inVec = COPY_INT_VEC(frameIn.inputs8);
-      LET emitted = [];
+      LET outSlots = [0, 0, 0, 0, 0, 0, 0, 0];
       LET evicted = [];
-      IF (gear > 0) {
-        FOR t IN 0 ..< FRAME_TICKS STEP gear {
-          LET rawIn = inVec[t];
-          LET scaledAmp = CLEAN_ZERO(rawIn * gear);
-          LET oldAmp = nextRing[head];
-          SET nextRing[head] = scaledAmp;
+      LET driveSum = 0;
+      LET opCount = 0;
+      FOR t IN 0 ..< FRAME_TICKS {
+        LET u = frameIn.inputs8[t];
+        LET isTooth = (gear > 0 && (t % gear) == 0) ? 1 : 0;
+        SET outSlots[t] = CLEAN_ZERO(2 * u + isTooth);
+        IF (isTooth == 1) {
+          LET q = quantizePreloadQ4(u);
+          LET scaledQ = CLEAN_ZERO(q * gear);
+          LET oldQ = nextRing[head];
+          SET nextRing[head] = scaledQ;
           SET head = (head + 1) & 7;
-          LET preA = CLEAN_ZERO(curA - S20_PRE_CANCEL7_A * oldAmp);
-          LET preB = CLEAN_ZERO(curB - S20_PRE_CANCEL7_B * oldAmp);
-          SET GEAR_CHAMBER_SCRATCH3[0] = preA;
-          SET GEAR_CHAMBER_SCRATCH3[1] = preB;
-          SET GEAR_CHAMBER_SCRATCH3[2] = scaledAmp;
+          SET GEAR_CHAMBER_SCRATCH3[0] = curA;
+          SET GEAR_CHAMBER_SCRATCH3[1] = curB;
+          SET GEAR_CHAMBER_SCRATCH3[2] = scaledQ;
           CALL CHAMBER_BLOCK_FWD(gear_bus, GEAR_CHAMBER_SCRATCH3, GEAR_CHAMBER_SCRATCH3, 1);
-          SET curA = GEAR_CHAMBER_SCRATCH3[0];
-          SET curB = GEAR_CHAMBER_SCRATCH3[1];
-          CALL emitted.push(rawIn);
-          CALL evicted.push(oldAmp);
+          LET preCancelA = GEAR_CHAMBER_SCRATCH3[0];
+          LET preCancelB = GEAR_CHAMBER_SCRATCH3[1];
+          IF (ABS_INT(preCancelA) > MAX_ACC_PRE_CANCEL || ABS_INT(preCancelB) > MAX_ACC_PRE_CANCEL) {
+            RAISE_RANGE("dqf.synchro_gear_frame.stepFwd: pre-cancel S20 bus exceeded 34,745,760.");
+          }
+          SET curA = CLEAN_ZERO(preCancelA - ROSETTA_S20_CANCEL8_A * oldQ);
+          SET curB = CLEAN_ZERO(preCancelB - ROSETTA_S20_CANCEL8_B * oldQ);
+          CALL evicted.push(oldQ);
+          SET driveSum += u;
+          SET opCount += 1;
         }
       }
+      LET nextDrive = opCount == 0
+        ? 0
+        : CLAMP_INT(TRUNC_DIV(driveSum * gear, opCount), -ROSETTA_CEIL_MUL53, ROSETTA_CEIL_MUL53);
       RETURN {
         state: {
           frameTag: "SYNCHRO_GEAR_FRAME",
@@ -212,12 +266,13 @@ CARTRIDGE dqf.synchro_gear_frame (
           accB: curB,
           ring8: nextRing,
           ringHead: head,
-          inputs8: inVec
+          driveOut: CLEAN_ZERO(nextDrive),
+          inputs8: outSlots
         },
         receipt: {
           frameTag: "SYNCHRO_GEAR_RECEIPT",
-          emittedOps: emitted,
-          evictedAmps: evicted
+          evictedQ: evicted,
+          dDrive: CLEAN_ZERO(nextDrive - frameIn.driveOut)
         }
       };
     }
@@ -230,31 +285,52 @@ CARTRIDGE dqf.synchro_gear_frame (
       LET rc = bundleIn.receipt;
       CALL ASSERT_PORT(st, "SYNCHRO_GEAR_FRAME", SCHEMA_GEAR_FRAME);
       CALL ASSERT_PORT(rc, "SYNCHRO_GEAR_RECEIPT", SCHEMA_GEAR_RECEIPT);
-      LET opCount = rc.emittedOps.length;
-      IF (rc.evictedAmps.length != opCount) {
-        RAISE_RANGE("dqf.synchro_gear_frame.stepRev: evictedAmps length mismatch against emittedOps.");
+      LET opCount = 0;
+      FOR tCnt IN 0 ..< FRAME_TICKS {
+        IF (EUCLID_MOD(st.inputs8[tCnt], 2) == 1) {
+          SET opCount += 1;
+        }
       }
-      -- Deduce gear SOLELY from emittedOps.length (0 dGear / dClutch bits, 0 loadBps hints!)
+      -- Deduce gear SOLELY from odd-slot count opCount in {0, 1, 2, 4, 8} (0 dGear / dClutch / toothMask bits!)
       LET inferredGear = inferGearFromOpCount(opCount);
+      IF (rc.evictedQ.length != opCount) {
+        RAISE_RANGE("dqf.synchro_gear_frame.stepRev: evictedQ length mismatch against odd tooth count.");
+      }
+      LET prevInputs = [0, 0, 0, 0, 0, 0, 0, 0];
+      FOR t IN 0 ..< FRAME_TICKS {
+        LET slotVal = st.inputs8[t];
+        LET isOdd = EUCLID_MOD(slotVal, 2);
+        LET expectOdd = (inferredGear > 0 && (t % inferredGear) == 0) ? 1 : 0;
+        IF (isOdd != expectOdd) {
+          RAISE_RANGE("dqf.synchro_gear_frame.stepRev: non-canonical tooth phase at slot " + STR_VAL(t) + " for gear " + STR_VAL(inferredGear) + ".");
+        }
+        SET prevInputs[t] = FLOOR_SHR1(slotVal);
+      }
       LET curA = CLEAN_ZERO(st.accA);
       LET curB = CLEAN_ZERO(st.accB);
       LET prevRing = COPY_INT_VEC(st.ring8);
       LET head = st.ringHead;
       IF (inferredGear > 0) {
         FOR idx DOWN (opCount - 1) ..= 0 {
-          LET scaledAmp = CLEAN_ZERO(rc.emittedOps[idx] * inferredGear);
-          LET oldAmp = rc.evictedAmps[idx];
-          SET GEAR_CHAMBER_SCRATCH3[0] = curA;
-          SET GEAR_CHAMBER_SCRATCH3[1] = curB;
-          SET GEAR_CHAMBER_SCRATCH3[2] = scaledAmp;
+          LET toothSlot = idx * inferredGear;
+          LET qTooth = quantizePreloadQ4(prevInputs[toothSlot]);
+          LET scaledQ = CLEAN_ZERO(qTooth * inferredGear);
+          LET oldQ = rc.evictedQ[idx];
+          LET preRevA = CLEAN_ZERO(curA + ROSETTA_S20_CANCEL8_A * oldQ);
+          LET preRevB = CLEAN_ZERO(curB + ROSETTA_S20_CANCEL8_B * oldQ);
+          SET GEAR_CHAMBER_SCRATCH3[0] = preRevA;
+          SET GEAR_CHAMBER_SCRATCH3[1] = preRevB;
+          SET GEAR_CHAMBER_SCRATCH3[2] = scaledQ;
           CALL CHAMBER_BLOCK_REV(gear_bus, GEAR_CHAMBER_SCRATCH3, GEAR_CHAMBER_SCRATCH3, 1);
-          LET preA = GEAR_CHAMBER_SCRATCH3[0];
-          LET preB = GEAR_CHAMBER_SCRATCH3[1];
-          SET curA = CLEAN_ZERO(preA + S20_PRE_CANCEL7_A * oldAmp);
-          SET curB = CLEAN_ZERO(preB + S20_PRE_CANCEL7_B * oldAmp);
+          SET curA = GEAR_CHAMBER_SCRATCH3[0];
+          SET curB = GEAR_CHAMBER_SCRATCH3[1];
           SET head = (head + 7) & 7;
-          SET prevRing[head] = oldAmp;
+          SET prevRing[head] = oldQ;
         }
+      }
+      LET prevDrive = CLEAN_ZERO(st.driveOut - rc.dDrive);
+      IF (prevDrive < -ROSETTA_CEIL_MUL53 || prevDrive > ROSETTA_CEIL_MUL53) {
+        RAISE_RANGE("dqf.synchro_gear_frame.stepRev: reconstructed driveOut outside [-54794158..54794158].");
       }
       RETURN {
         frameTag: "SYNCHRO_GEAR_FRAME",
@@ -265,7 +341,8 @@ CARTRIDGE dqf.synchro_gear_frame (
         accB: curB,
         ring8: prevRing,
         ringHead: head,
-        inputs8: COPY_INT_VEC(st.inputs8)
+        driveOut: prevDrive,
+        inputs8: prevInputs
       };
     }
   }
@@ -362,9 +439,15 @@ CARTRIDGE dqf.synchro_gear_frame (
   ! breaker synchro_gear_proofs {
     prove_chamber_roundtrip_ticks: 1000,
     runtime_checks {
-      -- 1. 256-frame variable-load self-clocked gear schedule (Neutral -> 1:1 -> 2:1 -> 4:1 -> 8:1)
+      -- 0. Asymmetric half-open zero-cross double-fire guard (-900 -> 0 -> +900, +900 -> 0 -> -900, parked 0 -> 0)
+      ASSERT (isTurnaroundSeam(-900, 0) == true && isTurnaroundSeam(0, 900) == false);
+      ASSERT (isTurnaroundSeam(900, 0) == true && isTurnaroundSeam(0, -900) == false);
+      ASSERT (isTurnaroundSeam(0, 0) == false);
+
+      -- 1. 256-frame full-int24 0-bit 8-slot parity self-clocked gear schedule (Neutral -> 1:1 -> 2:1 -> 4:1 -> 8:1)
       LET loads = [2000, 1200, 6000, 19000, 72000, 9000, 1500, 25000];
       LET dcs   = [2048, 8192, 8192,  8192,  8192, 8192, 8192,  4096];
+      LET baseWave8 = [8388607, -8388607, 4194304, -4194304, 2097152, -2097152, 1, -1];
       LET s0 = {
         frameTag: "SYNCHRO_GEAR_FRAME",
         dcCur: 8192,
@@ -374,17 +457,21 @@ CARTRIDGE dqf.synchro_gear_frame (
         accB: 0,
         ring8: [0, 0, 0, 0, 0, 0, 0, 0],
         ringHead: 0,
-        inputs8: [20, -18, 16, -14, 19, -17, 15, -20]
+        driveOut: 0,
+        inputs8: COPY_INT_VEC(baseWave8)
       };
       LET cur = s0;
       LET rcTape = [];
       LET dcHist = [];
       LET loadHist = [];
+      LET slotHist = [];
       LET seenMask = 0;
       FOR f IN 0 ..< 256 {
         LET idx = f & 7;
         CALL dcHist.push(cur.dcCur);
         CALL loadHist.push(cur.loadBps);
+        CALL slotHist.push(COPY_INT_VEC(cur.inputs8));
+        LET rawVec = f == 0 ? COPY_INT_VEC(cur.inputs8) : recoverInputs8(cur.inputs8);
         SET cur = {
           frameTag: "SYNCHRO_GEAR_FRAME",
           dcCur: dcs[idx],
@@ -394,11 +481,24 @@ CARTRIDGE dqf.synchro_gear_frame (
           accB: cur.accB,
           ring8: cur.ring8,
           ringHead: cur.ringHead,
-          inputs8: cur.inputs8
+          driveOut: cur.driveOut,
+          inputs8: rawVec
         };
         LET stp = stepGearFrameFwd(cur);
-        ASSERT (stp.receipt.dGear == undefined && stp.receipt.dClutch == undefined);
-        LET infG = inferGearFromOpCount(stp.receipt.emittedOps.length);
+        ASSERT (
+          stp.receipt.dGear == undefined &&
+          stp.receipt.dClutch == undefined &&
+          stp.receipt.toothMask == undefined &&
+          stp.receipt.emittedOps == undefined
+        );
+        LET oddCnt = 0;
+        FOR tc IN 0 ..< 8 {
+          IF (EUCLID_MOD(stp.state.inputs8[tc], 2) == 1) {
+            SET oddCnt += 1;
+          }
+          ASSERT (FLOOR_SHR1(stp.state.inputs8[tc]) == baseWave8[tc]);
+        }
+        LET infG = inferGearFromOpCount(oddCnt);
         IF (infG == 0) { SET seenMask = seenMask | 1; }
         IF (infG == 1) { SET seenMask = seenMask | 2; }
         IF (infG == 2) { SET seenMask = seenMask | 4; }
@@ -407,13 +507,13 @@ CARTRIDGE dqf.synchro_gear_frame (
         IF (infG > 0) {
           ASSERT (reflectedLoadBps(loads[idx], infG) < INV_CEIL_BPS || infG == 8);
         }
-        ASSERT (ABS_INT(stp.state.accA) <= MAX_ACC_WINDOW8 && ABS_INT(stp.state.accB) <= MAX_ACC_WINDOW8);
+        ASSERT (ABS_INT(stp.state.accA) <= MAX_ACC_POST_CANCEL && ABS_INT(stp.state.accB) <= MAX_ACC_POST_CANCEL);
         CALL rcTape.push(stp.receipt);
         SET cur = stp.state;
       }
       ASSERT (seenMask == 31);
       FOR r DOWN 255 ..= 0 {
-        -- Scrub loadBps to 0 before calling stepGearFrameRev to prove gear is deduced 100% from emittedOps.length!
+        -- Scrub dcCur & loadBps to 0 before calling stepGearFrameRev to prove gear is deduced 100% from 8-slot parity!
         LET scrubbed = {
           frameTag: "SYNCHRO_GEAR_FRAME",
           dcCur: 0,
@@ -423,9 +523,11 @@ CARTRIDGE dqf.synchro_gear_frame (
           accB: cur.accB,
           ring8: cur.ring8,
           ringHead: cur.ringHead,
+          driveOut: cur.driveOut,
           inputs8: cur.inputs8
         };
         LET prev = stepGearFrameRev({ state: scrubbed, receipt: rcTape[r] });
+        ASSERT (DEEP_EQ(prev.inputs8, baseWave8));
         SET cur = {
           frameTag: "SYNCHRO_GEAR_FRAME",
           dcCur: dcHist[r],
@@ -435,7 +537,8 @@ CARTRIDGE dqf.synchro_gear_frame (
           accB: prev.accB,
           ring8: prev.ring8,
           ringHead: prev.ringHead,
-          inputs8: prev.inputs8
+          driveOut: prev.driveOut,
+          inputs8: slotHist[r]
         };
       }
       ASSERT (DEEP_EQ(cur, s0));
@@ -469,7 +572,7 @@ CARTRIDGE dqf.synchro_gear_frame (
       }
       ASSERT (DEEP_EQ(tkCur, tk0));
 
-      -- 3. Strict RangeError / TypeError port firewall probes (CLASS-39/40)
+      -- 3. Strict RangeError / TypeError port & canonical tooth-phase firewall probes (CLASS-39/40)
       LET blocked = 0;
       TRY { CALL inferGearFromOpCount(3); } CATCH (e1) { IF (e1 INSTANCEOF RangeError) { SET blocked += 1; } }
       TRY { CALL pickFrameGear(NEG_ZERO_PROBE(), 8192, 1000); } CATCH (e2) { IF (e2 INSTANCEOF RangeError) { SET blocked += 1; } }
@@ -483,9 +586,46 @@ CARTRIDGE dqf.synchro_gear_frame (
           accB: 0,
           ring8: [0, 0, 0, 0, 0, 0, 0, 0],
           ringHead: 0,
-          inputs8: [0, 0, 0, 0, 0, 0, 0, 25]
+          driveOut: 0,
+          inputs8: [0, 0, 0, 0, 0, 0, 0, 8388608]
         });
       } CATCH (e3) { IF (e3 INSTANCEOF RangeError) { SET blocked += 1; } }
+      -- Forged non-canonical tooth phase (2 odd slots at t=0 and t=3 instead of canonical t=0 and t=4 for 4:1 gear)
+      TRY {
+        CALL stepGearFrameRev({
+          state: {
+            frameTag: "SYNCHRO_GEAR_FRAME",
+            dcCur: 8192,
+            dcMin: 8192,
+            loadBps: 19000,
+            accA: 0,
+            accB: 0,
+            ring8: [0, 0, 0, 0, 0, 0, 0, 0],
+            ringHead: 2,
+            driveOut: 0,
+            inputs8: [21, 10, 12, 15, 14, 16, 18, 20]
+          },
+          receipt: { frameTag: "SYNCHRO_GEAR_RECEIPT", evictedQ: [0, 0], dDrive: 0 }
+        });
+      } CATCH (e4) { IF (e4 INSTANCEOF RangeError) { SET blocked += 1; } }
+      -- Forged non-power-of-two odd slot count (opCount == 3)
+      TRY {
+        CALL stepGearFrameRev({
+          state: {
+            frameTag: "SYNCHRO_GEAR_FRAME",
+            dcCur: 8192,
+            dcMin: 8192,
+            loadBps: 6000,
+            accA: 0,
+            accB: 0,
+            ring8: [0, 0, 0, 0, 0, 0, 0, 0],
+            ringHead: 3,
+            driveOut: 0,
+            inputs8: [21, 11, 13, 10, 12, 14, 16, 18]
+          },
+          receipt: { frameTag: "SYNCHRO_GEAR_RECEIPT", evictedQ: [0, 0, 0], dDrive: 0 }
+        });
+      } CATCH (e5) { IF (e5 INSTANCEOF RangeError) { SET blocked += 1; } }
       TRY {
         CALL stepGearFrameFwd({
           frameTag: "SYNCHRO_GEAR_FRAME",
@@ -496,11 +636,12 @@ CARTRIDGE dqf.synchro_gear_frame (
           accB: 0,
           ring8: [0, 0, 0, 0, 0, 0, 0, 0],
           ringHead: 0,
+          driveOut: 0,
           inputs8: [0, 0, 0, 0, 0, 0, 0, 0],
           foreignKey: 1
         });
-      } CATCH (e4) { IF (e4 INSTANCEOF TypeError) { SET blocked += 1; } }
-      ASSERT (blocked == 4);
+      } CATCH (e6) { IF (e6 INSTANCEOF TypeError) { SET blocked += 1; } }
+      ASSERT (blocked == 6);
       RETURN true;
     }
   }
@@ -519,14 +660,14 @@ CARTRIDGE dqf.synchro_transmission (
   optional: ["dqf.music_core"],
   inPin: "xx1_spec",
   outPin: "xx1_code",
-  rosetta: ["KERNEL", "L01", "L02", "L12_EXT_4BAND", "S20", "S27", "S36", "S38"]
+  rosetta: ["KERNEL", "L01", "L02", "L12_EXT_4BAND", "S20", "S21", "S27", "S36", "S38"]
 ) {
   doc {
-    summary: "TX1 (110592..114687) 12-bit Chiral16-sealed Zero-Cross P0 Synchro-Gearbox & Operational Neutral Pre-Charge Cartridge: shifts [S27]+[S38] symplectic rotor octaves and multi-rate sub-harmonics strictly at quadrature zero-crossings without re-bootstrapping [S36] half-angles.",
+    summary: "TX1 (110592..114687) 12-bit Chiral16-sealed Zero-Cross P0 Synchro-Gearbox & Chebyshev Octave Cartridge: drives 2:1/4:1/8:1 sub-rates via clock division on a constant-(wQ24, x0Q24) symplectic rotor and 2x/4x/8x upward octaves via Chebyshev H2/H4/H8 tap switching strictly at asymmetric half-open y-rail crossings.",
     in: "12-bit TX1 spec { clutchMode, baseGearIdx, prechargeIdx, loadProfile, subHarmBlend, seamStrict } or TX1 hex wire",
     out: "Chiral16 1-bit self-healing TX1 patch code and zero-click 24-bit stereo synchro-geared wave frame { pcmL, pcmR, shiftCount, minGear, maxGear, maxOnsetJump, peakReflectedBps }",
     guards: [
-      "Shift P0 dyadic ratios (1:1, 2:1, 4:1, 8:1) and latch Operational Neutral strictly at discrete quadrature sign-crossings with 0 [S36] rotor re-tuning.",
+      "Drive 2:1/4:1/8:1 downward sub-rates via clock division on a constant-(wQ24, x0Q24) rotor and 2x/4x/8x upward octaves via Chebyshev H2/H4/H8 taps switched strictly at asymmetric y-rail crossings so the invariant ellipse never deforms mid-note.",
       "Keep reflected load floor(loadBps / N^2) < 4142 bps across engaged gears (or 8:1 maximum torque clamp) and regulate stereo projection through dqf.galois_dac.",
       "Enforce disjoint TX1 110592..114687 XX1 keyway with 32/32 MSB-first 1-bit Chiral16 healing (CLASS-34/35/39)."
     ]
@@ -535,23 +676,23 @@ CARTRIDGE dqf.synchro_transmission (
   UI_LAYOUT L01_4TAP [5858, 2426, 1005, 711] BG #050912FF FG #E2E8F0FF
 
   # lattice TX1 keyway(110592..114687, mask: 59741) {
-    / clutchMode   : u2 = 1 "Clutch & Shift Mode" options: [[0, "0: Manual Locked P0 Gear"], [1, "1: Auto 4142/1716 Hysteresis"], [2, "2: Cold Pre-Charge Soft Latch"], [3, "3: L02 P0 Octave Cascade"]]
-    / baseGearIdx  : u2 = 0 "Base P0 Gear Ratio" options: [[0, "0: 1:1 Direct Drive"], [1, "1: 2:1 Half-Rate Octave"], [2, "2: 4:1 Quarter-Rate Sub"], [3, "3: 8:1 Eighth-Rate Low"]]
+    / clutchMode   : u2 = 1 "Clutch & Shift Mode" options: [[0, "0: Manual Clock-Divided Sub"], [1, "1: Auto 4142/1716 Sub-Rate"], [2, "2: Cold Pre-Charge Soft Latch"], [3, "3: Chebyshev H1/H2/H4/H8 Octave"]]
+    / baseGearIdx  : u2 = 0 "Base Ratio / Octave Tap" options: [[0, "0: 1:1 Direct / H1"], [1, "1: 2:1 Sub / 2x H2"], [2, "2: 4:1 Sub / 4x H4"], [3, "3: 8:1 Sub / 8x H8"]]
     / prechargeIdx : u2 = 1 "Neutral DC Pre-Charge" options: [[0, "0: Warm Instant Latch"], [1, "1: 1-Half-Orbit Pre-Charge"], [2, "2: 4-Half-Orbit Soft Ramp"], [3, "3: 8-Half-Orbit Heavy Coil"]]
-    / loadProfile  : u2 = 1 "Impedance Load Envelope" options: [[0, "0: Nominal 1200 bps (1:1)"], [1, "1: Mid Surge 6000 bps (->2:1)"], [2, "2: Heavy Slam 19000 bps (->4:1)"], [3, "3: Stall Wall 72000 bps (->8:1)"]]
-    / subHarmBlend : u2 = 1 "Prime + Sub Shaft Mix" options: [[0, "0: Pure Geared Output Shaft"], [1, "1: L01 5858/4142 Prime+Geared"], [2, "2: P0 Sub-Octave Wall"], [3, "3: Galois Conjugate Split"]]
-    / seamStrict   : u2 = 1 "Turnaround Seam Window" options: [[0, "0: Rising Zero-Cross Only"], [1, "1: Both 180-Deg Zero-Crosses"], [2, "2: 8-Tick Half-Orbit Frame"], [3, "3: 4-Quadrant 90-Deg Seams"]]
+    / loadProfile  : u2 = 1 "Impedance Load Envelope" options: [[0, "0: Nominal 1200 bps (1:1)"], [1, "1: Mid Surge 6000 bps (->2x)"], [2, "2: Heavy Slam 19000 bps (->4x)"], [3, "3: Stall Wall 72000 bps (->8x)"]]
+    / subHarmBlend : u2 = 1 "Prime + Geared Shaft Mix" options: [[0, "0: Pure Geared / Octave Shaft"], [1, "1: L01 5858/4142 Prime+Geared"], [2, "2: P0 Sub/Octave Wall"], [3, "3: Galois Conjugate Split"]]
+    / seamStrict   : u2 = 1 "Turnaround Seam Window" options: [[0, "0: Rising Half-Open Only"], [1, "1: Both Half-Open Zero-Crosses"], [2, "2: 8-Tick Half-Orbit Frame"], [3, "3: 4-Quadrant Half-Open Seams"]]
 
-    @ preset tx_auto_synchro_2x "Auto 4142/1716 Zero-Cross Synchro (6000 -> 1500 bps 2:1)" {
+    @ preset tx_auto_synchro_2x "Auto 4142/1716 Clock-Divided 2:1 Sub-Rotor (6000 -> 1500 bps)" {
       clutchMode: 1, baseGearIdx: 0, prechargeIdx: 1, loadProfile: 1, subHarmBlend: 1, seamStrict: 1
     }
-    @ preset tx_heavy_wall_4x "Heavy Slam 4:1 Torque Downshift (19000 -> 1187 bps)" {
+    @ preset tx_heavy_wall_4x "Heavy Slam 4:1 Clock-Divided Sub-Rotor (19000 -> 1187 bps)" {
       clutchMode: 1, baseGearIdx: 0, prechargeIdx: 1, loadProfile: 2, subHarmBlend: 2, seamStrict: 1
     }
     @ preset tx_cold_precharge_soft "Operational Neutral Pre-Charge -> Zero-Click Latch" {
       clutchMode: 2, baseGearIdx: 1, prechargeIdx: 3, loadProfile: 0, subHarmBlend: 0, seamStrict: 0
     }
-    @ preset tx_p0_octave_cascade "Click-Free L02 P0 Octave Cascade (1:1 <-> 2:1 <-> 4:1)" {
+    @ preset tx_p0_octave_cascade "Zero-Cross Chebyshev H1 <-> H2 <-> H4 Upward Octave Cascade" {
       clutchMode: 3, baseGearIdx: 0, prechargeIdx: 1, loadProfile: 2, subHarmBlend: 3, seamStrict: 1
     }
   }
@@ -563,6 +704,7 @@ CARTRIDGE dqf.synchro_transmission (
   / wedge rL01     = rosetta_bind(L01.Unity4);
 
   ^ incline SAMPLE_RATE_DEFAULT : int[8000..192000] = 48000;
+  ^ incline ONE_Q20_TX : int[1048576..1048576] = 1048576;
   ^ incline GEAR_TABLE_4 : intList = [1, 2, 4, 8];
   ^ incline LOAD_PEAK_TABLE_4 : intList = [1200, 6000, 19000, 72000];
   ^ incline PRECHARGE_SEAMS_4 : intList = [0, 1, 4, 8];
@@ -584,12 +726,34 @@ CARTRIDGE dqf.synchro_transmission (
         IF (sec == 0) { RETURN 1200; }
         IF (sec == 1) { RETURN 6000; }
         IF (sec == 2) { RETURN 19000; }
-        RETURN 6000;
+        RETURN peakLoad;
       }
       LET third = MAX_INT(1, TRUNC_DIV(total, 3));
       IF (idx < third) { RETURN 1200; }
       IF (idx < 2 * third) { RETURN peakLoad; }
       RETURN 1200;
+    }
+  }
+
+  > gradient evalChebyshevOctaveSin (params: ["yCur", "cQ20", "octMult"], role: "diverge_view") {
+    = MESH {
+      IF (octMult <= 1) {
+        RETURN yCur;
+      }
+      LET u0 = ONE_Q20_TX;
+      LET u1 = 2 * cQ20;
+      IF (octMult == 2) {
+        RETURN TRUNC_DIV(yCur * u1, ONE_Q20_TX);
+      }
+      LET uPrev = u0;
+      LET uCur = u1;
+      LET targetIdx = octMult == 4 ? 3 : 7;
+      FOR k IN 2 ..= targetIdx {
+        LET uNext = TRUNC_DIV(2 * cQ20 * uCur, ONE_Q20_TX) - uPrev;
+        SET uPrev = uCur;
+        SET uCur = uNext;
+      }
+      RETURN TRUNC_DIV(yCur * uCur, ONE_Q20_TX);
     }
   }
 
@@ -607,7 +771,9 @@ CARTRIDGE dqf.synchro_transmission (
         SET ratioNum = rCmd.ratioNum;
         SET ratioDen = rCmd.ratioDen;
       }
+      -- Prime-mover rotor & constant-(wQ24, x0Q24) clock-divided sub-rotor (0 second [S36] bootstrap!)
       LET reg = oscPort.ops.createRotorReg({ frameTag: "ROTOR_RATIO_CMD", ratioNum: ratioNum, ratioDen: ratioDen });
+      LET subReg = oscPort.ops.createRotorReg({ frameTag: "ROTOR_RATIO_CMD", ratioNum: ratioNum, ratioDen: ratioDen });
       LET railA = NEW_I32(n);
       LET railB = NEW_I32(n);
       LET needSeams = PRECHARGE_SEAMS_4[spec.prechargeIdx];
@@ -620,68 +786,101 @@ CARTRIDGE dqf.synchro_transmission (
       LET minGear = curGear;
       LET maxGear = curGear;
       LET shiftCount = 0;
-      LET subSign = 1;
-      LET subDivCount = 0;
+      LET subTickPhase = 0;
+      LET prevSubY = subReg[3];
+      LET curSubY = subReg[3];
+      LET curSubX = subReg[2];
       LET prevY = reg[3];
+      LET prevX = reg[2];
       LET prevOutA = 0;
       LET maxOnsetJump = 0;
       LET peakReflected = 0;
 
       FOR i IN 0 ..< n {
+        LET xBefore = reg[2];
+        LET yBefore = reg[3];
         CALL oscPort.ops.stepRotorFwdInto(reg);
-        LET curY = reg[3];
         LET curX = reg[2];
-        LET isRise = (prevY <= 0 && curY > 0);
-        LET isBoth = gearPort.ops.isTurnaroundSeam(prevY, curY) && (prevY != curY);
-        LET isQuad = isBoth || ((reg[5] <= 0 && curX > 0) || (reg[5] >= 0 && curX < 0));
-        LET seamHit = spec.seamStrict == 0 ? isRise : (spec.seamStrict == 3 ? isQuad : isBoth);
-        IF (seamHit) {
+        LET curY = reg[3];
+        LET isRise = (prevY < 0 && curY >= 0);
+        LET isBoth = gearPort.ops.isTurnaroundSeam(prevY, curY);
+        LET isQuad = isBoth || gearPort.ops.isTurnaroundSeam(prevX, curX);
+        LET primeSeam = spec.seamStrict == 0 ? isRise : (spec.seamStrict == 3 ? isQuad : isBoth);
+
+        IF (primeSeam) {
           SET seenSeams += 1;
-          LET prevClutch = clutch;
           IF (seenSeams >= needSeams) {
             SET clutch = 1;
           }
-          IF (clutch == 1) {
-            LET loadCur = loadEnvelopeAtSample(spec, i, n);
-            LET nextG = curGear;
-            IF (spec.clutchMode == 0 || spec.clutchMode == 2) {
-              SET nextG = GEAR_TABLE_4[spec.baseGearIdx];
-            } ELSE {
-              SET nextG = gearPort.ops.targetGearHysteresis(loadCur, curGear);
-            }
-            IF (nextG != curGear || prevClutch == 0) {
-              IF (prevClutch == 1 && nextG != curGear) {
-                SET shiftCount += 1;
-              }
-              SET curGear = nextG;
+          -- Upward Chebyshev H1/H2/H4/H8 octave tap shift strictly at asymmetric prime y-rail zero-crossing!
+          IF (clutch == 1 && spec.clutchMode == 3) {
+            LET loadOct = loadEnvelopeAtSample(spec, i, n);
+            LET nextOct = gearPort.ops.targetGearHysteresis(loadOct, curGear);
+            IF (nextOct != curGear) {
+              SET shiftCount += 1;
+              SET curGear = nextOct;
               IF (curGear < minGear) { SET minGear = curGear; }
               IF (curGear > maxGear) { SET maxGear = curGear; }
             }
-            LET zRef = gearPort.ops.reflectedLoadBps(loadCur, curGear);
-            IF (zRef > peakReflected) { SET peakReflected = zRef; }
-            SET subDivCount += 1;
-            IF ((subDivCount % curGear) == 0) {
-              SET subSign = -subSign;
-            }
+            LET zRefOct = gearPort.ops.reflectedLoadBps(loadOct, curGear);
+            IF (zRefOct > peakReflected) { SET peakReflected = zRefOct; }
           }
         }
         SET prevY = curY;
+        SET prevX = curX;
 
-        LET primeA = TRUNC_DIV(curY, 5);
+        LET cQ20 = CLAMP_INT(TRUNC_DIV((xBefore + curX) * ONE_Q20_TX, 2 * reg[1]), -ONE_Q20_TX, ONE_Q20_TX);
+        LET primeA = TRUNC_DIV(yBefore, 5);
         LET primeB = TRUNC_DIV(curX, 8);
         LET gearedA = 0;
         LET gearedB = 0;
+
         IF (clutch == 1) {
-          -- Sub-harmonic wave tracks prime-mover envelope shaped by zero-cross period divider (0 phase discontinuities!)
-          LET absPrime = ABS_INT(primeA);
-          SET gearedA = subSign > 0 ? absPrime : -absPrime;
-          SET gearedB = TRUNC_DIV(primeB, curGear);
+          IF (spec.clutchMode == 3) {
+            LET chebY = evalChebyshevOctaveSin(yBefore, cQ20, curGear);
+            SET gearedA = TRUNC_DIV(chebY, 5);
+            SET gearedB = TRUNC_DIV(curX, 8);
+          } ELSE {
+            -- Downward 2:1/4:1/8:1 sub-rates via clock division on constant-(wQ24, x0Q24) subReg!
+            SET subTickPhase += 1;
+            IF (subTickPhase >= curGear) {
+              SET subTickPhase = 0;
+              LET subYBefore = subReg[3];
+              CALL oscPort.ops.stepRotorFwdInto(subReg);
+              SET prevSubY = subYBefore;
+              SET curSubY = subReg[3];
+              SET curSubX = subReg[2];
+              LET subSeam = spec.seamStrict == 0
+                ? (prevSubY < 0 && curSubY >= 0)
+                : gearPort.ops.isTurnaroundSeam(prevSubY, curSubY);
+              IF (subSeam) {
+                LET loadSub = loadEnvelopeAtSample(spec, i, n);
+                LET nextSubG = (spec.clutchMode == 0 || spec.clutchMode == 2)
+                  ? GEAR_TABLE_4[spec.baseGearIdx]
+                  : gearPort.ops.targetGearHysteresis(loadSub, curGear);
+                IF (nextSubG != curGear) {
+                  SET shiftCount += 1;
+                  SET curGear = nextSubG;
+                  IF (curGear < minGear) { SET minGear = curGear; }
+                  IF (curGear > maxGear) { SET maxGear = curGear; }
+                }
+                LET zRefSub = gearPort.ops.reflectedLoadBps(loadSub, curGear);
+                IF (zRefSub > peakReflected) { SET peakReflected = zRefSub; }
+              }
+            }
+            LET interpSubY = curGear <= 1
+              ? curSubY
+              : (prevSubY + TRUNC_DIV((curSubY - prevSubY) * (subTickPhase + 1), curGear));
+            SET gearedA = TRUNC_DIV(interpSubY, 5);
+            SET gearedB = TRUNC_DIV(curSubX, 8 * curGear);
+          }
         }
+
         LET outA = 0;
         LET outB = 0;
         IF (clutch == 1) {
           IF (spec.subHarmBlend == 0) {
-            SET outA = curGear == 1 ? primeA : gearedA;
+            SET outA = (spec.clutchMode != 3 && curGear == 1) ? primeA : gearedA;
             SET outB = gearedB;
           } ELIF (spec.subHarmBlend == 1) {
             SET outA = TRUNC_DIV(primeA * ROSETTA_L01_UNITY_BPS4[0] + gearedA * (10000 - ROSETTA_L01_UNITY_BPS4[0]), 10000);
@@ -741,15 +940,21 @@ CARTRIDGE dqf.synchro_transmission (
       LET hl = unpackAndHealTX1Strict(hx);
       ASSERT (hl.code == c0 && !hl.healed);
 
-      -- Render auto-shifting synchro wave & cold pre-charge wave: verify shifts occur & 0 onset click!
+      -- 1. Clock-divided constant-(wQ24, x0Q24) 2:1 sub-rotor auto-shift & reflected load < 4142 bps
       LET wAuto = renderSynchroWaveInt24(c0, 2200, 12000);
       ASSERT (wAuto.shiftCount >= 2 && wAuto.maxGear == 2 && wAuto.peakReflectedBps < 4142 && wAuto.galoisExact == 1);
+
+      -- 2. Chebyshev H1 -> H2 -> H4 -> H8 upward octave cascade at asymmetric y-rail crossings
+      LET cCheb = encodeTx12({ clutchMode: 3, baseGearIdx: 0, prechargeIdx: 1, loadProfile: 3, subHarmBlend: 0, seamStrict: 1 });
+      LET wCheb = renderSynchroWaveInt24(cCheb, 2200, 12000);
+      ASSERT (wCheb.shiftCount >= 3 && wCheb.maxGear == 8 && wCheb.galoisExact == 1 && wCheb.peakInt24 > 100000);
+
+      -- 3. Operational Neutral DC pre-charge -> 0-LSB onset jump
       LET cCold = encodeTx12({ clutchMode: 2, baseGearIdx: 1, prechargeIdx: 2, loadProfile: 0, subHarmBlend: 0, seamStrict: 0 });
       LET wCold = renderSynchroWaveInt24(cCold, 2200, 6000);
       ASSERT (wCold.railA[0] == 0 && wCold.maxOnsetJump == 0 && wCold.peakInt24 > 100000);
       RETURN true;
     }
   }
-
-  SEAL LEN:30749 | BLK:256 | CRC16:0x82D0 | F257:72 | F65537:13193 | ECC62:2WdBhr6SY1I612y32k8T10YF3tW6UuFBlDy24do7WqBCTAkJ6WJBul08Q5OK0BeDW7GH3DMX4d07PzBxqFTRDrUAYn0wp0Ss73d4728Ok1pI9PQ3TH6BR1onFHHG6i93F83bCqj3xC1EaFv77GwDW0GEd05z7VC2Af04N8VHCbG9bo4jb8az3mU4aH4zWGfN4Ou3Bd67tCR54aKAs2ChN5srDj962i3iV1GF40m0ZG2f14aTBQi4C0CD7Dg02FZ1VXBul6Jz13P5nQ5gTB72AGo0683ZrEewGePCXu3Ez9EE8Wf70IBdiDHW76U3p4Bt30UtDyNF5Y0ku88h3Kp3Cq3JH0CD3xH5tfC3tCWm3fx
+  SEAL LEN:40078 | BLK:256 | CRC16:0xCA36 | F257:225 | F65537:6852 | ECC62:26F5xR0PgC34Bqz9uPAWF5Br7xx2pHGSlAgZ2tL6C7EpsDsg6PYDnIGXwFo51k62kf1k88OZ3vn5fYA0Z2VCEdHB9u08g1RIEWLCxCDCnBC41bf4zOCdxC3U7ot8zdAsvDFPCS08CD6iMGc35tT9oS7knEmlDkV87QEHGFep58c974DgU4ks4PjD5mGnGCyF0Kb7A076H4lEFM38Cm6wSE7EClO2QS3zr6TW5xc6RLFzn9KQ26X66263I2h98KX7N32CN7gl4wT3Uy7jH6sHAYQ72ODsvGtlBGXGzX4xu0c5AmV4tgFMzFi282jDij8IWFHM7KNEIk4SU1t3CpUGkN6Nr4XGFAV9l62RY1NaGOSGiODPW4Fq40l6oGBHNFHT2UtATQ8kJCEI9da0nj8p12RHBj8BooDk98goEIZ5MICVe1d3G4jGYa6y40XkGWP67Y1oQ2Wu69n2l6GOrAdKAwr
 }
