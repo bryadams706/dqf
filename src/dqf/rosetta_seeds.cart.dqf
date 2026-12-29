@@ -172,8 +172,7 @@ CARTRIDGE dqf.orbital_wave_transducer (
         IF (wBase >= 26000000) {
           RETURN wBase;
         }
-        LET edgeGlide = wBase > 3200000 ? TRUNC_DIV(MAX_INT(0, relaxI) * 3, 2) : MAX_INT(0, relaxI);
-        LET multPlt14 = CLAMP_INT(ONE_Q14 + edgeGlide, ONE_Q14, 18432);
+        LET multPlt14 = CLAMP_INT(ONE_Q14 + MAX_INT(0, relaxI), ONE_Q14, 17408);
         RETURN CLAMP_INT(TRUNC_DIV(wBase * multPlt14, ONE_Q14), 4, 28000000);
       }
       IF (seedTopology == 3) {
@@ -229,44 +228,22 @@ CARTRIDGE dqf.orbital_wave_transducer (
     }
   }
 
-  > gradient evalS17BronzeGrainQ14 (params: ["weylK", "wordBit"], role: "diverge_view", export: false) {
+  > gradient cmulQ14 (params: ["a2", "b2", "out2"], role: "diverge_view", export: false) {
     = MESH {
-      LET kSafe = ((weylK % 29) == 1) ? ((weylK + 2) % 2378) : (weylK % 2378);
-      LET chatter29 = (kSafe % 29) - 14;
-      LET drift41 = (kSafe % 41) - 20;
-      LET tooth = wordBit == 1 ? 340 : -150;
-      RETURN CLAMP_INT(chatter29 * tooth + drift41 * 180, -12288, 12288);
-    }
-  }
-
-  > gradient coupleQuadDeepQ14 (params: ["cCar", "sCar", "sMod", "depthQ14", "out2"], role: "diverge_view", export: false) {
-    = MESH {
-      LET mid2 = [0, 0];
-      CALL coupleQuadQ14(cCar, sCar, sMod, depthQ14, mid2);
-      CALL coupleQuadQ14(mid2[0], mid2[1], sMod, depthQ14, out2);
+      LET c = TRUNC_DIV(a2[0] * b2[0] - a2[1] * b2[1], ONE_Q14);
+      LET s = TRUNC_DIV(a2[1] * b2[0] + a2[0] * b2[1], ONE_Q14);
+      SET out2[0] = CLEAN_ZERO(c);
+      SET out2[1] = CLEAN_ZERO(s);
       RETURN out2;
     }
   }
 
-  > gradient coupleQuadOctQ14 (params: ["cCar", "sCar", "sMod", "depthQ14", "out2"], role: "diverge_view", export: false) {
+  > gradient cmulConjQ14 (params: ["a2", "b2", "out2"], role: "diverge_view", export: false) {
     = MESH {
-      IF (depthQ14 <= 0 || sMod == 0) {
-        SET out2[0] = cCar;
-        SET out2[1] = sCar;
-        RETURN out2;
-      }
-      LET t12 = CLAMP_INT(TRUNC_DIV(depthQ14 * sMod, 65536), -12288, 12288);
-      LET tSq = t12 * t12;
-      LET oneSq = 16777216;
-      LET den = oneSq + tSq;
-      LET c1 = TRUNC_DIV((oneSq - tSq) * ONE_Q14, den);
-      LET s1 = TRUNC_DIV((8192 * t12) * ONE_Q14, den);
-      LET c2 = TRUNC_DIV(c1 * c1 - s1 * s1, ONE_Q14);
-      LET s2 = TRUNC_DIV(2 * c1 * s1, ONE_Q14);
-      LET c4 = TRUNC_DIV(c2 * c2 - s2 * s2, ONE_Q14);
-      LET s4 = TRUNC_DIV(2 * c2 * s2, ONE_Q14);
-      SET out2[0] = TRUNC_DIV(cCar * c4 - sCar * s4, ONE_Q14);
-      SET out2[1] = TRUNC_DIV(sCar * c4 + cCar * s4, ONE_Q14);
+      LET c = TRUNC_DIV(a2[0] * b2[0] + a2[1] * b2[1], ONE_Q14);
+      LET s = TRUNC_DIV(a2[1] * b2[0] - a2[0] * b2[1], ONE_Q14);
+      SET out2[0] = CLEAN_ZERO(c);
+      SET out2[1] = CLEAN_ZERO(s);
       RETURN out2;
     }
   }
@@ -478,8 +455,7 @@ CARTRIDGE dqf.orbital_wave_transducer (
         SET rawA = headA + stickA;
         SET rawB = cissDir * headB + TRUNC_DIV(stickA, 3);
       } ELIF (topo == 2) {
-        LET ammann239 = airOps.AMMANN_239;
-        LET strikeRise14 = CLAMP_INT((ONE_Q14 - atk14) * 96, 0, ONE_Q14);
+        LET strikeRise14 = CLAMP_INT((ONE_Q14 - atk14) * 256, 0, ONE_Q14);
         LET stickRem = MAX_INT(0, atkQ10 - 932);
         LET stickEnv14 = TRUNC_DIV(CLAMP_INT(TRUNC_DIV(stickRem * stickRem * 193, 100), 0, ONE_Q14) * strikeRise14, ONE_Q14);
         IF (rotors.length >= 24) {
@@ -497,64 +473,112 @@ CARTRIDGE dqf.orbital_wave_transducer (
           CALL extractRotorQ14(oscOps, rotors, 20, p5q);
           LET susCu14 = TRUNC_DIV(susSq14 * sus14, ONE_Q14);
           LET atkSq14 = TRUNC_DIV(atk14 * atk14, ONE_Q14);
-          LET washBloom14 = CLAMP_INT((ONE_Q14 - atk14) * 3, 0, ONE_Q14);
-          LET bowEnv14 = TRUNC_DIV(TRUNC_DIV(sus14 * 10800 + susSq14 * 5584, ONE_Q14) * strikeRise14, ONE_Q14);
-          LET pingEnv14 = TRUNC_DIV(TRUNC_DIV(atkSq14 * 11200 + susSq14 * 5184, ONE_Q14) * strikeRise14, ONE_Q14);
-          LET shimmerEnv14 = TRUNC_DIV(TRUNC_DIV(sus14 * 5200 + susSq14 * 11184, ONE_Q14) * washBloom14, ONE_Q14);
-          LET sizzleEnv14 = TRUNC_DIV(TRUNC_DIV(susSq14 * 6800 + susCu14 * 9584, ONE_Q14) * washBloom14, ONE_Q14);
-          LET kBowMod14 = 7200 + TRUNC_DIV(sus14 * 4800, ONE_Q14);
-          LET m1 = [0, 0];
-          LET m2 = [0, 0];
-          CALL coupleQuadDeepQ14(p1q[0], p1q[1], p0q[1], kBowMod14, m1);
-          CALL coupleQuadDeepQ14(p2q[0], p2q[1], TRUNC_DIV(p0q[0] * 9200 + m1[1] * 7184, ONE_Q14), kBowMod14, m2);
-          LET kTurbA14 = 12800 + TRUNC_DIV(sus14 * 6200 + washBloom14 * 3200, ONE_Q14);
-          LET kTurbB14 = 11600 + TRUNC_DIV(sus14 * 5600 + washBloom14 * 2800, ONE_Q14);
-          LET drvA14 = TRUNC_DIV(m1[1] * 9400 + p0q[1] * 6984, ONE_Q14);
-          LET drvB14 = TRUNC_DIV(m2[1] * 9200 - m1[0] * 7184, ONE_Q14);
-          LET drvC14 = TRUNC_DIV(m2[0] * 8800 + p0q[0] * 7584, ONE_Q14);
-          LET q3a = [0, 0];
-          LET q3 = [0, 0];
-          LET q4a = [0, 0];
-          LET q4 = [0, 0];
-          LET q5a = [0, 0];
-          LET q5 = [0, 0];
-          CALL coupleQuadDeepQ14(p3q[0], p3q[1], drvA14, kTurbA14, q3a);
-          CALL coupleQuadOctQ14(q3a[0], q3a[1], drvB14, kTurbB14, q3);
-          CALL coupleQuadOctQ14(p4q[0], p4q[1], drvB14, kTurbA14, q4a);
-          CALL coupleQuadOctQ14(q4a[0], q4a[1], drvC14, kTurbB14, q4);
-          CALL coupleQuadOctQ14(p5q[0], p5q[1], drvC14, kTurbA14, q5a);
-          CALL coupleQuadOctQ14(q5a[0], q5a[1], drvA14, kTurbB14, q5);
-          LET diff42Sin = TRUNC_DIV(q4[1] * m2[0] - q4[0] * m2[1], ONE_Q14);
-          LET diff42Cos = TRUNC_DIV(q4[0] * m2[0] + q4[1] * m2[1], ONE_Q14);
-          LET w5 = rotors[20];
-          LET nyqGate14 = ONE_Q14 - CLAMP_INT(TRUNC_DIV(w5 - 15000000, 512), 0, ONE_Q14);
-          LET sum52Sin = TRUNC_DIV(TRUNC_DIV(q5[1] * m2[0] + q5[0] * m2[1], ONE_Q14) * nyqGate14, ONE_Q14);
-          LET sum52Cos = TRUNC_DIV(TRUNC_DIV(q5[0] * m2[0] - q5[1] * m2[1], ONE_Q14) * nyqGate14, ONE_Q14);
-          LET prevKp = corePort.ops.stepWeyl2378Rev(weylK);
-          LET prevWp = (wordIdx + 238) % 239;
-          LET prevRp = TO_U32(prngPort.stepRev(rngU32));
-          LET airPrevP10 = airOps.projectAirQ10(prevKp, prevWp, prevRp);
-          LET grain14 = evalS17BronzeGrainQ14(weylK, ammann239[wordIdx]);
-          LET stickWave14 = (airQ10 - airPrevP10) * 9 + TRUNC_DIV(grain14 * 3, 4);
-          LET woodTipA = TRUNC_DIV(TRUNC_DIV(stickWave14 * stickEnv14, ONE_Q14) * (TRUNC_DIV(u2, 2) + u3 * 3), 16);
-          LET bowMid14 = TRUNC_DIV(p0q[1] * 3800 + m1[1] * 6800 + m2[1] * 5784, ONE_Q14);
-          LET bowSide14 = TRUNC_DIV(p0q[0] * 2400 - m1[0] * 5200 + m2[0] * 4600, ONE_Q14);
-          LET bowBodyA = TRUNC_DIV(TRUNC_DIV(bowMid14 * bowEnv14, ONE_Q14) * u0, 220);
-          LET bowBodyB = TRUNC_DIV(TRUNC_DIV(bowSide14 * bowEnv14, ONE_Q14) * u0, 260);
-          LET cupMid14 = TRUNC_DIV(m2[1] * 9200 + q3a[1] * 7184, ONE_Q14);
-          LET cupPingA = TRUNC_DIV(TRUNC_DIV(cupMid14 * pingEnv14, ONE_Q14) * u1, 96);
-          LET shimMid14 = TRUNC_DIV(q3[1] * 4800 + diff42Sin * 5600 + q4[1] * 5984, ONE_Q14);
-          LET shimSide14 = TRUNC_DIV(q3[0] * 3800 - diff42Cos * 4600 + q4[0] * 5000, ONE_Q14);
-          LET shimWeight = TRUNC_DIV(u0, 2) + u1 + u2 * 2;
-          LET shimmerA = TRUNC_DIV(TRUNC_DIV(shimMid14 * shimmerEnv14, ONE_Q14) * shimWeight, 58);
-          LET shimmerB = TRUNC_DIV(TRUNC_DIV(shimSide14 * shimmerEnv14, ONE_Q14) * shimWeight, 68);
-          LET sizzMid14 = TRUNC_DIV(TRUNC_DIV(q5[1] * nyqGate14, ONE_Q14) * 9200 + sum52Sin * 7184, ONE_Q14);
-          LET sizzSide14 = TRUNC_DIV(TRUNC_DIV(q5[0] * nyqGate14, ONE_Q14) * 7600 - sum52Cos * 6000, ONE_Q14);
-          LET sizzWeight = TRUNC_DIV(u1, 2) + u2 * 2 + u3 * 2;
-          LET sizzleA = TRUNC_DIV(TRUNC_DIV(sizzMid14 * sizzleEnv14, ONE_Q14) * sizzWeight, 44);
-          LET sizzleB = TRUNC_DIV(TRUNC_DIV(sizzSide14 * sizzleEnv14, ONE_Q14) * sizzWeight, 52);
-          SET rawA = bowBodyA + cupPingA + shimmerA + sizzleA + woodTipA;
-          SET rawB = cissDir * (bowBodyB + shimmerB + sizzleB) - TRUNC_DIV(woodTipA, 3);
+          LET washBloom14 = CLAMP_INT((ONE_Q14 - atk14) * 4, 0, ONE_Q14);
+          LET whipGain14 = 10650 + TRUNC_DIV(washBloom14 * 5734, ONE_Q14);
+          LET bowRise14 = CLAMP_INT((ONE_Q14 - atk14) * 32, 0, ONE_Q14);
+          LET bowEnv14 = TRUNC_DIV(TRUNC_DIV(sus14 * 9600 + susSq14 * 6784, ONE_Q14) * bowRise14, ONE_Q14);
+          LET biteEnv14 = TRUNC_DIV(TRUNC_DIV(atkSq14 * 5200 + sus14 * 11184, ONE_Q14) * strikeRise14, ONE_Q14);
+          LET canopyCore14 = TRUNC_DIV(sus14 * 10200 + susSq14 * 6184, ONE_Q14);
+          LET canopyEnv14 = TRUNC_DIV(TRUNC_DIV(canopyCore14 * whipGain14, ONE_Q14) * strikeRise14, ONE_Q14);
+          LET sizzCore14 = TRUNC_DIV(sus14 * 3800 + susSq14 * 7800 + susCu14 * 4784, ONE_Q14);
+          LET sizzEnv14 = TRUNC_DIV(TRUNC_DIV(sizzCore14 * whipGain14, ONE_Q14) * strikeRise14, ONE_Q14);
+          LET wMaxMod = MAX_INT(rotors[8], rotors[20]);
+          LET modScale14 = wMaxMod <= 18500000
+            ? ONE_Q14
+            : CLAMP_INT(TRUNC_DIV((28000000 - wMaxMod) * ONE_Q14, 9500000), 2048, ONE_Q14);
+          LET turbDyn14 = 5800 + TRUNC_DIV(sus14 * 2800 + washBloom14 * 1800, ONE_Q14);
+          LET kHi14 = TRUNC_DIV(turbDyn14 * modScale14, ONE_Q14);
+          LET kMid14 = TRUNC_DIV(kHi14 * 14200, ONE_Q14);
+          LET kLo14 = TRUNC_DIV(kHi14 * 11600, ONE_Q14);
+          LET u0q = [0, 0];
+          LET u1q = [0, 0];
+          LET u2q = [0, 0];
+          LET u3q = [0, 0];
+          LET u4q = [0, 0];
+          LET u5q = [0, 0];
+          CALL coupleQuadQ14(p0q[0], p0q[1], p1q[1], kLo14, u0q);
+          CALL coupleQuadQ14(p1q[0], p1q[1], p0q[0], kLo14, u1q);
+          CALL coupleQuadQ14(p2q[0], p2q[1], p0q[1], kMid14, u2q);
+          CALL coupleQuadQ14(p3q[0], p3q[1], p1q[0], kMid14, u3q);
+          CALL coupleQuadQ14(p4q[0], p4q[1], p2q[1], kHi14, u4q);
+          CALL coupleQuadQ14(p5q[0], p5q[1], p2q[0], kHi14, u5q);
+          LET d10 = [0, 0];
+          LET d21 = [0, 0];
+          LET d20 = [0, 0];
+          LET d31 = [0, 0];
+          LET d42 = [0, 0];
+          LET d41 = [0, 0];
+          LET d52 = [0, 0];
+          LET d51 = [0, 0];
+          CALL cmulConjQ14(u1q, u0q, d10);
+          CALL cmulConjQ14(u2q, u1q, d21);
+          CALL cmulConjQ14(u2q, u0q, d20);
+          CALL cmulConjQ14(u3q, u1q, d31);
+          CALL cmulConjQ14(u4q, u2q, d42);
+          CALL cmulConjQ14(u4q, u1q, d41);
+          CALL cmulConjQ14(u5q, u2q, d52);
+          CALL cmulConjQ14(u5q, u1q, d51);
+          LET w1 = [0, 0];
+          LET w2 = [0, 0];
+          LET w3 = [0, 0];
+          LET w4 = [0, 0];
+          LET w5 = [0, 0];
+          LET w6 = [0, 0];
+          LET w7 = [0, 0];
+          LET s35 = [0, 0];
+          CALL cmulQ14(d31, d42, w1);
+          CALL cmulQ14(d42, d41, w2);
+          CALL cmulQ14(d31, d52, w3);
+          CALL cmulQ14(d42, d52, w4);
+          CALL cmulQ14(d41, d52, w5);
+          CALL cmulQ14(d41, d51, w6);
+          CALL cmulQ14(d52, d51, w7);
+          CALL cmulQ14(u3q, u5q, s35);
+          LET wSum35 = rotors[12] + rotors[20];
+          LET nyqGate35 = ONE_Q14 - CLAMP_INT(TRUNC_DIV(wSum35 - 23500000, 256), 0, ONE_Q14);
+          LET wDiffHi = ABS_INT(rotors[20] - rotors[8]) + ABS_INT(rotors[20] - rotors[4]);
+          LET nyqGateW7 = ONE_Q14 - CLAMP_INT(TRUNC_DIV(wDiffHi - 23500000, 256), 0, ONE_Q14);
+          LET woodTipA = 0;
+          IF (stickEnv14 > 0) {
+            LET prevKp = corePort.ops.stepWeyl2378Rev(weylK);
+            LET prevWp = (wordIdx + 238) % 239;
+            LET prevRp = TO_U32(prngPort.stepRev(rngU32));
+            LET airPrevP10 = airOps.projectAirQ10(prevKp, prevWp, prevRp);
+            LET prev2Kp = corePort.ops.stepWeyl2378Rev(prevKp);
+            LET prev2Wp = (prevWp + 238) % 239;
+            LET prev2Rp = TO_U32(prngPort.stepRev(prevRp));
+            LET airPrev2P10 = airOps.projectAirQ10(prev2Kp, prev2Wp, prev2Rp);
+            LET d1Air = airQ10 - airPrevP10;
+            LET d2Air = airQ10 - 2 * airPrevP10 + airPrev2P10;
+            LET stickWave14 = d1Air * 3 + d2Air * 3;
+            SET woodTipA = TRUNC_DIV(TRUNC_DIV(stickWave14 * stickEnv14, ONE_Q14) * (u2 + u3 * 2), 28);
+          }
+          LET bowMid14 = TRUNC_DIV(d10[1] * 1800 + d21[1] * 2600 + u0q[1] * 6400 + d20[1] * 5584, ONE_Q14);
+          LET bowSide14 = TRUNC_DIV(d10[0] * 1600 - d21[0] * 2400 + u0q[0] * 5800 - d20[0] * 5000, ONE_Q14);
+          LET bowBodyA = TRUNC_DIV(TRUNC_DIV(bowMid14 * bowEnv14, ONE_Q14) * u0, 256);
+          LET bowBodyB = TRUNC_DIV(TRUNC_DIV(bowSide14 * bowEnv14, ONE_Q14) * u0, 300);
+          LET bellBoost10 = pluckNode >= 7 ? 1320 : ONE_Q10;
+          LET biteMid14 = TRUNC_DIV(u1q[1] * 2700 + d31[1] * 2800 + u2q[1] * 2600 + d42[1] * 2800 + d41[1] * 2800 + w1[1] * 2684, ONE_Q14);
+          LET biteSide14 = TRUNC_DIV(u1q[0] * 2400 - d31[0] * 2600 + u2q[0] * 2400 - d42[0] * 2600 + d41[0] * 2500 - w1[0] * 2500, ONE_Q14);
+          LET biteWeight = u1 + u2;
+          LET biteA = TRUNC_DIV(TRUNC_DIV(TRUNC_DIV(biteMid14 * biteEnv14, ONE_Q14) * biteWeight, 44) * bellBoost10, ONE_Q10);
+          LET biteB = TRUNC_DIV(TRUNC_DIV(TRUNC_DIV(biteSide14 * biteEnv14, ONE_Q14) * biteWeight, 52) * bellBoost10, ONE_Q10);
+          LET canopyMid14 = TRUNC_DIV(d52[1] * 2100 + u4q[1] * 2100 + d51[1] * 2200 + w2[1] * 2400 + w3[1] * 2500 + w4[1] * 2500 + w5[1] * 2584, ONE_Q14);
+          LET canopySide14 = TRUNC_DIV(d52[0] * 1900 - u4q[0] * 1900 + d51[0] * 2000 - w2[0] * 2200 + w3[0] * 2300 - w4[0] * 2300 + w5[0] * 2400, ONE_Q14);
+          LET canopyWeight = TRUNC_DIV(u0, 2) + u1 + u2 * 2;
+          LET canopyA = TRUNC_DIV(TRUNC_DIV(canopyMid14 * canopyEnv14, ONE_Q14) * canopyWeight, 60);
+          LET canopyB = TRUNC_DIV(TRUNC_DIV(canopySide14 * canopyEnv14, ONE_Q14) * canopyWeight, 70);
+          LET w7MidG = TRUNC_DIV(w7[1] * nyqGateW7, ONE_Q14);
+          LET w7SideG = TRUNC_DIV(w7[0] * nyqGateW7, ONE_Q14);
+          LET s35MidG = TRUNC_DIV(s35[1] * nyqGate35, ONE_Q14);
+          LET s35SideG = TRUNC_DIV(s35[0] * nyqGate35, ONE_Q14);
+          LET sizzMid14 = TRUNC_DIV(u5q[1] * 4000 + w6[1] * 4600 + w7MidG * 4600 + s35MidG * 3184, ONE_Q14);
+          LET sizzSide14 = TRUNC_DIV(u5q[0] * 3600 - w6[0] * 4200 + w7SideG * 4200 - s35SideG * 2800, ONE_Q14);
+          LET sizzWeight = u1 + u2 * 2 + u3 * 3;
+          LET sizzleA = TRUNC_DIV(TRUNC_DIV(sizzMid14 * sizzEnv14, ONE_Q14) * sizzWeight, 92);
+          LET sizzleB = TRUNC_DIV(TRUNC_DIV(sizzSide14 * sizzEnv14, ONE_Q14) * sizzWeight, 108);
+          SET rawA = bowBodyA + biteA + canopyA + sizzleA + woodTipA;
+          SET rawB = cissDir * (bowBodyB + biteB + canopyB + sizzleB) - TRUNC_DIV(woodTipA, 3);
         } ELSE {
           LET p1Sin = rotors.length >= 8 ? FLOOR_DIV_POW2(rotors[7], 16) : sin0Q20;
           LET p1Cos = rotors.length >= 8 ? FLOOR_DIV_POW2(oscOps.projectCosQ24(rotors[4], rotors[5], rotors[6], rotors[7]), 16) : cos0Q20;
@@ -735,7 +759,7 @@ CARTRIDGE dqf.orbital_wave_transducer (
       LET atkTau = sp.attackTau == undefined ? defAtkTau : sp.attackTau;
       LET susTau = sp.sustainTau == undefined ? defSusTau : sp.sustainTau;
       LET defMemRelax = CLAMP_INT(TRUNC_DIV(920000, MAX_INT(600, fT)), 320, 1220);
-      LET defRelax = topo == 0 ? 110 : (topo == 1 ? defMemRelax : (topo == 2 ? 360 : -340));
+      LET defRelax = topo == 0 ? 110 : (topo == 1 ? defMemRelax : (topo == 2 ? 36 : -340));
       LET relaxI = sp.relaxI == undefined ? defRelax : CLEAN_ZERO(sp.relaxI);
       LET salt = sp.saltU32 == undefined ? 2654435769 : TO_U32(sp.saltU32);
       LET rotors = [];
@@ -773,24 +797,29 @@ CARTRIDGE dqf.orbital_wave_transducer (
       } ELIF (topo == 2) {
         LET fPlate = hasRatio ? fT : CLAMP_INT(1900 + TRUNC_DIV(fT * 5600, 10000), 2200, MIN_INT(6200, nyqMax));
         LET nyqBronze = MIN_INT(nyqMax, 112000);
-        LET fB0 = foldSubNyquistFreq(fPlate, 100, 131, nyqBronze);
-        LET fB1 = foldSubNyquistFreq(fPlate, 181, 163, nyqBronze);
-        LET fB2 = foldSubNyquistFreq(fPlate, 372, 197, nyqBronze);
-        LET fC3 = foldSubNyquistFreq(fPlate, 1091, 199, nyqBronze);
-        LET fC4 = foldSubNyquistFreq(fPlate, 2591, 211, nyqBronze);
-        LET fC5 = foldSubNyquistFreq(fPlate, 4459, 223, nyqBronze);
-        LET p0 = tuneBronzeFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 100, 131, fB0, sr);
-        LET p1 = tuneBronzeFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 181, 163, fB1, sr);
-        LET p2 = tuneBronzeFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 372, 197, fB2, sr);
-        LET p3 = tuneBronzeFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 1091, 199, fC3, sr);
-        LET p4 = tuneBronzeFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 2591, 211, fC4, sr);
-        LET p5 = tuneBronzeFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 4459, 223, fC5, sr);
+        LET fB0 = foldSubNyquistFreq(fPlate, 614, 169, nyqBronze);
+        LET fB1 = foldSubNyquistFreq(fPlate, 1241, 239, nyqBronze);
+        LET fB2 = foldSubNyquistFreq(fPlate, 5173, 702, nyqBronze);
+        LET fC3 = foldSubNyquistFreq(fPlate, 7847, 761, nyqBronze);
+        LET fC4 = foldSubNyquistFreq(fPlate, 8909, 626, nyqBronze);
+        LET fC5 = foldSubNyquistFreq(fPlate, 8153, 416, nyqBronze);
+        LET p0 = tuneBronzeFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 614, 169, fB0, sr);
+        LET p1 = tuneBronzeFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 1241, 239, fB1, sr);
+        LET p2 = tuneBronzeFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 5173, 702, fB2, sr);
+        LET p3 = tuneBronzeFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 7847, 761, fC3, sr);
+        LET p4 = tuneBronzeFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 8909, 626, fC4, sr);
+        LET p5 = tuneBronzeFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 8153, 416, fC5, sr);
+        FOR s1 IN 0..<7 { SET p1 = oscPort.stepFwd(p1); }
+        FOR s2 IN 0..<19 { SET p2 = oscPort.stepFwd(p2); }
+        FOR s3 IN 0..<31 { SET p3 = oscPort.stepFwd(p3); }
+        FOR s4 IN 0..<47 { SET p4 = oscPort.stepFwd(p4); }
+        FOR s5 IN 0..<61 { SET p5 = oscPort.stepFwd(p5); }
         CALL rotors.push(
           p0.wQ24, p0.x0Q24, p0.x, p0.y,
-          p1.wQ24, p1.x0Q24, 0, p1.x0Q24,
+          p1.wQ24, p1.x0Q24, p1.x, p1.y,
           p2.wQ24, p2.x0Q24, p2.x, p2.y,
           p3.wQ24, p3.x0Q24, p3.x, p3.y,
-          p4.wQ24, p4.x0Q24, 0, -p4.x0Q24,
+          p4.wQ24, p4.x0Q24, p4.x, p4.y,
           p5.wQ24, p5.x0Q24, p5.x, p5.y
         );
       } ELSE {
@@ -3826,5 +3855,5 @@ CARTRIDGE dqf.base_plate (
       ASSERT (blockedStiff);
     }
   }
-  SEAL LEN:158351 | BLK:256 | CRC16:0x1315 | F257:229 | F65537:40811 | ECC62:2GeDuS89d0uy7g12T1GPPEAKDNSCxQCbE5ri4gQEHC4sE1IaBm86JO399BiCF4B9Zb11g7OPCZqFQu6aN7xt26m2iG00BF8f630FY22NJ6Vc3ErEFP24m4eRDw6FAOB0IGNh7IO9YT76xDmnCVw6whAmtD126ac9N2CFf9rRD0p62q7Ye2Ls1mH8Zu1Zp7AV9OQ9CEC107AZ2Dk3HLE8I92z8FxA3u68d3xB0iH4yPBqwGkq9Pm9oWGcM8bFEfF8ebCcA0dQ5gF5bS8qO1uQE89Ev7AxS1FMACPAOPBRnBWO49o6tvH1F64NGVf8GqF761Kx53bD1k7iAD6A20EDHMD7L6tl3vdFkW4X57KoF5q2l3GXb32b0S99wCE382hs3hc8MAC9nAfHEwnFnZBjy3UWDyn8aj6yJ46u5eB47SBOvGcG4JiB2t2GR3suELv91vFZHBek9e83yGBcq6pZEgqFUx58ZBPr9kw7Im2nI2dVAVUEMqFAL7bZG2q9VmGvm4vV5vIDQV1ng8BTGfcAHUASx1TC6M14bn9xw5zyCbR61pF0e1u3DutG4qEbHBcL3xqFdI7zf14J8e0D8u8bh1y0FRu9927CAC1X8tB6ED5FaGXU1VF3HI8RE2vM2zh5dU5OtE20GE19kCApd4t82kpC0SEpL5SsFyFALbCJC7Hv07y6qL1iLDIL6EWGmVFy00wF0S43ApG5B9HjDZ6BnWAhW7gnBrmBRn15Q4PeDZuB99FVNFiVGML7rAFkPDqZ2YqGkt5IoE3T9NJFoo0YX8AKDFu6YMFIhCei43FA5yA7Q5fh0Zk1ky2tYAYZGeQDDoGr73uO27s2L9CVjBumCUE3DgFwODJM5Y0AXbBpW7jUBu70uD03eEOgC3UGJ5Dq7Cc7G8h1N6DUX4wbCtf4Xa5zE54WCarGhm0OC03BBpRB1d9xbFtwDRkDf0GStDsN70aAx0Gfi6XKFM7GPH2IQGUx3z63V70gB1eDCp83Wk4Z1BY89a05fu3SiG7EBct8J70SQBzDFYRGoXASW5afBJl2wX1981Q2CrD51Q3Ip8kICgB6Ub5tQ0Cj34DCPt6AN64WEtv68HC4H5wU3Y60ZY1YKFJmCsoC2MCNn4jqA8BEoo9JL1Gy6McGbM1M40oc81VC7w2Qo2WyAYbGwQGv1CkF8uYAK19ayE5q2WwH2R6yf4TV4LR35ZB5DANh5KLBSvFq40Hl0nj4ghFMY38O8WlDcUDs97X28mB5lnCAz5E73a04eG57pAy83td1ic05H6WK0436rVBlF4al5av7Br54LBuE4f5EuL8kFGRQ4bz9VjFMh6y0Ggm1ZGA3r6t3C1TC6M6Ud5GL5u4G3M8ZSEnZCy74rxF6e3qj6TiCVY3WUCrw8vL7C4EDBAXvGol3fGF8QAVx2lz9QL4DD3yMA2dCYD0Gl2TpD94AGA8i1GTyCNODnTFz86995v07mEGKe86Z7kT7Ob5IoGbYFRrEL26nEDWO5SaEou3NxFNW02FDAEEAZ8DH9xHDIj8r4Fn8F8nAODGtr15IBKq36Y9si4Ko9DiC5qBQv7k36imBSA0r1CnA9OFEpr8lw4Zl9Ak1qVBU8F5G3feB8WGy00WP1br7qjC4A0hN82U0t0FK25AoDpx4QW0pLBK95bd6sW74K8qzGAxDfI8jv45N3q4Fg4DxnDJP8kCCLhAacFVX8w961QBzN7INFzW0p6G2j3oUAdG6a61qlDT7EZnFD3F3bFVC9Mp86U5bTGlp6oCH0PBvF9yT9GBG6k3zyB3FA71EKc2AL8vn3s9GO35tn5fw2S30ZoB0a5yZ7b5BP10agGpv0GW3YgCTU9Tk2oL7FQAAa
+  SEAL LEN:159746 | BLK:256 | CRC16:0x881B | F257:121 | F65537:46474 | ECC62:2GeDuS89d0uy7g12T1GPPEAKDNSCxQCbE5ri4gQEHC4sE1IaBm86JO399BiCF4B9Zb11g7OPCZqFQu6aN7xt26m2iG63FDIdBaWBzKEVK9o83567vs7d4A3iE0TFcz81k6F5Gig24zF3h2cU9XZ5FEA6o4ug3Kz2xf1Q7B2tGWJ8zs8Aq9hh884GQ00fPFCA1056RI2Kq01W4KhCQhEio7EpGsu2kn3vTF3j62eExs5AY8AZ6bpDVP4fc2FQ8BfAsM2EBF2y6C0Du478X3YU4QyEQmCbrA4Q5LIDaBBvT7u5CNf2gl6eqDtZGV88HRBf78KPDRnB4u80e0sD7grBjk7T57Vd2iMA9mFT07pA9ds20IFpM1viDV3Fv25eDECI4w03EM7Q4DwcCCgGIlA1l5kUAR4Ei66qJ0Hn3YS9eC252EIb1wq9YgCH52nA4JbFPEDn8AyjE3KEmo1arEpQ4li4gF4oU1Yr31ZEoc6inCmX4ew3M142IChrCUsBviGY67DV2Ci9XZ35LGouGDZEXeDkV6s59DB89VDSe5w6BfK98bEfd53G818684GhSCII9Um0PjG9O5Z5GQGGSf9tu2Ay2jR6G79EWGUX1Y3G1LFN96uA1IZ2ehGQH7KRDa0EYDDnq3nyBdE8xmAnC9sEF79FToE7sBXk9FV1AM0rb8xl1wj25IGp19341Rz2nyELtAxt4qW1jZ3iz0jc4OhGelEmJ59gFhS08D1Bb2sj6nxCN40Ds2fSH257UW0iHA1E0jo2DC34P9Et5tMFSJ3Vt045Ge6BN17c95er8i073F4ZIG8o4sSDnwFk9Ff1Ea62UAAXU5q46o0DxjEIN1uq9gzCQi5UG6MoGmj254CjECFc9Hj4TsDcoBi59KF2cTAip5PLExLCEo3Cm9l88rsENKE317EwAI56ceFXTDf7AUj7Q8GcUGH17A2B1RB4RDiX0aT7ifCDF10oFqR1b30dHD2k1rIFKJFSz3xM2z01qSEQe0L99zB2878Ix580EPu1xOFl569RFPg5BpAFTGon4Bt21eFgbBiM16vA4T0FgCu60BXEx2EsjEV04EJ4vvCJS06H4YqAB09mwGvKFnF8IQ1WBFDV4l1DyvGMz4V29jK5CPDhHDVDD386IL5l73rIFmnDFM0LoGy61IZ2738ZkAJx65kDpQ6u9FpaDXw5aAGVV4xbEmaFdz2Cz3kwAumB34BmACJMGKq80GGerCSR0J80wm6xl9MW9WB6djBbl3ENFhK1Lv8EG0h3Gt80UGDnv6lbGfG7tO1QT16QGjy9TU6FyBWeCJE8Io8qVF6pBBm31i6dl48R6SI0vv5Xo6skFPDDhk9SS9XRCIg7jL2q72Nx02bEkw90178T4x26cr7QS2QwGJH3ox0Po5XRC1a7DG1dS4mx84O0pCC9b4J10933Xc0E49P9A1r7Cv0YO3HC5U71dkF8Y7A63XQ49BComGMO7OY02X9p37hL4URH11BJ3AI44tzFOkCHiBHp3Yx1Ni63P2gc5WQAkKDxrEUYGT53AWG6L02wAO61CO6xT8Js5L53AR1EGCbX6sw9nDGjv963AhUGgKC0AGpd4B3Byi4ev83x4hL61REmN2zVBYXGUnF0oGQVCiO4L6AS0EldFlZ8Z9G4BB0w8Fn8QmA7088P9AlAbuAx3DClBCaGCl7o209s4dsGrGFuD6be7Lh4RI9ct7qJ6qx7CiBG1ATa3fK6WnFYt7Xy3TV5CiEJC55R30s0gJ7VH8FB1zTH161ZsA5u8T4EBR65zCmOA5jDgB9Ag5P7AwwCkV8v59MYD0m056EEJ2pcAotFOm13M3PZBIhGOMG2H6yj9peCPACDzCsd6Sl2xpG2u4t0B86
 }
