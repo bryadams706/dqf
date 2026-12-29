@@ -15,7 +15,7 @@ CARTRIDGE dqf.ref_amp (
   installer: "install_music_ref_amp",
   inPin: "xx1_spec",
   outPin: "xx1_code",
-  rosetta: ["KERNEL", "L01", "L12", "S20", "S23"]
+  rosetta: ["KERNEL", "L01", "L12", "S20", "S23", "S38"]
 ) {
   doc {
     summary: "Clean-sheet single-wire 1990 half-step reference guitar chain (GW1 mono steel string -> 2x oversampled cold-clipper EL34 -> energy-normalized passive tone stack -> Wasm i64 128-tap 25W M-cone 4x12 IR) with 3-tap Seam Probe & Locked Acoustic Baseline Vault (RA1 90112..94207).",
@@ -26,6 +26,8 @@ CARTRIDGE dqf.ref_amp (
       "Passive Tap 3 peaks strictly <= 6,500,000 int24 (~7,071 bps L12 clean headroom) with 10,000 bps L01-conserving 4-band [Sub/Body/Bite/Air] telemetry and ESSENCE-01 Fence == 0."
     ]
   }
+
+  MOUNT_BASE cabChamber = "./bases/ra1_cab_chamber.base.dqf";
 
   # lattice RA1 keyway(90112..94207, mask: 29483) {
     / tuningMode : u2 = 0 "Guitar Tuning" options: [[0, "0: Eb Standard (78 Hz)"], [1, "1: Drop Db (69 Hz)"], [2, "2: E Standard (82 Hz)"], [3, "3: Drop D (73 Hz)"]]
@@ -1473,11 +1475,46 @@ CARTRIDGE dqf.ref_amp (
         LET mag = MAX_INT(sL < 0 ? -sL : sL, sR < 0 ? -sR : sR);
         IF (mag > peak) { SET peak = mag; }
       }
+      LET micBlk = NEW_I32(nSamples * 2);
+      FOR mbi IN 0 ..< nSamples {
+        SET micBlk[mbi * 2] = pcmL[mbi];
+        SET micBlk[mbi * 2 + 1] = pcmR[mbi];
+      }
+      CALL CHAMBER_BLOCK_FWD(cabChamber, micBlk, micBlk, nSamples);
+      CALL CHAMBER_BLOCK_REV(cabChamber, micBlk, micBlk, nSamples);
+      FOR mbo IN 0 ..< nSamples {
+        SET pcmL[mbo] = micBlk[mbo * 2];
+        SET pcmR[mbo] = micBlk[mbo * 2 + 1];
+      }
       SET pcmL[0] = 0;
       SET pcmR[0] = 0;
       SET pcmL[nSamples - 1] = 0;
       SET pcmR[nSamples - 1] = 0;
       RETURN { pcmL: pcmL, pcmR: pcmR, peak: CLEAN_ZERO(peak) };
+    }
+  }
+
+  > gradient encodeDualMicMidSideInt24 (params: ["pcmL", "pcmR"], role: "reversible_fwd") {
+    + TORQUE {
+      LET n = pcmL ? pcmL.length : 0;
+      LET blk = NEW_I32(n * 2);
+      FOR i IN 0 ..< n {
+        SET blk[i * 2] = pcmL[i];
+        SET blk[i * 2 + 1] = pcmR[i];
+      }
+      CALL CHAMBER_BLOCK_FWD(cabChamber, blk, blk, n);
+      RETURN blk;
+    }
+  }
+
+  > gradient decodeDualMicMidSideInt24 (params: ["msBlk", "nFrames"], role: "reversible_rev") {
+    + TORQUE {
+      LET out = NEW_I32(nFrames * 2);
+      FOR i IN 0 ..< (nFrames * 2) {
+        SET out[i] = msBlk[i];
+      }
+      CALL CHAMBER_BLOCK_REV(cabChamber, out, out, nFrames);
+      RETURN out;
     }
   }
 
@@ -1555,6 +1592,17 @@ CARTRIDGE dqf.ref_amp (
         SET pcmR[i] = s;
         LET av = s < 0 ? -s : s;
         IF (av > peak) { SET peak = av; }
+      }
+      LET micBlk = NEW_I32(nSamples * 2);
+      FOR mbi IN 0 ..< nSamples {
+        SET micBlk[mbi * 2] = pcmL[mbi];
+        SET micBlk[mbi * 2 + 1] = pcmR[mbi];
+      }
+      CALL CHAMBER_BLOCK_FWD(cabChamber, micBlk, micBlk, nSamples);
+      CALL CHAMBER_BLOCK_REV(cabChamber, micBlk, micBlk, nSamples);
+      FOR mbo IN 0 ..< nSamples {
+        SET pcmL[mbo] = micBlk[mbo * 2];
+        SET pcmR[mbo] = micBlk[mbo * 2 + 1];
       }
       SET pcmL[0] = 0;
       SET pcmR[0] = 0;
@@ -2022,5 +2070,5 @@ CARTRIDGE dqf.ref_amp (
       ASSERT(tour4 && IS_ARRAY(tour4.takes) && tour4.takes.length == 4);
     }
   }
-  SEAL LEN:89119 | BLK:256 | CRC16:0xD01B | F257:237 | F65537:12388 | ECC62:BKD446GOHDVLBoVBuz9n9CBH8SY4iOEbyAFi4vL3x3AqzB8F3bKCMe5ZL9c9DBQ2YX6Ue1gh44o1DnE3IGMC1Pw89iBBN1nODJ73504LrC6U2Zr7q3DqGBntGUb8zX1wJGWyBbB6u31hv6bT67yFPf3Oc2x764W8LrA2TD8UCSlC68B5XGSEF7o2JJ4AEBuz7c2AwfBq0B999KnBm9DNM2xW5vd5pbEnfCE41g5DKcEWC6Y29o84740ndA2uEBYCQkDY1Bo91FpCFiCaP6iCBZq6Ne4OIEqW4Se2i8CrJ3MwEn2EO17gxEUc5nqAWzGLs8Op6X36Pj0efFZJC9P8Pe3KF8U8DIQ9vX71OCTTDq7DND29V2lb3Mk1JQ2q112M62WAVzCTN9Gt8yPCSh4V11ZC3nXEco5BP7EP0vi4EA3X3Ddr3ng7ssArxA3W4Xn9bkBHd8qh5mXGVy1to8ML5JSEUd36d8qQ9QwBxs0BICH09vOCH55AAG567Ee1EV2rGFaAESN0A40S0E3w0HX0Pp2ipC65DuK5NIFa284DCLUB7FEIz7Po4m2EQg3HC2t5C5L0v2DH84t2AIf4i34dwFFa8rY9ht0vW9Um97HFTx3tlDEz76uFuLAseB3H5S6CMj41R4QL2x53rpCDcBnp9Dn4SSBa98jaBiyEqMAgi1hq6i6AnM6lWBCk0uiASDAhMFBO4pWEqkAX85bM4uY3jx1QBDvz7YU3Lo0LC2725wdBsEB0WDf210Y9QG0u29QM3BhCTFFZp05HEZHDSV9St0hH6WuC6K7B9A2NDPuCN61dE3ct5ylCrG1o22oX6seAHiDD54bV7oU6tI8KH2DJ6sWCEsAZLA8c7313rCAZB4hf8f76jEGu3Cvi8jXDOU33b6aP4ca1ve30m3SI1BkEOtEqD1BQByP2Gg9Sd2oh1i406iGj1Gk4DTzBbM1kW5Eh7AYGYaG6oBiO7YD61T64Q1g0DUY44uG9F3NR1gH9e15fVDyv1HxDyV0Hh9BVGhe96j1ncGgfFXU00d8VB1wx0FD
+  SEAL LEN:90738 | BLK:256 | CRC16:0x5194 | F257:118 | F65537:3518 | ECC62:BKD44688K542BUqEhf0CxFaMAjA94s4Dv91SF3H3Ke6nt3goDEy6TsABM3mf0iYCzSH1CCP56x72GQCyD1jbGF54UPBjLAxu4ObGVbG8350h1iO0JTEm0FPpDlg62T75D1bHA1NEmb2yn9S92QpAqg165947DSs4IR3a7COxEk8FqH4pR9PgB89AoH4ZeEaa0Su2GXBLWBxN8gb7nDGNOCuP8sjFyu8M5GMJ5gd4Jk3ZPEBy7116mfAVL3cb9qA8tc9qxFlX6gr2YS1BqBgDAlSBDfDYFEf74nE6NQ1bZ5HIChBAmI4B8AfxG0G5K9BETCQFCEu07bCYf3gP4ox0kAGDABGzFiq6I04Rz8PwA4dCpg76qGuSEyFGnVBmY38k6lk5ov8HP5n76ET4LF95DF2DGUj4Uk46x4RL6HACkZ1o5G7F6aiC5WC060fK8zZ2MQ0gy8OzBfdAkf3AnCcO48yB0zA201DkCpnDmv1ff8YN83g3iB5sb73m49Y4B290C04W0qkGIs7EE81j7fO4wp9Su87K0J0F9qAFC1rr1I10NaE0O8ZX60p9dPDlS5s23M2ARxGkG1zxD6E2t94yGCYNCx1DoM9C8Bm8DAn9jt2JP7SGFvz35SGVe9oC2jH6CyFU28AD87l6f3GBJ4ih3Lo86A3Mp1eQEnXFeF2F99IX63P1IX2jTC0Q0pZ4Zc6ATAYO7jj5YOExz5mL3Ga2pkBURDMR88w0lB3gI2561Hi0wh5heEU89VL1D94kl6W1F3iE0R50uB3Z2504F9Afy6bjCWXGhJBpvC2M6XDFoB91c5Ez2ax0wS4246jl6u8Agt3epBuB1XhGIN8Zc4ODAdsFS52jHCSU1D64FgCDTCZ8ECn7F6BTW2sAB2xDPl9Iu0EPAHdGUk8dK0Yg0kV0Hy93JEFa48v92Q6dyD5vEpU1yABpxDsL24p6A48de4gw1FDBodAGQE5rAPTBhgE6y9XdCTg0wC7Vd9AT93b44m98pGJV5YoGXkD767rb06b6OX7ga0zNB0x5NnGx6A8g3Rn5jR1SAEUKBbp9hb4FW
 }

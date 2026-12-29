@@ -45,6 +45,7 @@ CARTRIDGE dqf.osc_rotor (
   ^ incline Q26_BOOT : int[1..67108864] = 67108864;
   ^ incline HALF_Q26 : int[1..33554432] = 33554432;
   ^ incline ROTOR_CHAMBER_SAFE : int[1..18000000] = 18000000;
+  ^ incline ROTOR_SCRATCH3 : i32Table = [0, 0, 0];
   ^ incline DYAD_STATE : table = { ready: 0, cos26: [], sin26: [] };
 
   ~ spectrum SCHEMA_ROTOR_RATIO_CMD (tag: "ROTOR_RATIO_CMD") {
@@ -207,11 +208,17 @@ CARTRIDGE dqf.osc_rotor (
       LET xn = 0;
       LET yn = 0;
       IF (w >= 4 && w <= 33554176 && ABS_INT(xp) <= ROTOR_CHAMBER_SAFE && ABS_INT(yc) <= ROTOR_CHAMBER_SAFE) {
-        LET s1 = STEP_CHAMBER_FWD(s27_bus, [xp, yc, w]);
-        SET xn = s1[0];
+        SET ROTOR_SCRATCH3[0] = xp;
+        SET ROTOR_SCRATCH3[1] = yc;
+        SET ROTOR_SCRATCH3[2] = w;
+        CALL CHAMBER_BLOCK_FWD(s27_bus, ROTOR_SCRATCH3, ROTOR_SCRATCH3, 1);
+        SET xn = ROTOR_SCRATCH3[0];
         IF (ABS_INT(xn) <= ROTOR_CHAMBER_SAFE) {
-          LET s2 = STEP_CHAMBER_REV(s27_bus, [yc, xn, w]);
-          SET yn = s2[0];
+          SET ROTOR_SCRATCH3[0] = yc;
+          SET ROTOR_SCRATCH3[1] = xn;
+          SET ROTOR_SCRATCH3[2] = w;
+          CALL CHAMBER_BLOCK_REV(s27_bus, ROTOR_SCRATCH3, ROTOR_SCRATCH3, 1);
+          SET yn = ROTOR_SCRATCH3[0];
         } ELSE {
           SET yn = CLEAN_ZERO(yc + FLOOR_DIV_POW2(w * xn, ONE_Q24));
         }
@@ -228,11 +235,17 @@ CARTRIDGE dqf.osc_rotor (
       LET yp = 0;
       LET xp = 0;
       IF (w >= 4 && w <= 33554176 && ABS_INT(xc) <= ROTOR_CHAMBER_SAFE && ABS_INT(yc) <= ROTOR_CHAMBER_SAFE) {
-        LET r1 = STEP_CHAMBER_FWD(s27_bus, [yc, xc, w]);
-        SET yp = r1[0];
+        SET ROTOR_SCRATCH3[0] = yc;
+        SET ROTOR_SCRATCH3[1] = xc;
+        SET ROTOR_SCRATCH3[2] = w;
+        CALL CHAMBER_BLOCK_FWD(s27_bus, ROTOR_SCRATCH3, ROTOR_SCRATCH3, 1);
+        SET yp = ROTOR_SCRATCH3[0];
         IF (ABS_INT(yp) <= ROTOR_CHAMBER_SAFE) {
-          LET r2 = STEP_CHAMBER_REV(s27_bus, [xc, yp, w]);
-          SET xp = r2[0];
+          SET ROTOR_SCRATCH3[0] = xc;
+          SET ROTOR_SCRATCH3[1] = yp;
+          SET ROTOR_SCRATCH3[2] = w;
+          CALL CHAMBER_BLOCK_REV(s27_bus, ROTOR_SCRATCH3, ROTOR_SCRATCH3, 1);
+          SET xp = ROTOR_SCRATCH3[0];
         } ELSE {
           SET xp = CLEAN_ZERO(xc + FLOOR_DIV_POW2(w * yp, ONE_Q24));
         }
@@ -242,6 +255,14 @@ CARTRIDGE dqf.osc_rotor (
       }
       RETURN [xp, yp];
     }
+  }
+
+  > gradient stepRotorBlockFwd (params: ["buf3xN", "nFrames"], role: "reversible_fwd") {
+    + TORQUE { RETURN CHAMBER_BLOCK_FWD(s27_bus, buf3xN, buf3xN, nFrames); }
+  }
+
+  > gradient stepRotorBlockRev (params: ["buf3xN", "nFrames"], role: "reversible_rev") {
+    + TORQUE { RETURN CHAMBER_BLOCK_REV(s27_bus, buf3xN, buf3xN, nFrames); }
   }
 
   > gradient stepRotorFwdInto (params: ["reg6"], role: "reversible_fwd") {
@@ -466,6 +487,7 @@ CARTRIDGE dqf.env_s20 (
   ^ incline LINEAR_CEIL48 : int[1..281474976710655] = 281474976710655;
   ^ incline CHAMBER_FWD_SAFE : int[1..6000000] = 6000000;
   ^ incline CHAMBER_REV_SAFE : int[1..13000000] = 13000000;
+  ^ incline ENV_S20_SCRATCH3 : i32Table = [0, 0, 0];
 
   ~ spectrum SCHEMA_ENV_FRAME (tag: "ENV_S20_FRAME") {
     dcA        : int[-281474976710655..281474976710655] (optional),
@@ -515,9 +537,12 @@ CARTRIDGE dqf.env_s20 (
       LET b = TRUNC_INT(dcPair2[1] || 0);
       LET u = TRUNC_INT(ampIn || 0);
       IF (ABS_INT(a) <= CHAMBER_FWD_SAFE && ABS_INT(b) <= CHAMBER_FWD_SAFE && ABS_INT(u) <= CHAMBER_FWD_SAFE) {
-        LET chOut = STEP_CHAMBER_FWD(s20_bus, [a, b, u]);
-        SET dcPair2[0] = chOut[0];
-        SET dcPair2[1] = chOut[1];
+        SET ENV_S20_SCRATCH3[0] = a;
+        SET ENV_S20_SCRATCH3[1] = b;
+        SET ENV_S20_SCRATCH3[2] = u;
+        CALL CHAMBER_BLOCK_FWD(s20_bus, ENV_S20_SCRATCH3, ENV_S20_SCRATCH3, 1);
+        SET dcPair2[0] = ENV_S20_SCRATCH3[0];
+        SET dcPair2[1] = ENV_S20_SCRATCH3[1];
         RETURN dcPair2;
       }
       IF (ABS_INT(a) > LINEAR_CEIL48 || ABS_INT(b) > LINEAR_CEIL48 || ABS_INT(u) > LINEAR_CEIL48) {
@@ -537,9 +562,12 @@ CARTRIDGE dqf.env_s20 (
       LET nb = TRUNC_INT(dcPair2[1] || 0);
       LET u = TRUNC_INT(ampIn || 0);
       IF (ABS_INT(na) <= CHAMBER_REV_SAFE && ABS_INT(nb) <= CHAMBER_REV_SAFE && ABS_INT(u) <= CHAMBER_REV_SAFE && ((na & 1) == (u & 1)) && ((nb & 1) == 0)) {
-        LET chPrev = STEP_CHAMBER_REV(s20_bus, [na, nb, u]);
-        SET dcPair2[0] = chPrev[0];
-        SET dcPair2[1] = chPrev[1];
+        SET ENV_S20_SCRATCH3[0] = na;
+        SET ENV_S20_SCRATCH3[1] = nb;
+        SET ENV_S20_SCRATCH3[2] = u;
+        CALL CHAMBER_BLOCK_REV(s20_bus, ENV_S20_SCRATCH3, ENV_S20_SCRATCH3, 1);
+        SET dcPair2[0] = ENV_S20_SCRATCH3[0];
+        SET dcPair2[1] = ENV_S20_SCRATCH3[1];
         RETURN dcPair2;
       }
       IF (ABS_INT(na) > LINEAR_CEIL48 || ABS_INT(nb) > LINEAR_CEIL48 || ABS_INT(u) > LINEAR_CEIL48) {
@@ -551,6 +579,14 @@ CARTRIDGE dqf.env_s20 (
       SET dcPair2[1] = prevB;
       RETURN dcPair2;
     }
+  }
+
+  > gradient stepS20BlockFwd (params: ["buf3xN", "nFrames"], role: "reversible_fwd") {
+    ? DAMPER { RETURN CHAMBER_BLOCK_FWD(s20_bus, buf3xN, buf3xN, nFrames); }
+  }
+
+  > gradient stepS20BlockRev (params: ["buf3xN", "nFrames"], role: "reversible_rev") {
+    ? DAMPER { RETURN CHAMBER_BLOCK_REV(s20_bus, buf3xN, buf3xN, nFrames); }
   }
 
   > gradient stepS19Relax (params: ["relaxIIn", "errIn"], role: "diverge_view") {
@@ -1623,5 +1659,5 @@ CARTRIDGE dqf.galois_dac (
       ASSERT (blockedRange);
     }
   }
-  SEAL LEN:59802 | BLK:256 | CRC16:0x0025 | F257:221 | F65537:47474 | ECC62:Bvz4BHGcKDW40zTAl67Ak6Sf1ZW60Q4MyBDm1FM29fBlcFJj265Ek40J0E7jBqU3of7KQ9Po0ye8bRDI8C6c7PO8cGAEH0DL1RQ2Sx8GWDPUGfoFyd58f91n5iIBmk2Xm7hpBus5HXGULC7X1bV1V71669lrAaL7JvDRM2HzBJMBPt9ofE2i4FaDzeA2X2grBvW6s35jn7v577t1668H32QS6Yg1QCBsq5a7GP39rqDpB6LB016GqcEn9DrAB1yAyABRN2RK0IRAbG6LU3Ex7C2GqLGWZ73OFOyCun0GJ3GIASs1YTGNJB9IG3YFcF28TH13Gtm9qHBdX1BD5aw5ue6Bw6UgFpMGZG0f20ORBpq7GkD086Q9DVR1drFoYE6dBE8AcN7MF0Sb0JM0Hf5MqDdJ5teC9o39q6af83r3GnB1zFljC7fGN4EYa7ta1rLBbh3x0AoA8J45gz5BJ8HCDPS3ibEJWCAEFpA6rl4fA6r06IJDEqFLo1U1F79D8Q0OG0KG8AP2WbEmeFTMGZ189zGOnGIW5YkEoI0ex7153TJAILDSrF59BV3EKj7Uf2cg6Mu8DGEHL8Tp7DA3KC9EG6fS0mf8ET3uPDIJGxQ0JdEbu1QRGsQ5k09gmBPc5Tc3OD5bi8M743e6Em3j92KCDaPBgvG6X5u92d48PA7eb0cM6IdCaN6CP2g53049ws
+  SEAL LEN:61457 | BLK:256 | CRC16:0x6F92 | F257:87 | F65537:12567 | ECC62:Bvz4BHGcKDW40zTAl67Ak6Sf1ZW18K7Ul8bHFlC9SFAdb5T94ePCif7NNFk06ksFtF9fO3VP47hCbG9vQFbNB5M6Gf2y5158BE78AK2MQ6NE4CEC5d1mP4RmEFD7zg30eGV93m9F7k7tCBAwDwUF0dBruBJz74C6R15pd74ODKL4D5DhrFEWEvK4lI8yJAOl6MU1st6Ot2fj5ezGk94qlAvq7Zi9ozGLo0OJ4BPAYs8s25rx6tV1b8Gmf9sBFLp7t468PAzR1U5ADy5fEAGH1WP6YHCT2EVzFBIE7hCiF10eDpM5qR0pt1yH5u293ZGGlC5KFySBra1DyEuGAG72i80S3DCrFxTFrKAIEGAt3AJ2ek1jF8CG0Th27305l2zsAiZBsSAqR0Uw8rdFpMEe10bwGVCGRM8Ob0Z25oF16U8aZ3yOCz4H1pCe15Nd3Vo2Y33D896Z6FAEaS7otDz0FCa1lcGH99It8uGB4UFv2DMbCxQ29S0le6qAE3rGv501G5mm6MqDNb8Oh0pqCpo79v2kf5xN8fd1sH4zx9X12sMCJ1COn7zk0zREL0Fsw2jFCld6UiBTY2dS9wl8LL5AVH1f29NE1a4Sr58j1On75gFlH5Kn3hs6B0G36GDx8lsFxZF0zH16AwB0WbB9H3t696u0WJ47pBQP47N48gBq5D7Q0e4DO7FbOFxIEmjDwgGVpDFU57H4h07STDvb9Zt
 }

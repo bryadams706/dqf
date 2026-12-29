@@ -32,6 +32,7 @@ CARTRIDGE dqf.rosetta_synth (
   }
 
   MOUNT_BASE waveChamber = "./bases/rs1_wave_chamber.base.dqf";
+  MOUNT_BASE galoisBus   = "./bases/rs1_galois_chamber.base.dqf";
   UI_LAYOUT L01_4TAP [5858, 2426, 1005, 711] BG #050912FF FG #E2E8F0FF
 
   # lattice RS1 keyway(102400..106495, mask: 46307) {
@@ -155,6 +156,8 @@ CARTRIDGE dqf.rosetta_synth (
     }
   }
 
+  ^ incline RS1_WAVE_SCRATCH3 : i32Table = [0, 0, 0];
+
   > gradient stepRs1OrbitFwd (
     inParam: "stateIn",
     schema: "RS1_ORBIT_STATE_SCHEMA",
@@ -169,18 +172,23 @@ CARTRIDGE dqf.rosetta_synth (
       LET amp = CLAMP_INT(TRUNC_DIV(xy[1] * 20, ONE_Q20), -20, 20);
     }
     ? DAMPER {
-      LET dcNext = STEP_CHAMBER_FWD(waveChamber, [stateIn.dcA, stateIn.dcB, amp]);
+      SET RS1_WAVE_SCRATCH3[0] = stateIn.dcA;
+      SET RS1_WAVE_SCRATCH3[1] = stateIn.dcB;
+      SET RS1_WAVE_SCRATCH3[2] = amp;
+      CALL CHAMBER_BLOCK_FWD(waveChamber, RS1_WAVE_SCRATCH3, RS1_WAVE_SCRATCH3, 1);
+      LET dcNextA = RS1_WAVE_SCRATCH3[0];
+      LET dcNextB = RS1_WAVE_SCRATCH3[1];
       LET nextK = (stateIn.weylK + ROSETTA_S17_STEP_FWD) % ROSETTA_S17_MOD;
       LET nextW = (stateIn.wordIdx + 1) % ROSETTA_S17_WORD_LEN;
-      LET nextBand = classifyPreloadBand4(computeS20PreloadBps(dcNext[0], dcNext[1]));
+      LET nextBand = classifyPreloadBand4(computeS20PreloadBps(dcNextA, dcNextB));
       RETURN {
         frameTag: "RS1_ORBIT_STATE",
         wQ20: stateIn.wQ20,
         x0Q20: stateIn.x0Q20,
         xQ20: xy[0],
         yQ20: xy[1],
-        dcA: dcNext[0],
-        dcB: dcNext[1],
+        dcA: dcNextA,
+        dcB: dcNextB,
         weylK: nextK,
         wordIdx: nextW,
         band: nextBand
@@ -198,20 +206,25 @@ CARTRIDGE dqf.rosetta_synth (
   ) {
     ? DAMPER {
       LET amp = CLAMP_INT(TRUNC_DIV(stateOut.yQ20 * 20, ONE_Q20), -20, 20);
-      LET dcPrev = STEP_CHAMBER_REV(waveChamber, [stateOut.dcA, stateOut.dcB, amp]);
+      SET RS1_WAVE_SCRATCH3[0] = stateOut.dcA;
+      SET RS1_WAVE_SCRATCH3[1] = stateOut.dcB;
+      SET RS1_WAVE_SCRATCH3[2] = amp;
+      CALL CHAMBER_BLOCK_REV(waveChamber, RS1_WAVE_SCRATCH3, RS1_WAVE_SCRATCH3, 1);
+      LET dcPrevA = RS1_WAVE_SCRATCH3[0];
+      LET dcPrevB = RS1_WAVE_SCRATCH3[1];
       LET xyPrev = [stateOut.xQ20, stateOut.yQ20];
       CALL stepSymplecticRotorRevInto(xyPrev, stateOut.wQ20);
       LET prevK = (stateOut.weylK + ROSETTA_S17_STEP_REV) % ROSETTA_S17_MOD;
       LET prevW = (stateOut.wordIdx + ROSETTA_S17_WORD_LEN - 1) % ROSETTA_S17_WORD_LEN;
-      LET prevBand = classifyPreloadBand4(computeS20PreloadBps(dcPrev[0], dcPrev[1]));
+      LET prevBand = classifyPreloadBand4(computeS20PreloadBps(dcPrevA, dcPrevB));
       RETURN {
         frameTag: "RS1_ORBIT_STATE",
         wQ20: stateOut.wQ20,
         x0Q20: stateOut.x0Q20,
         xQ20: xyPrev[0],
         yQ20: xyPrev[1],
-        dcA: dcPrev[0],
-        dcB: dcPrev[1],
+        dcA: dcPrevA,
+        dcB: dcPrevB,
         weylK: prevK,
         wordIdx: prevW,
         band: prevBand
@@ -741,12 +754,18 @@ CARTRIDGE dqf.rosetta_synth (
       LET jointScale14 = maxJointRs > FULL_SCALE_24
         ? MAX_INT(1, TRUNC_DIV(FULL_SCALE_24 * 16384, maxJointRs))
         : 16384;
+      LET stereoBlk = NEW_I32(n * 2);
       FOR pi2 IN 0..<n {
         LET aReg = jointScale14 < 16384 ? CLEAN_ZERO(TRUNC_DIV(tap3[pi2] * jointScale14, 16384)) : tap3[pi2];
         LET bReg = jointScale14 < 16384 ? CLEAN_ZERO(TRUNC_DIV(pcmL[pi2] * jointScale14, 16384)) : pcmL[pi2];
         SET tap3[pi2] = aReg;
-        SET pcmL[pi2] = CLEAN_ZERO(aReg + bReg);
-        SET pcmR[pi2] = CLEAN_ZERO(aReg - bReg);
+        SET stereoBlk[pi2 * 2] = aReg;
+        SET stereoBlk[pi2 * 2 + 1] = bReg;
+      }
+      CALL CHAMBER_BLOCK_FWD(galoisBus, stereoBlk, stereoBlk, n);
+      FOR pi3 IN 0..<n {
+        SET pcmL[pi3] = stereoBlk[pi3 * 2];
+        SET pcmR[pi3] = stereoBlk[pi3 * 2 + 1];
       }
 
       IF (n >= 64) {
@@ -762,6 +781,28 @@ CARTRIDGE dqf.rosetta_synth (
         SET pcmR[n - 1] = 0;
       }
       RETURN { tap1Pcm: tap1, tap2Pcm: tap2, tap3Pcm: tap3, pcmL: pcmL, pcmR: pcmR };
+    }
+  }
+
+  > gradient unmixRosettaStereoBlockInt24 (params: ["pcmL", "pcmR"], role: "reversible_rev", export: true) {
+    + TORQUE {
+      LET n = pcmL ? pcmL.length : 0;
+      IF (!pcmR || pcmR.length != n) {
+        RAISE_RANGE("dqf.rosetta_synth.unmixRosettaStereoBlockInt24: mismatched L/R lengths.");
+      }
+      LET blk = NEW_I32(n * 2);
+      FOR i IN 0..<n {
+        SET blk[i * 2] = pcmL[i];
+        SET blk[i * 2 + 1] = pcmR[i];
+      }
+      CALL CHAMBER_BLOCK_REV(galoisBus, blk, blk, n);
+      LET outA = NEW_I32(n);
+      LET outB = NEW_I32(n);
+      FOR j IN 0..<n {
+        SET outA[j] = blk[j * 2];
+        SET outB[j] = blk[j * 2 + 1];
+      }
+      RETURN { railA: outA, railB: outB };
     }
   }
 
@@ -832,7 +873,10 @@ CARTRIDGE dqf.rosetta_synth (
         ASSERT ((chStr.pcmL[i] + chStr.pcmR[i]) == (2 * chStr.tap3Pcm[i]));
       }
 
-      -- [4] Hot over-scale wide-stereo stress proof: |a| + |b*sqrt(2)| > 8388607 preserves L + R === 2 * tap3
+      LET unmixedStr = unmixRosettaStereoBlockInt24(chStr.pcmL, chStr.pcmR);
+      FOR ui IN 0..<chStr.tap3Pcm.length {
+        ASSERT (unmixedStr.railA[ui] == chStr.tap3Pcm[ui]);
+      }
       LET hotA = NEW_I32(256);
       LET hotB = NEW_I32(256);
       FOR hi IN 1..<255 {
@@ -862,5 +906,5 @@ CARTRIDGE dqf.rosetta_synth (
       ASSERT (hitDiff >= 64);
     }
   }
-  SEAL LEN:37405 | BLK:256 | CRC16:0x1F4E | F257:239 | F65537:46848 | ECC62:Gxb6QL4Dk9Ds88cA9xAyrAcp9YT1JL4qm9ENEz06fz58e3BIEOeGOxB9jDCwGCcDc0BuE3KLGSj0ZxCKr7kHGR66l9D6ADPAAAHA5LDStF6dD7iFvIBJz2TKAYtDoVDG89Dv4bU9pU69x4YZ8iM5C5CLB4n336EC2S4qkCFd3Or63ZEuuD2mEwmDFG0ZhFQM1kc5d43Ca9rqAAH60f12QFHi6jK3LcFb3EY5DY6AAh1fdAZ47V1DHUBI14hzB0D3Ng8BLAr80iW5Hq2Rl1FPENhGKF1az6cn4SP2102g25Fp7MnBlA8xfCZw0r03RU9U9DxeBuqAt4FoQCwK1Az1zw0RBGBo1fU0vW7PcAyZAoGEkW8DNBgD1AT0quBuH9qkA87DLT9t77rrEuSBsH3Et0gjCw9COc3ee9un3FH9tCDjm4Fi5k9C1F4RJ
+  SEAL LEN:38939 | BLK:256 | CRC16:0x7586 | F257:91 | F65537:47892 | ECC62:Gxb6QL4Dk9Ds88cA9xAyrAcp9YTA1E4eT5L2Fxj2OYCVwFED4fW5QwDT63vY9QhFRzEXmE68Gn63hHETb80L4s17lN0f77ydFAm2fL8LRDi4Aoz39kFph6wh5QH7irBB39sP6uI86V82N2CVAn11yb6wn0j76WzD1uACT3SsDXa0wf7Ar1SOC5oCzg8xb8sI9u1BGm0PDD51ANUEAm47y5hhBo10aW1H3Fzc5m6EvxCDsEWxF2DFMM5WI0d69VH8KSGXj60b9enGKd49T6a5Fid1ip05zDATAsVB4pCGk37MDzm2AO2jV0EmGUVAOy29Z3Zq87mDzMEGND1gC9HCTR6f5EofEb60UrCa7CNJAM66nW9nk2BN9R8Bam8mPGsfGzhD1j3EpE2hGX919KFmj5bS2f31EZBTs20fDRSDyi5Eg4ZgEuzBZ8EVzF45Cvc5FW6QBAUq8m8
 }

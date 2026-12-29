@@ -1,0 +1,17 @@
+# Tier-3 Enclosing b3 Chamber: GW1 Dual-Jack Mid/Side Stereo Butterfly Block Chamber (R = 8388607)
+BASE dqf.base.gw1_jack_chamber
+  MOUNT_BASE    dqf.guitar_waveguide
+  RAIL          u24_pcm_rail
+  POLARITY      +1
+  ROSETTA       L12 S38
+  DATUM         (8388607, 8388607)
+  LATTICE       1 : 1
+
+  BULKHEAD_IN   jack_in  | Wl: u24, Wr: u24 | POLARITY +1
+  BULKHEAD_OUT  jack_out | Wmid: u24, Wside: u24 | POLARITY +1
+
+  REF_ORBIT     bfly = "../orbits/butterfly_sum_u24.orbit.dqf"
+
+  CLAMP_CHAIN   SELF.jack_in -> bfly -> SELF.jack_out
+  SEAL LEN:541 | BLK:256 | CRC16:0x93CF | F257:29 | F65537:32041 | ECC62:2DjB8M8o4
+END

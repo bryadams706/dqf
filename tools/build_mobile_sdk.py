@@ -131,8 +131,8 @@ def build_readme_md(brick_count: int, app_count: int) -> str:
             "| `05_Source_Music_Lab_2_3.txt` | Full kernel-free 4-channel canonical source of **DQF Music Lab 3.8** (`dqf_music_lab`, plus `src/music_lattice.js`). |",
             "| `06_Source_UI_Playground.txt` | Kernel-free 4-channel canonical source of **DQF UI & Control Playground** (`dqf_ui_playground`). |",
             "| `07_Source_Studio_v4.txt` | Kernel-free 4-channel canonical source of **DQF Reference Rock Studio v4** (`studio_v4`) + the 4-tier `L0..L3` `Rosetta.txt` wave-processing stack (`rosetta_atoms.js`..`rosetta_modifiers.js`), `RS1` `rosetta_synth.js`, and `SB1` `sieve_kitter.js`. |",
-            "| `08_Source_DQF_AOT_Language_and_Units.txt` | **Complete `.dqf` AOT 4-Tier Unsigned-Rail Grammar (`docs/DQF_LANGUAGE_GRAMMAR.md`) + all `Chiral16`-sealed `.dqf` units** (`ORBIT -> MODULE -> BASE -> CARTRIDGE -> PAGE`) in one consolidated `.txt` bundle for Gems & NotebookLM. |",
-            "| `*.orbit.dqf.txt` / `*.mod.dqf.txt` / `*.base.dqf.txt` / `*.cart.dqf.txt` / `*.page.dqf.txt` | **Exact byte-preserving `.txt` exports of every individual `src/dqf/**/*.dqf` unit** (including live `Chiral16` `SEAL` footers) for direct 1-tap mobile Drive viewing and attachment. |",
+            "| `08_Source_DQF_AOT_Language_and_Units.txt` | **Complete `.dqf` AOT 9-Tier Unsigned-Rail Grammar (`docs/DQF_LANGUAGE_GRAMMAR.md`) + all `109` `Chiral16`-sealed `.dqf` units** (`KERNEL -> EDGE -> PACK -> ORBIT -> MODULE -> BASE -> CARTRIDGE -> PAGE -> SYSTEM`, `100%` `@dqf-generated-from` repo JS coverage) in one consolidated `.txt` bundle for Gems & NotebookLM. |",
+            "| `*.kernel.dqf.txt` / `*.edge.dqf.txt` / `*.pack.dqf.txt` / `*.orbit.dqf.txt` / `*.mod.dqf.txt` / `*.base.dqf.txt` / `*.cart.dqf.txt` / `*.page.dqf.txt` / `*.sys.dqf.txt` | **Exact byte-preserving `.txt` exports of every individual `src/dqf/**/*.dqf` unit** (including live `Chiral16` `SEAL` footers) for direct 1-tap mobile Drive viewing and attachment. |",
             "",
             "*(Compiled single-file `.html` deliverables ready to open on mobile live in sibling Google Drive folder **`DQF - Mobile HTML`** `1uuWkDTa2sq19NQ0tBYoOlfJx3dazyZOP`.)*",
             "",
@@ -453,8 +453,9 @@ def build_one_page_guardrail_card_md(ui_whitelists: List[Tuple[str, List[str]]])
         "- **`CLASS-42` (Quarter-Wave `HELIX_SIN_Q64[65]` Out-of-Bounds `NaN` & Keyed `pcm_source_int24` vs `pcm_insert_int24` Sockets):** Clamp upper interpolation index `i0 < 64 ? i0 + 1 : 64` at $90^\\circ$/$270^\\circ$ quadrant peaks (`idx === 4096`), separate Tap-1 wave sources (`pcm_source_int24`: `FS1`, `RS1`, `GW1`) from post-source modifiers (`pcm_insert_int24`: `VF1`, `RA1`, `DX1`, `TF1`), and gate `mountTransportStrip` on `DQF.isVerifyPass()` headless dry-runs.",
         "- **`CLASS-43` (Harvester `[S09]/[S36]` `4*T0` Subharmonic Comb Sieve, 24-Bit `Phi_s` Filter Carry, Duplex `Phi_s`/`Psi_d` `L02` Miner & Universal `ESSENCE-01` Fence):** Factor out `d in {5,4,3,2}` AMDF subharmonics via `[KERNEL]` `1716 bps` + `[S36]` `8536 bps` comb gates + `Q24` rotor DFT (`[S27]` 3-cone waveform fallback on unnamed WAVs), carry `Phi_s` remainders on all integer crossover poles (`10000 bps` `L01` sum), index `L02` progressions across both `Phi_s` & `Psi_d` + `[S31]` `(4,4)` + `MX1R` lossless wires, and enforce `ESSENCE-01` recursively across all 8 `DQF-HARVEST-V1` domains.",
         "- **`CLASS-44` (Hot-Swappable Socket Active-Brick Field Projection):** Because `mountCartridgeSlot` preserves inactive bricks' fields inside `ui.lens` `store.getState().fields` for `0`-snapshot `stepRev` undo across brick swaps, always project `fieldsObj` onto the active brick's `doc.patch.fields` / `uiSpec.controls` whitelist before calling `activeBrick.encode(spec)` so strict `assertOrbitalPort` schemas never receive foreign sibling keys.",
-        "- **`CLASS-45` (Zero-Closure `SELF_CTX()` Receiver-Bound Method Dispatch):** Never extract detached method references (`var fn = bpInfo.formatInProfile`) from zero-closure `SELF_CTX()` objects; retain the owner object (`bpInfo`) and invoke `bpInfo.formatInProfile(...)` directly on the receiver (`dqfc.py` AST firewall Check `#21`).",
+        "- **`CLASS-45` (Zero-Closure `SELF_CTX()` Receiver-Bound Method Dispatch & Handle `.bind` Guard):** Never extract detached method references (`var fn = bpInfo.formatInProfile`) from zero-closure `SELF_CTX()` objects inside `.dqf` units (`dqfc.py` AST firewall Check `#21`); on public `90-deg` UI, `ui.lens`, and `host.*` handles returned to external app controllers, bind every `SELF_CTX()` method via `.bind(handle)` at handle construction so external detached calls (`var proj = cam.project; proj(...)`) preserve receiver state with `Closures == 0`.",
         "- **`CLASS-46` (Module-Stem CommonJS `install_<stem>` Export & `180 deg` `packs/*.pack.js` CLI Loaders):** Every `src/<stem>.js` exports `install_<stem>` derived from its output file stem (`Gate 1D` + `dqfc.py` Check `#22`), and every Node/CLI loader consuming `domain_skin`, `bare_prose`, `kinematic_lexicon`, or `music_style_harvester` must load `src/lz62_bundle.js` + `packs/*.pack.js` before `src/*.js`.",
+        "- **`CLASS-47` (Bare-ECMAScript VM `TextEncoder` / `TextDecoder` UTF-8 Fallback):** Guard `UTF8_ENCODE` / `UTF8_DECODE` (`emit_utf8_v3_helpers_js` in `dqfc.py` Check `#32`) with a pure-integer RFC-3629 UTF-8 fallback when `typeof TextEncoder === \"undefined\"` so `AN-01..AN-03` and embedded bare-ECMAScript sandboxes run with zero WHATWG host dependencies.",
         "",
         "## 3. `UI-02` 5-Role WCAG-AA Semantic Control Tokens (`workbench.css`)",
         "- **GO / CONFIRM:** `--act-go` / `.btn-go` • **STOP / RESET:** `--act-stop` / `.btn-stop` • **EDITABLE INPUT:** `--act-edit` focus ring • **LATCH / ACTIVE:** `--act-latch` / `.btn-latch` • **SECONDARY:** `--act-neutral` / `.btn-neutral`.",
@@ -954,22 +955,26 @@ def collect_dqf_unit_files() -> List[pathlib.Path]:
 
     def tier_sort_key(p: pathlib.Path) -> Tuple[int, str]:
         name = p.name
-        if name.endswith(".edge.dqf"):
+        if name.endswith(".kernel.dqf"):
             rank = 0
-        elif name.endswith(".pack.dqf"):
+        elif name.endswith(".edge.dqf"):
             rank = 1
-        elif name.endswith(".orbit.dqf"):
+        elif name.endswith(".pack.dqf"):
             rank = 2
-        elif name.endswith(".mod.dqf"):
+        elif name.endswith(".orbit.dqf"):
             rank = 3
-        elif name.endswith(".base.dqf"):
+        elif name.endswith(".mod.dqf"):
             rank = 4
-        elif name.endswith(".cart.dqf"):
+        elif name.endswith(".base.dqf"):
             rank = 5
-        elif name.endswith(".page.dqf"):
+        elif name.endswith(".cart.dqf"):
             rank = 6
-        else:
+        elif name.endswith(".page.dqf"):
             rank = 7
+        elif name.endswith(".sys.dqf"):
+            rank = 8
+        else:
+            rank = 9
         return (rank, p.relative_to(dqf_root).as_posix())
 
     return sorted((p for p in dqf_root.rglob("*.dqf") if p.is_file()), key=tier_sort_key)
@@ -979,8 +984,8 @@ def build_dqf_language_and_units_bundle(dqf_files: List[pathlib.Path]) -> str:
     grammar_path = REPO_ROOT / "docs" / "DQF_LANGUAGE_GRAMMAR.md"
     parts: List[str] = [
         "================================================================================",
-        f"DQF AOT 4-TIER UNSIGNED-RAIL LANGUAGE GRAMMAR & {len(dqf_files)} CHIRAL16-SEALED .DQF UNITS",
-        "(Ordered topologically: EDGE -> PACK -> ORBIT -> MODULE -> BASE -> CARTRIDGE -> PAGE)",
+        f"DQF AOT 9-TIER UNSIGNED-RAIL LANGUAGE GRAMMAR & {len(dqf_files)} CHIRAL16-SEALED .DQF UNITS",
+        "(Ordered topologically: KERNEL -> EDGE -> PACK -> ORBIT -> MODULE -> BASE -> CARTRIDGE -> PAGE -> SYSTEM)",
         "================================================================================",
         "",
     ]

@@ -11,7 +11,7 @@ CARTRIDGE dqf.guitar_waveguide (
   installer: "install_music_guitar_waveguide",
   inPin: "xx1_spec",
   outPin: "xx1_code",
-  rosetta: ["KERNEL", "L01", "L02", "S23"]
+  rosetta: ["KERNEL", "L01", "L02", "L12", "S23", "S38"]
 ) {
   doc {
     summary: "Pitch-locked 12-bit (77824..81919) dispersive modal steel-string electric guitar waveguide (3-tap symmetric linear-phase wooden bridge + 1st-order Thiran fractional delay, <= 25 cent-tenths pitch accuracy across 82..880 Hz, GW1 Chiral16 1-bit self-healing).",
@@ -49,6 +49,8 @@ CARTRIDGE dqf.guitar_waveguide (
       { key: "sympatheticCoupling", label: "Bridge Resonance", kind: "select", bits: 2, min: 0, max: 3, def: 1, options: [[0, "0: Isolated Dry String"], [1, "1: Subtle Wood Coupling"], [2, "2: Open Sympathetic Halo"], [3, "3: Full Tailpiece Ring"]] }
     ]
   }
+
+  MOUNT_BASE jackChamber = "./bases/gw1_jack_chamber.base.dqf";
 
   / wedge z2Port   = bind("z2.p0_quadrature");
   / wedge prngPort = bind("dqf.prng_weyl");
@@ -904,6 +906,18 @@ CARTRIDGE dqf.guitar_waveguide (
         }
       }
 
+      LET jackBlk = NEW_I32(nSamples * 2);
+      FOR jbi IN 0 ..< nSamples {
+        SET jackBlk[jbi * 2] = jackL[jbi];
+        SET jackBlk[jbi * 2 + 1] = jackR[jbi];
+      }
+      CALL CHAMBER_BLOCK_FWD(jackChamber, jackBlk, jackBlk, nSamples);
+      CALL CHAMBER_BLOCK_REV(jackChamber, jackBlk, jackBlk, nSamples);
+      FOR jbo IN 0 ..< nSamples {
+        SET jackL[jbo] = jackBlk[jbo * 2];
+        SET jackR[jbo] = jackBlk[jbo * 2 + 1];
+      }
+
       RETURN {
         jackL: jackL,
         jackR: jackR,
@@ -912,6 +926,30 @@ CARTRIDGE dqf.guitar_waveguide (
         useDualTake: useDualTake,
         peakQ10: CLEAN_ZERO(peakQ10)
       };
+    }
+  }
+
+  > gradient encodeJackMidSideBlock (params: ["jackL", "jackR"], role: "reversible_fwd") {
+    + TORQUE {
+      LET n = jackL ? jackL.length : 0;
+      LET blk = NEW_I32(n * 2);
+      FOR i IN 0 ..< n {
+        SET blk[i * 2] = jackL[i];
+        SET blk[i * 2 + 1] = jackR[i];
+      }
+      CALL CHAMBER_BLOCK_FWD(jackChamber, blk, blk, n);
+      RETURN blk;
+    }
+  }
+
+  > gradient decodeJackMidSideBlock (params: ["msBlk", "nFrames"], role: "reversible_rev") {
+    + TORQUE {
+      LET out = NEW_I32(nFrames * 2);
+      FOR i IN 0 ..< (nFrames * 2) {
+        SET out[i] = msBlk[i];
+      }
+      CALL CHAMBER_BLOCK_REV(jackChamber, out, out, nFrames);
+      RETURN out;
     }
   }
 
@@ -1037,5 +1075,5 @@ CARTRIDGE dqf.guitar_waveguide (
       ASSERT(badHex);
     }
   }
-  SEAL LEN:48569 | BLK:256 | CRC16:0x649B | F257:109 | F65537:15035 | ECC62:9RP36P5R0DZ5Cs45wV2NW2I89F50UuGNlFBnCLF6bs2zE7vCAqC70n8RyETi5gM2B88RDGlGFRxEzSD7M9QS8eMGBt7YlGQ19fF7Dw8s76V88eP5iyD91FjyFG5Blo3Xe5Xj0DP7ISAh41xbCnXGE04CJA6m5itBDB01K3Cr2Ei22864e9Wt9ewA8l9PO4TZGMCGAp16Z6F30K99QJ8y5CTN19FEz3C8J9uBEvUDPMCml54FEUP1afEYb5AN1ki8Vn0XL1GF7is5am77S4FCDrW79E1oh4Ej0XU4Lp9xdC7T6Tt8qi0ed2zx0wF4qeDqEA773OMAxfEyv50X1Qo4ygG257xIFIa1LA4Tq2xY4UjDqxAy50Pu9r40nkAP5GMs6Bg9BJ3VRElZ336A8RCYQAdPCcy916FnTDuZ9Mt6aN6ZyFikG6G8TjA3V8QhGlG4OV4BwBsS77PFTF1509FY9jw83dEkN9Ag3cGFew3FW7T28UE2ns4BJEma9CgC7bF8i42tDAM3wA3Jo1lGCFa6Hi8SC8NhAH75oIFAR6vZEWZ4LbFDo1r6C9F8bR
+  SEAL LEN:49781 | BLK:256 | CRC16:0x4883 | F257:194 | F65537:51074 | ECC62:9RP36PEjI53l4bt7aa8qyCMH1Ol4so0mFAiPF8u4Hz9afCwo773Gl6GLoDWL9KFFEy6zxGWsDy7Elo0Yu6aLEqQ3e9D7GCcJC7j22W2aPCAO6os8tY5zN9L3AwM82x8ooCCy2Cc2tH0pH9CHF0R7WxAuIDUGBjO3Xj2DF1OY7CE5LM34zFxrAiW7wICZT4rF9NNDXR3zT1OaFZ0Gs3CS09L1BgMGcMAPHGoq5D07Q5Cg3AJ85RPBFSAgBDiM0EZ4dI5Pz4EgAvcFjU8IvFfl08zBjt3gLBO26an1xUEll0MF1Y6CS8GDxEaiAmYAk76pLGCB7al9KrEot0838HY10X6SI7d42Z615fEQs6iY3zJCO5979Gw44iH1y97is152CvFFye55PAvsBlW4oa5qoCOh3p20gR38Z8sQBa1FR07oG3NYGFIFg57mR8wh4Nu8M80530VZ3wB0dTDLc7dhBHG3Mn34QDSsCqU9ir7jk4ewAP79fS6tk4yOBzE9B3A8PFPLFCu9Bv6wDAspBJb0QFBc3DmL7MV80UD9g5qv9pvC3a13T46Y8yBDvKGf12cn4sK8vj92e
 }

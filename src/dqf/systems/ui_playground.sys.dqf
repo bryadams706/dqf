@@ -1,0 +1,51 @@
+-- ============================================================================
+-- src/dqf/systems/ui_playground.sys.dqf — Multi-Brick System Topology Manifest
+-- Studio Rack: app.ui_playground (CSS Token Tuner, Q64/ECC Bench & UI Sockets)
+-- Verifies u24_pcm_rail [L01] 10,000 bps cue/widget headroom, series UI/audio
+-- keyways, parallel widget cadence alignment, & 1,000-tick duplexOrbit loop.
+-- ============================================================================
+
+SYSTEM sys.ui_playground (
+  appId: "app.ui_playground",
+  page: "src/dqf/pages/ui_playground.page.dqf",
+  rosetta: ["KERNEL", "L01", "L12_EXT_4BAND", "S20", "S23", "S25", "S27", "S38"]
+) {
+  doc {
+    summary: "4-tab Zero-Float CSS Token Tuner, Q64/ECC Widget Bench, 390/768/1380 px Stage Auditor & Isolated Hot-Swap Socket system."
+  }
+
+  BUS_BUDGET ui_cue_and_scope_bus (rail: "u24_pcm_rail", mode: "L01_UNITY_SUM") {
+    tapsBps: [5858, 2426, 1005, 711],
+    sources: [
+      { port: "dqf.sfx_cartridge", peakAbs: 8388607, weightBps: 5858 },
+      { port: "dqf.ambient_loop", peakAbs: 8388607, weightBps: 2426 },
+      { port: "dqf.ui_q64_trig", peakAbs: 8388607, weightBps: 1005 },
+      { port: "dqf.feedback_seal", peakAbs: 8388607, weightBps: 711 }
+    ],
+    jointRegulation: { port: "host.pcm_int24", maxJointPeak: 8388607 }
+  }
+
+  SERIES_CHAIN ui_trig_to_lens_chain (rail: "u16_rail", forbidRoles: ["bus_comp", "master_limiter"]) [
+    { id: "q64_math", port: "dqf.ui_math_q64", role: "rotor_core", inPin: "angle_u8", outPin: "angle_u8" },
+    { id: "q64_ui_edge", port: "dqf.ui_q64_trig", role: "ui_projector", inPin: "angle_u8", outPin: "angle_u8" }
+  ];
+
+  PARALLEL_RECOMBINE ui_widget_cadence (recombineAt: "dqf.ui_q64_trig") [
+    { branch: "orbit_viewport_q64", port: "dqf.ui_math_q64", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 8 },
+    { branch: "lens_delta_store", port: "ui.lens", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 8 },
+    { branch: "preload_gauge_s20", port: "dqf.s20_damper", latticeNum: 8, latticeDen: 1, allpassDelayTicks: 1 }
+  ];
+
+  DUPLEX_ORBIT_PROOF ui_q24_spring_preload {
+    plant: "dqf.osc_rotor",
+    damper: "dqf.s20_damper",
+    ticks: 1000,
+    maxAmp: 10,
+    feedbackDiv: 64,
+    ceilingBps: 4142,
+    seedDc: [0, 0],
+    seedAmp: 6
+  }
+
+  SEAL LEN:2282 | BLK:256 | CRC16:0xB430 | F257:0 | F65537:3054 | ECC62:BmjABP4NqBZi56k26XAemAUNEfF
+}

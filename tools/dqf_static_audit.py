@@ -747,14 +747,23 @@ def audit_file(
         elif path.parent.name == "src":
             repo_root = pathlib.Path(__file__).resolve().parent.parent
             cand_cart = repo_root / "src" / "dqf" / (path.stem + ".cart.dqf")
+            cand_kern = repo_root / "src" / "dqf" / (path.stem + ".kernel.dqf")
+            cand_edge = repo_root / "src" / "dqf" / "edges" / (path.stem + ".edge.dqf")
+            backing_dqf: pathlib.Path | None = None
             if cand_cart.is_file():
+                backing_dqf = cand_cart
+            elif cand_kern.is_file():
+                backing_dqf = cand_kern
+            elif cand_edge.is_file() and 'out: "src/' in cand_edge.read_text(encoding="utf-8")[:512]:
+                backing_dqf = cand_edge
+            if backing_dqf is not None:
                 js_v.append(
                     AuditViolation(
                         filepath=label,
                         line_no=1,
                         rule_id="DIRECT_GENERATED_JS_EDIT",
-                        token=cand_cart.relative_to(repo_root).as_posix(),
-                        line_excerpt="Missing /* @dqf-generated-from ... */ header on .cart.dqf-backed src/*.js target",
+                        token=backing_dqf.relative_to(repo_root).as_posix(),
+                        line_excerpt="Missing /* @dqf-generated-from ... */ header on .dqf-compiled src/*.js target",
                     )
                 )
         return js_v

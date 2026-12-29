@@ -167,6 +167,8 @@ CARTRIDGE dqf.sieve_kitter (
     }
   }
 
+  ^ incline SB1_SCRATCH3 : i32Table = [0, 0, 0];
+
   > gradient stepSieveSplitFwd (inParam: "frameIn", schema: "SIEVE_SPLIT_IN_SCHEMA", tag: "SIEVE_SPLIT_IN", role: "reversible_fwd", export: true) {
     = MESH {
       LET evenIn = COPY_INT_VEC(frameIn.evenBin);
@@ -183,9 +185,12 @@ CARTRIDGE dqf.sieve_kitter (
       LET amp = itemToParityAmp20(itemVal);
     }
     + TORQUE {
-      LET chNext = STEP_CHAMBER_FWD(conveyor, [frameIn.dcA, frameIn.dcB, amp]);
-      LET nextA = chNext[0];
-      LET nextB = chNext[1];
+      SET SB1_SCRATCH3[0] = frameIn.dcA;
+      SET SB1_SCRATCH3[1] = frameIn.dcB;
+      SET SB1_SCRATCH3[2] = amp;
+      CALL CHAMBER_BLOCK_FWD(conveyor, SB1_SCRATCH3, SB1_SCRATCH3, 1);
+      LET nextA = SB1_SCRATCH3[0];
+      LET nextB = SB1_SCRATCH3[1];
     }
     $ becklin {
       LET evictedAmp = 0;
@@ -213,9 +218,12 @@ CARTRIDGE dqf.sieve_kitter (
             }
             SET oldestU = itemToParityAmp20(eTmp.pop());
           }
-          LET pStep = STEP_CHAMBER_REV(conveyor, [curA, curB, oldestU]);
-          SET curA = pStep[0];
-          SET curB = pStep[1];
+          SET SB1_SCRATCH3[0] = curA;
+          SET SB1_SCRATCH3[1] = curB;
+          SET SB1_SCRATCH3[2] = oldestU;
+          CALL CHAMBER_BLOCK_REV(conveyor, SB1_SCRATCH3, SB1_SCRATCH3, 1);
+          SET curA = SB1_SCRATCH3[0];
+          SET curB = SB1_SCRATCH3[1];
         }
         IF (validWindow && curA == 0 && curB == 0 && oldestU > 0) {
           SET evictedAmp = oldestU;
@@ -275,11 +283,14 @@ CARTRIDGE dqf.sieve_kitter (
     }
     + TORQUE {
       LET amp = itemToParityAmp20(itemVal);
-      LET chPrev = STEP_CHAMBER_REV(conveyor, [workA, workB, amp]);
+      SET SB1_SCRATCH3[0] = workA;
+      SET SB1_SCRATCH3[1] = workB;
+      SET SB1_SCRATCH3[2] = amp;
+      CALL CHAMBER_BLOCK_REV(conveyor, SB1_SCRATCH3, SB1_SCRATCH3, 1);
       RETURN {
         frameTag: "SIEVE_SPLIT_IN",
-        dcA: chPrev[0],
-        dcB: chPrev[1],
+        dcA: SB1_SCRATCH3[0],
+        dcB: SB1_SCRATCH3[1],
         itemVal: CLEAN_ZERO(itemVal),
         evenBin: evenPrev,
         oddBin: oddPrev
@@ -310,9 +321,12 @@ CARTRIDGE dqf.sieve_kitter (
           } ELSE {
             CALL evenBin.push(v);
           }
-          LET chOut = STEP_CHAMBER_FWD(conveyor, [dcA, dcB, itemToParityAmp20(v)]);
-          SET dcA = chOut[0];
-          SET dcB = chOut[1];
+          SET SB1_SCRATCH3[0] = dcA;
+          SET SB1_SCRATCH3[1] = dcB;
+          SET SB1_SCRATCH3[2] = itemToParityAmp20(v);
+          CALL CHAMBER_BLOCK_FWD(conveyor, SB1_SCRATCH3, SB1_SCRATCH3, 1);
+          SET dcA = SB1_SCRATCH3[0];
+          SET dcB = SB1_SCRATCH3[1];
           LET pBps = computeLine4PreloadBps(dcA, dcB);
           IF (pBps > peakPreloadBps) {
             SET peakPreloadBps = pBps;
@@ -379,9 +393,12 @@ CARTRIDGE dqf.sieve_kitter (
             SET val = evenStack.pop();
           }
           SET out[pos] = CLEAN_ZERO(val);
-          LET prevCh = STEP_CHAMBER_REV(conveyor, [dcA, dcB, itemToParityAmp20(val)]);
-          SET dcA = prevCh[0];
-          SET dcB = prevCh[1];
+          SET SB1_SCRATCH3[0] = dcA;
+          SET SB1_SCRATCH3[1] = dcB;
+          SET SB1_SCRATCH3[2] = itemToParityAmp20(val);
+          CALL CHAMBER_BLOCK_REV(conveyor, SB1_SCRATCH3, SB1_SCRATCH3, 1);
+          SET dcA = SB1_SCRATCH3[0];
+          SET dcB = SB1_SCRATCH3[1];
         }
         IF (dcA != 0 || dcB != 0) {
           RAISE_RANGE("dqf.sieve_kitter.rejoinStreamZeroMask: S38 window did not ground to #@(0,0).");
@@ -831,5 +848,5 @@ CARTRIDGE dqf.sieve_kitter (
       ASSERT (runConfiguredSieve(SB1_PRESETS[0].spec, { items: [20, 20, 20, 20, 20, 20, 20, 20] }).autoRecirculated == 1);
     }
   }
-  SEAL LEN:33617 | BLK:256 | CRC16:0x624E | F257:88 | F65537:10943 | ECC62:9hu1kR5OHG3oD0P9z87M3GkNFVE7Wu3ILBWwBP6FyhC3PEDa9CKFOPE8J0Pk8Bb6D377RBoPB5S159GyS6qn8D798nAwe22T9Ya2JF4RkA0s6jT5srAkM1Zm8T03fN0vN5JW6OU68c5LKBTq8K7DYP0nz3AH7DUAmG9pv21v9ZdGqn35J8nZ6ac9EI7eqCgKEXD0K6Fp3Gx7ELQ0t2ApX6VJ2mj2XtBo340CFrG0re61Q22o3QgB0o3ffDuO6ec5Fc8D9Brt7tP3qB0Eo2Z52T33Yp5nM5Jk6V17L9AKsFiV3UZBAOGttFGDD5M4KtDCICOXC2O1tN4Pr6222UN21D89t0mB1WWERc0In4QG6LI43n9rE7uFA1lCnJDWC4RoG0H8IJ9Ft4Nr
+  SEAL LEN:34299 | BLK:256 | CRC16:0x8881 | F257:250 | F65537:23850 | ECC62:9hu1kR5OHG3oD0P9z87M3GkNFVE7Wu3ILBWwBP6FyhC3PEDa9CKFOPE8J0Pk8Bb6D377RBoPB5S159GyS6qn8D798nAwe22T9Z8FX30CR5kNBqK3su6erDKMB8rFmcEz19xM3aR5kcEhWBDR1VD34FBvrEkJAN6BYZ4bDD1k64HAdzB7d30I0zw1BA6cw2HK6jh7HC5fABRE3cU37oC6y7rJDeJ0ggFT9E7r1cuFVF5zcD7u65iDTq5zqBcb2BFDMx7AS4Cj7gzBMlBA5AR4EdI20K5hE6cd02q81i8whEXZ1agGth3NnDhQABQByk7Th822A1JGArAj1C9oGA5EDNEhhE7N2fCFJtGtn33tGYC3kb09wEiWBUR3bK92ZDuB2yA8PAFE54NJH09AL4
 }

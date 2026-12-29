@@ -1,0 +1,17 @@
+# Tier-3 Enclosing b3 Chamber: RA1 Dual-Mic 4x12 Stereo Mid/Side Block Chamber (R = 54794158)
+BASE dqf.base.ra1_cab_chamber
+  MOUNT_BASE    dqf.ref_amp
+  RAIL          u27_mul_rail
+  POLARITY      +1
+  ROSETTA       S38
+  DATUM         (54794158, 54794158)
+  LATTICE       1 : 1
+
+  BULKHEAD_IN   mic_in  | Wl: u27, Wr: u27 | POLARITY +1
+  BULKHEAD_OUT  mic_out | Wmid: u27, Wside: u27 | POLARITY +1
+
+  REF_ORBIT     bfly = "../orbits/butterfly_sum.orbit.dqf"
+
+  CLAMP_CHAIN   SELF.mic_in -> bfly -> SELF.mic_out
+  SEAL LEN:516 | BLK:256 | CRC16:0xB5D2 | F257:117 | F65537:15675 | ECC62:FigB45El0
+END

@@ -66,11 +66,64 @@
     }
 
     function utf8EncodeV3(s) {
-      return new TextEncoder().encode(String(s === undefined || s === null ? "" : s));
+      var str = String(s === undefined || s === null ? "" : s);
+      if (typeof TextEncoder !== "undefined") { return new TextEncoder().encode(str); }
+      var bytes = [];
+      for (var i = 0; i < str.length; i++) {
+        var c = str.charCodeAt(i);
+        if (c < 128) { bytes.push(c); }
+        else if (c < 2048) { bytes.push(192 | (c >>> 6), 128 | (c & 63)); }
+        else if (c >= 55296 && c <= 56319 && i + 1 < str.length) {
+          var c2 = str.charCodeAt(i + 1);
+          if (c2 >= 56320 && c2 <= 57343) {
+            var cp = 65536 + ((c - 55296) << 10) + (c2 - 56320);
+            bytes.push(240 | (cp >>> 18), 128 | ((cp >>> 12) & 63), 128 | ((cp >>> 6) & 63), 128 | (cp & 63));
+            i++;
+          } else { bytes.push(239, 191, 189); }
+        } else if (c >= 56320 && c <= 57343) { bytes.push(239, 191, 189); }
+        else { bytes.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63)); }
+      }
+      return new Uint8Array(bytes);
     }
-
     function utf8DecodeV3(u8, strict) {
-      return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
+      if (typeof TextDecoder !== "undefined") {
+        return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
+      }
+      var out = "";
+      var len = u8 ? u8.length : 0;
+      var i = 0;
+      while (i < len) {
+        var b0 = u8[i] & 255;
+        if (b0 < 128) { out += String.fromCharCode(b0); i++; }
+        else if (b0 >= 194 && b0 <= 223) {
+          if (i + 1 >= len || (u8[i + 1] & 192) !== 128) {
+            if (strict) throw new TypeError("Invalid 2-byte UTF-8 sequence.");
+            out += "\uFFFD"; i++;
+          } else { out += String.fromCharCode(((b0 & 31) << 6) | (u8[i + 1] & 63)); i += 2; }
+        } else if (b0 >= 224 && b0 <= 239) {
+          var b1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
+          var b2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
+          if (i + 2 >= len || (b1 & 192) !== 128 || (b2 & 192) !== 128 || (b0 === 224 && b1 < 160) || (b0 === 237 && b1 >= 160)) {
+            if (strict) throw new TypeError("Invalid 3-byte UTF-8 sequence.");
+            out += "\uFFFD"; i++;
+          } else { out += String.fromCharCode(((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)); i += 3; }
+        } else if (b0 >= 240 && b0 <= 244) {
+          var q1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
+          var q2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
+          var q3 = i + 3 < len ? (u8[i + 3] & 255) : 0;
+          if (i + 3 >= len || (q1 & 192) !== 128 || (q2 & 192) !== 128 || (q3 & 192) !== 128 || (b0 === 240 && q1 < 144) || (b0 === 244 && q1 >= 144)) {
+            if (strict) throw new TypeError("Invalid 4-byte UTF-8 sequence.");
+            out += "\uFFFD"; i++;
+          } else {
+            var cp4 = (((b0 & 7) << 18) | ((q1 & 63) << 12) | ((q2 & 63) << 6) | (q3 & 63)) - 65536;
+            out += String.fromCharCode(55296 + (cp4 >>> 10), 56320 + (cp4 & 1023)); i += 4;
+          }
+        } else {
+          if (strict) throw new TypeError("Invalid UTF-8 lead byte.");
+          out += "\uFFFD"; i++;
+        }
+      }
+      return out;
     }
 
     (function registerCartridgeScope_0() {
@@ -155,122 +208,204 @@
             bus[inOff + 2] = _i2;
             return true;
           }
+          function latchTailFuseFwd_s27_bus(ch, fromStage) {
+            var bus = ch.bus;
+            ch.tripped = 1;
+            if (fromStage <= 1) { for (var k = 0; k < 3; k++) bus[3 + k] = 4294967295; }
+          }
+      
+          function latchHeadFuseRev_s27_bus(ch, fromStage) {
+            var bus = ch.bus;
+            ch.tripped = 1;
+            if (fromStage >= 0) { for (var k = 0; k < 3; k++) bus[0 + k] = 4294967295; }
+          }
+      
+          function stepBusFwd_s27_bus(ch, unsignedIn) {
+            var bus = ch.bus;
+            if (!Array.isArray(unsignedIn) || unsignedIn.length !== 3) {
+              throw new RangeError("dqf.osc_rotor.s27_bus.stepBusFwd: expected 3-wire array on u27_mul_rail.");
+            }
+            for (var i = 0; i < 3; i++) {
+              var v = assertSafeNonNegZeroInt(unsignedIn[i], "dqf.osc_rotor.s27_bus.in[" + i + "]");
+              if (v < 0 || v > 109588316) {
+                latchTailFuseFwd_s27_bus(ch, 1);
+                throw new RangeError("dqf.osc_rotor.s27_bus: BULKHEAD_IN clamp rejected wire " + v + " outside [0..109588316].");
+              }
+              bus[i] = v;
+            }
+            ch.tripped = 0;
+            if (!orbFwd_s27_bus_0_shear(bus, 0, 3)) {
+              latchTailFuseFwd_s27_bus(ch, 1);
+              throw new RangeError("dqf.osc_rotor.s27_bus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage shear (OP_FWD).");
+            }
+            return [bus[3], bus[4], bus[5]];
+          }
+      
+          function stepBusRev_s27_bus(ch, unsignedOut) {
+            var bus = ch.bus;
+            if (!Array.isArray(unsignedOut) || unsignedOut.length !== 3) {
+              throw new RangeError("dqf.osc_rotor.s27_bus.stepBusRev: expected 3-wire array on u27_mul_rail.");
+            }
+            for (var i = 0; i < 3; i++) {
+              var v = assertSafeNonNegZeroInt(unsignedOut[i], "dqf.osc_rotor.s27_bus.out[" + i + "]");
+              if (v < 0 || v > 109588316) {
+                latchHeadFuseRev_s27_bus(ch, 0);
+                throw new RangeError("dqf.osc_rotor.s27_bus: BULKHEAD_OUT clamp rejected wire " + v + " outside [0..109588316].");
+              }
+              bus[3 + i] = v;
+            }
+            ch.tripped = 0;
+            if (!orbRev_s27_bus_0_shear(bus, 3, 0)) {
+              latchHeadFuseRev_s27_bus(ch, 0);
+              throw new RangeError("dqf.osc_rotor.s27_bus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage shear (OP_REV).");
+            }
+            return [bus[0], bus[1], bus[2]];
+          }
+      
+          function stepSignedFwd_s27_bus(ch, signedIn) {
+            if (!Array.isArray(signedIn) || signedIn.length !== 3) {
+              throw new RangeError("dqf.osc_rotor.s27_bus.stepSignedFwd: expected 3-element signed vector.");
+            }
+            var uIn = [];
+            for (var i = 0; i < 3; i++) {
+              var s = assertSafeNonNegZeroInt(signedIn[i], "dqf.osc_rotor.s27_bus.signedIn[" + i + "]");
+              if (s < -54794158 || s > 54794158) {
+                latchTailFuseFwd_s27_bus(ch, 1);
+                throw new RangeError("dqf.osc_rotor.s27_bus: signed input " + s + " exceeds u27_mul_rail +-R (54794158).");
+              }
+              uIn.push(s + 54794158);
+            }
+            var uOut = stepBusFwd_s27_bus(ch, uIn);
+            var sOut = [];
+            for (var j = 0; j < 3; j++) sOut.push(cleanZero(uOut[j] - 54794158));
+            return sOut;
+          }
+      
+          function stepSignedRev_s27_bus(ch, signedOut) {
+            if (!Array.isArray(signedOut) || signedOut.length !== 3) {
+              throw new RangeError("dqf.osc_rotor.s27_bus.stepSignedRev: expected 3-element signed vector.");
+            }
+            var uOut = [];
+            for (var i = 0; i < 3; i++) {
+              var s = assertSafeNonNegZeroInt(signedOut[i], "dqf.osc_rotor.s27_bus.signedOut[" + i + "]");
+              if (s < -54794158 || s > 54794158) {
+                latchHeadFuseRev_s27_bus(ch, 0);
+                throw new RangeError("dqf.osc_rotor.s27_bus: signed output " + s + " exceeds u27_mul_rail +-R (54794158).");
+              }
+              uOut.push(s + 54794158);
+            }
+            var uIn = stepBusRev_s27_bus(ch, uOut);
+            var sIn = [];
+            for (var j = 0; j < 3; j++) sIn.push(cleanZero(uIn[j] - 54794158));
+            return sIn;
+          }
+      
+          function stepBlockFwd_s27_bus(ch, inBuf, outBuf, nFrames) {
+            var bus = ch.bus;
+            var nf = assertSafeNonNegZeroInt(nFrames, "dqf.osc_rotor.s27_bus.stepBlockFwd.nFrames");
+            if (!(inBuf instanceof Int32Array) || !(outBuf instanceof Int32Array)) {
+              throw new TypeError("dqf.osc_rotor.s27_bus.stepBlockFwd: expected Int32Array inBuf and outBuf.");
+            }
+            if (nf < 0 || inBuf.length < nf * 3 || outBuf.length < nf * 3) {
+              throw new RangeError("dqf.osc_rotor.s27_bus.stepBlockFwd: buffer length underflow for " + nf + " frame(s).");
+            }
+            if (inBuf === outBuf && 3 !== 3 && nf > 1) {
+              throw new RangeError("dqf.osc_rotor.s27_bus.stepBlockFwd: in-place aliasing requires matching in/out arity (3 !== 3).");
+            }
+            var totIn = nf * 3;
+            for (var vi = 0; vi < totIn; vi++) {
+              var sv = inBuf[vi];
+              if (sv < -54794158 || sv > 54794158) {
+                latchTailFuseFwd_s27_bus(ch, 1);
+                throw new RangeError("dqf.osc_rotor.s27_bus.stepBlockFwd: signed sample " + sv + " exceeds u27_mul_rail +-R (54794158).");
+              }
+            }
+            ch.tripped = 0;
+            for (var f = 0; f < nf; f++) {
+              var bIn = f * 3;
+              for (var i = 0; i < 3; i++) bus[i] = inBuf[bIn + i] + 54794158;
+              if (!orbFwd_s27_bus_0_shear(bus, 0, 3)) {
+                latchTailFuseFwd_s27_bus(ch, 1);
+                throw new RangeError("dqf.osc_rotor.s27_bus.stepBlockFwd: [!] BREAKER fuse tripped at stage shear (frame " + f + ").");
+              }
+              var bOut = f * 3;
+              for (var j = 0; j < 3; j++) outBuf[bOut + j] = cleanZero(bus[3 + j] - 54794158);
+            }
+            return nf;
+          }
+      
+          function stepBlockRev_s27_bus(ch, outBuf, inBuf, nFrames) {
+            var bus = ch.bus;
+            var nf = assertSafeNonNegZeroInt(nFrames, "dqf.osc_rotor.s27_bus.stepBlockRev.nFrames");
+            if (!(outBuf instanceof Int32Array) || !(inBuf instanceof Int32Array)) {
+              throw new TypeError("dqf.osc_rotor.s27_bus.stepBlockRev: expected Int32Array outBuf and inBuf.");
+            }
+            if (nf < 0 || outBuf.length < nf * 3 || inBuf.length < nf * 3) {
+              throw new RangeError("dqf.osc_rotor.s27_bus.stepBlockRev: buffer length underflow for " + nf + " frame(s).");
+            }
+            if (outBuf === inBuf && 3 !== 3 && nf > 1) {
+              throw new RangeError("dqf.osc_rotor.s27_bus.stepBlockRev: in-place aliasing requires matching in/out arity (3 !== 3).");
+            }
+            var totOut = nf * 3;
+            for (var vi = 0; vi < totOut; vi++) {
+              var sv = outBuf[vi];
+              if (sv < -54794158 || sv > 54794158) {
+                latchHeadFuseRev_s27_bus(ch, 0);
+                throw new RangeError("dqf.osc_rotor.s27_bus.stepBlockRev: signed sample " + sv + " exceeds u27_mul_rail +-R (54794158).");
+              }
+            }
+            ch.tripped = 0;
+            for (var f = nf - 1; f >= 0; f--) {
+              var bOut = f * 3;
+              for (var i = 0; i < 3; i++) bus[3 + i] = outBuf[bOut + i] + 54794158;
+              if (!orbRev_s27_bus_0_shear(bus, 3, 0)) {
+                latchHeadFuseRev_s27_bus(ch, 0);
+                throw new RangeError("dqf.osc_rotor.s27_bus.stepBlockRev: [!] BREAKER fuse tripped at stage shear (frame " + f + ").");
+              }
+              var bIn = f * 3;
+              for (var j = 0; j < 3; j++) inBuf[bIn + j] = cleanZero(bus[j] - 54794158);
+            }
+            return nf;
+          }
+      
+          function inspectBus_s27_bus(ch) {
+            var bus = ch.bus;
+            return {
+              chamberId: "dqf.base.rotor_s27_chamber",
+              rail: "u27_mul_rail",
+              railR: 54794158,
+              railMax: 109588316,
+              railFuse: 4294967295,
+              tripped: ch.tripped,
+              stages: [
+                  { stage: "IN", raw: [bus[0], bus[1], bus[2]], delta: [(bus[0] === 4294967295 ? "BREAKER" : cleanZero(bus[0] - 54794158)), (bus[1] === 4294967295 ? "BREAKER" : cleanZero(bus[1] - 54794158)), (bus[2] === 4294967295 ? "BREAKER" : cleanZero(bus[2] - 54794158))] },
+            { stage: "shear", raw: [bus[3], bus[4], bus[5]], delta: [(bus[3] === 4294967295 ? "BREAKER" : cleanZero(bus[3] - 54794158)), (bus[4] === 4294967295 ? "BREAKER" : cleanZero(bus[4] - 54794158)), (bus[5] === 4294967295 ? "BREAKER" : cleanZero(bus[5] - 54794158))] }
+              ]
+            };
+          }
+      
           function createChamber_s27_bus() {
             var bus = new Uint32Array(6);
             for (var bi = 0; bi < 6; bi++) bus[bi] = 54794158;
-            var lastTripped = 0;
-      
-            function latchTailFuseFwd(fromStage) {
-              lastTripped = 1;
-              if (fromStage <= 1) { for (var k = 0; k < 3; k++) bus[3 + k] = 4294967295; }
-            }
-      
-            function latchHeadFuseRev(fromStage) {
-              lastTripped = 1;
-              if (fromStage >= 0) { for (var k = 0; k < 3; k++) bus[0 + k] = 4294967295; }
-            }
-      
-            function stepBusFwd(unsignedIn) {
-              if (!Array.isArray(unsignedIn) || unsignedIn.length !== 3) {
-                throw new RangeError("dqf.osc_rotor.s27_bus.stepBusFwd: expected 3-wire array on u27_mul_rail.");
-              }
-              for (var i = 0; i < 3; i++) {
-                var v = assertSafeNonNegZeroInt(unsignedIn[i], "dqf.osc_rotor.s27_bus.in[" + i + "]");
-                if (v < 0 || v > 109588316) {
-                  latchTailFuseFwd(1);
-                  throw new RangeError("dqf.osc_rotor.s27_bus: BULKHEAD_IN clamp rejected wire " + v + " outside [0..109588316].");
-                }
-                bus[i] = v;
-              }
-              lastTripped = 0;
-              if (!orbFwd_s27_bus_0_shear(bus, 0, 3)) {
-                latchTailFuseFwd(1);
-                throw new RangeError("dqf.osc_rotor.s27_bus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage shear (OP_FWD).");
-              }
-              return [bus[3], bus[4], bus[5]];
-            }
-      
-            function stepBusRev(unsignedOut) {
-              if (!Array.isArray(unsignedOut) || unsignedOut.length !== 3) {
-                throw new RangeError("dqf.osc_rotor.s27_bus.stepBusRev: expected 3-wire array on u27_mul_rail.");
-              }
-              for (var i = 0; i < 3; i++) {
-                var v = assertSafeNonNegZeroInt(unsignedOut[i], "dqf.osc_rotor.s27_bus.out[" + i + "]");
-                if (v < 0 || v > 109588316) {
-                  latchHeadFuseRev(0);
-                  throw new RangeError("dqf.osc_rotor.s27_bus: BULKHEAD_OUT clamp rejected wire " + v + " outside [0..109588316].");
-                }
-                bus[3 + i] = v;
-              }
-              lastTripped = 0;
-              if (!orbRev_s27_bus_0_shear(bus, 3, 0)) {
-                latchHeadFuseRev(0);
-                throw new RangeError("dqf.osc_rotor.s27_bus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage shear (OP_REV).");
-              }
-              return [bus[0], bus[1], bus[2]];
-            }
-      
-            function stepSignedFwd(signedIn) {
-              if (!Array.isArray(signedIn) || signedIn.length !== 3) {
-                throw new RangeError("dqf.osc_rotor.s27_bus.stepSignedFwd: expected 3-element signed vector.");
-              }
-              var uIn = [];
-              for (var i = 0; i < 3; i++) {
-                var s = assertSafeNonNegZeroInt(signedIn[i], "dqf.osc_rotor.s27_bus.signedIn[" + i + "]");
-                if (s < -54794158 || s > 54794158) {
-                  latchTailFuseFwd(1);
-                  throw new RangeError("dqf.osc_rotor.s27_bus: signed input " + s + " exceeds u27_mul_rail +-R (54794158).");
-                }
-                uIn.push(s + 54794158);
-              }
-              var uOut = stepBusFwd(uIn);
-              var sOut = [];
-              for (var j = 0; j < 3; j++) sOut.push(cleanZero(uOut[j] - 54794158));
-              return sOut;
-            }
-      
-            function stepSignedRev(signedOut) {
-              if (!Array.isArray(signedOut) || signedOut.length !== 3) {
-                throw new RangeError("dqf.osc_rotor.s27_bus.stepSignedRev: expected 3-element signed vector.");
-              }
-              var uOut = [];
-              for (var i = 0; i < 3; i++) {
-                var s = assertSafeNonNegZeroInt(signedOut[i], "dqf.osc_rotor.s27_bus.signedOut[" + i + "]");
-                if (s < -54794158 || s > 54794158) {
-                  latchHeadFuseRev(0);
-                  throw new RangeError("dqf.osc_rotor.s27_bus: signed output " + s + " exceeds u27_mul_rail +-R (54794158).");
-                }
-                uOut.push(s + 54794158);
-              }
-              var uIn = stepBusRev(uOut);
-              var sIn = [];
-              for (var j = 0; j < 3; j++) sIn.push(cleanZero(uIn[j] - 54794158));
-              return sIn;
-            }
-      
-            function inspectBus() {
-              return {
-                chamberId: "dqf.base.rotor_s27_chamber",
-                rail: "u27_mul_rail",
-                railR: 54794158,
-                railMax: 109588316,
-                railFuse: 4294967295,
-                tripped: lastTripped,
-                stages: [
-                  { stage: "IN", raw: [bus[0], bus[1], bus[2]], delta: [(bus[0] === 4294967295 ? "BREAKER" : cleanZero(bus[0] - 54794158)), (bus[1] === 4294967295 ? "BREAKER" : cleanZero(bus[1] - 54794158)), (bus[2] === 4294967295 ? "BREAKER" : cleanZero(bus[2] - 54794158))] },
-            { stage: "shear", raw: [bus[3], bus[4], bus[5]], delta: [(bus[3] === 4294967295 ? "BREAKER" : cleanZero(bus[3] - 54794158)), (bus[4] === 4294967295 ? "BREAKER" : cleanZero(bus[4] - 54794158)), (bus[5] === 4294967295 ? "BREAKER" : cleanZero(bus[5] - 54794158))] }
-                ]
-              };
-            }
-      
             return {
-              stepBusFwd: stepBusFwd,
-              stepBusRev: stepBusRev,
-              stepSignedFwd: stepSignedFwd,
-              stepSignedRev: stepSignedRev,
-              inspectBus: inspectBus
+              bus: bus,
+              tripped: 0,
+              stepBusFwd: pubStepBusFwd_s27_bus,
+              stepBusRev: pubStepBusRev_s27_bus,
+              stepSignedFwd: pubStepSignedFwd_s27_bus,
+              stepSignedRev: pubStepSignedRev_s27_bus,
+              stepBlockFwd: pubStepBlockFwd_s27_bus,
+              stepBlockRev: pubStepBlockRev_s27_bus,
+              inspectBus: pubInspectBus_s27_bus
             };
           }
+          function pubStepBusFwd_s27_bus(uIn) { return stepBusFwd_s27_bus(chamber_s27_bus, uIn); }
+          function pubStepBusRev_s27_bus(uOut) { return stepBusRev_s27_bus(chamber_s27_bus, uOut); }
+          function pubStepSignedFwd_s27_bus(sIn) { return stepSignedFwd_s27_bus(chamber_s27_bus, sIn); }
+          function pubStepSignedRev_s27_bus(sOut) { return stepSignedRev_s27_bus(chamber_s27_bus, sOut); }
+          function pubStepBlockFwd_s27_bus(inB, outB, nf) { return stepBlockFwd_s27_bus(chamber_s27_bus, inB, outB, nf); }
+          function pubStepBlockRev_s27_bus(outB, inB, nf) { return stepBlockRev_s27_bus(chamber_s27_bus, outB, inB, nf); }
+          function pubInspectBus_s27_bus() { return inspectBus_s27_bus(chamber_s27_bus); }
           var chamber_s27_bus = createChamber_s27_bus();
           var z2Port = ports["z2.p0_quadrature"];
           var ONE_Q24 = 16777216;
@@ -279,15 +414,16 @@
           var Q26_BOOT = 67108864;
           var HALF_Q26 = 33554432;
           var ROTOR_CHAMBER_SAFE = 18000000;
+          var ROTOR_SCRATCH3 = new Int32Array([0, 0, 0]);
           var DYAD_STATE = {"ready": 0, "cos26": [], "sin26": []};
           var SCHEMA_ROTOR_RATIO_CMD = {"ratioNum": {"kind": "int", "min": 1, "max": 67108863, "required": true}, "ratioDen": {"kind": "int", "min": 3, "max": 134217726, "required": true}};
           var SCHEMA_ROTOR_STATE = {"wQ24": {"kind": "int", "min": 4, "max": 33554176, "required": true}, "x0Q24": {"kind": "int", "min": 1048576, "max": 16777216, "required": true}, "x": {"kind": "int", "min": -67108864, "max": 67108864, "required": true}, "y": {"kind": "int", "min": -67108864, "max": 67108864, "required": true}, "sinQ24": {"kind": "int", "min": -67108864, "max": 67108864}, "cosQ24": {"kind": "int", "min": -16777216, "max": 16777216}};
           function floorDivPow2(num, scalePow2) {
-            /* @dqf:L65 [% LEVER] */
+            /* @dqf:L66 [% LEVER] */
             return floorDivPow2V3(num, scalePow2);
           }
           function gcdPosInt(aIn, bIn) {
-            /* @dqf:L71 [= MESH] */
+            /* @dqf:L72 [= MESH] */
             var a = Math.abs(cleanZero(Math.trunc((aIn || 0))));
             var b = Math.abs(cleanZero(Math.trunc((bIn || 0))));
             var _wbCap_1 = 128, _wbCnt_1 = 0;
@@ -300,7 +436,7 @@
             return ((a > 0) ? a : 1);
           }
           function ensureS36HalfAngles(dummy) {
-            /* @dqf:L84 [= MESH] */
+            /* @dqf:L85 [= MESH] */
             if ((DYAD_STATE.ready === 1)) {
               return DYAD_STATE;
             }
@@ -330,13 +466,13 @@
             return DYAD_STATE;
           }
           function projectCosQ24(wQ24, x0Q24, xCur, yCur) {
-            /* @dqf:L116 [= MESH] */
+            /* @dqf:L117 [= MESH] */
             var xNext = (xCur - floorDivPow2V3((wQ24 * yCur), ONE_Q24));
             var denom = (2 * Math.max(1024, x0Q24));
             return clampIntV3(truncDivV3(((xCur + xNext) * ONE_Q24), denom), (-ONE_Q24), ONE_Q24);
           }
           function tuneRotor(cmdOrRatioNum, optRatioDen) {
-            /* @dqf:L124 [| interface] */
+            /* @dqf:L125 [| interface] */
             var dyad = ensureS36HalfAngles(0);
             var cmdFrame = null;
             if ((cmdOrRatioNum && ((typeof (cmdOrRatioNum)) === "object"))) {
@@ -386,7 +522,7 @@
             return { "frameTag": "ROTOR_STATE", "wQ24": wQ24, "x0Q24": x0Q24, "x": x0Q24, "y": 0, "sinQ24": 0, "cosQ24": ONE_Q24 };
           }
           function createRotorReg(cmdOrRatioNum, optRatioDen) {
-            /* @dqf:L192 [= MESH] */
+            /* @dqf:L193 [= MESH] */
             var st = tuneRotor(cmdOrRatioNum, optRatioDen);
             var reg = new Int32Array(6);
             reg[0] = st.wQ24;
@@ -398,15 +534,21 @@
             return reg;
           }
           function stepRotorShearPairFwd(xp, yc, w) {
-            /* @dqf:L206 [+ TORQUE] */
+            /* @dqf:L207 [+ TORQUE] */
             var xn = 0;
             var yn = 0;
             if (((((w >= 4) && (w <= 33554176)) && (Math.abs(xp) <= ROTOR_CHAMBER_SAFE)) && (Math.abs(yc) <= ROTOR_CHAMBER_SAFE))) {
-              var s1 = chamber_s27_bus.stepSignedFwd([xp, yc, w]);
-              xn = s1[0];
+              ROTOR_SCRATCH3[0] = xp;
+              ROTOR_SCRATCH3[1] = yc;
+              ROTOR_SCRATCH3[2] = w;
+              stepBlockFwd_s27_bus(chamber_s27_bus, ROTOR_SCRATCH3, ROTOR_SCRATCH3, 1);
+              xn = ROTOR_SCRATCH3[0];
               if ((Math.abs(xn) <= ROTOR_CHAMBER_SAFE)) {
-                var s2 = chamber_s27_bus.stepSignedRev([yc, xn, w]);
-                yn = s2[0];
+                ROTOR_SCRATCH3[0] = yc;
+                ROTOR_SCRATCH3[1] = xn;
+                ROTOR_SCRATCH3[2] = w;
+                stepBlockRev_s27_bus(chamber_s27_bus, ROTOR_SCRATCH3, ROTOR_SCRATCH3, 1);
+                yn = ROTOR_SCRATCH3[0];
               } else {
                 yn = cleanZero((yc + floorDivPow2V3((w * xn), ONE_Q24)));
               }
@@ -417,15 +559,21 @@
             return [xn, yn];
           }
           function stepRotorShearPairRev(xc, yc, w) {
-            /* @dqf:L227 [+ TORQUE] */
+            /* @dqf:L234 [+ TORQUE] */
             var yp = 0;
             var xp = 0;
             if (((((w >= 4) && (w <= 33554176)) && (Math.abs(xc) <= ROTOR_CHAMBER_SAFE)) && (Math.abs(yc) <= ROTOR_CHAMBER_SAFE))) {
-              var r1 = chamber_s27_bus.stepSignedFwd([yc, xc, w]);
-              yp = r1[0];
+              ROTOR_SCRATCH3[0] = yc;
+              ROTOR_SCRATCH3[1] = xc;
+              ROTOR_SCRATCH3[2] = w;
+              stepBlockFwd_s27_bus(chamber_s27_bus, ROTOR_SCRATCH3, ROTOR_SCRATCH3, 1);
+              yp = ROTOR_SCRATCH3[0];
               if ((Math.abs(yp) <= ROTOR_CHAMBER_SAFE)) {
-                var r2 = chamber_s27_bus.stepSignedRev([xc, yp, w]);
-                xp = r2[0];
+                ROTOR_SCRATCH3[0] = xc;
+                ROTOR_SCRATCH3[1] = yp;
+                ROTOR_SCRATCH3[2] = w;
+                stepBlockRev_s27_bus(chamber_s27_bus, ROTOR_SCRATCH3, ROTOR_SCRATCH3, 1);
+                xp = ROTOR_SCRATCH3[0];
               } else {
                 xp = cleanZero((xc + floorDivPow2V3((w * yp), ONE_Q24)));
               }
@@ -435,8 +583,16 @@
             }
             return [xp, yp];
           }
+          function stepRotorBlockFwd(buf3xN, nFrames) {
+            /* @dqf:L261 [+ TORQUE] */
+            return stepBlockFwd_s27_bus(chamber_s27_bus, buf3xN, buf3xN, nFrames);
+          }
+          function stepRotorBlockRev(buf3xN, nFrames) {
+            /* @dqf:L265 [+ TORQUE] */
+            return stepBlockRev_s27_bus(chamber_s27_bus, buf3xN, buf3xN, nFrames);
+          }
           function stepRotorFwdInto(reg6) {
-            /* @dqf:L248 [+ TORQUE] */
+            /* @dqf:L269 [+ TORQUE] */
             var w = reg6[0];
             var x0 = reg6[1];
             var pair = stepRotorShearPairFwd(reg6[2], reg6[3], w);
@@ -449,7 +605,7 @@
             return reg6;
           }
           function stepRotorRevInto(reg6) {
-            /* @dqf:L263 [+ TORQUE] */
+            /* @dqf:L284 [+ TORQUE] */
             var w = reg6[0];
             var x0 = reg6[1];
             var pair = stepRotorShearPairRev(reg6[2], reg6[3], w);
@@ -462,7 +618,7 @@
             return reg6;
           }
           function evalChebyshevHarmonicsQ20Into(reg6, weightsQ10, maxHarmIn, outPair2) {
-            /* @dqf:L278 [= MESH] */
+            /* @dqf:L299 [= MESH] */
             var sinQ20 = floorDivPow2V3(reg6[4], 16);
             var cosQ20 = floorDivPow2V3(reg6[5], 16);
             var limH = clampIntV3(maxHarmIn, 1, (weightsQ10 ? weightsQ10.length : 1));
@@ -497,7 +653,7 @@
           }
           function stepRotorFrameFwd(stateIn) {
             assertOrbitalPort("dqf.osc_rotor", stateIn, "ROTOR_STATE", SCHEMA_ROTOR_STATE);
-            /* @dqf:L314 [+ TORQUE] */
+            /* @dqf:L335 [+ TORQUE] */
             var sx = cleanZero(stateIn.x);
             var sy = cleanZero(stateIn.y);
             var pair = stepRotorShearPairFwd(sx, sy, stateIn.wQ24);
@@ -507,7 +663,7 @@
           }
           function stepRotorFrameRev(stateIn) {
             assertOrbitalPort("dqf.osc_rotor", stateIn, "ROTOR_STATE", SCHEMA_ROTOR_STATE);
-            /* @dqf:L333 [+ TORQUE] */
+            /* @dqf:L354 [+ TORQUE] */
             var sx = cleanZero(stateIn.x);
             var sy = cleanZero(stateIn.y);
             var pair = stepRotorShearPairRev(sx, sy, stateIn.wQ24);
@@ -522,8 +678,8 @@
             var threwFuse_s27_bus = false;
             try { chamber_s27_bus.stepBusFwd([4294967295, 54794158, 54794158]); } catch (ef) { threwFuse_s27_bus = ef instanceof RangeError; }
             if (!threwFuse_s27_bus || chamber_s27_bus.inspectBus().tripped !== 1) return false;
-            var shearFwd = chamber_s27_bus.stepSignedFwd([16770244, 200000, 967123]);
-            var shearRev = chamber_s27_bus.stepSignedRev(shearFwd);
+            var shearFwd = stepSignedFwd_s27_bus(chamber_s27_bus, [16770244, 200000, 967123]);
+            var shearRev = stepSignedRev_s27_bus(chamber_s27_bus, shearFwd);
             if (!((((shearRev[0] === 16770244) && (shearRev[1] === 200000)) && (shearRev[2] === 967123)))) return false;
             var ratios = [[103, 120000, 12000], [11, 1200, 48000], [1, 96, 960], [1, 239, 2390]];
             for (var rIdx = 0; rIdx < ratios.length; rIdx++) {
@@ -597,15 +753,19 @@
             return true;
           }
           var _opsObj = {
-            stepBusFwd: chamber_s27_bus.stepBusFwd,
-            stepBusRev: chamber_s27_bus.stepBusRev,
-            inspectBus: chamber_s27_bus.inspectBus,
+            stepBusFwd: pubStepBusFwd_s27_bus,
+            stepBusRev: pubStepBusRev_s27_bus,
+            stepBlockFwd: pubStepBlockFwd_s27_bus,
+            stepBlockRev: pubStepBlockRev_s27_bus,
+            inspectBus: pubInspectBus_s27_bus,
             ONE_Q24: ONE_Q24,
             ONE_Q20: ONE_Q20,
             floorDivPow2: floorDivPow2,
             projectCosQ24: projectCosQ24,
             tuneRotor: tuneRotor,
             createRotorReg: createRotorReg,
+            stepRotorBlockFwd: stepRotorBlockFwd,
+            stepRotorBlockRev: stepRotorBlockRev,
             stepRotorFwdInto: stepRotorFwdInto,
             stepRotorRevInto: stepRotorRevInto,
             evalChebyshevHarmonicsQ20Into: evalChebyshevHarmonicsQ20Into
@@ -688,14 +848,14 @@
             }
             var numA = (((WnextA + (WnextB * 2)) + WampOut) - (R * 2));
             var numB = (((WnextA + WnextB) + R) - WampOut);
-            if (!(((((((((WnextA & 1) ^ (R & 1)) === ((WampOut & 1) ^ (R & 1))) && (((WnextB & 1) ^ (R & 1)) === 0)) && (numA >= 0)) && (numB >= 0)) && ((floorShr1(numA) >= 0) && (floorShr1(numA) <= 109588316))) && ((floorShr1(numB) >= 0) && (floorShr1(numB) <= 109588316))))) {
+            if (!(((((((((WnextA & 1) ^ (R & 1)) === ((WampOut & 1) ^ (R & 1))) && (((WnextB & 1) ^ (R & 1)) === 0)) && (numA >= 0)) && (numB >= 0)) && ((cleanZero((numA) >> 1) >= 0) && (cleanZero((numA) >> 1) <= 109588316))) && ((cleanZero((numB) >> 1) >= 0) && (cleanZero((numB) >> 1) <= 109588316))))) {
               bus[inOff + 0] = FUSE;
               bus[inOff + 1] = FUSE;
               bus[inOff + 2] = FUSE;
               return false;
             }
-            var _i0 = floorShr1((((WnextA + (WnextB * 2)) + WampOut) - (R * 2)));
-            var _i1 = floorShr1((((WnextA + WnextB) + R) - WampOut));
+            var _i0 = cleanZero(((((WnextA + (WnextB * 2)) + WampOut) - (R * 2))) >> 1);
+            var _i1 = cleanZero(((((WnextA + WnextB) + R) - WampOut)) >> 1);
             var _i2 = WampOut;
             if (_i0 < 0 || _i0 > RAIL_MAX || _i1 < 0 || _i1 > RAIL_MAX || _i2 < 0 || _i2 > RAIL_MAX) {
               bus[inOff + 0] = FUSE;
@@ -708,122 +868,204 @@
             bus[inOff + 2] = _i2;
             return true;
           }
+          function latchTailFuseFwd_s20_bus(ch, fromStage) {
+            var bus = ch.bus;
+            ch.tripped = 1;
+            if (fromStage <= 1) { for (var k = 0; k < 3; k++) bus[3 + k] = 4294967295; }
+          }
+      
+          function latchHeadFuseRev_s20_bus(ch, fromStage) {
+            var bus = ch.bus;
+            ch.tripped = 1;
+            if (fromStage >= 0) { for (var k = 0; k < 3; k++) bus[0 + k] = 4294967295; }
+          }
+      
+          function stepBusFwd_s20_bus(ch, unsignedIn) {
+            var bus = ch.bus;
+            if (!Array.isArray(unsignedIn) || unsignedIn.length !== 3) {
+              throw new RangeError("dqf.env_s20.s20_bus.stepBusFwd: expected 3-wire array on u27_mul_rail.");
+            }
+            for (var i = 0; i < 3; i++) {
+              var v = assertSafeNonNegZeroInt(unsignedIn[i], "dqf.env_s20.s20_bus.in[" + i + "]");
+              if (v < 0 || v > 109588316) {
+                latchTailFuseFwd_s20_bus(ch, 1);
+                throw new RangeError("dqf.env_s20.s20_bus: BULKHEAD_IN clamp rejected wire " + v + " outside [0..109588316].");
+              }
+              bus[i] = v;
+            }
+            ch.tripped = 0;
+            if (!orbFwd_s20_bus_0_damper(bus, 0, 3)) {
+              latchTailFuseFwd_s20_bus(ch, 1);
+              throw new RangeError("dqf.env_s20.s20_bus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage damper (OP_FWD).");
+            }
+            return [bus[3], bus[4], bus[5]];
+          }
+      
+          function stepBusRev_s20_bus(ch, unsignedOut) {
+            var bus = ch.bus;
+            if (!Array.isArray(unsignedOut) || unsignedOut.length !== 3) {
+              throw new RangeError("dqf.env_s20.s20_bus.stepBusRev: expected 3-wire array on u27_mul_rail.");
+            }
+            for (var i = 0; i < 3; i++) {
+              var v = assertSafeNonNegZeroInt(unsignedOut[i], "dqf.env_s20.s20_bus.out[" + i + "]");
+              if (v < 0 || v > 109588316) {
+                latchHeadFuseRev_s20_bus(ch, 0);
+                throw new RangeError("dqf.env_s20.s20_bus: BULKHEAD_OUT clamp rejected wire " + v + " outside [0..109588316].");
+              }
+              bus[3 + i] = v;
+            }
+            ch.tripped = 0;
+            if (!orbRev_s20_bus_0_damper(bus, 3, 0)) {
+              latchHeadFuseRev_s20_bus(ch, 0);
+              throw new RangeError("dqf.env_s20.s20_bus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage damper (OP_REV).");
+            }
+            return [bus[0], bus[1], bus[2]];
+          }
+      
+          function stepSignedFwd_s20_bus(ch, signedIn) {
+            if (!Array.isArray(signedIn) || signedIn.length !== 3) {
+              throw new RangeError("dqf.env_s20.s20_bus.stepSignedFwd: expected 3-element signed vector.");
+            }
+            var uIn = [];
+            for (var i = 0; i < 3; i++) {
+              var s = assertSafeNonNegZeroInt(signedIn[i], "dqf.env_s20.s20_bus.signedIn[" + i + "]");
+              if (s < -54794158 || s > 54794158) {
+                latchTailFuseFwd_s20_bus(ch, 1);
+                throw new RangeError("dqf.env_s20.s20_bus: signed input " + s + " exceeds u27_mul_rail +-R (54794158).");
+              }
+              uIn.push(s + 54794158);
+            }
+            var uOut = stepBusFwd_s20_bus(ch, uIn);
+            var sOut = [];
+            for (var j = 0; j < 3; j++) sOut.push(cleanZero(uOut[j] - 54794158));
+            return sOut;
+          }
+      
+          function stepSignedRev_s20_bus(ch, signedOut) {
+            if (!Array.isArray(signedOut) || signedOut.length !== 3) {
+              throw new RangeError("dqf.env_s20.s20_bus.stepSignedRev: expected 3-element signed vector.");
+            }
+            var uOut = [];
+            for (var i = 0; i < 3; i++) {
+              var s = assertSafeNonNegZeroInt(signedOut[i], "dqf.env_s20.s20_bus.signedOut[" + i + "]");
+              if (s < -54794158 || s > 54794158) {
+                latchHeadFuseRev_s20_bus(ch, 0);
+                throw new RangeError("dqf.env_s20.s20_bus: signed output " + s + " exceeds u27_mul_rail +-R (54794158).");
+              }
+              uOut.push(s + 54794158);
+            }
+            var uIn = stepBusRev_s20_bus(ch, uOut);
+            var sIn = [];
+            for (var j = 0; j < 3; j++) sIn.push(cleanZero(uIn[j] - 54794158));
+            return sIn;
+          }
+      
+          function stepBlockFwd_s20_bus(ch, inBuf, outBuf, nFrames) {
+            var bus = ch.bus;
+            var nf = assertSafeNonNegZeroInt(nFrames, "dqf.env_s20.s20_bus.stepBlockFwd.nFrames");
+            if (!(inBuf instanceof Int32Array) || !(outBuf instanceof Int32Array)) {
+              throw new TypeError("dqf.env_s20.s20_bus.stepBlockFwd: expected Int32Array inBuf and outBuf.");
+            }
+            if (nf < 0 || inBuf.length < nf * 3 || outBuf.length < nf * 3) {
+              throw new RangeError("dqf.env_s20.s20_bus.stepBlockFwd: buffer length underflow for " + nf + " frame(s).");
+            }
+            if (inBuf === outBuf && 3 !== 3 && nf > 1) {
+              throw new RangeError("dqf.env_s20.s20_bus.stepBlockFwd: in-place aliasing requires matching in/out arity (3 !== 3).");
+            }
+            var totIn = nf * 3;
+            for (var vi = 0; vi < totIn; vi++) {
+              var sv = inBuf[vi];
+              if (sv < -54794158 || sv > 54794158) {
+                latchTailFuseFwd_s20_bus(ch, 1);
+                throw new RangeError("dqf.env_s20.s20_bus.stepBlockFwd: signed sample " + sv + " exceeds u27_mul_rail +-R (54794158).");
+              }
+            }
+            ch.tripped = 0;
+            for (var f = 0; f < nf; f++) {
+              var bIn = f * 3;
+              for (var i = 0; i < 3; i++) bus[i] = inBuf[bIn + i] + 54794158;
+              if (!orbFwd_s20_bus_0_damper(bus, 0, 3)) {
+                latchTailFuseFwd_s20_bus(ch, 1);
+                throw new RangeError("dqf.env_s20.s20_bus.stepBlockFwd: [!] BREAKER fuse tripped at stage damper (frame " + f + ").");
+              }
+              var bOut = f * 3;
+              for (var j = 0; j < 3; j++) outBuf[bOut + j] = cleanZero(bus[3 + j] - 54794158);
+            }
+            return nf;
+          }
+      
+          function stepBlockRev_s20_bus(ch, outBuf, inBuf, nFrames) {
+            var bus = ch.bus;
+            var nf = assertSafeNonNegZeroInt(nFrames, "dqf.env_s20.s20_bus.stepBlockRev.nFrames");
+            if (!(outBuf instanceof Int32Array) || !(inBuf instanceof Int32Array)) {
+              throw new TypeError("dqf.env_s20.s20_bus.stepBlockRev: expected Int32Array outBuf and inBuf.");
+            }
+            if (nf < 0 || outBuf.length < nf * 3 || inBuf.length < nf * 3) {
+              throw new RangeError("dqf.env_s20.s20_bus.stepBlockRev: buffer length underflow for " + nf + " frame(s).");
+            }
+            if (outBuf === inBuf && 3 !== 3 && nf > 1) {
+              throw new RangeError("dqf.env_s20.s20_bus.stepBlockRev: in-place aliasing requires matching in/out arity (3 !== 3).");
+            }
+            var totOut = nf * 3;
+            for (var vi = 0; vi < totOut; vi++) {
+              var sv = outBuf[vi];
+              if (sv < -54794158 || sv > 54794158) {
+                latchHeadFuseRev_s20_bus(ch, 0);
+                throw new RangeError("dqf.env_s20.s20_bus.stepBlockRev: signed sample " + sv + " exceeds u27_mul_rail +-R (54794158).");
+              }
+            }
+            ch.tripped = 0;
+            for (var f = nf - 1; f >= 0; f--) {
+              var bOut = f * 3;
+              for (var i = 0; i < 3; i++) bus[3 + i] = outBuf[bOut + i] + 54794158;
+              if (!orbRev_s20_bus_0_damper(bus, 3, 0)) {
+                latchHeadFuseRev_s20_bus(ch, 0);
+                throw new RangeError("dqf.env_s20.s20_bus.stepBlockRev: [!] BREAKER fuse tripped at stage damper (frame " + f + ").");
+              }
+              var bIn = f * 3;
+              for (var j = 0; j < 3; j++) inBuf[bIn + j] = cleanZero(bus[j] - 54794158);
+            }
+            return nf;
+          }
+      
+          function inspectBus_s20_bus(ch) {
+            var bus = ch.bus;
+            return {
+              chamberId: "dqf.base.env_s20_chamber",
+              rail: "u27_mul_rail",
+              railR: 54794158,
+              railMax: 109588316,
+              railFuse: 4294967295,
+              tripped: ch.tripped,
+              stages: [
+                  { stage: "IN", raw: [bus[0], bus[1], bus[2]], delta: [(bus[0] === 4294967295 ? "BREAKER" : cleanZero(bus[0] - 54794158)), (bus[1] === 4294967295 ? "BREAKER" : cleanZero(bus[1] - 54794158)), (bus[2] === 4294967295 ? "BREAKER" : cleanZero(bus[2] - 54794158))] },
+            { stage: "damper", raw: [bus[3], bus[4], bus[5]], delta: [(bus[3] === 4294967295 ? "BREAKER" : cleanZero(bus[3] - 54794158)), (bus[4] === 4294967295 ? "BREAKER" : cleanZero(bus[4] - 54794158)), (bus[5] === 4294967295 ? "BREAKER" : cleanZero(bus[5] - 54794158))] }
+              ]
+            };
+          }
+      
           function createChamber_s20_bus() {
             var bus = new Uint32Array(6);
             for (var bi = 0; bi < 6; bi++) bus[bi] = 54794158;
-            var lastTripped = 0;
-      
-            function latchTailFuseFwd(fromStage) {
-              lastTripped = 1;
-              if (fromStage <= 1) { for (var k = 0; k < 3; k++) bus[3 + k] = 4294967295; }
-            }
-      
-            function latchHeadFuseRev(fromStage) {
-              lastTripped = 1;
-              if (fromStage >= 0) { for (var k = 0; k < 3; k++) bus[0 + k] = 4294967295; }
-            }
-      
-            function stepBusFwd(unsignedIn) {
-              if (!Array.isArray(unsignedIn) || unsignedIn.length !== 3) {
-                throw new RangeError("dqf.env_s20.s20_bus.stepBusFwd: expected 3-wire array on u27_mul_rail.");
-              }
-              for (var i = 0; i < 3; i++) {
-                var v = assertSafeNonNegZeroInt(unsignedIn[i], "dqf.env_s20.s20_bus.in[" + i + "]");
-                if (v < 0 || v > 109588316) {
-                  latchTailFuseFwd(1);
-                  throw new RangeError("dqf.env_s20.s20_bus: BULKHEAD_IN clamp rejected wire " + v + " outside [0..109588316].");
-                }
-                bus[i] = v;
-              }
-              lastTripped = 0;
-              if (!orbFwd_s20_bus_0_damper(bus, 0, 3)) {
-                latchTailFuseFwd(1);
-                throw new RangeError("dqf.env_s20.s20_bus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage damper (OP_FWD).");
-              }
-              return [bus[3], bus[4], bus[5]];
-            }
-      
-            function stepBusRev(unsignedOut) {
-              if (!Array.isArray(unsignedOut) || unsignedOut.length !== 3) {
-                throw new RangeError("dqf.env_s20.s20_bus.stepBusRev: expected 3-wire array on u27_mul_rail.");
-              }
-              for (var i = 0; i < 3; i++) {
-                var v = assertSafeNonNegZeroInt(unsignedOut[i], "dqf.env_s20.s20_bus.out[" + i + "]");
-                if (v < 0 || v > 109588316) {
-                  latchHeadFuseRev(0);
-                  throw new RangeError("dqf.env_s20.s20_bus: BULKHEAD_OUT clamp rejected wire " + v + " outside [0..109588316].");
-                }
-                bus[3 + i] = v;
-              }
-              lastTripped = 0;
-              if (!orbRev_s20_bus_0_damper(bus, 3, 0)) {
-                latchHeadFuseRev(0);
-                throw new RangeError("dqf.env_s20.s20_bus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage damper (OP_REV).");
-              }
-              return [bus[0], bus[1], bus[2]];
-            }
-      
-            function stepSignedFwd(signedIn) {
-              if (!Array.isArray(signedIn) || signedIn.length !== 3) {
-                throw new RangeError("dqf.env_s20.s20_bus.stepSignedFwd: expected 3-element signed vector.");
-              }
-              var uIn = [];
-              for (var i = 0; i < 3; i++) {
-                var s = assertSafeNonNegZeroInt(signedIn[i], "dqf.env_s20.s20_bus.signedIn[" + i + "]");
-                if (s < -54794158 || s > 54794158) {
-                  latchTailFuseFwd(1);
-                  throw new RangeError("dqf.env_s20.s20_bus: signed input " + s + " exceeds u27_mul_rail +-R (54794158).");
-                }
-                uIn.push(s + 54794158);
-              }
-              var uOut = stepBusFwd(uIn);
-              var sOut = [];
-              for (var j = 0; j < 3; j++) sOut.push(cleanZero(uOut[j] - 54794158));
-              return sOut;
-            }
-      
-            function stepSignedRev(signedOut) {
-              if (!Array.isArray(signedOut) || signedOut.length !== 3) {
-                throw new RangeError("dqf.env_s20.s20_bus.stepSignedRev: expected 3-element signed vector.");
-              }
-              var uOut = [];
-              for (var i = 0; i < 3; i++) {
-                var s = assertSafeNonNegZeroInt(signedOut[i], "dqf.env_s20.s20_bus.signedOut[" + i + "]");
-                if (s < -54794158 || s > 54794158) {
-                  latchHeadFuseRev(0);
-                  throw new RangeError("dqf.env_s20.s20_bus: signed output " + s + " exceeds u27_mul_rail +-R (54794158).");
-                }
-                uOut.push(s + 54794158);
-              }
-              var uIn = stepBusRev(uOut);
-              var sIn = [];
-              for (var j = 0; j < 3; j++) sIn.push(cleanZero(uIn[j] - 54794158));
-              return sIn;
-            }
-      
-            function inspectBus() {
-              return {
-                chamberId: "dqf.base.env_s20_chamber",
-                rail: "u27_mul_rail",
-                railR: 54794158,
-                railMax: 109588316,
-                railFuse: 4294967295,
-                tripped: lastTripped,
-                stages: [
-                  { stage: "IN", raw: [bus[0], bus[1], bus[2]], delta: [(bus[0] === 4294967295 ? "BREAKER" : cleanZero(bus[0] - 54794158)), (bus[1] === 4294967295 ? "BREAKER" : cleanZero(bus[1] - 54794158)), (bus[2] === 4294967295 ? "BREAKER" : cleanZero(bus[2] - 54794158))] },
-            { stage: "damper", raw: [bus[3], bus[4], bus[5]], delta: [(bus[3] === 4294967295 ? "BREAKER" : cleanZero(bus[3] - 54794158)), (bus[4] === 4294967295 ? "BREAKER" : cleanZero(bus[4] - 54794158)), (bus[5] === 4294967295 ? "BREAKER" : cleanZero(bus[5] - 54794158))] }
-                ]
-              };
-            }
-      
             return {
-              stepBusFwd: stepBusFwd,
-              stepBusRev: stepBusRev,
-              stepSignedFwd: stepSignedFwd,
-              stepSignedRev: stepSignedRev,
-              inspectBus: inspectBus
+              bus: bus,
+              tripped: 0,
+              stepBusFwd: pubStepBusFwd_s20_bus,
+              stepBusRev: pubStepBusRev_s20_bus,
+              stepSignedFwd: pubStepSignedFwd_s20_bus,
+              stepSignedRev: pubStepSignedRev_s20_bus,
+              stepBlockFwd: pubStepBlockFwd_s20_bus,
+              stepBlockRev: pubStepBlockRev_s20_bus,
+              inspectBus: pubInspectBus_s20_bus
             };
           }
+          function pubStepBusFwd_s20_bus(uIn) { return stepBusFwd_s20_bus(chamber_s20_bus, uIn); }
+          function pubStepBusRev_s20_bus(uOut) { return stepBusRev_s20_bus(chamber_s20_bus, uOut); }
+          function pubStepSignedFwd_s20_bus(sIn) { return stepSignedFwd_s20_bus(chamber_s20_bus, sIn); }
+          function pubStepSignedRev_s20_bus(sOut) { return stepSignedRev_s20_bus(chamber_s20_bus, sOut); }
+          function pubStepBlockFwd_s20_bus(inB, outB, nf) { return stepBlockFwd_s20_bus(chamber_s20_bus, inB, outB, nf); }
+          function pubStepBlockRev_s20_bus(outB, inB, nf) { return stepBlockRev_s20_bus(chamber_s20_bus, outB, inB, nf); }
+          function pubInspectBus_s20_bus() { return inspectBus_s20_bus(chamber_s20_bus); }
           var chamber_s20_bus = createChamber_s20_bus();
           var ROSETTA_L12_BAND0_BPS = 2426;
           var ROSETTA_L12_BAND1_BPS = 3431;
@@ -840,11 +1082,12 @@
           var LINEAR_CEIL48 = 281474976710655;
           var CHAMBER_FWD_SAFE = 6000000;
           var CHAMBER_REV_SAFE = 13000000;
+          var ENV_S20_SCRATCH3 = new Int32Array([0, 0, 0]);
           var SCHEMA_ENV_FRAME = {"dcA": {"kind": "int", "min": -281474976710655, "max": 281474976710655}, "dcB": {"kind": "int", "min": -281474976710655, "max": 281474976710655}, "amp": {"kind": "int", "min": -281474976710655, "max": 281474976710655}, "relaxI": {"kind": "int", "min": -1073741824, "max": 1073741824}, "errIn": {"kind": "int", "min": -1073741824, "max": 1073741824}, "attackQ20": {"kind": "int", "min": 0, "max": 2097152}, "sustainQ20": {"kind": "int", "min": 0, "max": 2097152}, "attackTau": {"kind": "int", "min": 1, "max": 960000}, "sustainTau": {"kind": "int", "min": 1, "max": 960000}};
           var SCHEMA_ENV_RECEIPT = {"dRelax": {"kind": "int", "min": -1073741824, "max": 1073741824}, "dAttack": {"kind": "int", "min": -2097152, "max": 2097152}, "dSustain": {"kind": "int", "min": -2097152, "max": 2097152}};
           var SCHEMA_ENV_BUNDLE = {"state": {"kind": "frame", "required": true}, "receipt": {"kind": "frame", "required": true}};
           function stepDecayQ20(valQ20In, tauTicksIn) {
-            /* @dqf:L494 [? DAMPER] */
+            /* @dqf:L516 [? DAMPER] */
             var e = Math.max(0, cleanZero(Math.trunc((valQ20In || 0))));
             if ((e === 0)) {
               return 0;
@@ -854,19 +1097,22 @@
             return ((e > d) ? cleanZero((e - d)) : 0);
           }
           function evalCushionBand(loadBpsIn) {
-            /* @dqf:L506 [= MESH] */
+            /* @dqf:L528 [= MESH] */
             var bps = Math.max(0, cleanZero(Math.trunc((loadBpsIn || 0))));
             return classifyPreloadBand4(bps);
           }
           function stepS20FwdInto(dcPair2, ampIn) {
-            /* @dqf:L513 [? DAMPER] */
+            /* @dqf:L535 [? DAMPER] */
             var a = cleanZero(Math.trunc((dcPair2[0] || 0)));
             var b = cleanZero(Math.trunc((dcPair2[1] || 0)));
             var u = cleanZero(Math.trunc((ampIn || 0)));
             if ((((Math.abs(a) <= CHAMBER_FWD_SAFE) && (Math.abs(b) <= CHAMBER_FWD_SAFE)) && (Math.abs(u) <= CHAMBER_FWD_SAFE))) {
-              var chOut = chamber_s20_bus.stepSignedFwd([a, b, u]);
-              dcPair2[0] = chOut[0];
-              dcPair2[1] = chOut[1];
+              ENV_S20_SCRATCH3[0] = a;
+              ENV_S20_SCRATCH3[1] = b;
+              ENV_S20_SCRATCH3[2] = u;
+              stepBlockFwd_s20_bus(chamber_s20_bus, ENV_S20_SCRATCH3, ENV_S20_SCRATCH3, 1);
+              dcPair2[0] = ENV_S20_SCRATCH3[0];
+              dcPair2[1] = ENV_S20_SCRATCH3[1];
               return dcPair2;
             }
             if ((((Math.abs(a) > LINEAR_CEIL48) || (Math.abs(b) > LINEAR_CEIL48)) || (Math.abs(u) > LINEAR_CEIL48))) {
@@ -879,14 +1125,17 @@
             return dcPair2;
           }
           function stepS20RevInto(dcPair2, ampIn) {
-            /* @dqf:L535 [? DAMPER] */
+            /* @dqf:L560 [? DAMPER] */
             var na = cleanZero(Math.trunc((dcPair2[0] || 0)));
             var nb = cleanZero(Math.trunc((dcPair2[1] || 0)));
             var u = cleanZero(Math.trunc((ampIn || 0)));
             if ((((((Math.abs(na) <= CHAMBER_REV_SAFE) && (Math.abs(nb) <= CHAMBER_REV_SAFE)) && (Math.abs(u) <= CHAMBER_REV_SAFE)) && ((na & 1) === (u & 1))) && ((nb & 1) === 0))) {
-              var chPrev = chamber_s20_bus.stepSignedRev([na, nb, u]);
-              dcPair2[0] = chPrev[0];
-              dcPair2[1] = chPrev[1];
+              ENV_S20_SCRATCH3[0] = na;
+              ENV_S20_SCRATCH3[1] = nb;
+              ENV_S20_SCRATCH3[2] = u;
+              stepBlockRev_s20_bus(chamber_s20_bus, ENV_S20_SCRATCH3, ENV_S20_SCRATCH3, 1);
+              dcPair2[0] = ENV_S20_SCRATCH3[0];
+              dcPair2[1] = ENV_S20_SCRATCH3[1];
               return dcPair2;
             }
             if ((((Math.abs(na) > LINEAR_CEIL48) || (Math.abs(nb) > LINEAR_CEIL48)) || (Math.abs(u) > LINEAR_CEIL48))) {
@@ -898,25 +1147,33 @@
             dcPair2[1] = prevB;
             return dcPair2;
           }
+          function stepS20BlockFwd(buf3xN, nFrames) {
+            /* @dqf:L585 [? DAMPER] */
+            return stepBlockFwd_s20_bus(chamber_s20_bus, buf3xN, buf3xN, nFrames);
+          }
+          function stepS20BlockRev(buf3xN, nFrames) {
+            /* @dqf:L589 [? DAMPER] */
+            return stepBlockRev_s20_bus(chamber_s20_bus, buf3xN, buf3xN, nFrames);
+          }
           function stepS19Relax(relaxIIn, errIn) {
-            /* @dqf:L557 [? DAMPER] */
+            /* @dqf:L593 [? DAMPER] */
             var cur = cleanZero(Math.trunc((relaxIIn || 0)));
             var err = cleanZero(Math.trunc((errIn || 0)));
             return cleanZero((cleanZero(Math.trunc(((7 * cur)) / 12)) + err));
           }
           function stepDualDecayQ20Into(envPair2, attackTauIn, sustainTauIn) {
-            /* @dqf:L565 [? DAMPER] */
+            /* @dqf:L601 [? DAMPER] */
             envPair2[0] = stepDecayQ20(envPair2[0], attackTauIn);
             envPair2[1] = stepDecayQ20(envPair2[1], sustainTauIn);
             return envPair2;
           }
           function normalizeEnvFrame(raw) {
-            /* @dqf:L573 [| interface] */
+            /* @dqf:L609 [| interface] */
             assertOrbitalPort("dqf.env_s20", raw, "ENV_S20_FRAME", SCHEMA_ENV_FRAME);
             return { "dcA": ((raw.dcA === undefined) ? 0 : cleanZero(raw.dcA)), "dcB": ((raw.dcB === undefined) ? 0 : cleanZero(raw.dcB)), "amp": ((raw.amp === undefined) ? 0 : cleanZero(raw.amp)), "relaxI": ((raw.relaxI === undefined) ? 0 : cleanZero(raw.relaxI)), "errIn": ((raw.errIn === undefined) ? 0 : cleanZero(raw.errIn)), "attackQ20": ((raw.attackQ20 === undefined) ? ONE_Q20 : raw.attackQ20), "sustainQ20": ((raw.sustainQ20 === undefined) ? ONE_Q20 : raw.sustainQ20), "attackTau": ((raw.attackTau === undefined) ? 1440 : raw.attackTau), "sustainTau": ((raw.sustainTau === undefined) ? 48000 : raw.sustainTau) };
           }
           function stepEnvFwd(frameIn) {
-            /* @dqf:L590 [$ becklin] */
+            /* @dqf:L626 [$ becklin] */
             var s = normalizeEnvFrame(frameIn);
             var dc2 = [s.dcA, s.dcB];
             stepS20FwdInto(dc2, s.amp);
@@ -926,7 +1183,7 @@
             return { "state": { "frameTag": "ENV_S20_FRAME", "dcA": dc2[0], "dcB": dc2[1], "amp": s.amp, "relaxI": nextRelax, "errIn": s.errIn, "attackQ20": nextAtk, "sustainQ20": nextSus, "attackTau": s.attackTau, "sustainTau": s.sustainTau }, "receipt": { "dRelax": cleanZero((nextRelax - s.relaxI)), "dAttack": cleanZero((nextAtk - s.attackQ20)), "dSustain": cleanZero((nextSus - s.sustainQ20)) } };
           }
           function stepEnvRev(bundleIn) {
-            /* @dqf:L620 [$ becklin] */
+            /* @dqf:L656 [$ becklin] */
             assertOrbitalPort("dqf.env_s20", bundleIn, "ENV_S20_BUNDLE", SCHEMA_ENV_BUNDLE);
             var s = normalizeEnvFrame(bundleIn.state);
             var rec = bundleIn.receipt;
@@ -976,14 +1233,18 @@
             return true;
           }
           var _opsObj = {
-            stepBusFwd: chamber_s20_bus.stepBusFwd,
-            stepBusRev: chamber_s20_bus.stepBusRev,
-            inspectBus: chamber_s20_bus.inspectBus,
+            stepBusFwd: pubStepBusFwd_s20_bus,
+            stepBusRev: pubStepBusRev_s20_bus,
+            stepBlockFwd: pubStepBlockFwd_s20_bus,
+            stepBlockRev: pubStepBlockRev_s20_bus,
+            inspectBus: pubInspectBus_s20_bus,
             ONE_Q20: ONE_Q20,
             stepDecayQ20: stepDecayQ20,
             evalCushionBand: evalCushionBand,
             stepS20FwdInto: stepS20FwdInto,
             stepS20RevInto: stepS20RevInto,
+            stepS20BlockFwd: stepS20BlockFwd,
+            stepS20BlockRev: stepS20BlockRev,
             stepS19Relax: stepS19Relax,
             stepDualDecayQ20Into: stepDualDecayQ20Into
           };
@@ -1023,22 +1284,22 @@
           var ROSETTA_S17_WORD_LEN = 239;
           var SCHEMA_AIR_FRAME = {"weylK": {"kind": "int", "min": 0, "max": 2377}, "wordIdx": {"kind": "int", "min": 0, "max": 238}, "rngU32": {"kind": "int", "min": 1, "max": 4294967295}, "airQ10": {"kind": "int", "min": -1024, "max": 1023}, "wordBit": {"kind": "int", "min": 0, "max": 1}};
           function stepWeyl2378(stepK) {
-            /* @dqf:L735 [+ TORQUE] */
+            /* @dqf:L771 [+ TORQUE] */
             var k = Math.max(0, cleanZero(Math.trunc((stepK || 0))));
             return cleanZero((((ROSETTA_S17_STEP_FWD * (k % ROSETTA_S17_MOD)) + 408) % ROSETTA_S17_MOD));
           }
           function stepWeyl2378Rev(stepKNext) {
-            /* @dqf:L742 [+ TORQUE] */
+            /* @dqf:L778 [+ TORQUE] */
             var kn = euclidModV3(cleanZero(Math.trunc((stepKNext || 0))), ROSETTA_S17_MOD);
             return cleanZero((((ROSETTA_S17_STEP_FWD * kn) + 2) % ROSETTA_S17_MOD));
           }
           function projectAirQ10(weylK, wordIdx, rngU32) {
-            /* @dqf:L749 [= MESH] */
+            /* @dqf:L785 [= MESH] */
             var mixed = prngPort.ops.mixU32(((((((rngU32) >>> 0) ^ (weylK * 4099)) ^ (wordIdx * 131))) >>> 0));
             return cleanZero(((mixed & 2047) - 1024));
           }
           function normalizeAirFrame(raw) {
-            /* @dqf:L756 [| interface] */
+            /* @dqf:L792 [| interface] */
             assertOrbitalPort("dqf.air_s17", raw, "AIR_S17_FRAME", SCHEMA_AIR_FRAME);
             var wk = ((raw.weylK === undefined) ? 17 : raw.weylK);
             var wi = ((raw.wordIdx === undefined) ? 0 : raw.wordIdx);
@@ -1046,7 +1307,7 @@
             return { "weylK": wk, "wordIdx": wi, "rngU32": ru };
           }
           function stepAirFrameFwd(frameIn) {
-            /* @dqf:L766 [+ TORQUE] */
+            /* @dqf:L802 [+ TORQUE] */
             var s = normalizeAirFrame(frameIn);
             var nextK = stepWeyl2378(s.weylK);
             var nextW = ((s.wordIdx + 1) % ROSETTA_S17_WORD_LEN);
@@ -1054,7 +1315,7 @@
             return { "frameTag": "AIR_S17_FRAME", "weylK": nextK, "wordIdx": nextW, "rngU32": nextR, "airQ10": projectAirQ10(nextK, nextW, nextR), "wordBit": ROSETTA_WORD_239[nextW] };
           }
           function stepAirFrameRev(frameIn) {
-            /* @dqf:L783 [+ TORQUE] */
+            /* @dqf:L819 [+ TORQUE] */
             var s = normalizeAirFrame(frameIn);
             var prevK = stepWeyl2378Rev(s.weylK);
             var prevW = ((s.wordIdx + 238) % ROSETTA_S17_WORD_LEN);
@@ -1062,7 +1323,7 @@
             return { "frameTag": "AIR_S17_FRAME", "weylK": prevK, "wordIdx": prevW, "rngU32": prevR, "airQ10": projectAirQ10(prevK, prevW, prevR), "wordBit": ROSETTA_WORD_239[prevW] };
           }
           function createAirReg(optSaltU32) {
-            /* @dqf:L800 [= MESH] */
+            /* @dqf:L836 [= MESH] */
             var salt = (((cleanZero(Math.trunc(((optSaltU32 === undefined) ? 2654435769 : optSaltU32)))) >>> 0) || 2654435769);
             var reg = new Int32Array(3);
             reg[0] = (salt % ROSETTA_S17_MOD);
@@ -1071,7 +1332,7 @@
             return reg;
           }
           function stepAirFwdInto(reg3) {
-            /* @dqf:L811 [+ TORQUE] */
+            /* @dqf:L847 [+ TORQUE] */
             var nk = stepWeyl2378(reg3[0]);
             var nw = ((reg3[1] + 1) % ROSETTA_S17_WORD_LEN);
             var nr = ((prngPort.stepFwd(((reg3[2]) >>> 0))) >>> 0);
@@ -1081,7 +1342,7 @@
             return projectAirQ10(nk, nw, nr);
           }
           function stepAirRevInto(reg3) {
-            /* @dqf:L823 [+ TORQUE] */
+            /* @dqf:L859 [+ TORQUE] */
             var pk = stepWeyl2378Rev(reg3[0]);
             var pw = ((reg3[1] + 238) % ROSETTA_S17_WORD_LEN);
             var pr = ((prngPort.stepRev(((reg3[2]) >>> 0))) >>> 0);
@@ -1186,7 +1447,7 @@
           var SCHEMA_COUPLE_CMD = {"coupleTopology": {"kind": "int", "min": 0, "max": 3}, "baseRatioNum": {"kind": "int", "min": 1, "max": 67108863, "required": true}, "baseRatioDen": {"kind": "int", "min": 3, "max": 134217726, "required": true}, "modeRatios": {"kind": "intVec", "minLen": 2, "maxLen": 16, "elemMin": 1, "elemMax": 16777216}, "weightsQ10": {"kind": "intVec", "minLen": 1, "maxLen": 16, "elemMin": -2048, "elemMax": 2048}, "chiralSign": {"kind": "int", "min": -1, "max": 1, "values": [-1, 1]}, "weylSeed": {"kind": "int", "min": 0, "max": 4294967295}};
           var SCHEMA_COUPLE_STATE = {"coupleTopology": {"kind": "int", "min": 0, "max": 3, "required": true}, "modes": {"kind": "intVec", "minLen": 4, "maxLen": 32, "elemMin": -67108864, "elemMax": 67108864, "required": true}, "weightsQ10": {"kind": "intVec", "minLen": 1, "maxLen": 16, "elemMin": -2048, "elemMax": 2048, "required": true}, "chiralSign": {"kind": "int", "min": -1, "max": 1, "values": [-1, 1], "required": true}, "weylK": {"kind": "int", "min": 0, "max": 2377, "required": true}, "wordIdx": {"kind": "int", "min": 0, "max": 238, "required": true}, "pressureA": {"kind": "int", "min": -67108864, "max": 67108864, "required": true}, "pressureB": {"kind": "int", "min": -67108864, "max": 67108864, "required": true}};
           function gcdPosIntCouple(aIn, bIn) {
-            /* @dqf:L952 [= MESH] */
+            /* @dqf:L988 [= MESH] */
             var a = Math.abs(cleanZero(Math.trunc((aIn || 0))));
             var b = Math.abs(cleanZero(Math.trunc((bIn || 0))));
             var _wbCap_1 = 128, _wbCnt_1 = 0;
@@ -1199,7 +1460,7 @@
             return ((a > 0) ? a : 1);
           }
           function assertValidModesVec(modesVec) {
-            /* @dqf:L965 [| interface] */
+            /* @dqf:L1001 [| interface] */
             if ((((!modesVec) || ((modesVec.length & 3) !== 0)) || (modesVec.length < 4))) {
               throw new RangeError("SISO Orbital Port Gate at 'dqf.orbit_couple': modes length must be a positive multiple of 4 (CLASS-39).");
             }
@@ -1212,7 +1473,7 @@
             }
           }
           function projectCoupledPressureInto(topo, modesVec, weightsVec, chiralSign, outPair2) {
-            /* @dqf:L984 [= MESH] */
+            /* @dqf:L1020 [= MESH] */
             var oscOps = oscPort.ops;
             var cSign = ((chiralSign < 0) ? (-1) : 1);
             if ((topo === 0)) {
@@ -1256,7 +1517,7 @@
             return outPair2;
           }
           function createCoupledOrbit(cmdIn) {
-            /* @dqf:L1040 [| interface] */
+            /* @dqf:L1076 [| interface] */
             var oscOps = oscPort.ops;
             assertOrbitalPort("dqf.orbit_couple", cmdIn, "ORBIT_COUPLE_CMD", SCHEMA_COUPLE_CMD);
             var topo = ((cmdIn.coupleTopology === undefined) ? 0 : cmdIn.coupleTopology);
@@ -1296,7 +1557,7 @@
             return { "frameTag": "ORBIT_COUPLE_STATE", "coupleTopology": topo, "modes": modes, "weightsQ10": weights, "chiralSign": cSign, "weylK": wk, "wordIdx": wIdx, "pressureA": proj2[0], "pressureB": proj2[1] };
           }
           function normalizeCoupleState(raw) {
-            /* @dqf:L1099 [| interface] */
+            /* @dqf:L1135 [| interface] */
             assertOrbitalPort("dqf.orbit_couple", raw, "ORBIT_COUPLE_STATE", SCHEMA_COUPLE_STATE);
             assertValidModesVec(raw.modes);
             var modes = [];
@@ -1310,7 +1571,7 @@
             return { "coupleTopology": raw.coupleTopology, "modes": modes, "weightsQ10": weights, "chiralSign": raw.chiralSign, "weylK": raw.weylK, "wordIdx": raw.wordIdx };
           }
           function stepCoupleFwd(stateIn) {
-            /* @dqf:L1122 [= MESH] */
+            /* @dqf:L1158 [= MESH] */
             var s = normalizeCoupleState(stateIn);
             var nextModes = s.modes.slice();
             for (var off = 0; off < nextModes.length; off += 4) {
@@ -1336,7 +1597,7 @@
             return { "frameTag": "ORBIT_COUPLE_STATE", "coupleTopology": s.coupleTopology, "modes": nextModes, "weightsQ10": s.weightsQ10, "chiralSign": s.chiralSign, "weylK": nextK, "wordIdx": nextW, "pressureA": proj2[0], "pressureB": proj2[1] };
           }
           function stepCoupleRev(stateIn) {
-            /* @dqf:L1160 [= MESH] */
+            /* @dqf:L1196 [= MESH] */
             var s = normalizeCoupleState(stateIn);
             var prevModes = s.modes.slice();
             if ((((s.coupleTopology === 2) && ((s.wordIdx % 17) === 0)) && (ROSETTA_WORD_239[s.wordIdx] === 1))) {
@@ -1450,11 +1711,11 @@
           var SCHEMA_GALOIS_IN = {"railA": {"kind": "intVec", "minLen": 0, "maxLen": 9600000, "required": true}, "railB": {"kind": "intVec", "minLen": 0, "maxLen": 9600000}, "widthQ10": {"kind": "int", "min": 0, "max": 1024}, "fadeInSamples": {"kind": "int", "min": 0, "max": 960000}, "fadeOutSamples": {"kind": "int", "min": 0, "max": 960000}, "quadOrbit": {"kind": "int", "min": 0, "max": 1}, "shearMode": {"kind": "int", "min": 0, "max": 1}, "cmdMeta": {"kind": "frame"}};
           var SCHEMA_GALOIS_OUT = {"pcmL": {"kind": "intVec", "minLen": 0, "maxLen": 9600000, "required": true}, "pcmR": {"kind": "intVec", "minLen": 0, "maxLen": 9600000}, "regRailA": {"kind": "intVec", "minLen": 0, "maxLen": 9600000}, "regRailB": {"kind": "intVec", "minLen": 0, "maxLen": 9600000}, "regBSqrt2": {"kind": "intVec", "minLen": 0, "maxLen": 9600000}, "widthRemB": {"kind": "intVec", "minLen": 0, "maxLen": 9600000, "elemMin": -1024, "elemMax": 1024}, "scaleRemA": {"kind": "intVec", "minLen": 0, "maxLen": 9600000, "elemMin": -16384, "elemMax": 16384}, "scaleRemB": {"kind": "intVec", "minLen": 0, "maxLen": 9600000, "elemMin": -16384, "elemMax": 16384}, "peakInt24": {"kind": "int", "min": 0, "max": 8388607}, "headroomScaleQ14": {"kind": "int", "min": 1, "max": 16384}, "widthQ10": {"kind": "int", "min": 0, "max": 1024}, "shearMode": {"kind": "int", "min": 0, "max": 1}, "galoisExact": {"kind": "int", "min": 0, "max": 1}};
           function invertBSqrt2Exact(bSqrt2In) {
-            /* @dqf:L1321 [% LEVER] */
+            /* @dqf:L1357 [% LEVER] */
             return floorDivPosV3(((bSqrt2In * ONE_Q16) + (SQRT2_Q16 - 1)), SQRT2_Q16);
           }
           function tapWavePairInto(aIn, bIn, shearModeIn, outWave2) {
-            /* @dqf:L1327 [= MESH] */
+            /* @dqf:L1363 [= MESH] */
             var a = cleanZero(cleanZero(Math.trunc((aIn || 0))));
             var b = cleanZero(cleanZero(Math.trunc((bIn || 0))));
             if ((shearModeIn === 1)) {
@@ -1468,7 +1729,7 @@
             return outWave2;
           }
           function untapWavePairInto(wPosIn, wNegIn, shearModeIn, outOrbit2) {
-            /* @dqf:L1343 [= MESH] */
+            /* @dqf:L1379 [= MESH] */
             var wPos = cleanZero(cleanZero(Math.trunc((wPosIn || 0))));
             var wNeg = cleanZero(cleanZero(Math.trunc((wNegIn || 0))));
             if ((shearModeIn === 1)) {
@@ -1485,7 +1746,7 @@
           }
           function projectGaloisStereo(busIn) {
             assertOrbitalPort("dqf.galois_dac", busIn, "Z2_RAIL_BUS", SCHEMA_GALOIS_IN);
-            /* @dqf:L1361 [$ becklin] */
+            /* @dqf:L1397 [$ becklin] */
             var railA = busIn.railA;
             var railB = busIn.railB;
             var n = railA.length;
@@ -1602,7 +1863,7 @@
           }
           function decodeGaloisStereo(stereoIn) {
             assertOrbitalPort("dqf.galois_dac", stereoIn, "PCM24_STEREO", SCHEMA_GALOIS_OUT);
-            /* @dqf:L1508 [$ becklin] */
+            /* @dqf:L1544 [$ becklin] */
             var pcmL = stereoIn.pcmL;
             var pcmR = stereoIn.pcmR;
             var n = pcmL.length;

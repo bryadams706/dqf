@@ -1,0 +1,52 @@
+-- ============================================================================
+-- src/dqf/systems/rosetta_solver.sys.dqf — Multi-Brick System Topology Manifest
+-- Studio Rack: app.rosetta_solver (Rosetta Transducer, Solver & 0xDB Agent Bus)
+-- Verifies u24_pcm_rail [L01] 10,000 bps headroom, series keyways, parallel
+-- coalition tick-latency alignment, and 1,000-tick DQF.duplexOrbit contraction.
+-- ============================================================================
+
+SYSTEM sys.rosetta_solver (
+  appId: "app.rosetta_solver",
+  page: "src/dqf/pages/rosetta_solver.page.dqf",
+  rosetta: ["KERNEL", "L01", "L02", "L12_EXT_4BAND", "S17", "S20", "S23", "S38"]
+) {
+  doc {
+    summary: "5-tab Rosetta Transducer, Blind Riddle Twin Finder, ZLQ-12 Linter, Dual-Thread Problem Solver & 0xDB Agent Ledger system assembly."
+  }
+
+  BUS_BUDGET rosetta_transducer_bus (rail: "u24_pcm_rail", mode: "L01_UNITY_SUM") {
+    tapsBps: [5858, 2426, 1005, 711],
+    sources: [
+      { port: "dqf.bare_prose", peakAbs: 8388607, weightBps: 5858 },
+      { port: "dqf.problem_solver", peakAbs: 8388607, weightBps: 2426 },
+      { port: "dqf.variation_gravity", peakAbs: 8388607, weightBps: 1005 },
+      { port: "dqf.kinematic_twin", peakAbs: 8388607, weightBps: 711 }
+    ],
+    jointRegulation: { port: "wire.agent_0xdb", maxJointPeak: 8388607 }
+  }
+
+  SERIES_CHAIN rosetta_wire_pipeline (rail: "u24_pcm_rail", forbidRoles: ["bus_comp", "master_limiter"]) [
+    { id: "p0_pair", port: "z2.p0_quadrature", role: "algebra_core", inPin: "z2_pair", outPin: "z2_pair" },
+    { id: "l02_r5_pipe", port: "pipe.pair_l02_radix5", role: "wire_codec", inPin: "z2_pair", outPin: "utf8_wire" },
+    { id: "lz62_seal", port: "wire.lz62", role: "ecc_frame_seal", exclusive: true, inPin: "utf8_wire", outPin: "utf8_wire" }
+  ];
+
+  PARALLEL_RECOMBINE solver_coalition_threads (recombineAt: "dqf.problem_solver") [
+    { branch: "alpha_l02_thread", port: "dqf.l02_tape", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 8 },
+    { branch: "beta_nafrho_thread", port: "dqf.nafrho", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 8 },
+    { branch: "s20_preload_guard", port: "dqf.s20_damper", latticeNum: 8, latticeDen: 1, allpassDelayTicks: 1 }
+  ];
+
+  DUPLEX_ORBIT_PROOF rosetta_s17_agent_preload {
+    plant: "dqf.air_s17",
+    damper: "dqf.s20_damper",
+    ticks: 1000,
+    maxAmp: 12,
+    feedbackDiv: 64,
+    ceilingBps: 4142,
+    seedDc: [0, 0],
+    seedAmp: 8
+  }
+
+  SEAL LEN:2452 | BLK:256 | CRC16:0x51D6 | F257:32 | F65537:157 | ECC62:6533pA2vxH2X7reEQQAnz2nOFmw8Mw
+}

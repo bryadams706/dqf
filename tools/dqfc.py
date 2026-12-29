@@ -153,6 +153,7 @@ VALID_ROSETTA_CLAUSES: Dict[str, str] = {
     "L01.Unity4": "L01",
     "L02.Tape": "L02",
     "L04.Sqrt_Pell_665857": "L04",
+    "L04_EXT_PROTH_Z2.NTT": "L04_EXT_PROTH_Z2",
     "L10.CISS_Stencil": "L10",
     "L10_EXT_QUAD4.Orbit": "L10_EXT_QUAD4",
     "L12.Galois_Conj": "L12",
@@ -169,6 +170,7 @@ VALID_ROSETTA_CLAUSES: Dict[str, str] = {
     "S20.Window8_Cancel": "S20",
     "S21.String_Nodes": "S21",
     "S23.Chiral16_Wire": "S23",
+    "S25.Scope3D": "S25",
     "S26.Combs": "S26",
     "S27.Klein4_Cones": "S27",
     "S28.Superhighways": "S28",
@@ -468,7 +470,38 @@ def strip_seal_line_preserving_line_numbers(text: str) -> str:
     return "\n".join(out_lines)
 
 
-def lex_dqf(source: str, filepath: str = "<memory>", allow_hash_comments: bool = False) -> List[Token]:
+def _tokens_end_with_extern_host_allow(tokens: Sequence[Token]) -> bool:
+    """True iff the token stream ends immediately after `EXTERN_HOST <id> [(...)] ALLOW [ ... ]`."""
+    if len(tokens) < 4 or tokens[-1].kind != "PUNCT" or tokens[-1].val != "]":
+        return False
+    idx = len(tokens) - 2
+    while idx >= 0:
+        tk = tokens[idx]
+        if tk.kind == "PUNCT" and tk.val == "[":
+            if idx >= 1 and tokens[idx - 1].kind == "IDENT" and tokens[idx - 1].val == "ALLOW":
+                # Verify an EXTERN_HOST header precedes ALLOW without an intervening `{` or `}`
+                scan = idx - 2
+                while scan >= 0:
+                    st = tokens[scan]
+                    if st.kind == "IDENT" and st.val == "EXTERN_HOST":
+                        return True
+                    if st.kind == "PUNCT" and st.val in ("{", "}", ";"):
+                        return False
+                    scan -= 1
+            return False
+        if tk.kind == "STR" or (tk.kind == "PUNCT" and tk.val == ","):
+            idx -= 1
+            continue
+        return False
+    return False
+
+
+def lex_dqf(
+    source: str,
+    filepath: str = "<memory>",
+    allow_hash_comments: bool = False,
+    allow_extern_host_blocks: bool = False,
+) -> List[Token]:
     clean_src = strip_seal_line_preserving_line_numbers(source)
     tokens: List[Token] = []
     n = len(clean_src)
@@ -519,12 +552,13 @@ def lex_dqf(source: str, filepath: str = "<memory>", allow_hash_comments: bool =
             if not closed:
                 raise DqfCompileError(f"{filepath}:{start_ln}:{start_col}: unterminated /* ... */ comment")
             continue
-        # Raw fenced block `{{{ ... }}}` (disabled once ALLOW_LEGACY_RAW_BLOCKS == False in v3!)
+        # Fenced block `{{{ ... }}}` — strictly forbidden everywhere except `EXTERN_HOST ... ALLOW [...] {{{ ... }}}` in EDGE/KERNEL!
         if ch == "{" and i + 2 < n and clean_src[i + 1] == "{" and clean_src[i + 2] == "{":
-            if not ALLOW_LEGACY_RAW_BLOCKS:
+            is_valid_extern_leaf = allow_extern_host_blocks and _tokens_end_with_extern_host_allow(tokens)
+            if not ALLOW_LEGACY_RAW_BLOCKS and not is_valid_extern_leaf:
                 raise DqfCompileError(
                     f"{filepath}:{line}:{col}: RAW_BLOCK '{{{{{{ ... }}}}}}' is forbidden in dqfc v3 (RAW_BLOCK == 0); "
-                    "use typed v3 .dqf statements (LET, SET, IF, FOR, WHILE_BOUNDED, STEP_CHAMBER_FWD/REV, RETURN)"
+                    "use typed v3 .dqf statements (or EXTERN_HOST ... ALLOW [...] inside EDGE / KERNEL only)"
                 )
             start_ln, start_col = line, col
             i += 3
@@ -553,7 +587,8 @@ def lex_dqf(source: str, filepath: str = "<memory>", allow_hash_comments: bool =
                 raise DqfCompileError(
                     f"{filepath}:{start_ln}:{start_col}: forbidden floating-point literal '{m_fl.group(0)}' inside .dqf block (FloatLiteral == 0)"
                 )
-            tokens.append(Token("RAW_BLOCK", raw_body, start_ln, start_col))
+            tok_kind = "EXTERN_LEAF_JS" if is_valid_extern_leaf else "RAW_BLOCK"
+            tokens.append(Token(tok_kind, raw_body, start_ln, start_col))
             continue
         # 8-digit `#RRGGBBAA` hex color token (for integer UI_LAYOUT declarations)
         if ch == "#" and i + 9 <= n and HEX_RGBA8_RE.match(clean_src[i : i + 9]):
@@ -909,7 +944,74 @@ def eval_orbit_expr_py(node: Dict[str, Any], env: Dict[str, int], rail_max: int)
     raise AssertionError(f"Unknown orbit AST node {node}")
 
 
-def emit_orbit_expr_js(node: Dict[str, Any], shr31_safe: bool, rail_max_sym: str) -> str:
+def orbit_expr_interval(
+    node: Dict[str, Any],
+    rail_r: int,
+    let_intervals: Dict[str, Tuple[int, int]] | None = None,
+) -> Tuple[int, int]:
+    """Computes an exact conservative integer interval [lo, hi] for an orbit expression over wires in [0, 2*R]."""
+    WIDE = (-(1 << 62), (1 << 62))
+    if rail_r <= 0:
+        return WIDE
+    k = node["kind"]
+    if k == "lit":
+        v = int(node["val"])
+        return (v, v)
+    if k == "var":
+        nm = str(node["name"])
+        if nm in ("R", "R_in", "R_out"):
+            return (rail_r, rail_r)
+        if let_intervals and nm in let_intervals:
+            return let_intervals[nm]
+        return (0, 2 * rail_r)
+    if k == "bin":
+        op = node["op"]
+        l0, l1 = orbit_expr_interval(node["lhs"], rail_r, let_intervals)
+        r0, r1 = orbit_expr_interval(node["rhs"], rail_r, let_intervals)
+        if min(l0, r0) <= -(1 << 61) or max(l1, r1) >= (1 << 61):
+            return WIDE
+        if op == "+":
+            return (l0 + r0, l1 + r1)
+        if op == "-":
+            return (l0 - r1, l1 - r0)
+        if op == "*":
+            prods = (l0 * r0, l0 * r1, l1 * r0, l1 * r1)
+            return (min(prods), max(prods))
+        return (0, 1)
+    if k == "call":
+        fn = node["fn"]
+        ivs = [orbit_expr_interval(arg, rail_r, let_intervals) for arg in node["args"]]
+        if any(lo <= -(1 << 61) or hi >= (1 << 61) for lo, hi in ivs):
+            return WIDE
+        if fn == "SHL1":
+            return (2 * ivs[0][0], 2 * ivs[0][1])
+        if fn == "SHL2":
+            return (4 * ivs[0][0], 4 * ivs[0][1])
+        if fn == "SHR1_EXACT":
+            return (ivs[0][0] >> 1, ivs[0][1] >> 1)
+        if fn == "SHR1_GROUND":
+            return ((ivs[0][0] + ivs[1][0]) >> 1, (ivs[0][1] + ivs[1][1]) >> 1)
+        if fn == "SHL1_GROUND":
+            return (2 * ivs[0][0] - ivs[1][1], 2 * ivs[0][1] - ivs[1][0])
+        if fn == "INV_GROUND":
+            return (2 * ivs[1][0] - ivs[0][1], 2 * ivs[1][1] - ivs[0][0])
+        if fn == "MUL_SIGN":
+            m = max(abs(ivs[1][0]), abs(ivs[1][1]))
+            return (-m, m)
+        if fn in ("PARITY_DELTA", "OP_D0_L02", "CSTEM_BIT", "EVEN_DELTA", "ODD_DELTA", "IN_RAIL", "IN_WINDOW"):
+            return (0, 1)
+        if fn in ("OP_S_L02", "SIGN_L02"):
+            return (-1, 1)
+    return WIDE
+
+
+def emit_orbit_expr_js(
+    node: Dict[str, Any],
+    shr31_safe: bool,
+    rail_max_sym: str,
+    rail_r: int = 0,
+    let_intervals: Dict[str, Tuple[int, int]] | None = None,
+) -> str:
     k = node["kind"]
     if k == "lit":
         v = int(node["val"])
@@ -919,23 +1021,32 @@ def emit_orbit_expr_js(node: Dict[str, Any], shr31_safe: bool, rail_max_sym: str
     if k == "bin":
         op = node["op"]
         js_op = "===" if op == "==" else ("!==" if op == "!=" else op)
-        lhs = emit_orbit_expr_js(node["lhs"], shr31_safe, rail_max_sym)
-        rhs = emit_orbit_expr_js(node["rhs"], shr31_safe, rail_max_sym)
+        lhs = emit_orbit_expr_js(node["lhs"], shr31_safe, rail_max_sym, rail_r, let_intervals)
+        rhs = emit_orbit_expr_js(node["rhs"], shr31_safe, rail_max_sym, rail_r, let_intervals)
         return f"({lhs} {js_op} {rhs})"
     if k == "call":
         fn = node["fn"]
-        a = [emit_orbit_expr_js(arg, shr31_safe, rail_max_sym) for arg in node["args"]]
+        a = [emit_orbit_expr_js(arg, shr31_safe, rail_max_sym, rail_r, let_intervals) for arg in node["args"]]
         if fn == "SHL1":
             return f"({a[0]} * 2)"
         if fn == "SHL2":
             return f"({a[0]} * 4)"
         if fn == "SHR1_EXACT":
+            if shr31_safe and rail_r > 0 and (6 * rail_r) <= 2147483647:
+                iv_x = orbit_expr_interval(node["args"][0], rail_r, let_intervals)
+                if -2147483648 <= iv_x[0] and iv_x[1] <= 2147483647:
+                    return f"cleanZero(({a[0]}) >> 1)"
             return f"floorShr1({a[0]})"
         if fn == "IN_RAIL":
             return f"(({a[0]} >= 0) && ({a[0]} <= {rail_max_sym}))"
         if fn == "SHL1_GROUND":
             return f"(({a[0]} * 2) - {a[1]})"
         if fn == "SHR1_GROUND":
+            if shr31_safe and rail_r > 0 and (3 * rail_r) <= 2147483647:
+                iv_w = orbit_expr_interval(node["args"][0], rail_r, let_intervals)
+                iv_r = orbit_expr_interval(node["args"][1], rail_r, let_intervals)
+                if (iv_w[0] + iv_r[0]) >= 0 and (iv_w[1] + iv_r[1]) <= 2147483647:
+                    return f"((({a[0]}) + ({a[1]})) >>> 1)"
             return f"floorShr1({a[0]} + {a[1]})"
         if fn == "INV_GROUND":
             return f"(({a[1]} * 2) - {a[0]})"
@@ -1695,13 +1806,15 @@ class DqfParser:
         self.eat("PUNCT", "}")
         return {"line": ln, "name": name, "attrs": attrs, "fields": fields}
 
-    def parse_gradient(self) -> Dict[str, Any]:
+    def parse_gradient(self, allow_try_override: bool = False) -> Dict[str, Any]:
         ln = self.eat("PUNCT", ">").line
         self.eat("IDENT", "gradient")
         name = self.eat("IDENT").val
         attrs = self.parse_paren_attrs()
         self.eat("PUNCT", "{")
         steps: List[Dict[str, Any]] = []
+        role_s = str(attrs.get("role", ""))
+        can_try = allow_try_override or role_s in ("ecc_healer", "host_guard")
         while self.cur().val != "}":
             st_tok = self.cur()
             if st_tok.val in ("=", "+", "%", "?", "-", "$", "|"):
@@ -1722,7 +1835,7 @@ class DqfParser:
                     stmts = V3StmtParser(
                         self,
                         in_breaker=False,
-                        allow_try=(str(attrs.get("role", "")) == "ecc_healer"),
+                        allow_try=can_try,
                     ).parse_block()
                     steps.append({"line": st_tok.line, "opSym": sym, "opKw": kw, "stmts": stmts})
                 elif self.cur().kind == "RAW_BLOCK" and ALLOW_LEGACY_RAW_BLOCKS:
@@ -1767,6 +1880,46 @@ class DqfParser:
             "runtimeStmtBlocks": runtime_stmt_blocks,
         }
 
+    def parse_extern_host(self) -> Dict[str, Any]:
+        eh_tok = self.eat("IDENT", "EXTERN_HOST")
+        name = self.eat("IDENT").val
+        if "." in name or not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", name):
+            raise self.err(f"EXTERN_HOST function name '{name}' must be a simple identifier", eh_tok)
+        p_attrs: Dict[str, Any] = {}
+        if self.is_sym("("):
+            if self.peek(1).val == ")":
+                self.eat("PUNCT", "(")
+                self.eat("PUNCT", ")")
+            else:
+                p_attrs = self.parse_paren_attrs()
+        raw_params = p_attrs.get("params")
+        params_list: List[str] = []
+        if isinstance(raw_params, list):
+            for rp in raw_params:
+                ps = str(rp)
+                if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", ps):
+                    raise self.err(f"EXTERN_HOST '{name}' parameter '{ps}' must be a valid identifier", eh_tok)
+                params_list.append(ps)
+        elif "inParam" in p_attrs:
+            ps = str(p_attrs["inParam"])
+            if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", ps):
+                raise self.err(f"EXTERN_HOST '{name}' inParam '{ps}' must be a valid identifier", eh_tok)
+            params_list.append(ps)
+        self.eat("IDENT", "ALLOW")
+        allow_val = self.parse_value()
+        if not isinstance(allow_val, list) or any(not isinstance(x, str) or not x.strip() for x in allow_val):
+            raise self.err(f"EXTERN_HOST '{name}' ALLOW requires a list of capability identifier strings", eh_tok)
+        body_tok = self.eat("EXTERN_LEAF_JS")
+        self.match_val(";")
+        return {
+            "line": eh_tok.line,
+            "name": name,
+            "params": params_list,
+            "allow": [str(x).strip() for x in allow_val],
+            "code": body_tok.val,
+            "attrs": p_attrs,
+        }
+
     def parse_edge(self) -> Dict[str, Any]:
         self.eat("IDENT", "EDGE")
         edge_id = self.eat("IDENT").val
@@ -1775,6 +1928,13 @@ class DqfParser:
         doc_obj: Dict[str, Any] = {}
         provides_bricks: List[str] = []
         capabilities: List[str] = []
+        extern_hosts: List[Dict[str, Any]] = []
+        inclines: List[Dict[str, Any]] = []
+        spectra: List[Dict[str, Any]] = []
+        gradients: List[Dict[str, Any]] = []
+        init_stmts: List[Dict[str, Any]] = []
+        cartridges: List[Dict[str, Any]] = []
+        breakers: List[Dict[str, Any]] = []
         while self.cur().val != "}":
             t = self.cur()
             if t.kind == "IDENT" and t.val == "doc":
@@ -1797,18 +1957,120 @@ class DqfParser:
                 capabilities = [str(x) for x in val_c]
                 self.match_val(";")
                 continue
-            raise self.err("expected EDGE declaration (doc, PROVIDES_BRICKS, or CAPABILITIES)")
+            if t.kind == "IDENT" and t.val == "EXTERN_HOST":
+                extern_hosts.append(self.parse_extern_host())
+                continue
+            if t.kind == "IDENT" and t.val == "init":
+                self.pos += 1
+                init_stmts.extend(V3StmtParser(self, in_breaker=False, allow_try=True).parse_block())
+                continue
+            if t.val == "^":
+                inclines.append(self.parse_incline())
+                continue
+            if t.val == "~":
+                spectra.append(self.parse_spectrum())
+                continue
+            if t.val == ">":
+                gradients.append(self.parse_gradient(allow_try_override=True))
+                continue
+            if t.val in ("CARTRIDGE", "_"):
+                cartridges.append(self.parse_cartridge())
+                continue
+            if t.val == "!":
+                breakers.append(self.parse_breaker())
+                continue
+            raise self.err("expected EDGE declaration (doc, PROVIDES_BRICKS, CAPABILITIES, EXTERN_HOST, ^ incline, ~ spectrum, > gradient, init, CARTRIDGE, or ! breaker)")
         self.eat("PUNCT", "}")
         self.eat("EOF")
+        is_compiled = bool(cartridges or extern_hosts or inclines or gradients or init_stmts or ("out" in attrs and "sha256" not in attrs))
         return {
             "schema": "DQF-EDGE-AST-V3",
             "tier": "edge",
+            "mode": "compiled" if is_compiled else "pointer",
             "sourceFile": self.filepath,
             "edgeId": edge_id,
             "attrs": attrs,
             "doc": doc_obj,
             "providesBricks": provides_bricks,
             "capabilities": capabilities,
+            "externHosts": extern_hosts,
+            "inclines": inclines,
+            "spectra": spectra,
+            "gradients": gradients,
+            "initStmts": init_stmts,
+            "cartridges": cartridges,
+            "breakers": breakers,
+        }
+
+    def parse_kernel(self) -> Dict[str, Any]:
+        self.eat("IDENT", "KERNEL")
+        kernel_id = self.eat("IDENT").val
+        attrs = self.parse_paren_attrs()
+        self.eat("PUNCT", "{")
+        doc_obj: Dict[str, Any] = {}
+        capabilities: List[str] = []
+        extern_hosts: List[Dict[str, Any]] = []
+        inclines: List[Dict[str, Any]] = []
+        spectra: List[Dict[str, Any]] = []
+        init_stmts: List[Dict[str, Any]] = []
+        post_init_stmts: List[Dict[str, Any]] = []
+        gradients: List[Dict[str, Any]] = []
+        breakers: List[Dict[str, Any]] = []
+        while self.cur().val != "}":
+            t = self.cur()
+            if t.kind == "IDENT" and t.val == "doc":
+                self.pos += 1
+                doc_obj = self.parse_kv_map()
+                continue
+            if t.kind == "IDENT" and t.val == "CAPABILITIES":
+                self.pos += 1
+                val_c = self.parse_value()
+                if not isinstance(val_c, list) or any(not isinstance(x, str) for x in val_c):
+                    raise self.err("CAPABILITIES expects a list of capability strings")
+                capabilities = [str(x) for x in val_c]
+                self.match_val(";")
+                continue
+            if t.kind == "IDENT" and t.val == "EXTERN_HOST":
+                extern_hosts.append(self.parse_extern_host())
+                continue
+            if t.kind == "IDENT" and t.val == "init":
+                self.pos += 1
+                init_stmts.extend(V3StmtParser(self, in_breaker=False, allow_try=True).parse_block())
+                continue
+            if t.kind == "IDENT" and t.val == "post_init":
+                self.pos += 1
+                post_init_stmts.extend(V3StmtParser(self, in_breaker=False, allow_try=True).parse_block())
+                continue
+            if t.val == "^":
+                inclines.append(self.parse_incline())
+                continue
+            if t.val == "~":
+                spectra.append(self.parse_spectrum())
+                continue
+            if t.val == ">":
+                gradients.append(self.parse_gradient(allow_try_override=True))
+                continue
+            if t.val == "!":
+                breakers.append(self.parse_breaker())
+                continue
+            raise self.err("expected KERNEL declaration (doc, CAPABILITIES, EXTERN_HOST, ^ incline, ~ spectrum, init, post_init, > gradient, or ! breaker)")
+        self.eat("PUNCT", "}")
+        self.eat("EOF")
+        return {
+            "schema": "DQF-KERNEL-AST-V3",
+            "tier": "kernel",
+            "sourceFile": self.filepath,
+            "kernelId": kernel_id,
+            "attrs": attrs,
+            "doc": doc_obj,
+            "capabilities": capabilities,
+            "externHosts": extern_hosts,
+            "inclines": inclines,
+            "spectra": spectra,
+            "initStmts": init_stmts,
+            "postInitStmts": post_init_stmts,
+            "gradients": gradients,
+            "breakers": breakers,
         }
 
     def parse_pack(self) -> Dict[str, Any]:
@@ -1920,6 +2182,77 @@ class DqfParser:
             "ch270View": ch270_view,
         }
 
+    def parse_system(self) -> Dict[str, Any]:
+        self.eat("IDENT", "SYSTEM")
+        sys_id = self.eat("IDENT").val
+        attrs = self.parse_paren_attrs() if self.cur().val == "(" else {}
+        self.eat("PUNCT", "{")
+        doc_obj: Dict[str, Any] = {}
+        bus_budgets: List[Dict[str, Any]] = []
+        series_chains: List[Dict[str, Any]] = []
+        parallel_groups: List[Dict[str, Any]] = []
+        duplex_proofs: List[Dict[str, Any]] = []
+
+        while self.cur().val != "}":
+            t = self.cur()
+            if t.kind == "IDENT" and t.val == "doc":
+                self.pos += 1
+                doc_obj = self.parse_kv_map()
+                continue
+            if t.kind == "IDENT" and t.val == "BUS_BUDGET":
+                self.pos += 1
+                b_id = self.eat("IDENT").val
+                b_attrs = self.parse_paren_attrs() if self.cur().val == "(" else {}
+                b_spec = self.parse_kv_map()
+                self.match_val(";")
+                bus_budgets.append({"id": b_id, "attrs": b_attrs, "spec": b_spec, "line": t.line})
+                continue
+            if t.kind == "IDENT" and t.val == "SERIES_CHAIN":
+                self.pos += 1
+                c_id = self.eat("IDENT").val
+                c_attrs = self.parse_paren_attrs() if self.cur().val == "(" else {}
+                c_stages = self.parse_value()
+                if not isinstance(c_stages, list):
+                    raise self.err("SERIES_CHAIN expects a stage list [...]", t)
+                self.match_val(";")
+                series_chains.append({"id": c_id, "attrs": c_attrs, "stages": c_stages, "line": t.line})
+                continue
+            if t.kind == "IDENT" and t.val == "PARALLEL_RECOMBINE":
+                self.pos += 1
+                p_id = self.eat("IDENT").val
+                p_attrs = self.parse_paren_attrs() if self.cur().val == "(" else {}
+                p_branches = self.parse_value()
+                if not isinstance(p_branches, list):
+                    raise self.err("PARALLEL_RECOMBINE expects a branch list [...]", t)
+                self.match_val(";")
+                parallel_groups.append({"id": p_id, "attrs": p_attrs, "branches": p_branches, "line": t.line})
+                continue
+            if t.kind == "IDENT" and t.val == "DUPLEX_ORBIT_PROOF":
+                self.pos += 1
+                d_id = self.eat("IDENT").val
+                d_spec = self.parse_kv_map()
+                self.match_val(";")
+                duplex_proofs.append({"id": d_id, "spec": d_spec, "line": t.line})
+                continue
+            raise self.err(
+                "expected SYSTEM declaration (doc, BUS_BUDGET, SERIES_CHAIN, PARALLEL_RECOMBINE, or DUPLEX_ORBIT_PROOF)"
+            )
+
+        self.eat("PUNCT", "}")
+        self.eat("EOF")
+        return {
+            "schema": "DQF-SYSTEM-AST-V3",
+            "tier": "system",
+            "sourceFile": self.filepath,
+            "systemId": sys_id,
+            "attrs": attrs,
+            "doc": doc_obj,
+            "busBudgets": bus_budgets,
+            "seriesChains": series_chains,
+            "parallelGroups": parallel_groups,
+            "duplexProofs": duplex_proofs,
+        }
+
 
 V3_FORBIDDEN_ROOT_IDENTS = frozenset(
     {
@@ -1969,6 +2302,9 @@ V3_ALLOWED_INSTANCEOF = frozenset(
         "Int8Array",
         "Int16Array",
         "Int32Array",
+        "ArrayBuffer",
+        "DataView",
+        "ZInt",
     }
 )
 
@@ -1986,6 +2322,8 @@ V3_INTRINSICS_ARITY: Dict[str, int] = {
     "TO_I32": 1,
     "IS_INT": 1,
     "IS_SAFE_INT": 1,
+    "IS_NEG_ZERO": 1,
+    "IS_FINITE_NUM": 1,
     "IS_NAN": 1,
     "IS_ARRAY": 1,
     "COPY_INT_VEC": 1,
@@ -1995,6 +2333,8 @@ V3_INTRINSICS_ARITY: Dict[str, int] = {
     "STR_VAL": 1,
     "PARSE_INT10": 1,
     "PARSE_INT16": 1,
+    "ENCODE_URI": 1,
+    "DECODE_URI": 1,
     "CLZ32": 1,
     "CHAR_FROM_CODE": 1,
     "UTF8_ENCODE": 1,
@@ -2009,6 +2349,8 @@ V3_INTRINSICS_ARITY: Dict[str, int] = {
     "NEW_U8": 1,
     "NEW_U16": 1,
     "NEW_U32": 1,
+    "NEW_ARRAY_BUF": 1,
+    "NEW_DATA_VIEW": 1,
     "FROM_I8": 1,
     "FROM_I16": 1,
     "FROM_I32": 1,
@@ -2026,6 +2368,9 @@ V3_INTRINSICS_ARITY: Dict[str, int] = {
     "SHL_I32": 2,
     "SAR_I32": 2,
     "IMUL32": 2,
+    "INT_TO_STR": 2,
+    "NEW_REGEX": 2,
+    "NEW_INSTANCE": 2,
     "ASSERT_SAFE_INT": 2,
     "DEEP_EQ": 2,
     "HAS_KEY": 2,
@@ -2036,10 +2381,16 @@ V3_INTRINSICS_ARITY: Dict[str, int] = {
     "STEP_CHAMBER_REV": 2,
     "STEP_BUS_FWD": 2,
     "STEP_BUS_REV": 2,
+    "CHAMBER_BLOCK_FWD": 4,
+    "CHAMBER_BLOCK_REV": 4,
     "CLAMP_INT": 3,
     "ASSERT_PORT": 3,
     "ASSERT_FRAME_CONTRACT": 3,
     "NEW_ZINT": 3,
+    "VIEW_U8": 3,
+    "VIEW_U32": 3,
+    "VIEW_I32": 3,
+    "APPLY_FN": 3,
 }
 
 V3_STMT_KEYWORDS = frozenset(
@@ -2323,10 +2674,18 @@ class V3ExprParser:
                 self.p.pos += 1
                 fn_name = t.val
                 exp_n = V3_INTRINSICS_ARITY[fn_name]
-                if fn_name in ("STEP_CHAMBER_FWD", "STEP_CHAMBER_REV", "STEP_BUS_FWD", "STEP_BUS_REV", "INSPECT_CHAMBER"):
+                if fn_name in (
+                    "STEP_CHAMBER_FWD",
+                    "STEP_CHAMBER_REV",
+                    "STEP_BUS_FWD",
+                    "STEP_BUS_REV",
+                    "CHAMBER_BLOCK_FWD",
+                    "CHAMBER_BLOCK_REV",
+                    "INSPECT_CHAMBER",
+                ):
                     ch_alias = self.p.eat("IDENT").val
                     ch_args: List[Dict[str, Any]] = [{"kind": "chamber_ref", "alias": ch_alias, "line": t.line}]
-                    if exp_n == 2:
+                    for _arg_i in range(exp_n - 1):
                         self.p.eat("PUNCT", ",")
                         ch_args.append(self.parse_expr())
                     self.p.eat("PUNCT", ")")
@@ -2634,7 +2993,15 @@ def validate_v3_expr_against_cartridge(
     if k == "intrinsic":
         fn = node["fn"]
         args = node["args"]
-        if fn in ("STEP_CHAMBER_FWD", "STEP_CHAMBER_REV", "STEP_BUS_FWD", "STEP_BUS_REV", "INSPECT_CHAMBER"):
+        if fn in (
+            "STEP_CHAMBER_FWD",
+            "STEP_CHAMBER_REV",
+            "STEP_BUS_FWD",
+            "STEP_BUS_REV",
+            "CHAMBER_BLOCK_FWD",
+            "CHAMBER_BLOCK_REV",
+            "INSPECT_CHAMBER",
+        ):
             al = args[0]["alias"]
             if al not in chamber_arities:
                 raise DqfCompileError(
@@ -2649,6 +3016,9 @@ def validate_v3_expr_against_cartridge(
                         raise DqfCompileError(
                             f"{src_file}:{node['line']}: {fn}({al}, ...) expects {exp_ar}-wire vector, got {len(args[1]['elems'])}"
                         )
+            elif len(args) == 4:
+                for sub_a in args[1:]:
+                    validate_v3_expr_against_cartridge(sub_a, src_file, brick_id, chamber_arities, spectra_names)
             return
         if fn == "ASSERT_PORT":
             validate_v3_expr_against_cartridge(args[0], src_file, brick_id, chamber_arities, spectra_names)
@@ -2776,10 +3146,24 @@ def emit_v3_expr_js(node: Dict[str, Any], brick_id: str) -> str:
     if k == "intrinsic":
         fn = node["fn"]
         args = node["args"]
-        if fn in ("STEP_CHAMBER_FWD", "STEP_CHAMBER_REV", "STEP_BUS_FWD", "STEP_BUS_REV", "INSPECT_CHAMBER"):
+        if fn in (
+            "STEP_CHAMBER_FWD",
+            "STEP_CHAMBER_REV",
+            "STEP_BUS_FWD",
+            "STEP_BUS_REV",
+            "CHAMBER_BLOCK_FWD",
+            "CHAMBER_BLOCK_REV",
+            "INSPECT_CHAMBER",
+        ):
             slug = re.sub(r"[^a-zA-Z0-9_]", "_", args[0]["alias"])
             if fn == "INSPECT_CHAMBER":
-                return f"chamber_{slug}.inspectBus()"
+                return f"inspectBus_{slug}(chamber_{slug})"
+            if fn in ("CHAMBER_BLOCK_FWD", "CHAMBER_BLOCK_REV"):
+                b1_js = emit_v3_expr_js(args[1], brick_id)
+                b2_js = emit_v3_expr_js(args[2], brick_id)
+                n_js = emit_v3_expr_js(args[3], brick_id)
+                blk_fn = "stepBlockFwd" if fn == "CHAMBER_BLOCK_FWD" else "stepBlockRev"
+                return f"{blk_fn}_{slug}(chamber_{slug}, {b1_js}, {b2_js}, {n_js})"
             v_js = emit_v3_expr_js(args[1], brick_id)
             m_map = {
                 "STEP_CHAMBER_FWD": "stepSignedFwd",
@@ -2787,7 +3171,7 @@ def emit_v3_expr_js(node: Dict[str, Any], brick_id: str) -> str:
                 "STEP_BUS_FWD": "stepBusFwd",
                 "STEP_BUS_REV": "stepBusRev",
             }
-            return f"chamber_{slug}.{m_map[fn]}({v_js})"
+            return f"{m_map[fn]}_{slug}(chamber_{slug}, {v_js})"
         if fn == "ASSERT_PORT":
             f_js = emit_v3_expr_js(args[0], brick_id)
             t_js = emit_v3_expr_js(args[1], brick_id)
@@ -2857,6 +3241,10 @@ def emit_v3_expr_js(node: Dict[str, Any], brick_id: str) -> str:
             return f"Number.isInteger({a[0]})"
         if fn == "IS_SAFE_INT":
             return f"isSafeIntV3({a[0]})"
+        if fn == "IS_NEG_ZERO":
+            return f"Object.is({a[0]}, -0)"
+        if fn == "IS_FINITE_NUM":
+            return f'(typeof ({a[0]}) === "number" && Number.isFinite({a[0]}))'
         if fn == "ASSERT_SAFE_INT":
             return f"assertSafeNonNegZeroInt({a[0]}, {a[1]})"
         if fn == "IS_NAN":
@@ -2877,6 +3265,21 @@ def emit_v3_expr_js(node: Dict[str, Any], brick_id: str) -> str:
             return f"parseInt({a[0]}, 10)"
         if fn == "PARSE_INT16":
             return f"parseInt({a[0]}, 16)"
+        if fn == "ENCODE_URI":
+            return f"encodeURIComponent({a[0]})"
+        if fn == "DECODE_URI":
+            return f"decodeURIComponent({a[0]})"
+        if fn == "INT_TO_STR":
+            return f"({a[0]}).toString({a[1]})"
+        if fn == "NEW_REGEX":
+            return f"new RegExp({a[0]}, {a[1]})"
+        if fn == "NEW_INSTANCE":
+            if args[1]["kind"] == "array":
+                ctor_args_js = ", ".join(emit_v3_expr_js(el, brick_id) for el in args[1]["elems"])
+                return f"new ({a[0]})({ctor_args_js})"
+            return f"Reflect.construct({a[0]}, {a[1]})"
+        if fn == "APPLY_FN":
+            return f"({a[0]}).apply({a[1]}, {a[2]})"
         if fn == "UTF8_ENCODE":
             return f"utf8EncodeV3({a[0]})"
         if fn == "UTF8_DECODE":
@@ -2903,6 +3306,16 @@ def emit_v3_expr_js(node: Dict[str, Any], brick_id: str) -> str:
             return f"new Uint16Array({a[0]})"
         if fn == "NEW_U32":
             return f"new Uint32Array({a[0]})"
+        if fn == "NEW_ARRAY_BUF":
+            return f"new ArrayBuffer({a[0]})"
+        if fn == "NEW_DATA_VIEW":
+            return f"new DataView({a[0]})"
+        if fn == "VIEW_U8":
+            return f"new Uint8Array({a[0]}, {a[1]}, {a[2]})"
+        if fn == "VIEW_U32":
+            return f"new Uint32Array({a[0]}, {a[1]}, {a[2]})"
+        if fn == "VIEW_I32":
+            return f"new Int32Array({a[0]}, {a[1]}, {a[2]})"
         if fn == "FROM_I8":
             return f"Int8Array.from({a[0]})"
         if fn == "FROM_I16":
@@ -3056,7 +3469,13 @@ def parse_dqf_text(raw_text: str, filepath: str = "<memory>", require_seal: bool
         first_word = st.split()[0]
         break
     upper_tier = first_word in ("ORBIT", "MODULE", "BASE")
-    tokens = lex_dqf(verified_text, filepath, allow_hash_comments=upper_tier)
+    extern_host_tier = first_word in ("EDGE", "KERNEL")
+    tokens = lex_dqf(
+        verified_text,
+        filepath,
+        allow_hash_comments=upper_tier,
+        allow_extern_host_blocks=extern_host_tier,
+    )
     parser = DqfParser(tokens, filepath)
     t0 = parser.cur()
     if t0.val == "ORBIT":
@@ -3067,8 +3486,12 @@ def parse_dqf_text(raw_text: str, filepath: str = "<memory>", require_seal: bool
         ast = parser.parse_page()
     elif t0.val == "EDGE":
         ast = parser.parse_edge()
+    elif t0.val == "KERNEL":
+        ast = parser.parse_kernel()
     elif t0.val == "PACK":
         ast = parser.parse_pack()
+    elif t0.val == "SYSTEM":
+        ast = parser.parse_system()
     else:
         ast = parser.parse_cartridge_or_package()
     ast["sealStatus"] = seal_res["status"]
@@ -3474,22 +3897,26 @@ def emit_chamber_js_functions(alias: str, resolved_chamber: Dict[str, Any], bric
         lines.append("        return false;")
         lines.append("      }")
         if orb["guardFwd"] is not None:
+            g_lets_f: Dict[str, Tuple[int, int]] = {}
             for gl_n, gl_e in orb.get("guardLetsFwd", []):
-                lines.append(f"      var {gl_n} = {emit_orbit_expr_js(gl_e, r_in_cfg['shr31Safe'], str(max_in_v))};")
-            g_js = emit_orbit_expr_js(orb["guardFwd"], r_in_cfg["shr31Safe"], str(max_in_v))
+                g_lets_f[gl_n] = orbit_expr_interval(gl_e, r_in_v, g_lets_f)
+                lines.append(f"      var {gl_n} = {emit_orbit_expr_js(gl_e, r_in_cfg['shr31Safe'], str(max_in_v), r_in_v, g_lets_f)};")
+            g_js = emit_orbit_expr_js(orb["guardFwd"], r_in_cfg["shr31Safe"], str(max_in_v), r_in_v, g_lets_f)
             lines.append(f"      if (!({g_js})) {{")
             for po in range(out_arity):
                 lines.append(f"        bus[outOff + {po}] = FUSE;")
             lines.append("        return false;")
             lines.append("      }")
+        lets_f_iv: Dict[str, Tuple[int, int]] = {}
         for lname, lexpr in orb["letsFwd"]:
-            lines.append(f"      var {lname} = {emit_orbit_expr_js(lexpr, r_in_cfg['shr31Safe'], 'RAIL_MAX')};")
+            lets_f_iv[lname] = orbit_expr_interval(lexpr, r_in_v, lets_f_iv)
+            lines.append(f"      var {lname} = {emit_orbit_expr_js(lexpr, r_in_cfg['shr31Safe'], 'RAIL_MAX', r_in_v, lets_f_iv)};")
         out_tmps: List[str] = []
         out_bounds: List[str] = []
         for po, pin_o in enumerate(orb["pinsOut"]):
             tvar = f"_o{po}"
             out_tmps.append(tvar)
-            e_js = emit_orbit_expr_js(orb["opsFwd"][pin_o["name"]], r_in_cfg["shr31Safe"], "RAIL_MAX")
+            e_js = emit_orbit_expr_js(orb["opsFwd"][pin_o["name"]], r_in_cfg["shr31Safe"], "RAIL_MAX", r_in_v, lets_f_iv)
             lines.append(f"      var {tvar} = {e_js};")
             out_bounds.append(f"{tvar} < 0 || {tvar} > RAIL_MAX")
         lines.append(f"      if ({' || '.join(out_bounds)}) {{")
@@ -3519,22 +3946,26 @@ def emit_chamber_js_functions(alias: str, resolved_chamber: Dict[str, Any], bric
         lines.append("        return false;")
         lines.append("      }")
         if orb["guardRev"] is not None:
+            g_lets_r: Dict[str, Tuple[int, int]] = {}
             for gl_n, gl_e in orb.get("guardLetsRev", []):
-                lines.append(f"      var {gl_n} = {emit_orbit_expr_js(gl_e, r_out_cfg['shr31Safe'], str(max_out_v))};")
-            gr_js = emit_orbit_expr_js(orb["guardRev"], r_out_cfg["shr31Safe"], str(max_out_v))
+                g_lets_r[gl_n] = orbit_expr_interval(gl_e, r_out_v, g_lets_r)
+                lines.append(f"      var {gl_n} = {emit_orbit_expr_js(gl_e, r_out_cfg['shr31Safe'], str(max_out_v), r_out_v, g_lets_r)};")
+            gr_js = emit_orbit_expr_js(orb["guardRev"], r_out_cfg["shr31Safe"], str(max_out_v), r_out_v, g_lets_r)
             lines.append(f"      if (!({gr_js})) {{")
             for pi in range(in_arity):
                 lines.append(f"        bus[inOff + {pi}] = FUSE;")
             lines.append("        return false;")
             lines.append("      }")
+        lets_r_iv: Dict[str, Tuple[int, int]] = {}
         for lname, lexpr in orb["letsRev"]:
-            lines.append(f"      var {lname} = {emit_orbit_expr_js(lexpr, r_out_cfg['shr31Safe'], 'RAIL_MAX')};")
+            lets_r_iv[lname] = orbit_expr_interval(lexpr, r_out_v, lets_r_iv)
+            lines.append(f"      var {lname} = {emit_orbit_expr_js(lexpr, r_out_cfg['shr31Safe'], 'RAIL_MAX', r_out_v, lets_r_iv)};")
         in_tmps: List[str] = []
         in_bounds: List[str] = []
         for pi, pin_i in enumerate(orb["pinsIn"]):
             tvar = f"_i{pi}"
             in_tmps.append(tvar)
-            er_js = emit_orbit_expr_js(orb["opsRev"][pin_i["name"]], r_out_cfg["shr31Safe"], "RAIL_MAX")
+            er_js = emit_orbit_expr_js(orb["opsRev"][pin_i["name"]], r_out_cfg["shr31Safe"], "RAIL_MAX", r_out_v, lets_r_iv)
             lines.append(f"      var {tvar} = {er_js};")
             in_bounds.append(f"{tvar} < 0 || {tvar} > RAIL_MAX")
         lines.append(f"      if ({' || '.join(in_bounds)}) {{")
@@ -3553,48 +3984,159 @@ def emit_chamber_js_functions(alias: str, resolved_chamber: Dict[str, Any], bric
 
     lines.extend(
         [
-            f"    function createChamber_{fn_slug}() {{",
-            f"      var bus = new {arr_ctor}({total_slots});",
-            f"      for (var bi = 0; bi < {total_slots}; bi++) bus[bi] = {r_val};",
-            "      var lastTripped = 0;",
-            "",
-            "      function latchTailFuseFwd(fromStage) {",
-            "        lastTripped = 1;",
+            f"    function latchTailFuseFwd_{fn_slug}(ch, fromStage) {{",
+            "      var bus = ch.bus;",
+            "      ch.tripped = 1;",
         ]
     )
     for st_i in range(1, len(slot_offsets)):
         off_i = slot_offsets[st_i]
         cnt_i = slot_arities[st_i]
-        lines.append(f"        if (fromStage <= {st_i}) {{ for (var k = 0; k < {cnt_i}; k++) bus[{off_i} + k] = {fuse_val}; }}")
+        lines.append(f"      if (fromStage <= {st_i}) {{ for (var k = 0; k < {cnt_i}; k++) bus[{off_i} + k] = {fuse_val}; }}")
     lines.extend(
         [
-            "      }",
+            "    }",
             "",
-            "      function latchHeadFuseRev(fromStage) {",
-            "        lastTripped = 1;",
+            f"    function latchHeadFuseRev_{fn_slug}(ch, fromStage) {{",
+            "      var bus = ch.bus;",
+            "      ch.tripped = 1;",
         ]
     )
     for st_i in range(len(slot_offsets) - 2, -1, -1):
         off_i = slot_offsets[st_i]
         cnt_i = slot_arities[st_i]
-        lines.append(f"        if (fromStage >= {st_i}) {{ for (var k = 0; k < {cnt_i}; k++) bus[{off_i} + k] = {fuse_val}; }}")
+        lines.append(f"      if (fromStage >= {st_i}) {{ for (var k = 0; k < {cnt_i}; k++) bus[{off_i} + k] = {fuse_val}; }}")
     lines.extend(
         [
-            "      }",
+            "    }",
             "",
-            "      function stepBusFwd(unsignedIn) {",
-            f"        if (!Array.isArray(unsignedIn) || unsignedIn.length !== {in_arity_top}) {{",
-            f'          throw new RangeError("{brick_id}.{alias}.stepBusFwd: expected {in_arity_top}-wire array on {c_ast["rail"]}.");',
+            f"    function stepBusFwd_{fn_slug}(ch, unsignedIn) {{",
+            "      var bus = ch.bus;",
+            f"      if (!Array.isArray(unsignedIn) || unsignedIn.length !== {in_arity_top}) {{",
+            f'        throw new RangeError("{brick_id}.{alias}.stepBusFwd: expected {in_arity_top}-wire array on {c_ast["rail"]}.");',
+            "      }",
+            f"      for (var i = 0; i < {in_arity_top}; i++) {{",
+            f'        var v = assertSafeNonNegZeroInt(unsignedIn[i], "{brick_id}.{alias}.in[" + i + "]");',
+            f"        if (v < 0 || v > {max_val}) {{",
+            f"          latchTailFuseFwd_{fn_slug}(ch, 1);",
+            f'          throw new RangeError("{brick_id}.{alias}: BULKHEAD_IN clamp rejected wire " + v + " outside [0..{max_val}].");',
             "        }",
-            f"        for (var i = 0; i < {in_arity_top}; i++) {{",
-            f'          var v = assertSafeNonNegZeroInt(unsignedIn[i], "{brick_id}.{alias}.in[" + i + "]");',
-            f"          if (v < 0 || v > {max_val}) {{",
-            "            latchTailFuseFwd(1);",
-            f'            throw new RangeError("{brick_id}.{alias}: BULKHEAD_IN clamp rejected wire " + v + " outside [0..{max_val}].");',
-            "          }",
-            "          bus[i] = v;",
+            "        bus[i] = v;",
+            "      }",
+            "      ch.tripped = 0;",
+        ]
+    )
+    for idx, (hop_tag, _orb) in enumerate(leaves):
+        h_slug = re.sub(r"[^a-zA-Z0-9_]", "_", f"{fn_slug}_{idx}_{hop_tag}")
+        lines.extend(
+            [
+                f"      if (!orbFwd_{h_slug}(bus, {slot_offsets[idx]}, {slot_offsets[idx + 1]})) {{",
+                f"        latchTailFuseFwd_{fn_slug}(ch, {idx + 1});",
+                f'        throw new RangeError("{brick_id}.{alias}: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage {hop_tag} (OP_FWD).");',
+                "      }",
+            ]
+        )
+    out_items = ", ".join(f"bus[{out_off_top + k}]" for k in range(out_arity_top))
+    lines.extend(
+        [
+            f"      return [{out_items}];",
+            "    }",
+            "",
+            f"    function stepBusRev_{fn_slug}(ch, unsignedOut) {{",
+            "      var bus = ch.bus;",
+            f"      if (!Array.isArray(unsignedOut) || unsignedOut.length !== {out_arity_top}) {{",
+            f'        throw new RangeError("{brick_id}.{alias}.stepBusRev: expected {out_arity_top}-wire array on {c_ast["rail"]}.");',
+            "      }",
+            f"      for (var i = 0; i < {out_arity_top}; i++) {{",
+            f'        var v = assertSafeNonNegZeroInt(unsignedOut[i], "{brick_id}.{alias}.out[" + i + "]");',
+            f"        if (v < 0 || v > {max_val}) {{",
+            f"          latchHeadFuseRev_{fn_slug}(ch, {len(leaves) - 1});",
+            f'          throw new RangeError("{brick_id}.{alias}: BULKHEAD_OUT clamp rejected wire " + v + " outside [0..{max_val}].");',
             "        }",
-            "        lastTripped = 0;",
+            f"        bus[{out_off_top} + i] = v;",
+            "      }",
+            "      ch.tripped = 0;",
+        ]
+    )
+    for idx in range(len(leaves) - 1, -1, -1):
+        hop_tag = leaves[idx][0]
+        h_slug = re.sub(r"[^a-zA-Z0-9_]", "_", f"{fn_slug}_{idx}_{hop_tag}")
+        lines.extend(
+            [
+                f"      if (!orbRev_{h_slug}(bus, {slot_offsets[idx + 1]}, {slot_offsets[idx]})) {{",
+                f"        latchHeadFuseRev_{fn_slug}(ch, {idx});",
+                f'        throw new RangeError("{brick_id}.{alias}: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage {hop_tag} (OP_REV).");',
+                "      }",
+            ]
+        )
+    in_items = ", ".join(f"bus[{k}]" for k in range(in_arity_top))
+    lines.extend(
+        [
+            f"      return [{in_items}];",
+            "    }",
+            "",
+            f"    function stepSignedFwd_{fn_slug}(ch, signedIn) {{",
+            f"      if (!Array.isArray(signedIn) || signedIn.length !== {in_arity_top}) {{",
+            f'        throw new RangeError("{brick_id}.{alias}.stepSignedFwd: expected {in_arity_top}-element signed vector.");',
+            "      }",
+            "      var uIn = [];",
+            f"      for (var i = 0; i < {in_arity_top}; i++) {{",
+            f'        var s = assertSafeNonNegZeroInt(signedIn[i], "{brick_id}.{alias}.signedIn[" + i + "]");',
+            f"        if (s < -{r_val} || s > {r_val}) {{",
+            f"          latchTailFuseFwd_{fn_slug}(ch, 1);",
+            f'          throw new RangeError("{brick_id}.{alias}: signed input " + s + " exceeds {c_ast["rail"]} +-R ({r_val}).");',
+            "        }",
+            f"        uIn.push(s + {r_val});",
+            "      }",
+            f"      var uOut = stepBusFwd_{fn_slug}(ch, uIn);",
+            "      var sOut = [];",
+            f"      for (var j = 0; j < {out_arity_top}; j++) sOut.push(cleanZero(uOut[j] - {r_val}));",
+            "      return sOut;",
+            "    }",
+            "",
+            f"    function stepSignedRev_{fn_slug}(ch, signedOut) {{",
+            f"      if (!Array.isArray(signedOut) || signedOut.length !== {out_arity_top}) {{",
+            f'        throw new RangeError("{brick_id}.{alias}.stepSignedRev: expected {out_arity_top}-element signed vector.");',
+            "      }",
+            "      var uOut = [];",
+            f"      for (var i = 0; i < {out_arity_top}; i++) {{",
+            f'        var s = assertSafeNonNegZeroInt(signedOut[i], "{brick_id}.{alias}.signedOut[" + i + "]");',
+            f"        if (s < -{r_val} || s > {r_val}) {{",
+            f"          latchHeadFuseRev_{fn_slug}(ch, {len(leaves) - 1});",
+            f'          throw new RangeError("{brick_id}.{alias}: signed output " + s + " exceeds {c_ast["rail"]} +-R ({r_val}).");',
+            "        }",
+            f"        uOut.push(s + {r_val});",
+            "      }",
+            f"      var uIn = stepBusRev_{fn_slug}(ch, uOut);",
+            "      var sIn = [];",
+            f"      for (var j = 0; j < {in_arity_top}; j++) sIn.push(cleanZero(uIn[j] - {r_val}));",
+            "      return sIn;",
+            "    }",
+            "",
+            f"    function stepBlockFwd_{fn_slug}(ch, inBuf, outBuf, nFrames) {{",
+            "      var bus = ch.bus;",
+            f'      var nf = assertSafeNonNegZeroInt(nFrames, "{brick_id}.{alias}.stepBlockFwd.nFrames");',
+            "      if (!(inBuf instanceof Int32Array) || !(outBuf instanceof Int32Array)) {",
+            f'        throw new TypeError("{brick_id}.{alias}.stepBlockFwd: expected Int32Array inBuf and outBuf.");',
+            "      }",
+            f"      if (nf < 0 || inBuf.length < nf * {in_arity_top} || outBuf.length < nf * {out_arity_top}) {{",
+            f'        throw new RangeError("{brick_id}.{alias}.stepBlockFwd: buffer length underflow for " + nf + " frame(s).");',
+            "      }",
+            f"      if (inBuf === outBuf && {in_arity_top} !== {out_arity_top} && nf > 1) {{",
+            f'        throw new RangeError("{brick_id}.{alias}.stepBlockFwd: in-place aliasing requires matching in/out arity ({in_arity_top} !== {out_arity_top}).");',
+            "      }",
+            f"      var totIn = nf * {in_arity_top};",
+            "      for (var vi = 0; vi < totIn; vi++) {",
+            "        var sv = inBuf[vi];",
+            f"        if (sv < -{r_val} || sv > {r_val}) {{",
+            f"          latchTailFuseFwd_{fn_slug}(ch, 1);",
+            f'          throw new RangeError("{brick_id}.{alias}.stepBlockFwd: signed sample " + sv + " exceeds {c_ast["rail"]} +-R ({r_val}).");',
+            "        }",
+            "      }",
+            "      ch.tripped = 0;",
+            "      for (var f = 0; f < nf; f++) {",
+            f"        var bIn = f * {in_arity_top};",
+            f"        for (var i = 0; i < {in_arity_top}; i++) bus[i] = inBuf[bIn + i] + {r_val};",
         ]
     )
     for idx, (hop_tag, _orb) in enumerate(leaves):
@@ -3602,30 +4144,43 @@ def emit_chamber_js_functions(alias: str, resolved_chamber: Dict[str, Any], bric
         lines.extend(
             [
                 f"        if (!orbFwd_{h_slug}(bus, {slot_offsets[idx]}, {slot_offsets[idx + 1]})) {{",
-                f"          latchTailFuseFwd({idx + 1});",
-                f'          throw new RangeError("{brick_id}.{alias}: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage {hop_tag} (OP_FWD).");',
+                f"          latchTailFuseFwd_{fn_slug}(ch, {idx + 1});",
+                f'          throw new RangeError("{brick_id}.{alias}.stepBlockFwd: [!] BREAKER fuse tripped at stage {hop_tag} (frame " + f + ").");',
                 "        }",
             ]
         )
-    out_items = ", ".join(f"bus[{out_off_top + k}]" for k in range(out_arity_top))
     lines.extend(
         [
-            f"        return [{out_items}];",
+            f"        var bOut = f * {out_arity_top};",
+            f"        for (var j = 0; j < {out_arity_top}; j++) outBuf[bOut + j] = cleanZero(bus[{out_off_top} + j] - {r_val});",
             "      }",
+            "      return nf;",
+            "    }",
             "",
-            "      function stepBusRev(unsignedOut) {",
-            f"        if (!Array.isArray(unsignedOut) || unsignedOut.length !== {out_arity_top}) {{",
-            f'          throw new RangeError("{brick_id}.{alias}.stepBusRev: expected {out_arity_top}-wire array on {c_ast["rail"]}.");',
+            f"    function stepBlockRev_{fn_slug}(ch, outBuf, inBuf, nFrames) {{",
+            "      var bus = ch.bus;",
+            f'      var nf = assertSafeNonNegZeroInt(nFrames, "{brick_id}.{alias}.stepBlockRev.nFrames");',
+            "      if (!(outBuf instanceof Int32Array) || !(inBuf instanceof Int32Array)) {",
+            f'        throw new TypeError("{brick_id}.{alias}.stepBlockRev: expected Int32Array outBuf and inBuf.");',
+            "      }",
+            f"      if (nf < 0 || outBuf.length < nf * {out_arity_top} || inBuf.length < nf * {in_arity_top}) {{",
+            f'        throw new RangeError("{brick_id}.{alias}.stepBlockRev: buffer length underflow for " + nf + " frame(s).");',
+            "      }",
+            f"      if (outBuf === inBuf && {in_arity_top} !== {out_arity_top} && nf > 1) {{",
+            f'        throw new RangeError("{brick_id}.{alias}.stepBlockRev: in-place aliasing requires matching in/out arity ({out_arity_top} !== {in_arity_top}).");',
+            "      }",
+            f"      var totOut = nf * {out_arity_top};",
+            "      for (var vi = 0; vi < totOut; vi++) {",
+            "        var sv = outBuf[vi];",
+            f"        if (sv < -{r_val} || sv > {r_val}) {{",
+            f"          latchHeadFuseRev_{fn_slug}(ch, {len(leaves) - 1});",
+            f'          throw new RangeError("{brick_id}.{alias}.stepBlockRev: signed sample " + sv + " exceeds {c_ast["rail"]} +-R ({r_val}).");',
             "        }",
-            f"        for (var i = 0; i < {out_arity_top}; i++) {{",
-            f'          var v = assertSafeNonNegZeroInt(unsignedOut[i], "{brick_id}.{alias}.out[" + i + "]");',
-            f"          if (v < 0 || v > {max_val}) {{",
-            f"            latchHeadFuseRev({len(leaves) - 1});",
-            f'            throw new RangeError("{brick_id}.{alias}: BULKHEAD_OUT clamp rejected wire " + v + " outside [0..{max_val}].");',
-            "          }",
-            f"          bus[{out_off_top} + i] = v;",
-            "        }",
-            "        lastTripped = 0;",
+            "      }",
+            "      ch.tripped = 0;",
+            "      for (var f = nf - 1; f >= 0; f--) {",
+            f"        var bOut = f * {out_arity_top};",
+            f"        for (var i = 0; i < {out_arity_top}; i++) bus[{out_off_top} + i] = outBuf[bOut + i] + {r_val};",
         ]
     )
     for idx in range(len(leaves) - 1, -1, -1):
@@ -3634,64 +4189,29 @@ def emit_chamber_js_functions(alias: str, resolved_chamber: Dict[str, Any], bric
         lines.extend(
             [
                 f"        if (!orbRev_{h_slug}(bus, {slot_offsets[idx + 1]}, {slot_offsets[idx]})) {{",
-                f"          latchHeadFuseRev({idx});",
-                f'          throw new RangeError("{brick_id}.{alias}: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage {hop_tag} (OP_REV).");',
+                f"          latchHeadFuseRev_{fn_slug}(ch, {idx});",
+                f'          throw new RangeError("{brick_id}.{alias}.stepBlockRev: [!] BREAKER fuse tripped at stage {hop_tag} (frame " + f + ").");',
                 "        }",
             ]
         )
-    in_items = ", ".join(f"bus[{k}]" for k in range(in_arity_top))
     lines.extend(
         [
-            f"        return [{in_items}];",
+            f"        var bIn = f * {in_arity_top};",
+            f"        for (var j = 0; j < {in_arity_top}; j++) inBuf[bIn + j] = cleanZero(bus[j] - {r_val});",
             "      }",
+            "      return nf;",
+            "    }",
             "",
-            "      function stepSignedFwd(signedIn) {",
-            f"        if (!Array.isArray(signedIn) || signedIn.length !== {in_arity_top}) {{",
-            f'          throw new RangeError("{brick_id}.{alias}.stepSignedFwd: expected {in_arity_top}-element signed vector.");',
-            "        }",
-            "        var uIn = [];",
-            f"        for (var i = 0; i < {in_arity_top}; i++) {{",
-            f'          var s = assertSafeNonNegZeroInt(signedIn[i], "{brick_id}.{alias}.signedIn[" + i + "]");',
-            f"          if (s < -{r_val} || s > {r_val}) {{",
-            "            latchTailFuseFwd(1);",
-            f'            throw new RangeError("{brick_id}.{alias}: signed input " + s + " exceeds {c_ast["rail"]} +-R ({r_val}).");',
-            "          }",
-            f"          uIn.push(s + {r_val});",
-            "        }",
-            "        var uOut = stepBusFwd(uIn);",
-            "        var sOut = [];",
-            f"        for (var j = 0; j < {out_arity_top}; j++) sOut.push(cleanZero(uOut[j] - {r_val}));",
-            "        return sOut;",
-            "      }",
-            "",
-            "      function stepSignedRev(signedOut) {",
-            f"        if (!Array.isArray(signedOut) || signedOut.length !== {out_arity_top}) {{",
-            f'          throw new RangeError("{brick_id}.{alias}.stepSignedRev: expected {out_arity_top}-element signed vector.");',
-            "        }",
-            "        var uOut = [];",
-            f"        for (var i = 0; i < {out_arity_top}; i++) {{",
-            f'          var s = assertSafeNonNegZeroInt(signedOut[i], "{brick_id}.{alias}.signedOut[" + i + "]");',
-            f"          if (s < -{r_val} || s > {r_val}) {{",
-            f"            latchHeadFuseRev({len(leaves) - 1});",
-            f'            throw new RangeError("{brick_id}.{alias}: signed output " + s + " exceeds {c_ast["rail"]} +-R ({r_val}).");',
-            "          }",
-            f"          uOut.push(s + {r_val});",
-            "        }",
-            "        var uIn = stepBusRev(uOut);",
-            "        var sIn = [];",
-            f"        for (var j = 0; j < {in_arity_top}; j++) sIn.push(cleanZero(uIn[j] - {r_val}));",
-            "        return sIn;",
-            "      }",
-            "",
-            "      function inspectBus() {",
-            "        return {",
-            f'          chamberId: "{c_ast["id"]}",',
-            f'          rail: "{c_ast["rail"]}",',
-            f"          railR: {r_val},",
-            f"          railMax: {max_val},",
-            f"          railFuse: {fuse_val},",
-            "          tripped: lastTripped,",
-            "          stages: [",
+            f"    function inspectBus_{fn_slug}(ch) {{",
+            "      var bus = ch.bus;",
+            "      return {",
+            f'        chamberId: "{c_ast["id"]}",',
+            f'        rail: "{c_ast["rail"]}",',
+            f"        railR: {r_val},",
+            f"        railMax: {max_val},",
+            f"        railFuse: {fuse_val},",
+            "        tripped: ch.tripped,",
+            "        stages: [",
         ]
     )
     stage_entries: List[str] = []
@@ -3711,18 +4231,32 @@ def emit_chamber_js_functions(alias: str, resolved_chamber: Dict[str, Any], bric
     lines.append(",\n".join(stage_entries))
     lines.extend(
         [
-            "          ]",
-            "        };",
-            "      }",
-            "",
-            "      return {",
-            "        stepBusFwd: stepBusFwd,",
-            "        stepBusRev: stepBusRev,",
-            "        stepSignedFwd: stepSignedFwd,",
-            "        stepSignedRev: stepSignedRev,",
-            "        inspectBus: inspectBus",
+            "        ]",
             "      };",
             "    }",
+            "",
+            f"    function createChamber_{fn_slug}() {{",
+            f"      var bus = new {arr_ctor}({total_slots});",
+            f"      for (var bi = 0; bi < {total_slots}; bi++) bus[bi] = {r_val};",
+            "      return {",
+            "        bus: bus,",
+            "        tripped: 0,",
+            f"        stepBusFwd: pubStepBusFwd_{fn_slug},",
+            f"        stepBusRev: pubStepBusRev_{fn_slug},",
+            f"        stepSignedFwd: pubStepSignedFwd_{fn_slug},",
+            f"        stepSignedRev: pubStepSignedRev_{fn_slug},",
+            f"        stepBlockFwd: pubStepBlockFwd_{fn_slug},",
+            f"        stepBlockRev: pubStepBlockRev_{fn_slug},",
+            f"        inspectBus: pubInspectBus_{fn_slug}",
+            "      };",
+            "    }",
+            f"    function pubStepBusFwd_{fn_slug}(uIn) {{ return stepBusFwd_{fn_slug}(chamber_{fn_slug}, uIn); }}",
+            f"    function pubStepBusRev_{fn_slug}(uOut) {{ return stepBusRev_{fn_slug}(chamber_{fn_slug}, uOut); }}",
+            f"    function pubStepSignedFwd_{fn_slug}(sIn) {{ return stepSignedFwd_{fn_slug}(chamber_{fn_slug}, sIn); }}",
+            f"    function pubStepSignedRev_{fn_slug}(sOut) {{ return stepSignedRev_{fn_slug}(chamber_{fn_slug}, sOut); }}",
+            f"    function pubStepBlockFwd_{fn_slug}(inB, outB, nf) {{ return stepBlockFwd_{fn_slug}(chamber_{fn_slug}, inB, outB, nf); }}",
+            f"    function pubStepBlockRev_{fn_slug}(outB, inB, nf) {{ return stepBlockRev_{fn_slug}(chamber_{fn_slug}, outB, inB, nf); }}",
+            f"    function pubInspectBus_{fn_slug}() {{ return inspectBus_{fn_slug}(chamber_{fn_slug}); }}",
             f"    var chamber_{fn_slug} = createChamber_{fn_slug}();",
         ]
     )
@@ -3909,6 +4443,325 @@ def verify_page_against_rosetta(ast: Dict[str, Any], base_dir: pathlib.Path) -> 
     }
 
 
+def verify_system_against_rosetta(ast: Dict[str, Any], base_dir: pathlib.Path) -> Dict[str, Any]:
+    """Verifies `.sys.dqf` multi-brick rail headroom, L01 bus conservation, parallel tick latency, Gate 3W, & 1,000-tick duplexOrbit contraction."""
+    src_file = ast["sourceFile"]
+    sys_id = ast["systemId"]
+    attrs = ast.get("attrs", {})
+    symbols = rosetta_oracle.build_rosetta_symbol_table()
+    valid_sections = {r["id"] for r in symbols["ir"]["rungs"]} | {s["id"] for s in symbols["ir"]["sections"]}
+    declared_refs = attrs.get("rosetta", [])
+    if not isinstance(declared_refs, list) or not declared_refs:
+        raise DqfCompileError(f"{src_file}: SYSTEM '{sys_id}' must declare non-empty rosetta:[...]")
+    for ref in declared_refs:
+        if ref not in valid_sections:
+            raise DqfCompileError(f"{src_file}: unknown Rosetta.txt section '{ref}' in SYSTEM '{sys_id}'")
+
+    all_js_paths = sorted(list((REPO_ROOT / "src").glob("*.js")) + (list((REPO_ROOT / "packs").glob("*.js")) if (REPO_ROOT / "packs").is_dir() else []))
+    src_blobs = "\n".join(p.read_text(encoding="utf-8") for p in all_js_paths)
+
+    def _assert_brick_exists(bid: str, ctx_lbl: str, ln: int) -> None:
+        if not bid or f'"{bid}"' not in src_blobs:
+            raise DqfCompileError(f"{src_file}:{ln}: {ctx_lbl} references unknown SISO brick '{bid}'")
+
+    # 0. Cross-lock optional PAGE manifest (`page: "src/dqf/pages/*.page.dqf"`)
+    page_rel = str(attrs.get("page", "")).strip()
+    page_verified = False
+    if page_rel:
+        p_path = (REPO_ROOT / page_rel).resolve() if not pathlib.Path(page_rel).is_absolute() else pathlib.Path(page_rel)
+        if not p_path.is_file():
+            raise DqfCompileError(f"{src_file}: SYSTEM '{sys_id}' missing referenced PAGE '{page_rel}'")
+        p_ast = parse_dqf_file(p_path, require_seal=True)
+        if p_ast["tier"] != "page":
+            raise DqfCompileError(f"{src_file}: SYSTEM '{sys_id}' page '{page_rel}' is not a PAGE unit")
+        verify_page_against_rosetta(p_ast, p_path.parent)
+        exp_app_id = str(attrs.get("appId", "")).strip()
+        if exp_app_id and p_ast["pageId"] != exp_app_id:
+            raise DqfCompileError(
+                f"{src_file}: SYSTEM '{sys_id}' appId='{exp_app_id}' != PAGE id='{p_ast['pageId']}'"
+            )
+        page_verified = True
+
+    # 1. Rail Headroom & [L01] Bus Conservation (`BUS_BUDGET`)
+    bus_list = ast.get("busBudgets", [])
+    if not bus_list:
+        raise DqfCompileError(f"{src_file}: SYSTEM '{sys_id}' must declare at least one BUS_BUDGET")
+    for bb in bus_list:
+        ln = int(bb["line"])
+        bid = bb["id"]
+        rail_name = str(bb["attrs"].get("rail", "u24_pcm_rail"))
+        if rail_name not in UNSIGNED_RAILS:
+            raise DqfCompileError(f"{src_file}:{ln}: BUS_BUDGET '{bid}' unknown rail '{rail_name}'")
+        rail_r = int(UNSIGNED_RAILS[rail_name]["R"])
+        bspec = bb["spec"]
+        taps = bspec.get("tapsBps", [])
+        if not isinstance(taps, list) or not taps or any(not isinstance(x, int) or x <= 0 for x in taps):
+            raise DqfCompileError(f"{src_file}:{ln}: BUS_BUDGET '{bid}' tapsBps must be non-empty positive integers")
+        if sum(taps) != 10000:
+            raise DqfCompileError(
+                f"{src_file}:{ln}: BUS_BUDGET '{bid}' tapsBps {taps} sum to {sum(taps)} != 10000 bps ([L01] unity violation)"
+            )
+        sources = bspec.get("sources", [])
+        if not isinstance(sources, list) or len(sources) != len(taps):
+            raise DqfCompileError(
+                f"{src_file}:{ln}: BUS_BUDGET '{bid}' sources count ({len(sources) if isinstance(sources, list) else 0}) != tapsBps count ({len(taps)})"
+            )
+        worst_numer = 0
+        weight_sum = 0
+        for idx_s, s_ent in enumerate(sources):
+            if not isinstance(s_ent, dict):
+                raise DqfCompileError(f"{src_file}:{ln}: BUS_BUDGET '{bid}' source[{idx_s}] must be a map")
+            sp_id = str(s_ent.get("port", ""))
+            _assert_brick_exists(sp_id, f"BUS_BUDGET '{bid}'", ln)
+            pk_abs = int(s_ent.get("peakAbs", 0))
+            wt_bps = int(s_ent.get("weightBps", 0))
+            if pk_abs <= 0 or pk_abs > rail_r:
+                raise DqfCompileError(
+                    f"{src_file}:{ln}: BUS_BUDGET '{bid}' source '{sp_id}' peakAbs={pk_abs} outside [1..{rail_r}]"
+                )
+            if wt_bps != taps[idx_s]:
+                raise DqfCompileError(
+                    f"{src_file}:{ln}: BUS_BUDGET '{bid}' source '{sp_id}' weightBps={wt_bps} != tap[{idx_s}]={taps[idx_s]}"
+                )
+            weight_sum += wt_bps
+            worst_numer += pk_abs * wt_bps
+        worst_sum = (worst_numer + 9999) // 10000
+        if weight_sum != 10000 or worst_sum > rail_r:
+            raise DqfCompileError(
+                f"{src_file}:{ln}: BUS_BUDGET '{bid}' worst-case combined peak {worst_sum} exceeds {rail_name} R={rail_r} (downstream FUSE trip hazard)"
+            )
+        jreg = bspec.get("jointRegulation")
+        if isinstance(jreg, dict):
+            jr_port = str(jreg.get("port", ""))
+            if jr_port:
+                _assert_brick_exists(jr_port, f"BUS_BUDGET '{bid}'.jointRegulation", ln)
+            jr_peak = int(jreg.get("maxJointPeak", 0))
+            if jr_peak <= 0 or jr_peak > rail_r:
+                raise DqfCompileError(
+                    f"{src_file}:{ln}: BUS_BUDGET '{bid}' maxJointPeak={jr_peak} exceeds {rail_name} R={rail_r}"
+                )
+
+    # 2. Series Keyway & Exclusive/Forbidden Role Check (`SERIES_CHAIN`)
+    exclusive_roles_set = {"cabinet_ir", "console_eq", "bus_comp", "master_limiter", "dc_output_block", "ecc_frame_seal"}
+    for sc in ast.get("seriesChains", []):
+        ln = int(sc["line"])
+        cid = sc["id"]
+        rail_name = str(sc["attrs"].get("rail", "u24_pcm_rail"))
+        if rail_name not in UNSIGNED_RAILS:
+            raise DqfCompileError(f"{src_file}:{ln}: SERIES_CHAIN '{cid}' unknown rail '{rail_name}'")
+        forbid_roles = {str(x) for x in (sc["attrs"].get("forbidRoles") or [])}
+        stages = sc["stages"]
+        if not stages:
+            raise DqfCompileError(f"{src_file}:{ln}: SERIES_CHAIN '{cid}' must have >= 1 stage")
+        seen_excl: Dict[str, str] = {}
+        prev_out_pin = ""
+        prev_id = ""
+        for idx_st, st in enumerate(stages):
+            if not isinstance(st, dict):
+                raise DqfCompileError(f"{src_file}:{ln}: SERIES_CHAIN '{cid}' stage[{idx_st}] must be a map")
+            st_id = str(st.get("id", f"s{idx_st}"))
+            st_port = str(st.get("port", ""))
+            st_role = str(st.get("role", "transform"))
+            _assert_brick_exists(st_port, f"SERIES_CHAIN '{cid}' stage '{st_id}'", ln)
+            if st_role in forbid_roles:
+                raise DqfCompileError(
+                    f"{src_file}:{ln}: SERIES_CHAIN '{cid}' forbids role '{st_role}' at stage '{st_id}' (CLASS-31)"
+                )
+            if st_role in exclusive_roles_set or bool(st.get("exclusive", False)):
+                if st_role in seen_excl and seen_excl[st_role] != st_id:
+                    raise DqfCompileError(
+                        f"{src_file}:{ln}: SERIES_CHAIN '{cid}' duplicates exclusive role '{st_role}' ('{seen_excl[st_role]}' vs '{st_id}', CLASS-31)"
+                    )
+                seen_excl[st_role] = st_id
+            in_pin = str(st.get("inPin", "")).strip()
+            out_pin = str(st.get("outPin", "")).strip()
+            if idx_st > 0 and prev_out_pin and in_pin and prev_out_pin != in_pin:
+                raise DqfCompileError(
+                    f"{src_file}:{ln}: SERIES_CHAIN '{cid}' keyway mismatch '{prev_id}' [{prev_out_pin}] -> '{st_id}' [{in_pin}] (CLASS-35)"
+                )
+            prev_out_pin = out_pin
+            prev_id = st_id
+
+    # 3. Parallel Signal Branch Tick-Latency Alignment (`PARALLEL_RECOMBINE`)
+    par_groups = ast.get("parallelGroups", [])
+    if not par_groups:
+        raise DqfCompileError(f"{src_file}: SYSTEM '{sys_id}' must declare at least one PARALLEL_RECOMBINE group")
+    for pg in par_groups:
+        ln = int(pg["line"])
+        pid = pg["id"]
+        rec_port = str(pg["attrs"].get("recombineAt", ""))
+        if rec_port:
+            _assert_brick_exists(rec_port, f"PARALLEL_RECOMBINE '{pid}' recombineAt", ln)
+        branches = pg["branches"]
+        if len(branches) < 2:
+            raise DqfCompileError(f"{src_file}:{ln}: PARALLEL_RECOMBINE '{pid}' requires >= 2 parallel branches")
+        ref_num = 0
+        ref_den = 0
+        ref_name = ""
+        for idx_b, br in enumerate(branches):
+            if not isinstance(br, dict):
+                raise DqfCompileError(f"{src_file}:{ln}: PARALLEL_RECOMBINE '{pid}' branch[{idx_b}] must be a map")
+            b_name = str(br.get("branch", f"b{idx_b}"))
+            b_port = str(br.get("port", ""))
+            _assert_brick_exists(b_port, f"PARALLEL_RECOMBINE '{pid}' branch '{b_name}'", ln)
+            lat_num = int(br.get("latticeNum", 0))
+            lat_den = int(br.get("latticeDen", 0))
+            ap_ticks = int(br.get("allpassDelayTicks", 0))
+            if lat_num <= 0 or lat_den <= 0 or ap_ticks <= 0:
+                raise DqfCompileError(
+                    f"{src_file}:{ln}: PARALLEL_RECOMBINE '{pid}' branch '{b_name}' requires positive integer latticeNum, latticeDen, allpassDelayTicks"
+                )
+            eff_num = lat_num * ap_ticks
+            eff_den = lat_den
+            if idx_b == 0:
+                ref_num = eff_num
+                ref_den = eff_den
+                ref_name = b_name
+            elif eff_num * ref_den != ref_num * eff_den:
+                raise DqfCompileError(
+                    f"{src_file}:{ln}: PARALLEL_RECOMBINE '{pid}' tick-latency skew: branch '{b_name}' ({eff_num}/{eff_den} ticks) "
+                    f"!= '{ref_name}' ({ref_num}/{ref_den} ticks)"
+                )
+
+    # 4. Closed-Loop 1,000-Tick `DQF.duplexOrbit` Contraction & 0-LSB Rewind + Live Gate 3W Audit
+    d_proofs = ast.get("duplexProofs", [])
+    if not d_proofs:
+        raise DqfCompileError(f"{src_file}: SYSTEM '{sys_id}' must declare at least one DUPLEX_ORBIT_PROOF")
+    c8_a, c8_b = symbols["s20Cancel8"]
+    node_jobs: List[Dict[str, Any]] = []
+    for dp in d_proofs:
+        ln = int(dp["line"])
+        did = dp["id"]
+        dspec = dp["spec"]
+        plant_id = str(dspec.get("plant", ""))
+        damper_id = str(dspec.get("damper", "dqf.s20_damper"))
+        _assert_brick_exists(plant_id, f"DUPLEX_ORBIT_PROOF '{did}'.plant", ln)
+        _assert_brick_exists(damper_id, f"DUPLEX_ORBIT_PROOF '{did}'.damper", ln)
+        ticks = int(dspec.get("ticks", 1000))
+        if ticks < 1000 or ticks > 100000:
+            raise DqfCompileError(
+                f"{src_file}:{ln}: DUPLEX_ORBIT_PROOF '{did}' ticks={ticks} must be >= 1000 (Step D contraction gate)"
+            )
+        max_amp = int(dspec.get("maxAmp", 12))
+        if max_amp < 1 or max_amp > 20:
+            raise DqfCompileError(
+                f"{src_file}:{ln}: DUPLEX_ORBIT_PROOF '{did}' maxAmp={max_amp} outside [1..20] ([S20] u24_pcm_rail envelope)"
+            )
+        fb_div = int(dspec.get("feedbackDiv", 64))
+        ceil_bps = int(dspec.get("ceilingBps", 4142))
+        sat_cap_a = int(dspec.get("satCapA", 4497540))
+        seed_dc = dspec.get("seedDc", [0, 0])
+        seed_amp = int(dspec.get("seedAmp", 7))
+        if ceil_bps <= 0 or ceil_bps > 4142:
+            raise DqfCompileError(
+                f"{src_file}:{ln}: DUPLEX_ORBIT_PROOF '{did}' ceilingBps={ceil_bps} exceeds (-1, 1) == 4142 bps preload ceiling"
+            )
+        if not isinstance(seed_dc, list) or len(seed_dc) != 2 or seed_dc != [0, 0]:
+            raise DqfCompileError(
+                f"{src_file}:{ln}: DUPLEX_ORBIT_PROOF '{did}' seedDc must start at ground datum [0, 0] (#@(0,0) <-> Orbit <-> #@(0,0))"
+            )
+        node_jobs.append(
+            {
+                "id": did,
+                "plant": plant_id,
+                "damper": damper_id,
+                "ticks": ticks,
+                "maxAmp": max_amp,
+                "satCapA": sat_cap_a,
+                "feedbackDiv": fb_div,
+                "ceilingBps": ceil_bps,
+                "seedDc": seed_dc,
+                "seedAmp": seed_amp,
+            }
+        )
+
+    wiring_entity = str(attrs.get("wiringEntity", "")).strip()
+    if wiring_entity:
+        _assert_brick_exists(wiring_entity, f"SYSTEM '{sys_id}' wiringEntity", 1)
+
+    core_bundle = REPO_ROOT / "web" / "dqf_core.js"
+    node_payload = json.dumps({"jobs": node_jobs, "wiringEntity": wiring_entity, "c8A": c8_a, "c8B": c8_b})
+    node_runner = (
+        f"const cfg = {node_payload};\n"
+        f"if ({'true' if core_bundle.is_file() else 'false'}) {{\n"
+        f"  require({json.dumps(str(core_bundle.resolve()))});\n"
+        "} else {\n"
+        "  const fs = require('fs'), path = require('path');\n"
+        f"  const root = {json.dumps(str(REPO_ROOT.resolve()))};\n"
+        "  require(path.join(root, 'src', 'siso_bus.js'));\n"
+        "  for (const f of ['z2_alu.js','prng_weyl.js','pll_stencil.js','lz62_bundle.js','l02_tape.js','music_core.js','rosetta_atoms.js','rosetta_seeds.js','rosetta_synth.js','ui_math_q64.js']) {\n"
+        "    const p = path.join(root, 'src', f); if (fs.existsSync(p)) require(p);\n"
+        "  }\n"
+        "}\n"
+        "const D = globalThis.DQF;\n"
+        "if (cfg.wiringEntity) {\n"
+        "  const aud = D.auditSignalWiring(cfg.wiringEntity, false);\n"
+        "  if (!aud || !aud.ok || aud.entityCount < 1) { console.error('GATE_3W_FAIL:' + JSON.stringify(aud)); process.exit(2); }\n"
+        "}\n"
+        "const out = [];\n"
+        "for (const j of cfg.jobs) {\n"
+        "  const pPort = D.bindPort('tool.sys_verifier', j.plant, false);\n"
+        "  const fwdFn = pPort.stepFwd || pPort.encode;\n"
+        "  const revFn = pPort.stepRev || pPort.decode;\n"
+        "  const d0 = pPort.datum();\n"
+        "  const fw0 = fwdFn(d0);\n"
+        "  const pCanon = (fw0 && typeof fw0 === 'object' && fw0.state !== undefined && fw0.receipt !== undefined) ? revFn(fw0) : revFn(fw0);\n"
+        "  const loop = D.duplexOrbit('loop.' + j.id, { plant: j.plant, damper: j.damper, maxAmp: j.maxAmp, satCapA: j.satCapA, feedbackDiv: j.feedbackDiv });\n"
+        "  let curPlant = pCanon;\n"
+        "  let curDc = [0, 0];\n"
+        "  const ring8 = [0, 0, 0, 0, 0, 0, 0, 0];\n"
+        "  const evicted = new Int32Array(j.ticks);\n"
+        "  const receipts = [];\n"
+        "  let peakLoad = 0;\n"
+        "  const span = 2 * j.maxAmp + 1;\n"
+        "  for (let t = 0; t < j.ticks; t++) {\n"
+        "    const ampIn = D.cleanZero(((t * 5 + Math.abs(j.seedAmp)) % span) - j.maxAmp);\n"
+        "    const stp = loop.stepFwd({ plantState: curPlant, dc: curDc, amp: ampIn });\n"
+        "    const oldAmp = ring8[t & 7];\n"
+        "    ring8[t & 7] = stp.receipt.amp;\n"
+        "    evicted[t] = oldAmp;\n"
+        "    const winA = D.cleanZero(stp.state.dc[0] - cfg.c8A * oldAmp);\n"
+        "    const winB = D.cleanZero(stp.state.dc[1] - cfg.c8B * oldAmp);\n"
+        "    if (Math.abs(winA) > 8388607 || Math.abs(winB) > 8388607) { console.error('RAIL_BREACH:' + j.id + ':tick=' + t); process.exit(3); }\n"
+        "    const winLoad = Math.min(10000, Math.trunc((Math.abs(winA) * 4142) / j.satCapA));\n"
+        "    if (winLoad > j.ceilingBps) { console.error('PRELOAD_BREACH:' + j.id + ':tick=' + t + ':load=' + winLoad); process.exit(3); }\n"
+        "    if (winLoad > peakLoad) peakLoad = winLoad;\n"
+        "    receipts.push(stp.receipt);\n"
+        "    curPlant = stp.state.plantState;\n"
+        "    curDc = [winA, winB];\n"
+        "  }\n"
+        "  for (let r = j.ticks - 1; r >= 0; r--) {\n"
+        "    const dcPre = [D.cleanZero(curDc[0] + cfg.c8A * evicted[r]), D.cleanZero(curDc[1] + cfg.c8B * evicted[r])];\n"
+        "    const prev = loop.stepRev({ state: { plantState: curPlant, dc: dcPre }, receipt: receipts[r] });\n"
+        "    curPlant = prev.plantState;\n"
+        "    curDc = prev.dc;\n"
+        "  }\n"
+        "  if (!D.deepEq(curPlant, pCanon) || curDc[0] !== 0 || curDc[1] !== 0) { console.error('REWIND_DRIFT:' + j.id); process.exit(4); }\n"
+        "  out.push({ id: j.id, ticks: j.ticks, peakLoadBps: peakLoad, rewindDeltaLsb: 0 });\n"
+        "}\n"
+        "console.log(JSON.stringify(out));\n"
+    )
+    s_proc = subprocess.run(
+        ["node", "-e", node_runner],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if s_proc.returncode != 0:
+        raise DqfCompileError(
+            f"{src_file}: SYSTEM '{sys_id}' live duplexOrbit / Gate 3W proof failed:\n{(s_proc.stderr or s_proc.stdout).strip()}"
+        )
+    orbit_receipts = json.loads(s_proc.stdout.strip() or "[]")
+    return {
+        "pageCrossLocked": page_verified,
+        "busBudgetsVerified": len(bus_list),
+        "seriesChainsVerified": len(ast.get("seriesChains", [])),
+        "parallelGroupsVerified": len(par_groups),
+        "duplexOrbitsVerified": orbit_receipts,
+    }
+
+
 def verify_cartridge_against_rosetta(ast: Dict[str, Any], base_dir: pathlib.Path) -> Dict[str, Any]:
     symbols = rosetta_oracle.build_rosetta_symbol_table()
     valid_sections = {r["id"] for r in symbols["ir"]["rungs"]} | {s["id"] for s in symbols["ir"]["sections"]}
@@ -4069,6 +4922,84 @@ def verify_cartridge_against_rosetta(ast: Dict[str, Any], base_dir: pathlib.Path
     for brk in ast["breakers"]:
         for sblk in brk.get("runtimeStmtBlocks", []):
             validate_v3_stmts_against_cartridge(sblk, src_file, brick_id, chamber_arities, spectra_names)
+
+    # 4B. Step A Bidirectional Hot-Path Chamber Liveness Fence (live_fwd >= 1 and live_rev >= 1 per MOUNT_BASE)
+    if resolved_chambers:
+        live_fwd_counts: Dict[str, int] = {al: 0 for al, _rc in resolved_chambers}
+        live_rev_counts: Dict[str, int] = {al: 0 for al, _rc in resolved_chambers}
+
+        def _count_live_expr(enode: Dict[str, Any] | None) -> None:
+            if not enode or not isinstance(enode, dict):
+                return
+            ek = enode.get("kind")
+            if ek == "intrinsic":
+                fn_i = enode.get("fn")
+                i_args = enode.get("args", [])
+                if fn_i in ("STEP_CHAMBER_FWD", "STEP_BUS_FWD", "CHAMBER_BLOCK_FWD") and i_args:
+                    al_ref = i_args[0].get("alias")
+                    if al_ref in live_fwd_counts:
+                        live_fwd_counts[al_ref] += 1
+                elif fn_i in ("STEP_CHAMBER_REV", "STEP_BUS_REV", "CHAMBER_BLOCK_REV") and i_args:
+                    al_ref = i_args[0].get("alias")
+                    if al_ref in live_rev_counts:
+                        live_rev_counts[al_ref] += 1
+                for sub in i_args:
+                    _count_live_expr(sub)
+                return
+            for val in enode.values():
+                if isinstance(val, dict):
+                    _count_live_expr(val)
+                elif isinstance(val, list):
+                    for item in val:
+                        if isinstance(item, dict):
+                            _count_live_expr(item)
+                        elif isinstance(item, tuple) and len(item) == 2 and isinstance(item[1], dict):
+                            _count_live_expr(item[1])
+
+        def _count_live_stmts(slist: List[Dict[str, Any]]) -> None:
+            for st in slist:
+                sk = st["kind"]
+                if sk == "let":
+                    _count_live_expr(st["expr"])
+                elif sk == "set":
+                    _count_live_expr(st["target"])
+                    _count_live_expr(st["expr"])
+                elif sk == "call_stmt":
+                    _count_live_expr(st["expr"])
+                elif sk == "if":
+                    for c_e, b_s in st["branches"]:
+                        _count_live_expr(c_e)
+                        _count_live_stmts(b_s)
+                    if st["elseBody"]:
+                        _count_live_stmts(st["elseBody"])
+                elif sk == "for":
+                    _count_live_expr(st["start"])
+                    _count_live_expr(st["end"])
+                    if st["step"]:
+                        _count_live_expr(st["step"])
+                    _count_live_stmts(st["body"])
+                elif sk == "while_bounded":
+                    _count_live_expr(st["cond"])
+                    _count_live_expr(st["cap"])
+                    _count_live_stmts(st["body"])
+                elif sk == "return" and st["expr"] is not None:
+                    _count_live_expr(st["expr"])
+                elif sk == "raise":
+                    _count_live_expr(st["msg"])
+
+        for grad in ast["gradients"]:
+            for step in grad["steps"]:
+                if "stmts" in step:
+                    _count_live_stmts(step["stmts"])
+
+        for al, _rc in resolved_chambers:
+            lf = live_fwd_counts[al]
+            lr = live_rev_counts[al]
+            if lf < 1 or lr < 1:
+                raise DqfCompileError(
+                    f"{src_file}: MOUNT_BASE '{al}' on '{brick_id}' violates bidirectional hot-path liveness "
+                    f"(live_fwd={lf}, live_rev={lr}; both must be >= 1 in `> gradient` blocks, ORBITAL-DUPLEX)"
+                )
 
     # 5. Execute Compile-Time `! breaker` Rosetta.txt & Chamber Round-Trip Proofs
     proof_receipts: Dict[str, Any] = {}
@@ -4418,9 +5349,11 @@ def emit_single_cartridge_body(
             if len(resolved_chambers) == 1:
                 exported_ops.extend(
                     [
-                        ("stepBusFwd", f"chamber_{fn_slug}.stepBusFwd"),
-                        ("stepBusRev", f"chamber_{fn_slug}.stepBusRev"),
-                        ("inspectBus", f"chamber_{fn_slug}.inspectBus"),
+                        ("stepBusFwd", f"pubStepBusFwd_{fn_slug}"),
+                        ("stepBusRev", f"pubStepBusRev_{fn_slug}"),
+                        ("stepBlockFwd", f"pubStepBlockFwd_{fn_slug}"),
+                        ("stepBlockRev", f"pubStepBlockRev_{fn_slug}"),
+                        ("inspectBus", f"pubInspectBus_{fn_slug}"),
                     ]
                 )
             else:
@@ -4563,6 +5496,7 @@ def emit_single_cartridge_body(
 
     # 5. `> gradient` Kinematic SISO Operations
     wb_counter = [0]
+    primary_datum = ""
     primary_step_fwd = ""
     primary_step_rev = ""
     primary_encode = f"encode{lat['prefix']}Strict" if lat else ""
@@ -4596,6 +5530,8 @@ def emit_single_cartridge_body(
             exported_ops.append((export_alias, gname))
         prim_raw = gattrs.get("primary")
         prim_list = prim_raw if isinstance(prim_raw, list) else ([prim_raw] if isinstance(prim_raw, str) else [])
+        if "datum" in prim_list:
+            primary_datum = gname
         if "stepFwd" in prim_list:
             primary_step_fwd = gname
         if "stepRev" in prim_list:
@@ -4660,13 +5596,16 @@ def emit_single_cartridge_body(
     lines.append("            return true;")
     lines.append("          }")
 
+    ops_var_name = str(attrs.get("opsVarName", "_opsObj"))
     ops_entries = [f"            {k}: {v}" for k, v in exported_ops]
-    lines.append("          var _opsObj = {")
+    lines.append(f"          var {ops_var_name} = {{")
     lines.append(",\n".join(ops_entries))
     lines.append("          };")
-    lines.append("          _compiledOpsRef = _opsObj;")
+    lines.append(f"          _compiledOpsRef = {ops_var_name};")
     lines.append("          var _built = {")
-    if lat and not ast["anchors"]:
+    if primary_datum:
+        lines.append(f"            datum: {primary_datum},")
+    elif lat and not ast["anchors"]:
         lines.append(f"            datum: function () {{ return encode{lat['prefix']}Strict({lat['prefix']}_PRESETS[0].spec); }},")
     if primary_encode:
         lines.append(f"            encode: {primary_encode},")
@@ -4684,7 +5623,7 @@ def emit_single_cartridge_body(
         for bk, bv in attrs["brickExtraOps"].items():
             lines.append(f"            {bk}: {bv},")
     lines.append("            verify: verifyCompiledBrick,")
-    lines.append("            ops: _opsObj")
+    lines.append(f"            ops: {ops_var_name}")
     lines.append("          };")
     lines.append("          return _built;")
     lines.append("        }")
@@ -4712,21 +5651,336 @@ def emit_single_cartridge_body(
     return lines
 
 
+EXTERN_JS_KEYWORDS: frozenset[str] = frozenset(
+    {
+        "if",
+        "else",
+        "return",
+        "var",
+        "let",
+        "const",
+        "try",
+        "catch",
+        "finally",
+        "throw",
+        "new",
+        "typeof",
+        "instanceof",
+        "in",
+        "delete",
+        "void",
+        "this",
+    }
+)
+
+EXTERN_PURE_LEAF_PRIMITIVES: frozenset[str] = frozenset(
+    {
+        "true",
+        "false",
+        "null",
+        "undefined",
+        "Boolean",
+        "Number",
+        "String",
+        "Array",
+        "RegExp",
+        "Error",
+        "RangeError",
+        "TypeError",
+        "SyntaxError",
+        "Int8Array",
+        "Uint8Array",
+        "Int16Array",
+        "Uint16Array",
+        "Int32Array",
+        "Uint32Array",
+        "ArrayBuffer",
+        "DataView",
+        "JSON",
+        "Math",
+        "parseInt",
+        "isNaN",
+        "isFinite",
+        "encodeURIComponent",
+        "decodeURIComponent",
+    }
+)
+
+
+def validate_extern_host_decl(
+    eh: Dict[str, Any],
+    src_file: str,
+    file_capabilities: Optional[Sequence[str]] = None,
+) -> None:
+    """Enforces the Step C Leaf-Only Fence on EXTERN_HOST blocks (<=12 lines, 0 loops, 0 shifts, 0 closures, strict ALLOW)."""
+    name = eh["name"]
+    ln = int(eh["line"])
+    raw_body = eh["code"]
+    non_empty = [r for r in raw_body.splitlines() if r.strip()]
+    if not non_empty:
+        raise DqfCompileError(f"{src_file}:{ln}: EXTERN_HOST '{name}' body cannot be empty")
+    if len(non_empty) > 12:
+        raise DqfCompileError(
+            f"{src_file}:{ln}: EXTERN_HOST '{name}' has {len(non_empty)} non-empty lines; max 12 leaf lines allowed"
+        )
+
+    cleaned_js, rx_viol = dqf_static_audit._lex_js_strip_and_find_regex_quotes(raw_body, src_file, ln)
+    if rx_viol:
+        v0 = rx_viol[0]
+        raise DqfCompileError(f"{src_file}:{v0.line_no}: EXTERN_HOST '{name}' failed {v0.rule_id} ('{v0.token}')")
+    leaf_rules = list(dqf_static_audit.JS_RULES) + [
+        dqf_static_audit.JS_STRICT_FLOAT_RULE,
+        dqf_static_audit.JS_STRICT_FLOAT_FORMAT_RULE,
+    ]
+    leaf_viol = dqf_static_audit._scan_lines(cleaned_js, raw_body, src_file, ln, leaf_rules)
+    if leaf_viol:
+        v0 = leaf_viol[0]
+        raise DqfCompileError(
+            f"{src_file}:{v0.line_no}: EXTERN_HOST '{name}' failed CORE+UI STRICT {v0.rule_id} ('{v0.token}')"
+        )
+
+    m_loop = re.search(r"\b(?:for|while|do|switch)\b", cleaned_js)
+    if m_loop:
+        raise DqfCompileError(
+            f"{src_file}:{ln}: EXTERN_HOST '{name}' forbids loops and switches ('{m_loop.group(0)}'); place control flow in v3 .dqf"
+        )
+    m_shift = re.search(r"<<|>>>?", cleaned_js)
+    if m_shift:
+        raise DqfCompileError(
+            f"{src_file}:{ln}: EXTERN_HOST '{name}' forbids arithmetic bit-shifts ('{m_shift.group(0)}'); perform bit framing in v3 .dqf"
+        )
+    m_closure = re.search(r"\bfunction\b|=>", cleaned_js)
+    if m_closure:
+        raise DqfCompileError(
+            f"{src_file}:{ln}: EXTERN_HOST '{name}' forbids inner closures ('{m_closure.group(0)}', Closures == 0)"
+        )
+
+    allow_set = set(eh["allow"])
+    if file_capabilities:
+        cap_set = set(file_capabilities)
+        unbacked = sorted(allow_set - cap_set)
+        if unbacked:
+            raise DqfCompileError(
+                f"{src_file}:{ln}: EXTERN_HOST '{name}' ALLOW capability {unbacked} missing from top-level CAPABILITIES {list(file_capabilities)}"
+            )
+
+    # Extract local var/let/const/catch bindings inside the <=12-line leaf block
+    local_vars: set[str] = set()
+    for cm in re.finditer(r"\bcatch\s*\(\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*\)", cleaned_js):
+        local_vars.add(cm.group(1))
+    for vm in re.finditer(r"\b(?:var|let|const)\s+([^;\n]+)", cleaned_js):
+        for chunk in vm.group(1).split(","):
+            lhs = chunk.split("=", 1)[0].strip()
+            if re.match(r"^[A-Za-z_$][A-Za-z0-9_$]*$", lhs):
+                local_vars.add(lhs)
+
+    permitted = EXTERN_JS_KEYWORDS | EXTERN_PURE_LEAF_PRIMITIVES | set(eh["params"]) | local_vars | allow_set
+
+    # Scan root identifiers (excluding `.prop` member names and `{ key: ... }` object literal keys)
+    for im in re.finditer(r"[A-Za-z_$][A-Za-z0-9_$]*", cleaned_js):
+        ident = im.group(0)
+        s_pos, e_pos = im.start(), im.end()
+        # Check preceding non-whitespace character
+        p_idx = s_pos - 1
+        while p_idx >= 0 and cleaned_js[p_idx] in " \t\r\n":
+            p_idx -= 1
+        prev_ch = cleaned_js[p_idx] if p_idx >= 0 else ""
+        if prev_ch == ".":
+            continue
+        # Check following non-whitespace character for object literal key `{ key: val }` or `, key: val`
+        n_idx = e_pos
+        while n_idx < len(cleaned_js) and cleaned_js[n_idx] in " \t\r\n":
+            n_idx += 1
+        next_ch = cleaned_js[n_idx] if n_idx < len(cleaned_js) else ""
+        if next_ch == ":" and prev_ch in ("{", ","):
+            continue
+        if ident not in permitted:
+            raise DqfCompileError(
+                f"{src_file}:{ln}: EXTERN_HOST '{name}' references undeclared host/global symbol '{ident}' not listed in ALLOW {eh['allow']}"
+            )
+
+
+def emit_extern_host_js(eh: Dict[str, Any], indent: str = "    ") -> List[str]:
+    sig = ", ".join(eh["params"])
+    allow_tag = ", ".join(eh["allow"])
+    out = [
+        f"{indent}/* @dqf-extern-host L{eh['line']} ALLOW [{allow_tag}] */",
+        f"{indent}function {eh['name']}({sig}) {{",
+    ]
+    for raw_ln in eh["code"].strip("\n").splitlines():
+        st = raw_ln.rstrip()
+        if st.strip():
+            out.append(f"{indent}  {st.strip()}")
+    out.append(f"{indent}}}")
+    return out
+
+
+def emit_shared_unit_members_js(
+    unit_ast: Dict[str, Any],
+    unit_id: str,
+    indent: str = "    ",
+) -> Tuple[List[str], List[Tuple[str, str]], List[Tuple[str, str]]]:
+    """Emits shared `^ incline`, `EXTERN_HOST`, `~ spectrum`, `init`, `> gradient`, and `post_init` inside install_<unit>(DQF)."""
+    lines: List[str] = []
+    dqf_mounts: List[Tuple[str, str]] = []
+    root_core_mounts: List[Tuple[str, str]] = []
+    wb_counter = [0]
+
+    for inc in unit_ast.get("inclines", []):
+        val_js = js_json(inc["value"])
+        ikind = inc["type"]["kind"]
+        if ikind == "i16Table":
+            val_js = f"new Int16Array({val_js})"
+        elif ikind == "i32Table":
+            val_js = f"new Int32Array({val_js})"
+        elif ikind == "u8Table":
+            val_js = f"new Uint8Array({val_js})"
+        lines.append(f"{indent}var {inc['name']} = {val_js};")
+
+    for eh in unit_ast.get("externHosts", []):
+        lines.extend(emit_extern_host_js(eh, indent=indent))
+        lines.append("")
+        eh_attrs = eh.get("attrs", {})
+        if eh_attrs.get("dqfProp"):
+            dqf_mounts.append((str(eh_attrs["dqfProp"]), eh["name"]))
+
+    for sp in unit_ast.get("spectra", []):
+        schema_dict: Dict[str, Any] = {}
+        for sf in sp["fields"]:
+            f_entry = dict(sf["type"])
+            if sf["required"]:
+                f_entry["required"] = True
+            schema_dict[sf["name"]] = f_entry
+        lines.append(f"{indent}var {sp['name']} = {json.dumps(schema_dict)};")
+
+    if unit_ast.get("initStmts"):
+        lines.extend(emit_v3_stmts_js(unit_ast["initStmts"], unit_id, indent, wb_counter))
+        lines.append("")
+
+    for grad in unit_ast.get("gradients", []):
+        gname = grad["name"]
+        gattrs = grad["attrs"]
+        raw_params = gattrs.get("params")
+        if isinstance(raw_params, list):
+            sig_str = ", ".join(str(p) for p in raw_params)
+            param_name = str(raw_params[0]) if raw_params else ""
+        elif "inParam" in gattrs:
+            param_name = str(gattrs["inParam"])
+            sig_str = param_name
+        else:
+            param_name = ""
+            sig_str = ""
+        in_schema = str(gattrs.get("schema", ""))
+        in_tag = str(gattrs.get("tag", ""))
+        lines.append(f"{indent}function {gname}({sig_str}) {{")
+        if in_schema and in_tag and param_name:
+            lines.append(f'{indent}  assertOrbitalPort("{unit_id}", {param_name}, "{in_tag}", {in_schema});')
+        for step in grad["steps"]:
+            lines.append(f"{indent}  /* @dqf:L{step['line']} [{step['opSym']} {step['opKw']}] */")
+            lines.extend(emit_v3_stmts_js(step["stmts"], unit_id, indent + "  ", wb_counter))
+        lines.append(f"{indent}}}")
+        lines.append("")
+        if gattrs.get("dqfProp"):
+            dqf_mounts.append((str(gattrs["dqfProp"]), gname))
+        if isinstance(gattrs.get("dqfProps"), list):
+            for dp in gattrs["dqfProps"]:
+                dqf_mounts.append((str(dp), gname))
+        if gattrs.get("rootCoreProp"):
+            root_core_mounts.append((str(gattrs["rootCoreProp"]), gname))
+
+    if unit_ast.get("postInitStmts"):
+        lines.extend(emit_v3_stmts_js(unit_ast["postInitStmts"], unit_id, indent, wb_counter))
+        lines.append("")
+
+    return lines, dqf_mounts, root_core_mounts
+
+
 def emit_js_from_cartridge(ast: Dict[str, Any], verified: Dict[str, Any]) -> str:
     return emit_js_from_cartridges([ast], [verified], ast["sourceFile"])
+
+
+def emit_utf8_v3_helpers_js(indent: str = "    ") -> List[str]:
+    p = indent
+    return [
+        f"{p}function utf8EncodeV3(s) {{",
+        f'{p}  var str = String(s === undefined || s === null ? "" : s);',
+        f'{p}  if (typeof TextEncoder !== "undefined") {{ return new TextEncoder().encode(str); }}',
+        f"{p}  var bytes = [];",
+        f"{p}  for (var i = 0; i < str.length; i++) {{",
+        f"{p}    var c = str.charCodeAt(i);",
+        f"{p}    if (c < 128) {{ bytes.push(c); }}",
+        f"{p}    else if (c < 2048) {{ bytes.push(192 | (c >>> 6), 128 | (c & 63)); }}",
+        f"{p}    else if (c >= 55296 && c <= 56319 && i + 1 < str.length) {{",
+        f"{p}      var c2 = str.charCodeAt(i + 1);",
+        f"{p}      if (c2 >= 56320 && c2 <= 57343) {{",
+        f"{p}        var cp = 65536 + ((c - 55296) << 10) + (c2 - 56320);",
+        f"{p}        bytes.push(240 | (cp >>> 18), 128 | ((cp >>> 12) & 63), 128 | ((cp >>> 6) & 63), 128 | (cp & 63));",
+        f"{p}        i++;",
+        f"{p}      }} else {{ bytes.push(239, 191, 189); }}",
+        f"{p}    }} else if (c >= 56320 && c <= 57343) {{ bytes.push(239, 191, 189); }}",
+        f"{p}    else {{ bytes.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63)); }}",
+        f"{p}  }}",
+        f"{p}  return new Uint8Array(bytes);",
+        f"{p}}}",
+        f"{p}function utf8DecodeV3(u8, strict) {{",
+        f'{p}  if (typeof TextDecoder !== "undefined") {{',
+        f'{p}    return strict ? new TextDecoder("utf-8", {{ fatal: true }}).decode(u8) : new TextDecoder("utf-8").decode(u8);',
+        f"{p}  }}",
+        f'{p}  var out = "";',
+        f"{p}  var len = u8 ? u8.length : 0;",
+        f"{p}  var i = 0;",
+        f"{p}  while (i < len) {{",
+        f"{p}    var b0 = u8[i] & 255;",
+        f"{p}    if (b0 < 128) {{ out += String.fromCharCode(b0); i++; }}",
+        f"{p}    else if (b0 >= 194 && b0 <= 223) {{",
+        f"{p}      if (i + 1 >= len || (u8[i + 1] & 192) !== 128) {{",
+        f'{p}        if (strict) throw new TypeError("Invalid 2-byte UTF-8 sequence.");',
+        f'{p}        out += "\\uFFFD"; i++;',
+        f"{p}      }} else {{ out += String.fromCharCode(((b0 & 31) << 6) | (u8[i + 1] & 63)); i += 2; }}",
+        f"{p}    }} else if (b0 >= 224 && b0 <= 239) {{",
+        f"{p}      var b1 = i + 1 < len ? (u8[i + 1] & 255) : 0;",
+        f"{p}      var b2 = i + 2 < len ? (u8[i + 2] & 255) : 0;",
+        f"{p}      if (i + 2 >= len || (b1 & 192) !== 128 || (b2 & 192) !== 128 || (b0 === 224 && b1 < 160) || (b0 === 237 && b1 >= 160)) {{",
+        f'{p}        if (strict) throw new TypeError("Invalid 3-byte UTF-8 sequence.");',
+        f'{p}        out += "\\uFFFD"; i++;',
+        f"{p}      }} else {{ out += String.fromCharCode(((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)); i += 3; }}",
+        f"{p}    }} else if (b0 >= 240 && b0 <= 244) {{",
+        f"{p}      var q1 = i + 1 < len ? (u8[i + 1] & 255) : 0;",
+        f"{p}      var q2 = i + 2 < len ? (u8[i + 2] & 255) : 0;",
+        f"{p}      var q3 = i + 3 < len ? (u8[i + 3] & 255) : 0;",
+        f"{p}      if (i + 3 >= len || (q1 & 192) !== 128 || (q2 & 192) !== 128 || (q3 & 192) !== 128 || (b0 === 240 && q1 < 144) || (b0 === 244 && q1 >= 144)) {{",
+        f'{p}        if (strict) throw new TypeError("Invalid 4-byte UTF-8 sequence.");',
+        f'{p}        out += "\\uFFFD"; i++;',
+        f"{p}      }} else {{",
+        f"{p}        var cp4 = (((b0 & 7) << 18) | ((q1 & 63) << 12) | ((q2 & 63) << 6) | (q3 & 63)) - 65536;",
+        f"{p}        out += String.fromCharCode(55296 + (cp4 >>> 10), 56320 + (cp4 & 1023)); i += 4;",
+        f"{p}      }}",
+        f"{p}    }} else {{",
+        f'{p}      if (strict) throw new TypeError("Invalid UTF-8 lead byte.");',
+        f'{p}      out += "\\uFFFD"; i++;',
+        f"{p}    }}",
+        f"{p}  }}",
+        f"{p}  return out;",
+        f"{p}}}",
+    ]
 
 
 def emit_js_from_cartridges(
     carts: List[Dict[str, Any]],
     verified_list: List[Dict[str, Any]],
     source_file: str,
+    edge_shared: Optional[Dict[str, Any]] = None,
 ) -> str:
-    first_attrs = carts[0]["attrs"]
+    top_attrs = edge_shared["attrs"] if edge_shared is not None else carts[0]["attrs"]
     first_id = carts[0]["brickId"]
-    if "installer" in first_attrs:
-        default_inst = str(first_attrs["installer"])
-    elif "out" in first_attrs and str(first_attrs["out"]).strip():
-        default_inst = pathlib.Path(str(first_attrs["out"])).stem
+    if "installer" in top_attrs:
+        default_inst = str(top_attrs["installer"])
+    elif "out" in top_attrs and str(top_attrs["out"]).strip():
+        default_inst = pathlib.Path(str(top_attrs["out"])).stem
+    elif "installer" in carts[0]["attrs"]:
+        default_inst = str(carts[0]["attrs"]["installer"])
+    elif "out" in carts[0]["attrs"] and str(carts[0]["attrs"]["out"]).strip():
+        default_inst = pathlib.Path(str(carts[0]["attrs"]["out"])).stem
     elif source_file and not str(source_file).startswith("<"):
         default_inst = pathlib.Path(str(source_file)).name.split(".")[0]
     else:
@@ -4738,10 +5992,11 @@ def emit_js_from_cartridges(
         rel_src = pathlib.Path(source_file).resolve().relative_to(REPO_ROOT).as_posix()
 
     brick_summary = ", ".join(c["brickId"] for c in carts)
+    tier_tag = "v3 Compiled Bedrock EDGE" if edge_shared is not None else "v3 Zero-Raw-JS Unsigned-Rail"
     lines: List[str] = [
         f"/* @dqf-generated-from {rel_src} — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile {rel_src}) */",
         "/* ============================================================================",
-        f" * Auto-compiled by tools/dqfc.py (v3 Zero-Raw-JS Unsigned-Rail) from {rel_src}",
+        f" * Auto-compiled by tools/dqfc.py ({tier_tag}) from {rel_src}",
         f" * Bricks ({len(carts)}): {brick_summary}",
         " * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, RAW_BLOCK == 0.",
         " * ============================================================================ */",
@@ -4806,15 +6061,15 @@ def emit_js_from_cartridges(
         "      return out;",
         "    }",
         "",
-        "    function utf8EncodeV3(s) {",
-        '      return new TextEncoder().encode(String(s === undefined || s === null ? "" : s));',
-        "    }",
-        "",
-        "    function utf8DecodeV3(u8, strict) {",
-        '      return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);',
-        "    }",
+        *emit_utf8_v3_helpers_js("    "),
         "",
     ]
+
+    if edge_shared is not None:
+        sh_lines, sh_mounts, _rc_mounts = emit_shared_unit_members_js(edge_shared, edge_shared["edgeId"], indent="    ")
+        lines.extend(sh_lines)
+        for dprop, gfn in sh_mounts:
+            lines.append(f"    DQF.{dprop} = {gfn};")
 
     for idx, (c_ast, c_ver) in enumerate(zip(carts, verified_list)):
         lines.extend(emit_single_cartridge_body(c_ast, c_ver, install_fn, scope_idx=idx))
@@ -5117,6 +6372,231 @@ def verify_and_emit_pack_js(ast: Dict[str, Any], source_file: str) -> Tuple[str,
     return js_code, receipt
 
 
+def verify_and_emit_compiled_edge(
+    ast: Dict[str, Any],
+    base_dir: pathlib.Path,
+) -> Tuple[str, List[Dict[str, Any]], Dict[str, Any]]:
+    """Verifies a compiled EDGE unit (EXTERN_HOST leaf syscalls + shared v3 helpers + CARTRIDGE bricks) and emits JS."""
+    src_file = ast["sourceFile"]
+    edge_id = ast["edgeId"]
+    attrs = ast.get("attrs", {})
+    symbols = rosetta_oracle.build_rosetta_symbol_table()
+    valid_sections = {r["id"] for r in symbols["ir"]["rungs"]} | {s["id"] for s in symbols["ir"]["sections"]}
+    declared_refs = attrs.get("rosetta", [])
+    if not isinstance(declared_refs, list) or not declared_refs:
+        raise DqfCompileError(f"{src_file}: compiled EDGE '{edge_id}' must declare non-empty rosetta:[...]")
+    for ref in declared_refs:
+        if ref not in valid_sections:
+            raise DqfCompileError(f"{src_file}: unknown Rosetta.txt section '{ref}' in EDGE '{edge_id}'")
+
+    caps = ast.get("capabilities", [])
+    for eh in ast.get("externHosts", []):
+        validate_extern_host_decl(eh, src_file, file_capabilities=caps if caps else None)
+
+    spectra_names = frozenset(sp["name"] for sp in ast.get("spectra", []))
+    if ast.get("initStmts"):
+        validate_v3_stmts_against_cartridge(ast["initStmts"], src_file, edge_id, {}, spectra_names)
+    for grad in ast.get("gradients", []):
+        for step in grad["steps"]:
+            validate_v3_stmts_against_cartridge(step["stmts"], src_file, edge_id, {}, spectra_names)
+
+    carts_list = ast.get("cartridges", [])
+    if not carts_list:
+        raise DqfCompileError(f"{src_file}: compiled EDGE '{edge_id}' must contain at least one CARTRIDGE block")
+    if ast.get("providesBricks"):
+        got_bids = [c["brickId"] for c in carts_list]
+        if sorted(got_bids) != sorted(ast["providesBricks"]):
+            raise DqfCompileError(
+                f"{src_file}: EDGE '{edge_id}' PROVIDES_BRICKS {ast['providesBricks']} != compiled CARTRIDGE IDs {got_bids}"
+            )
+    verified_list = [verify_cartridge_against_rosetta(c_ast, base_dir) for c_ast in carts_list]
+    js_code = emit_js_from_cartridges(carts_list, verified_list, src_file, edge_shared=ast)
+    receipt = {
+        "mode": "compiled",
+        "externHostsVerified": len(ast.get("externHosts", [])),
+        "bricksVerified": len(carts_list),
+        "capabilities": caps,
+    }
+    return js_code, verified_list, receipt
+
+
+def verify_and_emit_kernel_js(ast: Dict[str, Any], source_file: str) -> Tuple[str, Dict[str, Any]]:
+    """Verifies `KERNEL` (`siso_bus.kernel.dqf`) and emits the Base `_` DQF bootstrap + Object.freeze envelope."""
+    src_file = ast["sourceFile"]
+    kernel_id = ast["kernelId"]
+    attrs = ast.get("attrs", {})
+    symbols = rosetta_oracle.build_rosetta_symbol_table()
+    valid_sections = {r["id"] for r in symbols["ir"]["rungs"]} | {s["id"] for s in symbols["ir"]["sections"]}
+    declared_refs = attrs.get("rosetta", [])
+    if not isinstance(declared_refs, list) or not declared_refs:
+        raise DqfCompileError(f"{src_file}: KERNEL '{kernel_id}' must declare non-empty rosetta:[...]")
+    for ref in declared_refs:
+        if ref not in valid_sections:
+            raise DqfCompileError(f"{src_file}: unknown Rosetta.txt section '{ref}' in KERNEL '{kernel_id}'")
+
+    caps = ast.get("capabilities", [])
+    for eh in ast.get("externHosts", []):
+        validate_extern_host_decl(eh, src_file, file_capabilities=caps if caps else None)
+
+    spectra_names = frozenset(sp["name"] for sp in ast.get("spectra", []))
+    if ast.get("initStmts"):
+        validate_v3_stmts_against_cartridge(ast["initStmts"], src_file, kernel_id, {}, spectra_names)
+    if ast.get("postInitStmts"):
+        validate_v3_stmts_against_cartridge(ast["postInitStmts"], src_file, kernel_id, {}, spectra_names)
+    for grad in ast.get("gradients", []):
+        for step in grad["steps"]:
+            validate_v3_stmts_against_cartridge(step["stmts"], src_file, kernel_id, {}, spectra_names)
+    for brk in ast.get("breakers", []):
+        for sblk in brk.get("runtimeStmtBlocks", []):
+            validate_v3_stmts_against_cartridge(sblk, src_file, kernel_id, {}, spectra_names)
+
+    inst_raw = str(attrs.get("installer", "install_siso_bus"))
+    slug = re.sub(r"[^a-zA-Z0-9_]", "_", inst_raw)
+    install_fn = slug if slug.startswith("install_") else f"install_{slug}"
+    rel_src = pathlib.Path(source_file).as_posix()
+    if str(REPO_ROOT.as_posix()) in rel_src:
+        rel_src = pathlib.Path(source_file).resolve().relative_to(REPO_ROOT).as_posix()
+
+    grad_names = {g["name"] for g in ast.get("gradients", [])}
+    lines: List[str] = [
+        f"/* @dqf-generated-from {rel_src} — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile {rel_src}) */",
+        "/* ============================================================================",
+        f" * Auto-compiled Base (_) KERNEL ({kernel_id}) by tools/dqfc.py (v3) from {rel_src}",
+        " * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, RAW_BLOCK == 0.",
+        " * ============================================================================ */",
+        "(function initCompiledDqfKernel(root) {",
+        '  "use strict";',
+        "",
+        f"  function {install_fn}(DQF) {{",
+    ]
+    if "cleanZero" not in grad_names:
+        lines.extend(
+            [
+                "    function cleanZero(x) {",
+                "      return x === 0 ? 0 : x;",
+                "    }",
+            ]
+        )
+    lines.extend(
+        [
+            "    function floorShr1(x) {",
+            "      return ((x - (x & 1)) / 2) || 0;",
+            "    }",
+            "    function floorDivPow2V3(num, scalePow2) {",
+            "      var rem = scalePow2 <= 1073741824 ? (num & (scalePow2 - 1)) : (((num % scalePow2) + scalePow2) % scalePow2);",
+            "      return ((num - rem) / scalePow2) || 0;",
+            "    }",
+            "    function floorDivPosV3(num, divPos) {",
+            "      if (divPos <= 0) throw new RangeError('dqfc.v3 FLOOR_DIV requires positive divisor, got ' + divPos);",
+            "      var rem = num % divPos;",
+            "      if (rem < 0) rem += divPos;",
+            "      return ((num - rem) / divPos) || 0;",
+            "    }",
+            "    function truncDivV3(a, b) {",
+            "      if (b === 0) throw new RangeError('dqfc.v3 TRUNC_DIV division by zero');",
+            "      return cleanZero(Math.trunc(a / b));",
+            "    }",
+            "    function euclidModV3(a, m) {",
+            "      if (m <= 0) throw new RangeError('dqfc.v3 EUCLID_MOD requires positive modulus');",
+            "      if (m <= 1073741824 && (m & (m - 1)) === 0) return a & (m - 1);",
+            "      var r = a % m;",
+            "      return (r < 0 ? (r + m) : r) || 0;",
+            "    }",
+            "    function clampIntV3(v, lo, hi) {",
+            "      var n = Math.trunc(v || 0);",
+            "      return cleanZero(n < lo ? lo : (n > hi ? hi : n));",
+            "    }",
+            "    function isSafeIntV3(val) {",
+            '      return typeof val === "number" && Number.isSafeInteger(val) && !Object.is(val, -0);',
+            "    }",
+            "    function assertSafeNonNegZeroInt(val, label) {",
+            '      if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {',
+            '        throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");',
+            "      }",
+            "      return cleanZero(val);",
+            "    }",
+            "    function copyIntArray(vec) {",
+            "      var out = [];",
+            "      for (var i = 0; i < vec.length; i++) {",
+            '        out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));',
+            "      }",
+            "      return out;",
+            "    }",
+            *emit_utf8_v3_helpers_js("    "),
+            "",
+        ]
+    )
+
+    sh_lines, dqf_mounts, root_core_mounts = emit_shared_unit_members_js(ast, kernel_id, indent="    ")
+    lines.extend(sh_lines)
+
+    for dprop, gfn in dqf_mounts:
+        lines.append(f"    DQF.{dprop} = {gfn};")
+
+    if root_core_mounts:
+        core_ver = str(attrs.get("dqfCoreVersion", "12.48.0"))
+        core_pairs = [f"      version: {js_json(core_ver)}"] + [f"      {ck}: {cv}" for ck, cv in root_core_mounts]
+        lines.append("    DQF._dqfCoreApi = {")
+        lines.append(",\n".join(core_pairs))
+        lines.append("    };")
+
+    if ast.get("breakers"):
+        wb_b = [0]
+        lines.append("    function _verifyCompiledKernel() {")
+        for brk in ast["breakers"]:
+            for sblk in brk.get("runtimeStmtBlocks", []):
+                lines.extend(emit_v3_stmts_js(sblk, kernel_id, "      ", wb_b))
+        lines.append("      return true;")
+        lines.append("    }")
+        lines.append("    DQF._verifyKernel = _verifyCompiledKernel;")
+
+    lines.extend(
+        [
+            "    return DQF;",
+            "  }",
+            "",
+            f'  {install_fn}._dqfInstallId = "{install_fn}";',
+            "",
+            "  function createDQF(optInstallers) {",
+            "    var DQF = {};",
+            f"    {install_fn}(DQF);",
+            "    if (Array.isArray(optInstallers)) {",
+            "      for (var i = 0; i < optInstallers.length; i++) DQF.use(optInstallers[i]);",
+            "    }",
+            "    return DQF;",
+            "  }",
+            "",
+            "  if (root) {",
+            "    root.DQF = root.DQF || {};",
+            f"    {install_fn}(root.DQF);",
+            f"    root.DQF.{install_fn} = {install_fn};",
+            "    root.DQF.createDQF = createDQF;",
+            "    if (root.DQF._dqfCoreApi) {",
+            "      root.DQFCore = root.DQF._dqfCoreApi;",
+            "    }",
+            '    if (typeof root.DQF._bindRootBridge === "function") {',
+            "      root.DQF._bindRootBridge(root);",
+            "    }",
+            "  }",
+            "",
+            '  if (typeof module !== "undefined" && module.exports) {',
+            f"    module.exports = {{ {install_fn}: {install_fn}, createDQF: createDQF }};",
+            "  }",
+            '})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));',
+            "",
+        ]
+    )
+    js_code = "\n".join(lines)
+    receipt = {
+        "kernelId": kernel_id,
+        "externHostsVerified": len(ast.get("externHosts", [])),
+        "gradientsEmitted": len(ast.get("gradients", [])),
+        "dqfMountedProps": len(dqf_mounts),
+        "capabilities": caps,
+    }
+    return js_code, receipt
+
+
 def compile_one_file(
     dqf_path: pathlib.Path,
     out_override: str = "",
@@ -5165,12 +6645,129 @@ def compile_one_file(
             "elapsedMs": elapsed_ms,
         }
 
+    if ast["tier"] == "system":
+        sys_proof = verify_system_against_rosetta(ast, resolved_path.parent)
+        elapsed_ms = (time.perf_counter_ns() - t0) // 1000000
+        return {
+            "ok": True,
+            "tier": "system",
+            "id": ast["systemId"],
+            "source": str(resolved_path),
+            "proofReceipts": sys_proof,
+            "elapsedMs": elapsed_ms,
+        }
+
+    if ast["tier"] == "kernel":
+        js_code, kern_receipt = verify_and_emit_kernel_js(ast, str(resolved_path))
+        out_path = resolve_output_path(resolved_path, ast, out_override)
+        k_viol = dqf_static_audit.audit_js_source(
+            js_code,
+            str(out_path),
+            strict_float_literals=True,
+            check_siso_seams=True,
+        )
+        if k_viol:
+            v0 = k_viol[0]
+            raise DqfCompileError(
+                f"Emitted KERNEL JS failed CORE+UI STRICT at L{v0.line_no}: {v0.rule_id} ('{v0.token}')"
+            )
+        if write_output:
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(js_code, encoding="utf-8")
+            if verify_rosetta:
+                k_proc = subprocess.run(
+                    [
+                        "node",
+                        "-e",
+                        f"require({json.dumps(str(out_path.resolve()))});"
+                        "if(typeof globalThis.DQF._verifyKernel==='function'&&!globalThis.DQF._verifyKernel())process.exit(1);",
+                    ],
+                    cwd=str(REPO_ROOT),
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if k_proc.returncode != 0:
+                    raise DqfCompileError(
+                        f"Live _verifyKernel() failed on KERNEL {ast['kernelId']}:\n{k_proc.stderr or k_proc.stdout}"
+                    )
+        elapsed_ms = (time.perf_counter_ns() - t0) // 1000000
+        t_rel = out_path.resolve().relative_to(REPO_ROOT).as_posix() if str(REPO_ROOT) in str(out_path.resolve()) else str(out_path)
+        return {
+            "ok": True,
+            "tier": "kernel",
+            "id": ast["kernelId"],
+            "brickId": ast["kernelId"],
+            "brickIds": [],
+            "source": str(resolved_path),
+            "output": str(out_path),
+            "target": str(out_path.resolve()),
+            "targetRel": t_rel,
+            "bytesEmitted": len(js_code.encode("utf-8")),
+            "boundClauses": [],
+            "proofReceipts": kern_receipt,
+            "elapsedMs": elapsed_ms,
+            "jsCode": js_code,
+        }
+
     if ast["tier"] == "edge":
+        if ast.get("mode") == "compiled":
+            js_code, ver_list, edge_receipt = verify_and_emit_compiled_edge(ast, resolved_path.parent)
+            out_path = resolve_output_path(resolved_path, ast, out_override)
+            e_viol = dqf_static_audit.audit_js_source(
+                js_code,
+                str(out_path),
+                strict_float_literals=True,
+                check_siso_seams=True,
+            )
+            if e_viol:
+                v0 = e_viol[0]
+                raise DqfCompileError(
+                    f"Emitted EDGE JS failed CORE+UI STRICT at L{v0.line_no}: {v0.rule_id} ('{v0.token}')"
+                )
+            if write_output:
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_text(js_code, encoding="utf-8")
+                if sync_reg:
+                    for c_ast in ast["cartridges"]:
+                        sync_code_registry(c_ast)
+            bids = [c_ast["brickId"] for c_ast in ast["cartridges"]]
+            if verify_rosetta and write_output and bids:
+                p_proc = subprocess.run(
+                    ["node", str(TOOLS_DIR / "probe_brick.js"), *bids],
+                    cwd=str(REPO_ROOT),
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if p_proc.returncode != 0:
+                    raise DqfCompileError(f"Live probe_brick.js failed on EDGE {'+'.join(bids)}:\n{p_proc.stderr or p_proc.stdout}")
+            elapsed_ms = (time.perf_counter_ns() - t0) // 1000000
+            t_rel = out_path.resolve().relative_to(REPO_ROOT).as_posix() if str(REPO_ROOT) in str(out_path.resolve()) else str(out_path)
+            all_clauses = [cl for v in ver_list for cl in v["boundClauses"]]
+            return {
+                "ok": True,
+                "tier": "edge",
+                "mode": "compiled",
+                "id": ast["edgeId"],
+                "brickId": "+".join(bids),
+                "brickIds": bids,
+                "source": str(resolved_path),
+                "output": str(out_path),
+                "target": str(out_path.resolve()),
+                "targetRel": t_rel,
+                "bytesEmitted": len(js_code.encode("utf-8")),
+                "boundClauses": all_clauses,
+                "proofReceipts": edge_receipt,
+                "elapsedMs": elapsed_ms,
+                "jsCode": js_code,
+            }
         edge_proof = verify_edge_against_rosetta(ast, run_probe=verify_rosetta)
         elapsed_ms = (time.perf_counter_ns() - t0) // 1000000
         return {
             "ok": True,
             "tier": "edge",
+            "mode": "pointer",
             "id": ast["edgeId"],
             "source": str(resolved_path),
             "target": str((REPO_ROOT / str(ast["attrs"]["target"])).resolve()),
@@ -5622,22 +7219,22 @@ def run_compiler_self_test() -> Dict[str, Any]:
     if not caught_wb_cap:
         raise AssertionError("V3StmtParser failed to reject WHILE_BOUNDED with cap < 1")
 
-    # 17. v3 .edge.dqf bedrock SHA-256 tamper rejection
-    caught_edge_sha = False
+    # 17. v3 pointer-only .edge.dqf rejection on @dqf-generated-from modules (all 6 bedrock files compiled)
+    caught_edge_gen = False
     try:
         bad_edge_ast = parse_dqf_text(
             'EDGE edge.bad_siso (target: "src/siso_bus.js", sha256: "' + ("0" * 64) + '", rosetta: ["KERNEL"]) {\n'
             '  doc { summary: "s", in: "i", out: "o", guards: ["g"] }\n'
             '  PROVIDES_BRICKS []\n'
             "}\n",
-            "<test_edge_sha>",
+            "<test_edge_gen>",
             require_seal=False,
         )
         verify_edge_against_rosetta(bad_edge_ast, run_probe=False)
     except DqfCompileError as exc:
-        caught_edge_sha = "SHA-256 mismatch" in str(exc)
-    if not caught_edge_sha:
-        raise AssertionError("Edge verifier failed to reject tampered SHA-256 hash")
+        caught_edge_gen = "cannot wrap @dqf-generated-from" in str(exc) or "SHA-256 mismatch" in str(exc)
+    if not caught_edge_gen:
+        raise AssertionError("Edge verifier failed to reject wrapping @dqf-generated-from target")
 
     # 18. v3 STR token vs operator/punct disambiguation ("-", ";", "]", "}", "?", "~") & null literal in incline
     punct_str_ast = parse_dqf_text(
@@ -5724,8 +7321,309 @@ def run_compiler_self_test() -> Dict[str, Any]:
     if "module.exports = { install_music_arrangement: install_music_arrangement };" not in stem_inst_js:
         raise AssertionError("emit_js_from_cartridges failed to derive canonical install_<out_stem> export (CLASS-46)")
 
+    # 23. Step A Bidirectional MOUNT_BASE hot-path liveness fence (live_fwd >= 1 and live_rev >= 1 required)
+    caught_dead_rev_chamber = False
+    try:
+        dead_ch_ast = parse_dqf_text(
+            'CARTRIDGE dqf.rosetta_synth (layer: 2, rosetta: ["KERNEL", "L12", "S20", "S38"]) {\n'
+            '  doc { summary: "s", in: "i", out: "o", guards: ["g"] }\n'
+            '  MOUNT_BASE galoisBus = "src/dqf/bases/rs1_galois_chamber.base.dqf";\n'
+            '  > gradient g (inParam: "x", role: "reversible_fwd") {\n'
+            '    + TORQUE {\n'
+            '      RETURN STEP_CHAMBER_FWD(galoisBus, [17, 12]);\n'
+            "    }\n"
+            "  }\n"
+            "}\n",
+            "<test_dead_rev_chamber>",
+            require_seal=False,
+        )
+        verify_cartridge_against_rosetta(dead_ch_ast, REPO_ROOT)
+    except DqfCompileError as exc:
+        caught_dead_rev_chamber = "violates bidirectional hot-path liveness" in str(exc)
+    if not caught_dead_rev_chamber:
+        raise AssertionError("Validator failed to reject MOUNT_BASE with missing live reverse gradient path")
+
+    # 24. Step B SHR1_EXACT static 6*R <= 2^31-1 proof + CHAMBER_BLOCK_FWD/REV in-place aliasing & FUSE latch
+    blk_cart_ast = parse_dqf_text(
+        'CARTRIDGE dqf.rosetta_synth (layer: 2, kind: "stepper", rosetta: ["KERNEL", "L12", "S20", "S38"]) {\n'
+        '  doc { summary: "s", in: "i", out: "o", guards: ["g"] }\n'
+        '  MOUNT_BASE galoisBus = "src/dqf/bases/rs1_galois_chamber.base.dqf";\n'
+        '  @ anchor datum #@(0, 0) [0, 0]\n'
+        '  > gradient stepIdFwd (inParam: "p", primary: "stepFwd", role: "reversible_fwd") {\n'
+        '    + TORQUE { RETURN STEP_CHAMBER_FWD(galoisBus, p); }\n'
+        "  }\n"
+        '  > gradient stepIdRev (inParam: "p", primary: "stepRev", role: "reversible_rev") {\n'
+        '    + TORQUE { RETURN STEP_CHAMBER_REV(galoisBus, p); }\n'
+        "  }\n"
+        '  > gradient muxBlk (params: ["buf", "n"], role: "reversible_fwd") {\n'
+        '    + TORQUE { RETURN CHAMBER_BLOCK_FWD(galoisBus, buf, buf, n); }\n'
+        "  }\n"
+        '  > gradient demuxBlk (params: ["buf", "n"], role: "reversible_rev") {\n'
+        '    + TORQUE { RETURN CHAMBER_BLOCK_REV(galoisBus, buf, buf, n); }\n'
+        "  }\n"
+        '  ! breaker blk_proof {\n'
+        '    runtime_checks {\n'
+        '      LET orig = NEW_I32(128);\n'
+        '      LET work = NEW_I32(128);\n'
+        '      FOR i IN 0..<64 {\n'
+        '        LET a = (i * 1973) - 60000;\n'
+        '        LET b = ((i & 1) == 0 ? 1 : -1) * (i * 911);\n'
+        '        SET orig[2 * i] = a;\n'
+        '        SET orig[2 * i + 1] = b;\n'
+        '        SET work[2 * i] = a;\n'
+        '        SET work[2 * i + 1] = b;\n'
+        "      }\n"
+        '      CALL muxBlk(work, 64);\n'
+        '      ASSERT (work[2] != orig[2]);\n'
+        '      CALL demuxBlk(work, 64);\n'
+        '      FOR j IN 0..<128 { ASSERT (work[j] == orig[j]); }\n'
+        '      LET tripped = false;\n'
+        '      LET hot = NEW_I32(2);\n'
+        '      SET hot[0] = 6000000;\n'
+        '      SET hot[1] = 5000000;\n'
+        '      TRY { CALL muxBlk(hot, 1); } CATCH (err) { SET tripped = (err INSTANCEOF RangeError); }\n'
+        '      ASSERT (tripped && INSPECT_CHAMBER(galoisBus).tripped == 1);\n'
+        "    }\n"
+        "  }\n"
+        "}\n",
+        "<test_chamber_block>",
+        require_seal=False,
+    )
+    blk_ver = verify_cartridge_against_rosetta(blk_cart_ast, REPO_ROOT)
+    blk_js = emit_js_from_cartridge(blk_cart_ast, blk_ver)
+    if ">> 1)" not in blk_js or "stepBlockRev_galoisBus" not in blk_js or "for (var f = nf - 1; f >= 0; f--)" not in blk_js:
+        raise AssertionError("CHAMBER_BLOCK codegen missing static `>> 1` or `nf - 1 -> 0` LIFO reverse stride")
+    blk_run = subprocess.run(
+        ["node", "-e", "require('./src/siso_bus.js');" + blk_js + ";if(!globalThis.DQF.bricks['dqf.rosetta_synth'].verify())process.exit(1);"],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if blk_run.returncode != 0:
+        raise AssertionError(f"CHAMBER_BLOCK live Node proof failed:\n{blk_run.stderr or blk_run.stdout}")
+    wide_iv = orbit_expr_interval({"kind": "var", "name": "W"}, UNSIGNED_RAILS["u32_rail"]["R"])
+    wide_shr_js = emit_orbit_expr_js(
+        {"kind": "call", "fn": "SHR1_EXACT", "args": [{"kind": "var", "name": "W"}]},
+        UNSIGNED_RAILS["u32_rail"]["shr31Safe"],
+        "RAIL_MAX",
+        UNSIGNED_RAILS["u32_rail"]["R"],
+    )
+    if wide_iv[1] <= 2147483647 or "floorShr1(" not in wide_shr_js:
+        raise AssertionError("SHR1_EXACT failed to fall back to floorShr1 on u32_rail")
+
+    # 25. Step C EXTERN_HOST Tier Fence: forbidden inside CARTRIDGE (allowed ONLY in EDGE / KERNEL)
+    caught_eh_tier = False
+    try:
+        parse_dqf_text(
+            'CARTRIDGE dqf.bad_eh (layer: 1, rosetta: ["KERNEL"]) {\n'
+            '  EXTERN_HOST h () ALLOW ["Date"] ' + "{{{" + " return Date.now(); " + "}}}" + "\n"
+            "}\n",
+            "<test_eh_tier>",
+            require_seal=False,
+        )
+    except DqfCompileError as exc:
+        caught_eh_tier = "RAW_BLOCK == 0" in str(exc)
+    if not caught_eh_tier:
+        raise AssertionError("Lexer/parser failed to reject EXTERN_HOST inside CARTRIDGE")
+
+    # 26. Step C EXTERN_HOST Leaf-Only Fence: >12 lines, loops, bit-shifts, inner closures, and unlisted capabilities
+    for bad_case, bad_body, exp_frag in [
+        ("over_12", "\n".join(f"var v{k} = {k};" for k in range(13)) + "\nreturn v0;", "max 12 leaf lines"),
+        ("loop", "for (var i = 0; i < 4; i++) {}\nreturn 0;", "forbids loops"),
+        ("shift", "return (x << 1);", "forbids arithmetic bit-shifts"),
+        ("closure", "return function () { return 1; };", "forbids inner closures"),
+        ("unlisted_cap", "return localStorage.getItem(x);", "not listed in ALLOW"),
+    ]:
+        caught_leaf = False
+        try:
+            eh_bad_ast = parse_dqf_text(
+                'EDGE bad_leaf (out: "src/host_bridge.js", rosetta: ["KERNEL"]) {\n'
+                '  CAPABILITIES ["Date"]\n'
+                '  EXTERN_HOST fnLeaf (params: ["x"]) ALLOW ["Date"] ' + "{{{\n" + bad_body + "\n}}}\n"
+                '  CARTRIDGE host.test_leaf (layer: 1, rosetta: ["KERNEL"]) {\n'
+                '    doc { summary: "s", in: "i", out: "o", guards: ["g"] }\n'
+                '    > gradient g (inParam: "x", role: "diverge_view") { = MESH { RETURN fnLeaf(x); } }\n'
+                "  }\n"
+                "}\n",
+                f"<test_eh_{bad_case}>",
+                require_seal=False,
+            )
+            verify_and_emit_compiled_edge(eh_bad_ast, REPO_ROOT)
+        except DqfCompileError as exc:
+            caught_leaf = exp_frag in str(exc)
+        if not caught_leaf:
+            raise AssertionError(f"EXTERN_HOST Leaf-Only Fence failed to reject '{bad_case}' (expected '{exp_frag}')")
+
+    # 27. Step C Compiled EDGE & KERNEL Envelope Emission (inside install_<unit>, Closures == 0, Object.freeze bootstrap)
+    good_edge_ast = parse_dqf_text(
+        'EDGE good_wasm (out: "src/wasm_dsp_int24.js", rosetta: ["KERNEL"]) {\n'
+        '  CAPABILITIES ["WebAssembly"]\n'
+        '  EXTERN_HOST hasWasm () ALLOW ["WebAssembly"] ' + "{{{\n"
+        '    return typeof WebAssembly === "object" && WebAssembly !== null ? 1 : 0;\n'
+        "  }}}\n"
+        '  CARTRIDGE dqf.test_wasm_edge (layer: 1, kind: "codec", rosetta: ["KERNEL"]) {\n'
+        '    doc { summary: "s", in: "i", out: "o", guards: ["g"] }\n'
+        '    @ anchor d0 #@(0, 0) [0, 0]\n'
+        '    > gradient enc (inParam: "x", primary: "encode", role: "bijective_codec") { = MESH { RETURN x + hasWasm(); } }\n'
+        '    > gradient dec (inParam: "x", primary: "decode", role: "bijective_codec") { = MESH { RETURN x - hasWasm(); } }\n'
+        "  }\n"
+        "}\n",
+        "<test_good_edge>",
+        require_seal=False,
+    )
+    good_edge_js, _ge_ver, ge_rec = verify_and_emit_compiled_edge(good_edge_ast, REPO_ROOT)
+    if ge_rec["externHostsVerified"] != 1 or "function install_wasm_dsp_int24(DQF)" not in good_edge_js:
+        raise AssertionError("Compiled EDGE emitter failed to emit EXTERN_HOST inside install_<stem>(DQF)")
+    if good_edge_js.index("function hasWasm()") < good_edge_js.index("function install_wasm_dsp_int24(DQF)"):
+        raise AssertionError("EXTERN_HOST leaked outside install_<stem>(DQF) (breaks Worker .toString() serialization)")
+
+    kern_test_ast = parse_dqf_text(
+        'KERNEL dqf.kernel.test_bus (out: "src/siso_bus.js", installer: "install_siso_bus", rosetta: ["KERNEL", "S23"]) {\n'
+        '  CAPABILITIES ["Object"]\n'
+        '  EXTERN_HOST freezeObj (params: ["o"]) ALLOW ["Object"] ' + "{{{\n"
+        "    return Object.freeze ? Object.freeze(o) : o;\n"
+        "  }}}\n"
+        '  init { LET reg = EMPTY_MAP(); }\n'
+        '  > gradient cleanZero (inParam: "x", dqfProp: "cleanZero", role: "diverge_view") {\n'
+        '    = MESH { RETURN x == 0 ? 0 : x; }\n'
+        "  }\n"
+        '  > gradient seal (inParam: "o", dqfProp: "seal", role: "diverge_view") {\n'
+        '    = MESH { RETURN freezeObj(o); }\n'
+        "  }\n"
+        "}\n",
+        "<test_kernel_bus>",
+        require_seal=False,
+    )
+    kern_js, kern_rec = verify_and_emit_kernel_js(kern_test_ast, "<test_kernel_bus>")
+    if kern_rec["dqfMountedProps"] != 2 or "createDQF: createDQF" not in kern_js or "root.DQF = root.DQF || {};" not in kern_js:
+        raise AssertionError("KERNEL emitter failed to emit root.DQF bootstrap + createDQF + Object.freeze leaf")
+
+    # 28. Step C.6 100% @dqf-generated-from repo coverage (0 uncompiled src/*.js or packs/*.js, 0 pointer .edge.dqf)
+    for js_mod in sorted(list((REPO_ROOT / "src").glob("*.js")) + list((REPO_ROOT / "packs").glob("*.js"))):
+        if "@dqf-generated-from" not in js_mod.read_text(encoding="utf-8")[:256]:
+            raise AssertionError(f"JS module {js_mod} missing @dqf-generated-from AOT header")
+    for ep_mod in sorted((REPO_ROOT / "src" / "dqf" / "edges").glob("*.edge.dqf")):
+        ep_ast = parse_dqf_file(ep_mod, require_seal=True)
+        if ep_ast.get("mode") != "compiled":
+            raise AssertionError(f"Pointer-only .edge.dqf manifest still present: {ep_mod}")
+
+    # 29. Step D .sys.dqf BUS_BUDGET [L01] conservation & rail FUSE headroom fence
+    caught_sys_bus = False
+    try:
+        bad_sys_bus = parse_dqf_text(
+            'SYSTEM sys.bad_bus (rosetta: ["KERNEL", "L01"]) {\n'
+            '  BUS_BUDGET hot_bus (rail: "u24_pcm_rail") {\n'
+            "    tapsBps: [6000, 2426, 1005, 711],\n"
+            "    sources: [\n"
+            '      { port: "dqf.rosetta_synth", peakAbs: 8388607, weightBps: 6000 },\n'
+            '      { port: "dqf.voice_foundry", peakAbs: 8388607, weightBps: 2426 },\n'
+            '      { port: "dqf.s26_timber_room", peakAbs: 8388607, weightBps: 1005 },\n'
+            '      { port: "dqf.s31_band_turnaround", peakAbs: 8388607, weightBps: 711 }\n'
+            "    ]\n"
+            "  }\n"
+            '  PARALLEL_RECOMBINE p0 (recombineAt: "dqf.galois_dac") [\n'
+            '    { branch: "a", port: "dqf.osc_rotor", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 1 },\n'
+            '    { branch: "b", port: "dqf.env_s20", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 1 }\n'
+            "  ];\n"
+            "  DUPLEX_ORBIT_PROOF dp0 { plant: \"dqf.osc_rotor\", damper: \"dqf.s20_damper\", ticks: 1000 }\n"
+            "}\n",
+            "<test_sys_bus>",
+            require_seal=False,
+        )
+        verify_system_against_rosetta(bad_sys_bus, REPO_ROOT)
+    except DqfCompileError as exc:
+        caught_sys_bus = "10000 bps" in str(exc)
+    if not caught_sys_bus:
+        raise AssertionError("SYSTEM verifier failed to reject non-10000 bps BUS_BUDGET")
+
+    # 30. Step D .sys.dqf PARALLEL_RECOMBINE tick-latency skew rejection
+    caught_sys_lat = False
+    try:
+        bad_sys_lat = parse_dqf_text(
+            'SYSTEM sys.bad_lat (rosetta: ["KERNEL", "L01"]) {\n'
+            '  BUS_BUDGET ok_bus (rail: "u24_pcm_rail") {\n'
+            "    tapsBps: [5858, 2426, 1005, 711],\n"
+            "    sources: [\n"
+            '      { port: "dqf.rosetta_synth", peakAbs: 8388607, weightBps: 5858 },\n'
+            '      { port: "dqf.voice_foundry", peakAbs: 8388607, weightBps: 2426 },\n'
+            '      { port: "dqf.s26_timber_room", peakAbs: 8388607, weightBps: 1005 },\n'
+            '      { port: "dqf.s31_band_turnaround", peakAbs: 8388607, weightBps: 711 }\n'
+            "    ]\n"
+            "  }\n"
+            '  PARALLEL_RECOMBINE p_skew (recombineAt: "dqf.galois_dac") [\n'
+            '    { branch: "a", port: "dqf.osc_rotor", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 8 },\n'
+            '    { branch: "b", port: "dqf.env_s20", latticeNum: 8, latticeDen: 1, allpassDelayTicks: 2 }\n'
+            "  ];\n"
+            "  DUPLEX_ORBIT_PROOF dp0 { plant: \"dqf.osc_rotor\", damper: \"dqf.s20_damper\", ticks: 1000 }\n"
+            "}\n",
+            "<test_sys_lat>",
+            require_seal=False,
+        )
+        verify_system_against_rosetta(bad_sys_lat, REPO_ROOT)
+    except DqfCompileError as exc:
+        caught_sys_lat = "tick-latency skew" in str(exc)
+    if not caught_sys_lat:
+        raise AssertionError("SYSTEM verifier failed to reject parallel branch tick-latency skew")
+
+    # 31. Step D .sys.dqf live 1,000-tick DQF.duplexOrbit contraction (<= 4142 bps) & 0-LSB rewind proof
+    good_sys = parse_dqf_text(
+        'SYSTEM sys.good_test (rosetta: ["KERNEL", "L01", "S20", "S27", "S38"]) {\n'
+        '  BUS_BUDGET ok_bus (rail: "u24_pcm_rail") {\n'
+        "    tapsBps: [5858, 2426, 1005, 711],\n"
+        "    sources: [\n"
+        '      { port: "dqf.rosetta_synth", peakAbs: 8388607, weightBps: 5858 },\n'
+        '      { port: "dqf.voice_foundry", peakAbs: 8388607, weightBps: 2426 },\n'
+        '      { port: "dqf.s26_timber_room", peakAbs: 8388607, weightBps: 1005 },\n'
+        '      { port: "dqf.s31_band_turnaround", peakAbs: 8388607, weightBps: 711 }\n'
+        "    ],\n"
+        '    jointRegulation: { port: "dqf.galois_dac", maxJointPeak: 8388607 }\n'
+        "  }\n"
+        '  PARALLEL_RECOMBINE p_ok (recombineAt: "dqf.galois_dac") [\n'
+        '    { branch: "a", port: "dqf.osc_rotor", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 8 },\n'
+        '    { branch: "b", port: "dqf.env_s20", latticeNum: 8, latticeDen: 1, allpassDelayTicks: 1 }\n'
+        "  ];\n"
+        "  DUPLEX_ORBIT_PROOF dp_ok {\n"
+        '    plant: "dqf.osc_rotor",\n'
+        '    damper: "dqf.s20_damper",\n'
+        "    ticks: 1000,\n"
+        "    maxAmp: 12,\n"
+        "    feedbackDiv: 64,\n"
+        "    ceilingBps: 4142,\n"
+        "    seedDc: [0, 0],\n"
+        "    seedAmp: 8\n"
+        "  }\n"
+        "}\n",
+        "<test_sys_good>",
+        require_seal=False,
+    )
+    sys_rec = verify_system_against_rosetta(good_sys, REPO_ROOT)
+    if not sys_rec["duplexOrbitsVerified"] or sys_rec["duplexOrbitsVerified"][0]["rewindDeltaLsb"] != 0:
+        raise AssertionError("SYSTEM verifier failed live 1,000-tick duplexOrbit 0-LSB contraction proof")
+
+    # 32. CLASS-47 Bare-ECMAScript VM (TextEncoder === undefined) pure-integer RFC-3629 UTF-8 fallback
+    utf8_helper_src = "\n".join(emit_utf8_v3_helpers_js(""))
+    utf8_js = (
+        "const vm = require('vm');\n"
+        "const env = { Uint8Array, String, TypeError };\n"
+        "env.globalThis = env;\n"
+        "vm.runInNewContext(" + json.dumps(utf8_helper_src) + " + `"
+        "\nvar msg = 'DQF_Z[sqrt(2)]_\\u00E9_\\u21C4_\\uD835\\uDD38';"
+        "\nvar bytes = utf8EncodeV3(msg);"
+        "\nif (utf8DecodeV3(bytes, true) !== msg) throw new Error('roundtrip mismatch');"
+        "\nvar threw = false;"
+        "\ntry { utf8DecodeV3(new Uint8Array([192, 128]), true); } catch (e) { threw = e instanceof TypeError; }"
+        "\nif (!threw) throw new Error('overlong strict check failed');"
+        "\nvar ok = (bytes.length === 26);"
+        "\n`, env);\n"
+        "if (!env.ok) { console.error('len mismatch'); process.exit(1); }\n"
+    )
+    u_proc = subprocess.run(["node", "-e", utf8_js], cwd=str(REPO_ROOT), capture_output=True, text=True, check=False)
+    if u_proc.returncode != 0:
+        raise AssertionError(f"CLASS-47 bare-VM UTF-8 fallback self-test failed: {u_proc.stderr or u_proc.stdout}")
+
     elapsed_ms = (time.perf_counter_ns() - t0) // 1000000
-    return {"ok": True, "checks": 22, "elapsedMs": elapsed_ms}
+    return {"ok": True, "checks": 32, "elapsedMs": elapsed_ms}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -5795,6 +7693,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.cmd == "compile":
             src_list = [pathlib.Path(p) for p in args.sources]
             if args.all:
+                kern_p = REPO_ROOT / "src" / "dqf" / "siso_bus.kernel.dqf"
+                if kern_p.is_file():
+                    src_list.append(kern_p)
+                edges_dir = REPO_ROOT / "src" / "dqf" / "edges"
+                if edges_dir.is_dir():
+                    for ep in sorted(edges_dir.glob("*.edge.dqf")):
+                        e_ast = parse_dqf_file(ep, require_seal=True)
+                        if e_ast.get("mode") == "compiled":
+                            src_list.append(ep)
                 packs_dir = REPO_ROOT / "src" / "dqf" / "packs"
                 if packs_dir.is_dir():
                     src_list.extend(sorted(packs_dir.glob("*.pack.dqf")))
@@ -5815,7 +7722,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 receipt = {k: v for k, v in res.items() if k != "jsCode"}
                 receipts.append(receipt)
                 if not args.json:
-                    if res["tier"] in ("cartridge", "pack"):
+                    if res["tier"] in ("cartridge", "pack", "kernel") or (res["tier"] == "edge" and res.get("mode") == "compiled"):
                         print(
                             f"[DQFC COMPILE PASS] {res['brickId']} -> {pathlib.Path(res['output']).relative_to(REPO_ROOT).as_posix()} "
                             f"({res['bytesEmitted']} B, clauses={len(res['boundClauses'])}, proofs={res['proofReceipts']}, {res['elapsedMs']} ms)"
@@ -5838,7 +7745,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             cart_cnt = 0
             pack_cnt = 0
             page_cnt = 0
+            sys_cnt = 0
             edge_cnt = 0
+            kernel_cnt = 0
             covered_js: set[pathlib.Path] = set()
             allowed_bedrock = {
                 "src/siso_bus.js",
@@ -5856,19 +7765,35 @@ def main(argv: Sequence[str] | None = None) -> int:
                     chamber_cnt += 1
                 elif res["tier"] == "page":
                     page_cnt += 1
-                elif res["tier"] == "edge":
-                    edge_cnt += 1
-                    t_rel = str(res["targetRel"]).replace("\\", "/")
-                    if t_rel not in allowed_bedrock:
-                        print(
-                            f"[DQFC BEDROCK FAIL] Unauthorized .edge.dqf target '{t_rel}' (only the 6 bedrock files are permitted).",
-                            file=sys.stderr,
-                        )
-                        return 1
-                    covered_js.add(pathlib.Path(res["target"]).resolve())
+                elif res["tier"] == "system":
+                    sys_cnt += 1
+                elif res["tier"] == "edge" and res.get("mode") != "compiled":
+                    print(
+                        f"[DQFC BEDROCK FAIL] Pointer-only .edge.dqf manifest '{df}' is forbidden in v3; compile all bedrock edges directly to @dqf-generated-from JS.",
+                        file=sys.stderr,
+                    )
+                    return 1
                 else:
                     if res["tier"] == "pack":
                         pack_cnt += 1
+                    elif res["tier"] == "kernel":
+                        kernel_cnt += 1
+                        t_rel = str(res["targetRel"]).replace("\\", "/")
+                        if t_rel != "src/siso_bus.js":
+                            print(
+                                f"[DQFC KERNEL FAIL] Unauthorized .kernel.dqf target '{t_rel}' (only src/siso_bus.js is permitted).",
+                                file=sys.stderr,
+                            )
+                            return 1
+                    elif res["tier"] == "edge":
+                        edge_cnt += 1
+                        t_rel = str(res["targetRel"]).replace("\\", "/")
+                        if t_rel not in allowed_bedrock:
+                            print(
+                                f"[DQFC BEDROCK FAIL] Unauthorized compiled .edge.dqf target '{t_rel}' (only the 6 bedrock files are permitted).",
+                                file=sys.stderr,
+                            )
+                            return 1
                     else:
                         cart_cnt += 1
                     out_p = pathlib.Path(res["output"])
@@ -5886,17 +7811,26 @@ def main(argv: Sequence[str] | None = None) -> int:
                     + (list((REPO_ROOT / "packs").glob("*.js")) if (REPO_ROOT / "packs").is_dir() else [])
                 )
                 for jp in repo_js:
+                    rel_jp = jp.relative_to(REPO_ROOT).as_posix()
                     if jp.resolve() not in covered_js:
-                        rel_jp = jp.relative_to(REPO_ROOT).as_posix()
                         print(
-                            f"[DQFC COVERAGE FAIL] Unsealed JS module '{rel_jp}' is neither @dqf-generated-from a .dqf unit nor locked by a bedrock .edge.dqf manifest.",
+                            f"[DQFC COVERAGE FAIL] Uncompiled JS module '{rel_jp}' is not @dqf-generated-from any .dqf unit.",
+                            file=sys.stderr,
+                        )
+                        return 1
+                    hdr_js = jp.read_text(encoding="utf-8")[:256]
+                    if "@dqf-generated-from" not in hdr_js:
+                        print(
+                            f"[DQFC COVERAGE FAIL] JS module '{rel_jp}' is missing the mandatory '@dqf-generated-from' AOT compiler stamp.",
                             file=sys.stderr,
                         )
                         return 1
             pack_msg = f", packs={pack_cnt}" if pack_cnt else ""
+            kern_msg = f", kernels={kernel_cnt}" if kernel_cnt else ""
+            sys_msg = f", systems={sys_cnt}" if sys_cnt else ""
             print(
                 f"[DQFC CHECK PASS] {len(dqf_files)}/{len(dqf_files)} sealed .dqf unit(s) verified "
-                f"(orbits={orbit_cnt}, chambers={chamber_cnt}, cartridges={cart_cnt} 0-byte synced{pack_msg}, pages={page_cnt}, edges={edge_cnt}, repoJsCoverage=100%)."
+                f"(orbits={orbit_cnt}, chambers={chamber_cnt}, cartridges={cart_cnt} 0-byte synced{pack_msg}{kern_msg}, pages={page_cnt}{sys_msg}, edges={edge_cnt}, repoJsCoverage=100%)."
             )
             return 0
 

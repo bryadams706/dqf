@@ -1,21 +1,23 @@
-# DQF Ahead-of-Time (`.dqf`) 5-Tier Unsigned-Rail Compiler & Grammar (`v3` • `RAW_BLOCK == 0`)
+# DQF Ahead-of-Time (`.dqf`) 9-Tier Unsigned-Rail Compiler & Grammar (`v3` • `RAW_BLOCK == 0` • `100%` `@dqf-generated-from`)
 
 Generated: 2026-12-28
 
-Ahead-of-Time (AOT) discrete physical-math specification language compiled by [dqfc.py](../tools/dqfc.py) and verified before code emission against [DQF - Rosetta.txt](./DQF%20-%20Rosetta.txt) via [rosetta_oracle.py](../tools/rosetta_oracle.py). Every `.dqf` unit is sealed on disk with a `CRLF`-immune `Chiral16` (`BLK:256` `CRC16-CCITT` `0x1021` + `F257` + `F65537`) 1-bit self-healing `SEAL` footer and lowers into read-only `@dqf-generated-from`, zero-closure, zero-float JavaScript (`0 deg` `src/*.js`), `180 deg` registry tables, and `270 deg` / `90 deg` integer HTML/CSS/UI bindings (`RAW_BLOCK == 0` — legacy `{{{ ... }}}` raw JavaScript passthrough is permanently banned in `lex_dqf`).
+Ahead-of-Time (AOT) discrete physical-math specification language compiled by [dqfc.py](../tools/dqfc.py) and verified before code emission against [DQF - Rosetta.txt](./DQF%20-%20Rosetta.txt) via [rosetta_oracle.py](../tools/rosetta_oracle.py). Every `.dqf` unit is sealed on disk with a `CRLF`-immune `Chiral16` (`BLK:256` `CRC16-CCITT` `0x1021` + `F257` + `F65537`) 1-bit self-healing `SEAL` footer and lowers into read-only `@dqf-generated-from`, zero-closure, zero-float JavaScript (`0 deg` `src/*.js` + `180 deg` `packs/*.pack.js`), `180 deg` registry tables, and `270 deg` / `90 deg` integer HTML/CSS/UI bindings (`RAW_BLOCK == 0` — legacy `{{{ ... }}}` raw JavaScript passthrough is permanently banned in `lex_dqf`, and **100% of `58` `src/*.js` + `4` `packs/*.pack.js` files are compiled directly from `.dqf` sources**).
 
 ---
 
 ## 1. Core Physical & Structural Axioms (`abstractions == null`, `RAW_BLOCK == 0`)
 
-1. **6-Tier 1-to-1 File Hierarchy (`repoJsCoverage == 100%` Across 100 Sealed Units + 6-File `.edge.dqf` Bedrock):**
-   - `*.orbit.dqf` (`ORBIT`): **Stateless single-operation** 1:1 reversible shift-swap-add atom (`OP_FWD` / `OP_REV`, optional `LET` guard/body wires) grounded to its enclosing `b3` `DC_OFFSET` reference rail `R`. Verified in both directions (`OP_REV(OP_FWD(x)) == x` and `OP_FWD(OP_REV(y)) == y` right-inverse, including `[S38]` Zone-II'). Forbids raw JavaScript, floats, closures, and raw 32-bit `<<` / `>>` / `>>>` operators (`17` atoms).
+1. **9-Tier 1-to-1 File Hierarchy (`repoJsCoverage == 100%` Across `109` Sealed `.dqf` Units -> `58` `src/*.js` + `4` `packs/*.pack.js`):**
+   - `*.orbit.dqf` (`ORBIT`): **Stateless single-operation** 1:1 reversible shift-swap-add atom (`OP_FWD` / `OP_REV`, optional `LET` guard/body wires) grounded to its enclosing `b3` `DC_OFFSET` reference rail `R`. Verified in both directions (`OP_REV(OP_FWD(x)) == x` and `OP_FWD(OP_REV(y)) == y` right-inverse, including `[S38]` Zone-II', plus static `SHR1_EXACT` `6*R <= 2^31-1` proof). Forbids raw JavaScript, floats, closures, and raw 32-bit `<<` / `>>` / `>>>` operators (`18` atoms, including `rot_q64_trig.orbit.dqf`).
    - `*.mod.dqf` (`MODULE`): Chains referenced `*.orbit.dqf` atoms inside a single parent base (`MOUNT_BASE`), owns enclosed state registers behind clamped `BULKHEAD_IN` / `BULKHEAD_OUT` interfaces, and steps on an integer `LATTICE` ratio (`ratioNum : ratioDen`, `5` modules).
-   - `*.base.dqf` (`BASE`): Enclosing `b3` bounded chamber (`_` Base) establishing a shared `Uint16Array` / `Uint32Array` / `Array` bus, shared `DC_OFFSET` ground reference `R` (`#@(0, 0)` when `W == R`), and strict perimeter containment. Peer modules/sub-bases clamp directly (`b1 -> b2`) only inside their shared enclosing `BASE` (`7` bases).
-   - `*.cart.dqf` (`CARTRIDGE`): Top-level keyed `XX1` or algebraic cartridge (`57` packages compiling `57` `src/*.js` modules) mounting enclosed `*.base.dqf` chambers, binding lazy `create(ports)` `ports.optional` wedges and `Rosetta.txt` algebraic clauses (`rosetta_bind`), executing typed `v3` AST gradient statements (`LET`, `SET`, `CALL`, `IF/ELIF/ELSE`, `FOR ... IN/DOWN`, mandatory-capped `WHILE_BOUNDED(cond, maxIters)`, `STEP_CHAMBER_FWD/REV`), stamping `/* @dqf-generated-from ... — DO NOT EDIT DIRECTLY */`, and declaring optional integer `UI_LAYOUT` (`L01` `[5858, 2426, 1005, 711] bps` + 8-digit `#RRGGBBAA` hex).
+   - `*.base.dqf` (`BASE`): Enclosing `b3` bounded chamber (`_` Base) establishing a shared `Uint16Array` / `Uint32Array` / `Array` bus, shared `DC_OFFSET` ground reference `R` (`#@(0, 0)` when `W == R`), zero-allocation block-streaming airlocks (`stepBlockFwd` / LIFO `nFrames - 1 -> 0` `stepBlockRev`), and strict perimeter containment (`10` bases).
+   - `*.cart.dqf` (`CARTRIDGE`): Top-level keyed `XX1` or algebraic cartridge (`58` packages compiling `52` `src/*.js` modules, including `dqf.ui_math_q64`) mounting enclosed `*.base.dqf` chambers (enforcing bidirectional `live_fwd >= 1` & `live_rev >= 1` liveness in `> gradient` blocks), binding lazy `create(ports)` `ports.optional` wedges and `Rosetta.txt` algebraic clauses (`rosetta_bind`), executing typed `v3` AST gradient statements, stamping `/* @dqf-generated-from ... — DO NOT EDIT DIRECTLY */`, and declaring optional integer `UI_LAYOUT` (`L01` `[5858, 2426, 1005, 711] bps` + 8-digit `#RRGGBBAA` hex).
    - `*.pack.dqf` (`PACK`): `180 deg` `Chiral16`-sealed `wire.lz62_bundle` Native Data Pack (`src/dqf/packs/*.pack.dqf -> packs/*.pack.js`, `4` packs: `@dqf/pack-domain-skin`, `@dqf/pack-bare-prose`, `@dqf/pack-kinematic-lexicon`, `@dqf/pack-style-harvester`) separating large static stem, phrase, skin, and style dictionaries cleanly from `0 deg` logic cartridges (`CLASS-20`).
+   - `*.edge.dqf` (`EDGE`): Compiled hardware/browser boundary unit (`src/dqf/edges/*.edge.dqf -> src/{wasm_dsp_int24,zint_wasm,ui_lens,host_bridge,ui_studio}.js`, `5` compiled edges; `0` pointer-only manifests) quarantining unavoidable platform APIs inside audited **`EXTERN_HOST`** leaf syscalls (`<= 12` non-blank lines, `0` loops, `0` arithmetic `<<`/`>>`/`>>>` shifts, `0` inner `function`/`=>` closures, `0` floats/`BigInt`, and explicit `HOST_CAPABILITIES` gating across `wasm`, `dom`, `webaudio`, `storage`, `clipboard`, `file_io`, `entropy`).
+   - `*.kernel.dqf` (`KERNEL`): Root SISO runtime substrate (`src/dqf/siso_bus.kernel.dqf -> src/siso_bus.js`, `1` kernel) bootstrapping `root.DQF` / `root.DQFCore`, `defineBrick`, `bindPort`, `pipe`, `chainPorts`, `duplexLoop`, `duplexOrbit`, `assertOrbitalPort`, `auditSignalWiring`, and `buildWorkerSource` with `Closures == 0` and leaf-only `EXTERN_HOST` `Object.freeze` / `Blob` / `Worker` syscalls.
    - `*.page.dqf` (`PAGE`): Declarative 4-channel quadrature studio page manifest (`CH_0_BRICKS` / `CH_90_CONTROLLER` / `CH_180_DATA` / `CH_270_VIEW`, `4` studios) enforcing `L01_4TAP` `10,000 bps` layout conservation, `CLASS-20` zero `defineBrick` inside `90 deg` controllers, `PG1` socket registry coherence, `<select>` bitfield domain completeness, case-insensitive + Unified Deck `data-key` uniqueness, and empty `#dqf=` URL-hash input fences (`src/dqf/pages/*.page.dqf`).
-   - `*.edge.dqf` (`EDGE`): `BLK:256`-sealed bedrock boundary manifest locking the ONLY 6 permanent hand-audited native JS / inline-Wasm files (`src/siso_bus.js`, `src/host_bridge.js`, `src/ui_lens.js`, `src/ui_studio.js`, `src/zint_wasm.js`, `src/wasm_dsp_int24.js`) by LF-normalized `SHA-256`, exported brick IDs, pins, `rosettaRef`, host capability boundaries, and live Wasm-vs-JS parity (`src/dqf/edges/*.edge.dqf`). `dqfc.py check` enforces `repoJsCoverage == 100%` across every `.js` file in `src/` and `packs/`.
+   - `*.sys.dqf` (`SYSTEM`): Multi-brick studio rack topology & closed-loop contraction manifest (`src/dqf/systems/*.sys.dqf`, `4` systems: `rosetta_solver`, `music_lab`, `ui_playground`, `studio_v4`) cross-locking `PAGE` + `Gate 3W` `wiringEntity` ownership, `[L01]` `10,000 bps` `BUS_BUDGET` rail headroom, `SERIES_CHAIN` keyway & exclusive/forbidden roles (`CLASS-31`/`CLASS-35`), `PARALLEL_RECOMBINE` integer tick-latency alignment (`latticeNum * allpassDelayTicks / latticeDen`), and live `1,000`-tick `DQF.duplexOrbit` `[S20]` 8-tick windowed contraction (`<= 4142 bps`) + `0-LSB` rewind to `#@(0, 0)`.
 2. **Read-Only `@dqf-generated-from` Fence:**
    - Every `dqfc.py`-emitted `src/*.js` module carries `/* @dqf-generated-from src/dqf/<unit>.cart.dqf — DO NOT EDIT DIRECTLY ... */`. Both [dqf_static_audit.py](../tools/dqf_static_audit.py) (`DIRECT_GENERATED_JS_EDIT`) and `dqfc.py check` reject direct hand-edits to generated JS outputs, and [preflight_context.js](../tools/preflight_context.js) redirects agents to the authoritative `.cart.dqf` source.
 3. **Strict Single-Parent `MOUNT_BASE` Tree & Live Chamber Routing:**
@@ -55,11 +57,11 @@ Ahead-of-Time (AOT) discrete physical-math specification language compiled by [d
 ### 3B. `.cart.dqf` `v3` Gradient & Breaker Statements
 - **Statements:** `LET x (: int[lo..hi])? = expr;`, `SET target (= | += | -=) expr;`, `CALL fn(...);`, `IF cond { ... } (ELIF cond { ... })* (ELSE { ... })?`, `FOR i IN lo..<hi (STEP k)? { ... }`, `FOR i IN lo..=hi (STEP k)? { ... }`, `FOR i DOWN hi..=lo (STEP k)? { ... }`, `WHILE_BOUNDED (cond, maxIters) { ... }`, `BREAK;`, `CONTINUE;`, `RETURN expr?;`, `RAISE_RANGE(msg);`, `RAISE_TYPE(msg);`, `RAISE_ERR(msg);`, plus `! breaker`-only `ASSERT cond;` and `TRY { ... } CATCH (e) { ... }`.
 - **Forbidden in `v3` Expressions:** Raw `/` float division, raw `<<` / `>>` / `>>>` 32-bit shifts, `{{{ ... }}}` raw blocks, `function` / `=>` closures, `Math.*`, `BigInt`, `Float32Array` / `Float64Array`, `DQF.<sibling>` reaches, and browser globals (`window`, `document`, `AudioContext`, `localStorage`).
-- **Typed `v3` Intrinsics:** `FLOOR_SHR1`, `FLOOR_DIV_POW2`, `FLOOR_DIV`, `TRUNC_DIV`, `EUCLID_MOD`, `SHR_U32`, `SHL_I32`, `SAR_I32`, `TO_U32`, `TO_I32`, `IMUL32`, `CLEAN_ZERO`, `ABS_INT`, `MIN_INT`, `MAX_INT`, `TRUNC_INT`, `CLAMP_INT`, `IS_INT`, `IS_SAFE_INT`, `ASSERT_SAFE_INT`, `IS_ARRAY`, `COPY_INT_VEC`, `TYPEOF`, `BOOL_VAL`, `NUM_VAL`, `STR_VAL`, `PARSE_INT10`, `DEEP_EQ`, `NEW_I32`, `NEW_I16`, `NEW_U8`, `NEW_U16`, `NEW_U32`, `NEW_ARRAY`, `EMPTY_MAP`, `MAP_KEYS`, `HAS_KEY`, `DEL_KEY`, `SORT_BY`, `SELF_CTX` (receiver-bound zero-closure dispatch, guarded against detached extraction by the `CLASS-45` AST firewall), `GET_DATA` (`180 deg` `DQF.getData` lookup), `STEP_CHAMBER_FWD`, `STEP_CHAMBER_REV`, `STEP_BUS_FWD`, `STEP_BUS_REV`, `INSPECT_CHAMBER`, `ASSERT_PORT`, plus breaker-only `NEG_ZERO_PROBE()` and `NaN` firewall probes.
+- **Typed `v3` Intrinsics:** `FLOOR_SHR1`, `FLOOR_DIV_POW2`, `FLOOR_DIV`, `TRUNC_DIV`, `EUCLID_MOD`, `SHR_U32`, `SHL_I32`, `SAR_I32`, `TO_U32`, `TO_I32`, `IMUL32`, `CLEAN_ZERO`, `ABS_INT`, `MIN_INT`, `MAX_INT`, `TRUNC_INT`, `CLAMP_INT`, `IS_INT`, `IS_SAFE_INT`, `ASSERT_SAFE_INT`, `IS_ARRAY`, `COPY_INT_VEC`, `TYPEOF`, `BOOL_VAL`, `NUM_VAL`, `STR_VAL`, `PARSE_INT10`, `DEEP_EQ`, `NEW_I32`, `NEW_I16`, `NEW_U8`, `NEW_U16`, `NEW_U32`, `NEW_ARRAY`, `EMPTY_MAP`, `MAP_KEYS`, `HAS_KEY`, `DEL_KEY`, `SORT_BY`, `SELF_CTX` (receiver-bound zero-closure dispatch, guarded against detached extraction by the `CLASS-45` AST firewall), `GET_DATA` (`180 deg` `DQF.getData` lookup), `STEP_CHAMBER_FWD`, `STEP_CHAMBER_REV`, `CHAMBER_BLOCK_FWD`, `CHAMBER_BLOCK_REV` (zero-allocation `Int32Array` block airlocks with LIFO `nFrames - 1 -> 0` in-place reverse unwinding), `STEP_BUS_FWD`, `STEP_BUS_REV`, `INSPECT_CHAMBER`, `ASSERT_PORT`, plus breaker-only `NEG_ZERO_PROBE()` and `NaN` firewall probes.
 
 ---
 
-## 4. Compact 5-Tier EBNF Grammar
+## 4. Compact 9-Tier EBNF Grammar
 
 ```text
 orbit_file    := "ORBIT" IDENT "RAIL" RAIL_ID ("RAIL_OUT" RAIL_ID)? "POLARITY" ("+1"|"-1")
@@ -91,10 +93,18 @@ cart_block    := ("CARTRIDGE" | "_ base") IDENT "(" attr_list ")" "{"
 gradient_v3   := ">" "gradient" IDENT "(" attr_list ")" "{" (op_sym "{" v3_stmt* "}")+ "}" ;
 breaker_v3    := "!" "breaker" IDENT "{" proof_kv_list ("runtime_checks" "{" v3_stmt* "}")? "}" ;
 
+extern_host   := "EXTERN_HOST" IDENT "(" param_list ")" "CAPABILITY" STR "{{{" leaf_syscall_<=12_lines "}}}" ;
+
 edge_file     := "EDGE" IDENT "(" attr_list ")" "{"
-                 doc_block "PROVIDES_BRICKS" "[" str_list "]"
-                 ("HOST_CAPABILITIES" "[" str_list "]")?
-                 ("PARITY_GATE" STR)?
+                 doc_block ("HOST_CAPABILITIES" "[" str_list "]")?
+                 (extern_host | incline_decl | gradient_v3 | cart_block)*
+                 ("init" "{" v3_stmt* "}")?
+                 seal_line "}" ;
+
+kernel_file   := "KERNEL" IDENT "(" attr_list ")" "{"
+                 doc_block ("HOST_CAPABILITIES" "[" str_list "]")?
+                 (extern_host | incline_decl | gradient_v3 | breaker_v3)*
+                 ("post_init" "{" v3_stmt* "}")?
                  seal_line "}" ;
 
 pack_file     := "PACK" IDENT "(" attr_list ")" "{"
@@ -110,6 +120,14 @@ page_file     := "PAGE" IDENT "(" attr_list ")" "{"
                  ("CH_270_VIEW" STR kv_map?)?
                  seal_line "}" ;
 
+system_file   := "SYSTEM" IDENT "(" attr_list ")" "{"
+                 doc_block?
+                 ("BUS_BUDGET" IDENT "(" attr_list ")" kv_map)+
+                 ("SERIES_CHAIN" IDENT "(" attr_list ")" "[" kv_map_list "]" ";")*
+                 ("PARALLEL_RECOMBINE" IDENT "(" attr_list ")" "[" kv_map_list "]" ";")+
+                 ("DUPLEX_ORBIT_PROOF" IDENT kv_map)+
+                 seal_line "}" ;
+
 seal_line     := "SEAL" "LEN:" INT ("|" "BLK:" INT)? "|" "CRC16:" HEX "|" "F257:" INT "|" "F65537:" INT "|" "ECC62:" IDENT ;
 ```
 
@@ -119,8 +137,8 @@ seal_line     := "SEAL" "LEN:" INT ("|" "BLK:" INT)? "|" "CRC16:" HEX "|" "F257:
 
 ```powershell
 python tools/dqfc.py --self-test
-python tools/dqfc.py seal src/dqf/orbits/*.orbit.dqf src/dqf/modules/*.mod.dqf src/dqf/bases/*.base.dqf src/dqf/packs/*.pack.dqf src/dqf/edges/*.edge.dqf src/dqf/*.cart.dqf
+python tools/dqfc.py seal src/dqf/orbits/*.orbit.dqf src/dqf/modules/*.mod.dqf src/dqf/bases/*.base.dqf src/dqf/packs/*.pack.dqf src/dqf/edges/*.edge.dqf src/dqf/siso_bus.kernel.dqf src/dqf/*.cart.dqf src/dqf/pages/*.page.dqf src/dqf/systems/*.sys.dqf
 python tools/dqfc.py dump-ast src/dqf/orbits/p0_glide.orbit.dqf
-python tools/dqfc.py compile src/dqf/sieve_kitter.cart.dqf --sync-registry --verify-rosetta
+python tools/dqfc.py compile src/dqf/siso_bus.kernel.dqf --verify-rosetta
 python tools/dqfc.py check
 ```

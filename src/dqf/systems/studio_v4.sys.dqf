@@ -1,0 +1,53 @@
+-- ============================================================================
+-- src/dqf/systems/studio_v4.sys.dqf — Multi-Brick System Topology Manifest
+-- Studio Rack: app.studio_v4 (Rung-1 Single-Wire Cockpit & L0..L3 Wave Stack)
+-- Verifies u24_pcm_rail [L01] 10,000 bps + Galois DAC joint headroom, zero
+-- bus_comp/master_limiter on Rung 1, L1..L3 parallel latency, & 1,000-tick RS1.
+-- ============================================================================
+
+SYSTEM sys.studio_v4 (
+  appId: "app.studio_v4",
+  page: "src/dqf/pages/studio_v4.page.dqf",
+  rosetta: ["KERNEL", "L01", "L04", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S31", "S34", "S36", "S38"]
+) {
+  doc {
+    summary: "6-tab Rung-1 Keyed pcm_source_int24 Guitar/Voice Cockpit & 4-Tier L0..L3 Rosetta.txt Wave-Processing Studio system."
+  }
+
+  BUS_BUDGET studio_v4_rosetta_rack_bus (rail: "u24_pcm_rail", mode: "L01_UNITY_SUM") {
+    tapsBps: [5858, 2426, 1005, 711],
+    sources: [
+      { port: "dqf.rosetta_synth", peakAbs: 8388607, weightBps: 5858 },
+      { port: "dqf.voice_foundry", peakAbs: 8388607, weightBps: 2426 },
+      { port: "dqf.s26_timber_room", peakAbs: 8388607, weightBps: 1005 },
+      { port: "dqf.s31_band_turnaround", peakAbs: 8388607, weightBps: 711 }
+    ],
+    jointRegulation: { port: "dqf.galois_dac", maxJointPeak: 8388607 }
+  }
+
+  SERIES_CHAIN rung1_single_wire (rail: "u24_pcm_rail", forbidRoles: ["bus_comp", "master_limiter", "narrow_bp"]) [
+    { id: "tap1_source_socket", port: "dqf.rosetta_synth", role: "pcm_source_int24", outPin: "z2_rail_bus" },
+    { id: "tap2_l12_amp_cab", port: "dqf.l12_amp_cabinet", role: "cabinet_ir", exclusive: true, inPin: "z2_rail_bus", outPin: "z2_rail_bus" },
+    { id: "tap3_galois_dac", port: "dqf.galois_dac", role: "galois_projection", inPin: "z2_rail_bus", outPin: "pcm_int24_48k" },
+    { id: "host_wav24_dac", port: "host.pcm_int24", role: "dc_output_block", exclusive: true, inPin: "pcm_int24_48k", outPin: "pcm_int24_48k" }
+  ];
+
+  PARALLEL_RECOMBINE layer1_orbital_sub_seeds (recombineAt: "dqf.galois_dac") [
+    { branch: "periodic_attack", port: "dqf.sub_periodic_attack", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 8 },
+    { branch: "periodic_sustain", port: "dqf.sub_periodic_sustain", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 8 },
+    { branch: "s20_dual_decay", port: "dqf.sub_dual_decay", latticeNum: 8, latticeDen: 1, allpassDelayTicks: 1 }
+  ];
+
+  DUPLEX_ORBIT_PROOF studio_orbital_wave_preload {
+    plant: "dqf.orbital_wave_transducer",
+    damper: "dqf.s20_damper",
+    ticks: 1000,
+    maxAmp: 12,
+    feedbackDiv: 64,
+    ceilingBps: 4142,
+    seedDc: [0, 0],
+    seedAmp: 10
+  }
+
+  SEAL LEN:2681 | BLK:256 | CRC16:0xF0AC | F257:157 | F65537:59113 | ECC62:9lC7XG7NMB9LDkQEZm70JDpDBQT8bE7uK
+}
