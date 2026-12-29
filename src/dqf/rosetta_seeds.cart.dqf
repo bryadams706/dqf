@@ -3126,7 +3126,7 @@ CARTRIDGE dqf.base_plate (
         RETURN 0;
       }
       LET maxPermil = 0;
-      FOR lag IN 18..=140 STEP 2 {
+      FOR lag IN 18..=960 STEP 3 {
         IF (sIdx + lag >= eIdx) {
           BREAK;
         }
@@ -3193,10 +3193,19 @@ CARTRIDGE dqf.base_plate (
         frameTag: "TRANSIENT_AIR_CMD",
         nSamples: n,
         modeId: 1,
-        burstSamples: MIN_INT(MAX_INT(1, n), 288),
+        burstSamples: MIN_INT(MAX_INT(1, n), 216),
         gainQ10: stickGain,
         tiltQ10: 920,
         saltU32: saltU32
+      });
+      LET isChoked = decayQ14 <= 14000;
+      LET shimmerOut = subAir.renderTransientAir({
+        frameTag: "TRANSIENT_AIR_CMD",
+        nSamples: n,
+        modeId: 2,
+        gainQ10: CLAMP_INT(TRUNC_DIV(stickGain * 540, ONE_Q10), 0, 2048),
+        tiltQ10: 880,
+        saltU32: TO_U32(saltU32 ^ 2246822519)
       });
       LET atkOut = subAtk.renderPeriodicAttack({
         frameTag: "PERIODIC_ATTACK_CMD",
@@ -3213,22 +3222,52 @@ CARTRIDGE dqf.base_plate (
         freqTenths: fT,
         nSamples: n,
         sampleRate: sr,
-        gainQ10: 420
+        gainQ10: 360
       });
-      LET isChoked = decayQ14 <= 14000;
       LET bellBus = subDecay.applyDualDecay({
         frameTag: "DUAL_DECAY_CMD",
         attackA: atkOut.railA,
         attackB: atkOut.railB,
         sustainA: susOut.railA,
         sustainB: susOut.railB,
-        attackTau: isChoked ? 120 : 520,
-        sustainTau: isChoked ? 360 : 1800,
+        attackTau: isChoked ? 120 : 680,
+        sustainTau: isChoked ? 360 : 6400,
         attackSamples: 4,
         attackGainQ10: bellGain,
-        sustainGainQ10: TRUNC_DIV(bellGain * 512, ONE_Q10),
+        sustainGainQ10: TRUNC_DIV(bellGain * 380, ONE_Q10),
         widthQ10: 640
       });
+      LET baseLoss14 = MAX_INT(8, ONE_Q14 - decayQ14);
+      LET branchDecay14 = [
+        isChoked ? decayQ14 : CLAMP_INT(ONE_Q14 - TRUNC_DIV(baseLoss14 * dLens[0] * 4, 226), 4096, 16240),
+        isChoked ? decayQ14 : CLAMP_INT(ONE_Q14 - TRUNC_DIV(baseLoss14 * dLens[1] * 4, 226), 4096, 16120),
+        isChoked ? decayQ14 : CLAMP_INT(ONE_Q14 - TRUNC_DIV(baseLoss14 * dLens[2] * 4, 226), 4096, 15960),
+        isChoked ? decayQ14 : CLAMP_INT(ONE_Q14 - TRUNC_DIV(baseLoss14 * dLens[3] * 4, 226), 4096, 15840)
+      ];
+      LET tapCupOff = [
+        MAX_INT(7, TRUNC_DIV(dLens[0] * 82, 99)),
+        MAX_INT(11, TRUNC_DIV(dLens[1] * 82, 99)),
+        MAX_INT(17, TRUNC_DIV(dLens[2] * 82, 99)),
+        MAX_INT(23, TRUNC_DIV(dLens[3] * 82, 99))
+      ];
+      LET tapInBowOff = [
+        MAX_INT(5, TRUNC_DIV(dLens[0] * 58, 99)),
+        MAX_INT(9, TRUNC_DIV(dLens[1] * 58, 99)),
+        MAX_INT(13, TRUNC_DIV(dLens[2] * 58, 99)),
+        MAX_INT(19, TRUNC_DIV(dLens[3] * 58, 99))
+      ];
+      LET tapOutBowOff = [
+        MAX_INT(3, TRUNC_DIV(dLens[0] * 31, 99)),
+        MAX_INT(5, TRUNC_DIV(dLens[1] * 31, 99)),
+        MAX_INT(7, TRUNC_DIV(dLens[2] * 31, 99)),
+        MAX_INT(11, TRUNC_DIV(dLens[3] * 31, 99))
+      ];
+      LET shimmerTau = isChoked
+        ? 420
+        : CLAMP_INT(TRUNC_DIV(18400 * 124, MAX_INT(24, baseLoss14)), 3200, 32000);
+      LET shimmerEnv20 = 1048576;
+      LET shimmerRise20 = 1048576;
+      LET shimmerRiseTau = isChoked ? 64 : 360;
       LET lines = [
         NEW_I32(dLens[0]),
         NEW_I32(dLens[1]),
@@ -3243,12 +3282,19 @@ CARTRIDGE dqf.base_plate (
       LET apBy = [NEW_I32(AP_LEN_B[0]), NEW_I32(AP_LEN_B[1]), NEW_I32(AP_LEN_B[2]), NEW_I32(AP_LEN_B[3])];
       LET apBp = [0, 0, 0, 0];
       LET lpState = [0, 0, 0, 0];
+      LET hpState = [0, 0, 0, 0];
       LET remH = 0;
       LET dispOut = [0, 0, 0, 0];
       LET gStageB = -TRUNC_DIV(stiffQ10 * 940, ONE_Q10);
       FOR i IN 0..<n {
         FOR b IN 0..<4 {
-          LET rawDel = lines[b][ptrs[b]];
+          LET dL = dLens[b];
+          LET p0 = ptrs[b];
+          LET tRim = lines[b][p0];
+          LET tOutBow = lines[b][(p0 + tapOutBowOff[b]) % dL];
+          LET tInBow = lines[b][(p0 + tapInBowOff[b]) % dL];
+          LET tCup = lines[b][(p0 + tapCupOff[b]) % dL];
+          LET rawDel = TRUNC_DIV(tRim * 5858 + tOutBow * 2426 + tInBow * 1005 + tCup * 711, 10000);
           LET pA = apAp[b];
           LET xDelA = apAx[b][pA];
           LET yDelA = apAy[b][pA];
@@ -3263,8 +3309,9 @@ CARTRIDGE dqf.base_plate (
           SET apBx[b][pB] = yA;
           SET apBy[b][pB] = yB;
           SET apBp[b] = (pB + 1) % AP_LEN_B[b];
-          SET lpState[b] = TRUNC_DIV(yB * 896 + lpState[b] * 128, ONE_Q10);
-          SET dispOut[b] = lpState[b];
+          SET lpState[b] = TRUNC_DIV(yB * 860 + lpState[b] * 164, ONE_Q10);
+          SET hpState[b] = TRUNC_DIV(hpState[b] * 912 + lpState[b] * 112, ONE_Q10);
+          SET dispOut[b] = lpState[b] - hpState[b];
         }
         LET sum4 = dispOut[0] + dispOut[1] + dispOut[2] + dispOut[3] + remH;
         LET nextRemH = EUCLID_MOD(sum4, 2);
@@ -3275,17 +3322,28 @@ CARTRIDGE dqf.base_plate (
         LET r2 = dispOut[2] - sHalf;
         LET r3 = dispOut[3] - sHalf;
         LET stAir = stickOut.rail[i];
-        LET bA = TRUNC_DIV(bellBus.railA[i], 4);
-        LET bB = TRUNC_DIV(bellBus.railB[i], 4);
-        SET lines[0][ptrs[0]] = TRUNC_DIV((r1 + stAir + bA) * decayQ14, ONE_Q14);
-        SET lines[1][ptrs[1]] = TRUNC_DIV((-r2 + TRUNC_DIV(stAir, 2) + bB) * decayQ14, ONE_Q14);
-        SET lines[2][ptrs[2]] = TRUNC_DIV((r3 - TRUNC_DIV(stAir, 2) + bA) * decayQ14, ONE_Q14);
-        SET lines[3][ptrs[3]] = TRUNC_DIV((-r0 + stAir - bB) * decayQ14, ONE_Q14);
+        LET bloomEnv20 = MAX_INT(0, shimmerEnv20 - shimmerRise20);
+        LET shAir = isChoked && i >= 4096
+          ? 0
+          : TRUNC_DIV(shimmerOut.rail[i] * FLOOR_DIV_POW2(bloomEnv20, 64), ONE_Q14);
+        IF (shimmerRise20 > 0) {
+          SET shimmerRise20 = MAX_INT(0, shimmerRise20 - MAX_INT(1, TRUNC_DIV(shimmerRise20, shimmerRiseTau)));
+        }
+        IF (shimmerEnv20 > 0) {
+          SET shimmerEnv20 = MAX_INT(0, shimmerEnv20 - MAX_INT(1, TRUNC_DIV(shimmerEnv20, shimmerTau)));
+        }
+        LET exFeed = TRUNC_DIV(stAir, 4) + shAir;
+        LET bA = TRUNC_DIV(bellBus.railA[i], 5);
+        LET bB = TRUNC_DIV(bellBus.railB[i], 5);
+        SET lines[0][ptrs[0]] = TRUNC_DIV((r1 + exFeed + bA) * branchDecay14[0], ONE_Q14);
+        SET lines[1][ptrs[1]] = TRUNC_DIV((-r2 + TRUNC_DIV(exFeed * 3, 4) + bB) * branchDecay14[1], ONE_Q14);
+        SET lines[2][ptrs[2]] = TRUNC_DIV((r3 - TRUNC_DIV(exFeed * 3, 4) + bA) * branchDecay14[2], ONE_Q14);
+        SET lines[3][ptrs[3]] = TRUNC_DIV((-r0 + exFeed - bB) * branchDecay14[3], ONE_Q14);
         FOR pIdx IN 0..<4 {
           SET ptrs[pIdx] = (ptrs[pIdx] + 1) % dLens[pIdx];
         }
-        LET plateMid = (dispOut[0] - dispOut[2]) + TRUNC_DIV(bellBus.railA[i] * 3, 8) + TRUNC_DIV(stAir, 2);
-        LET plateSide = (dispOut[1] - dispOut[3]) + TRUNC_DIV(bellBus.railB[i] * 3, 8);
+        LET plateMid = (dispOut[0] - dispOut[2]) + TRUNC_DIV(bellBus.railA[i] * 7, 16) + TRUNC_DIV(stAir * 5, 8) + TRUNC_DIV(shAir * 3, 8);
+        LET plateSide = (dispOut[1] - dispOut[3]) + TRUNC_DIV(bellBus.railB[i] * 7, 16) + TRUNC_DIV(shAir, 4);
         SET railA[i] = CLEAN_ZERO(plateMid);
         SET railB[i] = CLEAN_ZERO(plateSide);
       }
@@ -3356,7 +3414,24 @@ CARTRIDGE dqf.base_plate (
         crash.cavityDelays4[0] == 226 && crash.cavityDelays4[1] == 416 &&
         crash.cavityDelays4[2] == 626 && crash.cavityDelays4[3] == 761
       );
-      ASSERT (crash.maxLagCorrPermil <= 450);
+      ASSERT (crash.maxLagCorrPermil <= 320);
+      LET prevWinE = 0;
+      FOR wIdx IN 3..<16 {
+        LET w0 = wIdx * 960;
+        LET w1 = MIN_INT(crashLen, w0 + 960);
+        IF (w1 - w0 < 960) {
+          BREAK;
+        }
+        LET winE = 0;
+        FOR wi IN w0..<w1 {
+          LET sv = TRUNC_DIV(crash.railA[wi], 4096);
+          SET winE += sv * sv;
+        }
+        IF (wIdx > 3) {
+          ASSERT (winE * 100 <= prevWinE * 108);
+        }
+        SET prevWinE = winE;
+      }
       LET choked = renderBasePlate({
         frameTag: "BASE_PLATE_CMD",
         freqTenths: 5200,
@@ -3386,5 +3461,5 @@ CARTRIDGE dqf.base_plate (
       ASSERT (blockedStiff);
     }
   }
-  SEAL LEN:135444 | BLK:256 | CRC16:0x3534 | F257:221 | F65537:59265 | ECC62:2GeDuS89dG91FxX35gFLQ8fW5kZ46MD8u9kC7sR08X9FQ3gj3rT8hjDVYDHr9p2BNn73xDpPH0232OGPN4e708a5NpC79FBvBco2CABJiFlE3fwE2FC3Z8H86af9rDF0nBrhDAOBKfC9P1z14lM8vwE5X485Av2CVz2TXGkQCZrFi8CTm0Rh06v1sK5o69vO4qXCCb3j1DxLEiT0P4AZ1FSF5LKEZGEhK1n13k22Vw0es0bqBGQ7eq9b3EWL2MF6MqCBsAAeEsp5k34Yp4rD5Mu5RvFojEDl6jr9MrEY46WwE5l4vpAWj6ZB56f9qT7fa4DbB4n8RiDyEDMq2P5Cem2wF5kQ3Xe2gqEP832A2waDLwG453rt5wT7iwEQz3VGAmG8V69es7WhFBZFvhAB91SIAtRECz4gZ0RE6kb2Zh9x79NxGGNGbl98Q5lFESw32tGQL7QKF0HGci2iI7dnF8G3h87M1D7PCMA2oz4swEgW9N4G6q97SAzc3PI4z78vnFxBCAjAwCD3W86B1km0jJ5WB8ngEmLDCVD1M3XJ3Iu5yXCZF3yVAXfGTY9QXEROEYEDEP2Du9Qa3pvBJhGqy14DC0044YA1B8oS2aP3XQ1SkAfh8rG6r02Te6LvE7xCT03q0DD6GAY7ND60nF6L67A8so8RqFlBEfJ1f34AXDya3Or9dA37H3VIASC0Cx9vl7Nd1PRGSY6jU1DR7L2BsV9eq4F0CPU5v1EMLGyOAylGyt7wZAXS282BOY52J5f35HI1Dp6jN53lAgGGJEGqSBpYCyr18vB6rAvH3x085d5i57m0Aje9vR50K5IsBmIA0R7xw8RKBUlEvE2ck9Mi6PS6YWGsU4mFClh1Ma8GC9X49231gYFis9KiEwrFZA6Xz8gD4rLF8v9Vj1YF7xO35SDMT49zAuYGEuAXF0E080wFzOALJ27qC866dy2Bh01tAyf0Re0W9A6zEgj6ToCNPDm00Yq1xk9W9GOGDU8EVH0sF5zPFMa5XP32xC8sCJQ4YfDdu19y5Zd4Aw1iSGJp1Yc3RL1rv2dKG659b5Cmh7WT931Aeu1XTEhsGAv27SBeWC7z1EEDjP4sVEjC7OmCSWFMd7uaCBK6TF7f07OV7TTFSBDPJ1NR6RKF032ZM7SUD7T464GDIDLQ0ro0iRENNAF0E2NEkK4qtEO45y4Gz0Cfx5BLEHX2TzGpcA9J77i9DoDgHDlx0878kC4sDC9WGqF8004JV0ZgC4rGUe4QkDnqFF95aiE0l51q5w2EN5CtW0oVF9XDck2SP3a4CCD24uEj41FNBbm7TXCPtBIu9bV3PeBGc0U576aF7eDsm243CWu0fkDQwG1KA9F5ga24HClsE8j9aF2T123H8DyAix8zV9nHFZ26mm6bSAnpCJh16TBPzFZsEEX67sCKS52BGBCEKN2M5FWmEhH1cy5Ai0wvGCm8rO80GBOM3811T11SWFGKALX30Z2WaDpb5QW4s57Pi8vg1xVBXl1es8WREkr0R212P8nt8BeFJ20Q82e3Ewr0CD2tzEn1Gsy9oS5fJ0D46qQ5oIGPE6PB3Lr5Ds8vEBMX5GN6TR
+  SEAL LEN:138764 | BLK:256 | CRC16:0x81C2 | F257:52 | F65537:26758 | ECC62:2GeDuS89dG91FxX35gFLQ8fW5kZ46MD8u9kC7sR08X9FQ3gj3rT8hjDVYDHr9p2BNn73xDpPH0232OGPN4e708a5NpC79FBvBco2CABJiFlE3fwE2FC3Z8H86af9rDF0nBrhDAOBKfC9P1z14lM8vwE5X485Av2CVz2TXGkQCZrFi8CTm0Rh06v1sK5o69vO4qXCCb3j1DxLEiT0P4AZ1FSF5LKEZGEhK1n13k22Vw0es0bqBGQ7eq9b3EWL2MF6MqCBsAAeEsp5k34Yp4rD5Mu5RvFojEDl6jr9MrEY46WwE5l4vpAWj6ZB56f9qT7fa4DbB4n8RiDyEDMq2P5Cem2wF5kQ3Xe2gqEP832A2waDLwG453rt5wT7iwEQz3VGAmG8V69es7WhFBZFvhAB91SIAtRECz4gZ0RE6kb2Zh9x79NxGGNGbl98Q5lFESw32tGQL7QKF0HGci2iI7dnF8G3h87M1D7PCMA2oz4swEgW9N4G6q97SAzc3PI4z78vnFxBCAjAwCD3W86B1km0jJ5WB8ngEmLDCVD1M3XJ3Iu5yXCZF3yVAXfGTY9QXEROEYEDEP2Du9Qa3pvBJhGqy14DC0044YA1B8oS2aP3XQ1SkAfh8rG6r02Te6LvE7xCT03q0DD6GAY7ND60nF6L67A8so8RqFlBEfJ1f34AXDya3Or9dA37H3VIASC0Cx9vl7Nd1PRGSY6jU1DR7L2BsV9eq4F0CPU5v1EMLGyOAylGyt7wZAXS282BOY52J5f35HI1Dp6jN53lAgGGJEGqSBpYCyr18vB6rAvH3x085d5i57m0Aje9vR50K5IsBmIA0R7xw8RKBUlEvE2ck9Mi6PS6YWGsU4mFClh1Ma8GC9X49231gYFis9KiEwrFZA6Xz8gD4rLF8v9Vj1YF7xO35SDMT49zAuYGEuAXF0E080wFzOALJ27qC866dy2Bh01tAyf0Re0W9A6zEgj6ToCNPDm00Yq1xk9W9GOGDU8EVH0sF5zPFMa5XP32xC8sCJQ4YfDdu19y5Zd4Aw1iSGJp1Yc3RL1rv2dKG659b5Cmh7WT931Aeu1XTEhsGAv27SBeWC7z1EEDjP4sVEjC7OmCSWFMd7uaCBK6TF7f07OV7TTFSBDPJ1NR6RKF032ZM7SUD7T464GDIDLQ0ro0iRENNAF0E2NEkK4qtEO45y4Gz0Cfx5BLEHX2TzGpcA9J77i9DoDgHDlx0878kC4sDC9WGqF8004JV0ZgC4rGUe4QkDnqFF95aiE0l51q5w2EN5CtW0oVF9XDck2SP3a4CCD24uEj41FNBbm7TXCPtBIu9bV3PeBGc0U576aF7eDsm243CWu0fkDQwG1KA9F5ga24HClsE8j9aF2T123H8DyAix8zV9nHFZ26mm6bSAnpCJh16TBPzFZsEEX67sCKS52BGBCEKN2M5FWmEhH1cy5Ai0wvGCm8rO80GBOM381FRx1SWFGKALX30Z2WaDpb5QW4s57Pi99CH1M7aWFcO0664q13riCegGVH61C0sVFTn7DE1Wq0Lc4ab4vq3QC3A7AkN1VI7jGGLWBdT3YI1Ze2PrDTs26bEz3G3V8sGBrQEpn35K9zL5HFEIXEIVAny2J586g1CP8Tv
 }

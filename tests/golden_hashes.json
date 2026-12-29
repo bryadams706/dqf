@@ -94,12 +94,12 @@
     "pcm_l1_base_plate_zero_floor": {
       "tailMaxAbs": 0,
       "nonlinearCount": 0,
-      "exactLsbFnv32": "0xA1EFDE03"
+      "exactLsbFnv32": "0x2FA6CAAA"
     },
     "pcm_l2_bronze_cymbal_choked_hat": {
       "tailMaxAbs": 0,
       "nonlinearCount": 0,
-      "exactLsbFnv32": "0xE21605F4"
+      "exactLsbFnv32": "0x782ABA2F"
     },
     "pcm_l2_poly_string_and_vocal_tract": {
       "polyString": {
@@ -117,9 +117,9 @@
     },
     "pcm_l3_s31_band_turnaround": {
       "frames": 14400,
-      "peak": 6868786,
-      "hostFp": "48000:14400:54822:11",
-      "exactLsbFnv32": "0x8C546D63"
+      "peak": 6902915,
+      "hostFp": "48000:14400:25338:250",
+      "exactLsbFnv32": "0x1E3BF4B2"
     },
     "pcm_tx1_synchro_auto_2x": {
       "frames": 12000,

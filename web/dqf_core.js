@@ -30163,7 +30163,7 @@ module.exports = { install_music_core: install_music_core };
     module.exports = { install_synchro_transmission: install_synchro_transmission };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/rosetta_seeds.js (127822 B) */
+/* @dqf-brick src/rosetta_seeds.js (131091 B) */
 /* @dqf-generated-from src/dqf/rosetta_seeds.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/rosetta_seeds.cart.dqf) */
 (function initCompiledDqfModule(root) {
 "use strict";
@@ -32231,7 +32231,7 @@ if ((energy <= 0)) {
 return 0;
 }
 var maxPermil = 0;
-for (var lag = 18; lag <= 140; lag += 2) {
+for (var lag = 18; lag <= 960; lag += 3) {
 if (((sIdx + lag) >= eIdx)) {
 break;
 }
@@ -32269,11 +32269,21 @@ var railB = new Int32Array(n);
 if ((n === 0)) {
 return { "frameTag": "PLATE_SOURCE_BUS", "railA": railA, "railB": railB, "freqTenths": fT, "sampleRate": sr, "sizeQ10": sizeQ10, "decayQ14": decayQ14, "stiffnessQ10": stiffQ10, "bellGainQ10": bellGain, "stickGainQ10": stickGain, "gainQ10": gainQ10, "saltU32": saltU32, "cavityDelays4": dLens, "maxLagCorrPermil": 0, "tailMaxAbs": 0, "peakInt24": 0, "nonlinearCount": 0 };
 }
-var stickOut = subAir.renderTransientAir({ "frameTag": "TRANSIENT_AIR_CMD", "nSamples": n, "modeId": 1, "burstSamples": Math.min(Math.max(1, n), 288), "gainQ10": stickGain, "tiltQ10": 920, "saltU32": saltU32 });
-var atkOut = subAtk.renderPeriodicAttack({ "frameTag": "PERIODIC_ATTACK_CMD", "familyId": 3, "freqTenths": fT, "nSamples": n, "sampleRate": sr, "bellGainQ10": bellGain, "gainQ10": 680 });
-var susOut = subSus.renderPeriodicSustain({ "frameTag": "PERIODIC_SUSTAIN_CMD", "familyId": 3, "freqTenths": fT, "nSamples": n, "sampleRate": sr, "gainQ10": 420 });
+var stickOut = subAir.renderTransientAir({ "frameTag": "TRANSIENT_AIR_CMD", "nSamples": n, "modeId": 1, "burstSamples": Math.min(Math.max(1, n), 216), "gainQ10": stickGain, "tiltQ10": 920, "saltU32": saltU32 });
 var isChoked = (decayQ14 <= 14000);
-var bellBus = subDecay.applyDualDecay({ "frameTag": "DUAL_DECAY_CMD", "attackA": atkOut.railA, "attackB": atkOut.railB, "sustainA": susOut.railA, "sustainB": susOut.railB, "attackTau": (isChoked ? 120 : 520), "sustainTau": (isChoked ? 360 : 1800), "attackSamples": 4, "attackGainQ10": bellGain, "sustainGainQ10": truncDivV3((bellGain * 512), ONE_Q10), "widthQ10": 640 });
+var shimmerOut = subAir.renderTransientAir({ "frameTag": "TRANSIENT_AIR_CMD", "nSamples": n, "modeId": 2, "gainQ10": clampIntV3(truncDivV3((stickGain * 540), ONE_Q10), 0, 2048), "tiltQ10": 880, "saltU32": (((saltU32 ^ 2246822519)) >>> 0) });
+var atkOut = subAtk.renderPeriodicAttack({ "frameTag": "PERIODIC_ATTACK_CMD", "familyId": 3, "freqTenths": fT, "nSamples": n, "sampleRate": sr, "bellGainQ10": bellGain, "gainQ10": 680 });
+var susOut = subSus.renderPeriodicSustain({ "frameTag": "PERIODIC_SUSTAIN_CMD", "familyId": 3, "freqTenths": fT, "nSamples": n, "sampleRate": sr, "gainQ10": 360 });
+var bellBus = subDecay.applyDualDecay({ "frameTag": "DUAL_DECAY_CMD", "attackA": atkOut.railA, "attackB": atkOut.railB, "sustainA": susOut.railA, "sustainB": susOut.railB, "attackTau": (isChoked ? 120 : 680), "sustainTau": (isChoked ? 360 : 6400), "attackSamples": 4, "attackGainQ10": bellGain, "sustainGainQ10": truncDivV3((bellGain * 380), ONE_Q10), "widthQ10": 640 });
+var baseLoss14 = Math.max(8, (ONE_Q14 - decayQ14));
+var branchDecay14 = [(isChoked ? decayQ14 : clampIntV3((ONE_Q14 - cleanZero(Math.trunc((((baseLoss14 * dLens[0]) * 4)) / 226))), 4096, 16240)), (isChoked ? decayQ14 : clampIntV3((ONE_Q14 - cleanZero(Math.trunc((((baseLoss14 * dLens[1]) * 4)) / 226))), 4096, 16120)), (isChoked ? decayQ14 : clampIntV3((ONE_Q14 - cleanZero(Math.trunc((((baseLoss14 * dLens[2]) * 4)) / 226))), 4096, 15960)), (isChoked ? decayQ14 : clampIntV3((ONE_Q14 - cleanZero(Math.trunc((((baseLoss14 * dLens[3]) * 4)) / 226))), 4096, 15840))];
+var tapCupOff = [Math.max(7, cleanZero(Math.trunc(((dLens[0] * 82)) / 99))), Math.max(11, cleanZero(Math.trunc(((dLens[1] * 82)) / 99))), Math.max(17, cleanZero(Math.trunc(((dLens[2] * 82)) / 99))), Math.max(23, cleanZero(Math.trunc(((dLens[3] * 82)) / 99)))];
+var tapInBowOff = [Math.max(5, cleanZero(Math.trunc(((dLens[0] * 58)) / 99))), Math.max(9, cleanZero(Math.trunc(((dLens[1] * 58)) / 99))), Math.max(13, cleanZero(Math.trunc(((dLens[2] * 58)) / 99))), Math.max(19, cleanZero(Math.trunc(((dLens[3] * 58)) / 99)))];
+var tapOutBowOff = [Math.max(3, cleanZero(Math.trunc(((dLens[0] * 31)) / 99))), Math.max(5, cleanZero(Math.trunc(((dLens[1] * 31)) / 99))), Math.max(7, cleanZero(Math.trunc(((dLens[2] * 31)) / 99))), Math.max(11, cleanZero(Math.trunc(((dLens[3] * 31)) / 99)))];
+var shimmerTau = (isChoked ? 420 : clampIntV3(truncDivV3((18400 * 124), Math.max(24, baseLoss14)), 3200, 32000));
+var shimmerEnv20 = 1048576;
+var shimmerRise20 = 1048576;
+var shimmerRiseTau = (isChoked ? 64 : 360);
 var lines = [new Int32Array(dLens[0]), new Int32Array(dLens[1]), new Int32Array(dLens[2]), new Int32Array(dLens[3])];
 var ptrs = [0, 0, 0, 0];
 var apAx = [new Int32Array(AP_LEN_A[0]), new Int32Array(AP_LEN_A[1]), new Int32Array(AP_LEN_A[2]), new Int32Array(AP_LEN_A[3])];
@@ -32283,12 +32293,19 @@ var apBx = [new Int32Array(AP_LEN_B[0]), new Int32Array(AP_LEN_B[1]), new Int32A
 var apBy = [new Int32Array(AP_LEN_B[0]), new Int32Array(AP_LEN_B[1]), new Int32Array(AP_LEN_B[2]), new Int32Array(AP_LEN_B[3])];
 var apBp = [0, 0, 0, 0];
 var lpState = [0, 0, 0, 0];
+var hpState = [0, 0, 0, 0];
 var remH = 0;
 var dispOut = [0, 0, 0, 0];
 var gStageB = (-truncDivV3((stiffQ10 * 940), ONE_Q10));
 for (var i = 0; i < n; i++) {
 for (var b = 0; b < 4; b++) {
-var rawDel = lines[b][ptrs[b]];
+var dL = dLens[b];
+var p0 = ptrs[b];
+var tRim = lines[b][p0];
+var tOutBow = lines[b][((p0 + tapOutBowOff[b]) % dL)];
+var tInBow = lines[b][((p0 + tapInBowOff[b]) % dL)];
+var tCup = lines[b][((p0 + tapCupOff[b]) % dL)];
+var rawDel = cleanZero(Math.trunc((((((tRim * 5858) + (tOutBow * 2426)) + (tInBow * 1005)) + (tCup * 711))) / 10000));
 var pA = apAp[b];
 var xDelA = apAx[b][pA];
 var yDelA = apAy[b][pA];
@@ -32303,8 +32320,9 @@ var yB = (((-truncDivV3((gStageB * yA), ONE_Q10)) + xDelB) + truncDivV3((gStageB
 apBx[b][pB] = yA;
 apBy[b][pB] = yB;
 apBp[b] = ((pB + 1) % AP_LEN_B[b]);
-lpState[b] = truncDivV3(((yB * 896) + (lpState[b] * 128)), ONE_Q10);
-dispOut[b] = lpState[b];
+lpState[b] = truncDivV3(((yB * 860) + (lpState[b] * 164)), ONE_Q10);
+hpState[b] = truncDivV3(((hpState[b] * 912) + (lpState[b] * 112)), ONE_Q10);
+dispOut[b] = (lpState[b] - hpState[b]);
 }
 var sum4 = ((((dispOut[0] + dispOut[1]) + dispOut[2]) + dispOut[3]) + remH);
 var nextRemH = ((sum4) & 1);
@@ -32315,17 +32333,26 @@ var r1 = (dispOut[1] - sHalf);
 var r2 = (dispOut[2] - sHalf);
 var r3 = (dispOut[3] - sHalf);
 var stAir = stickOut.rail[i];
-var bA = cleanZero(Math.trunc((bellBus.railA[i]) / 4));
-var bB = cleanZero(Math.trunc((bellBus.railB[i]) / 4));
-lines[0][ptrs[0]] = truncDivV3((((r1 + stAir) + bA) * decayQ14), ONE_Q14);
-lines[1][ptrs[1]] = truncDivV3(((((-r2) + cleanZero(Math.trunc((stAir) / 2))) + bB) * decayQ14), ONE_Q14);
-lines[2][ptrs[2]] = truncDivV3((((r3 - cleanZero(Math.trunc((stAir) / 2))) + bA) * decayQ14), ONE_Q14);
-lines[3][ptrs[3]] = truncDivV3(((((-r0) + stAir) - bB) * decayQ14), ONE_Q14);
+var bloomEnv20 = Math.max(0, (shimmerEnv20 - shimmerRise20));
+var shAir = ((isChoked && (i >= 4096)) ? 0 : truncDivV3((shimmerOut.rail[i] * (((bloomEnv20 - (bloomEnv20 & 63)) / 64) || 0)), ONE_Q14));
+if ((shimmerRise20 > 0)) {
+shimmerRise20 = Math.max(0, (shimmerRise20 - Math.max(1, truncDivV3(shimmerRise20, shimmerRiseTau))));
+}
+if ((shimmerEnv20 > 0)) {
+shimmerEnv20 = Math.max(0, (shimmerEnv20 - Math.max(1, truncDivV3(shimmerEnv20, shimmerTau))));
+}
+var exFeed = (cleanZero(Math.trunc((stAir) / 4)) + shAir);
+var bA = cleanZero(Math.trunc((bellBus.railA[i]) / 5));
+var bB = cleanZero(Math.trunc((bellBus.railB[i]) / 5));
+lines[0][ptrs[0]] = truncDivV3((((r1 + exFeed) + bA) * branchDecay14[0]), ONE_Q14);
+lines[1][ptrs[1]] = truncDivV3(((((-r2) + cleanZero(Math.trunc(((exFeed * 3)) / 4))) + bB) * branchDecay14[1]), ONE_Q14);
+lines[2][ptrs[2]] = truncDivV3((((r3 - cleanZero(Math.trunc(((exFeed * 3)) / 4))) + bA) * branchDecay14[2]), ONE_Q14);
+lines[3][ptrs[3]] = truncDivV3(((((-r0) + exFeed) - bB) * branchDecay14[3]), ONE_Q14);
 for (var pIdx = 0; pIdx < 4; pIdx++) {
 ptrs[pIdx] = ((ptrs[pIdx] + 1) % dLens[pIdx]);
 }
-var plateMid = (((dispOut[0] - dispOut[2]) + cleanZero(Math.trunc(((bellBus.railA[i] * 3)) / 8))) + cleanZero(Math.trunc((stAir) / 2)));
-var plateSide = ((dispOut[1] - dispOut[3]) + cleanZero(Math.trunc(((bellBus.railB[i] * 3)) / 8)));
+var plateMid = ((((dispOut[0] - dispOut[2]) + cleanZero(Math.trunc(((bellBus.railA[i] * 7)) / 16))) + cleanZero(Math.trunc(((stAir * 5)) / 8))) + cleanZero(Math.trunc(((shAir * 3)) / 8)));
+var plateSide = (((dispOut[1] - dispOut[3]) + cleanZero(Math.trunc(((bellBus.railB[i] * 7)) / 16))) + cleanZero(Math.trunc((shAir) / 4)));
 railA[i] = cleanZero(plateMid);
 railB[i] = cleanZero(plateSide);
 }
@@ -32348,7 +32375,24 @@ var crashLen = (Boolean(DQF.isVerifyPass && DQF.isVerifyPass()) ? 16000 : 48000)
 var crash = renderBasePlate({ "frameTag": "BASE_PLATE_CMD", "freqTenths": 4320, "nSamples": crashLen, "sampleRate": 48000, "sizeQ10": 1024, "decayQ14": 16280, "stiffnessQ10": 596, "bellGainQ10": 360, "stickGainQ10": 840 });
 if (!((((crash.nonlinearCount === 0) && (crash.peakInt24 > 1000000)) && (crash.peakInt24 <= FULL_SCALE_24)))) return false;
 if (!(((((crash.cavityDelays4[0] === 226) && (crash.cavityDelays4[1] === 416)) && (crash.cavityDelays4[2] === 626)) && (crash.cavityDelays4[3] === 761)))) return false;
-if (!((crash.maxLagCorrPermil <= 450))) return false;
+if (!((crash.maxLagCorrPermil <= 320))) return false;
+var prevWinE = 0;
+for (var wIdx = 3; wIdx < 16; wIdx++) {
+var w0 = (wIdx * 960);
+var w1 = Math.min(crashLen, (w0 + 960));
+if (((w1 - w0) < 960)) {
+break;
+}
+var winE = 0;
+for (var wi = w0; wi < w1; wi++) {
+var sv = cleanZero(Math.trunc((crash.railA[wi]) / 4096));
+winE += (sv * sv);
+}
+if ((wIdx > 3)) {
+if (!(((winE * 100) <= (prevWinE * 108)))) return false;
+}
+prevWinE = winE;
+}
 var choked = renderBasePlate({ "frameTag": "BASE_PLATE_CMD", "freqTenths": 5200, "nSamples": 20000, "sampleRate": 48000, "decayQ14": 8192, "stiffnessQ10": 540, "bellGainQ10": 256, "stickGainQ10": 760 });
 if (!((choked.tailMaxAbs === 0))) return false;
 var decCrash = decodeBasePlate(crash);
@@ -32398,7 +32442,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_rosetta_seeds: install_rosetta_seeds };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/rosetta_bodies.js (58359 B) */
+/* @dqf-brick src/rosetta_bodies.js (58333 B) */
 /* @dqf-generated-from src/dqf/rosetta_bodies.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/rosetta_bodies.cart.dqf) */
 (function initCompiledDqfModule(root) {
 "use strict";
@@ -33323,9 +33367,7 @@ var shapedA = truncDivV3((truncDivV3((airA * env20), ONE_Q20) * ramp14), ONE_Q14
 var shapedB = truncDivV3((truncDivV3((airB * env20), ONE_Q20) * ramp14), ONE_Q14);
 railA[i] = cleanZero(shapedA);
 railB[i] = cleanZero(shapedB);
-if ((articKind <= 1)) {
 env20 = coreOps.stepEnvQ20(env20, chokeTau);
-}
 }
 var targetPeak = truncDivV3((NOMINAL_PEAK_24 * gainQ10), ONE_Q10);
 var peak = normalizeLinearPairToTarget(railA, railB, targetPeak);

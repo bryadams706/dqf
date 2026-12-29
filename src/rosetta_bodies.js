@@ -969,9 +969,7 @@
               var shapedB = truncDivV3((truncDivV3((airB * env20), ONE_Q20) * ramp14), ONE_Q14);
               railA[i] = cleanZero(shapedA);
               railB[i] = cleanZero(shapedB);
-              if ((articKind <= 1)) {
-                env20 = coreOps.stepEnvQ20(env20, chokeTau);
-              }
+              env20 = coreOps.stepEnvQ20(env20, chokeTau);
             }
             var targetPeak = truncDivV3((NOMINAL_PEAK_24 * gainQ10), ONE_Q10);
             var peak = normalizeLinearPairToTarget(railA, railB, targetPeak);
@@ -981,7 +979,7 @@
           }
           function decodeBronzeCymbalL2(busIn) {
             assertOrbitalPort("dqf.bronze_cymbal_l2", busIn, "CYMBAL_VOICE_BUS", SCHEMA_CYMBAL_BUS);
-            /* @dqf:L1417 [| interface] */
+            /* @dqf:L1415 [| interface] */
             var n = busIn.railA.length;
             return { "frameTag": "BRONZE_CYMBAL_CMD", "articKind": ((busIn.articKind === undefined) ? 2 : busIn.articKind), "freqTenths": ((busIn.freqTenths === undefined) ? 4860 : busIn.freqTenths), "nSamples": n, "sampleRate": ((busIn.sampleRate === undefined) ? 48000 : busIn.sampleRate), "chokeTau": ((busIn.chokeTau === undefined) ? 2200 : busIn.chokeTau), "sizzleQ10": ((busIn.sizzleQ10 === undefined) ? 512 : busIn.sizzleQ10), "bellPingQ10": ((busIn.bellPingQ10 === undefined) ? 680 : busIn.bellPingQ10), "gainQ10": ((busIn.gainQ10 === undefined) ? 1024 : busIn.gainQ10), "saltU32": ((busIn.saltU32 === undefined) ? 2654435769 : busIn.saltU32) };
           }
