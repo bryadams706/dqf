@@ -2474,10 +2474,10 @@
           var BASE_S26_DELAYS = [226, 416, 626, 761];
           var AP_LEN_A = [19, 31, 47, 67];
           var AP_LEN_B = [23, 37, 53, 83];
-          var SCHEMA_PLATE_CMD = {"freqTenths": {"kind": "int", "min": 1200, "max": 18000}, "nSamples": {"kind": "int", "min": 0, "max": 960000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "sizeQ10": {"kind": "int", "min": 512, "max": 1536}, "decayQ14": {"kind": "int", "min": 8192, "max": 16376}, "stiffnessQ10": {"kind": "int", "min": 0, "max": 652}, "bellGainQ10": {"kind": "int", "min": 0, "max": 1536}, "stickGainQ10": {"kind": "int", "min": 0, "max": 2048}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}};
-          var SCHEMA_PLATE_BUS = {"railA": {"kind": "intVec", "minLen": 0, "maxLen": 960000, "required": true}, "railB": {"kind": "intVec", "minLen": 0, "maxLen": 960000}, "freqTenths": {"kind": "int", "min": 1200, "max": 18000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "sizeQ10": {"kind": "int", "min": 512, "max": 1536}, "decayQ14": {"kind": "int", "min": 8192, "max": 16376}, "stiffnessQ10": {"kind": "int", "min": 0, "max": 652}, "bellGainQ10": {"kind": "int", "min": 0, "max": 1536}, "stickGainQ10": {"kind": "int", "min": 0, "max": 2048}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}, "cavityDelays4": {"kind": "intVec", "minLen": 4, "maxLen": 4}, "maxLagCorrPermil": {"kind": "int", "min": 0, "max": 1000}, "tailMaxAbs": {"kind": "int", "min": 0, "max": 8388607}, "peakInt24": {"kind": "int", "min": 0, "max": 8388607}, "nonlinearCount": {"kind": "int", "min": 0, "max": 0}};
+          var SCHEMA_PLATE_CMD = {"freqTenths": {"kind": "int", "min": 1200, "max": 18000}, "nSamples": {"kind": "int", "min": 0, "max": 960000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "sizeQ10": {"kind": "int", "min": 512, "max": 1536}, "decayQ14": {"kind": "int", "min": 8192, "max": 16376}, "stiffnessQ10": {"kind": "int", "min": 0, "max": 652}, "bellGainQ10": {"kind": "int", "min": 0, "max": 1536}, "stickGainQ10": {"kind": "int", "min": 0, "max": 2048}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}, "skipAutocorr": {"kind": "int", "min": 0, "max": 1}};
+          var SCHEMA_PLATE_BUS = {"railA": {"kind": "intVec", "minLen": 0, "maxLen": 960000, "required": true}, "railB": {"kind": "intVec", "minLen": 0, "maxLen": 960000}, "freqTenths": {"kind": "int", "min": 1200, "max": 18000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "sizeQ10": {"kind": "int", "min": 512, "max": 1536}, "decayQ14": {"kind": "int", "min": 8192, "max": 16376}, "stiffnessQ10": {"kind": "int", "min": 0, "max": 652}, "bellGainQ10": {"kind": "int", "min": 0, "max": 1536}, "stickGainQ10": {"kind": "int", "min": 0, "max": 2048}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}, "skipAutocorr": {"kind": "int", "min": 0, "max": 1}, "cavityDelays4": {"kind": "intVec", "minLen": 4, "maxLen": 4}, "maxLagCorrPermil": {"kind": "int", "min": 0, "max": 1000}, "tailMaxAbs": {"kind": "int", "min": 0, "max": 8388607}, "peakInt24": {"kind": "int", "min": 0, "max": 8388607}, "nonlinearCount": {"kind": "int", "min": 0, "max": 0}};
           function measurePeakAbs(buf) {
-            /* @dqf:L3507 [= MESH] */
+            /* @dqf:L3509 [= MESH] */
             var n = ((buf && ((typeof (buf.length)) === "number")) ? buf.length : 0);
             var peak = 0;
             for (var i = 0; i < n; i++) {
@@ -2489,7 +2489,7 @@
             return peak;
           }
           function normalizeLinearPairToTarget(railA, railB, targetPeakIn) {
-            /* @dqf:L3521 [% LEVER] */
+            /* @dqf:L3523 [% LEVER] */
             var n = railA.length;
             var peakA = measurePeakAbs(railA);
             var peakB = measurePeakAbs(railB);
@@ -2520,14 +2520,14 @@
             return outPeak;
           }
           function toZ2RailBus(seedBus, optWidthQ10) {
-            /* @dqf:L3554 [= MESH] */
+            /* @dqf:L3556 [= MESH] */
             var w10 = clampIntV3(((optWidthQ10 === undefined) ? 512 : optWidthQ10), 0, ONE_Q10);
             var srcA = ((seedBus && seedBus.railA) ? seedBus.railA : new Int32Array(0));
             var srcB = ((seedBus && seedBus.railB) ? seedBus.railB : new Int32Array(0));
             return { "frameTag": "Z2_RAIL_BUS", "railA": srcA, "railB": srcB, "widthQ10": w10, "fadeInSamples": 0, "fadeOutSamples": 0, "quadOrbit": 0 };
           }
           function measureMaxWhistleAutocorrPermil(buf, startIdxIn, endIdxIn) {
-            /* @dqf:L3571 [= MESH] */
+            /* @dqf:L3573 [= MESH] */
             var n = buf.length;
             var sIdx = clampIntV3(startIdxIn, 0, Math.max(0, (n - 1)));
             var eIdx = clampIntV3(endIdxIn, sIdx, n);
@@ -2561,7 +2561,7 @@
           }
           function renderBasePlate(cmdIn) {
             assertOrbitalPort("dqf.base_plate", cmdIn, "BASE_PLATE_CMD", SCHEMA_PLATE_CMD);
-            /* @dqf:L3606 [| interface] */
+            /* @dqf:L3608 [| interface] */
             var subAir = subAirPort.ops;
             var subAtk = subAtkPort.ops;
             var subSus = subSusPort.ops;
@@ -2576,11 +2576,16 @@
             var stickGain = ((cmdIn.stickGainQ10 === undefined) ? 760 : cmdIn.stickGainQ10);
             var gainQ10 = ((cmdIn.gainQ10 === undefined) ? ONE_Q10 : cmdIn.gainQ10);
             var saltU32 = ((cmdIn.saltU32 === undefined) ? 2654435769 : (((cmdIn.saltU32) >>> 0) || 2654435769));
+            var skipAutocorr = ((cmdIn.skipAutocorr === undefined) ? 0 : cmdIn.skipAutocorr);
             var dLens = [Math.max(32, truncDivV3((BASE_S26_DELAYS[0] * sizeQ10), ONE_Q10)), Math.max(48, truncDivV3((BASE_S26_DELAYS[1] * sizeQ10), ONE_Q10)), Math.max(64, truncDivV3((BASE_S26_DELAYS[2] * sizeQ10), ONE_Q10)), Math.max(80, truncDivV3((BASE_S26_DELAYS[3] * sizeQ10), ONE_Q10))];
             var railA = new Int32Array(n);
             var railB = new Int32Array(n);
             if ((n === 0)) {
-              return { "frameTag": "PLATE_SOURCE_BUS", "railA": railA, "railB": railB, "freqTenths": fT, "sampleRate": sr, "sizeQ10": sizeQ10, "decayQ14": decayQ14, "stiffnessQ10": stiffQ10, "bellGainQ10": bellGain, "stickGainQ10": stickGain, "gainQ10": gainQ10, "saltU32": saltU32, "cavityDelays4": dLens, "maxLagCorrPermil": 0, "tailMaxAbs": 0, "peakInt24": 0, "nonlinearCount": 0 };
+              var emptyOut = { "frameTag": "PLATE_SOURCE_BUS", "railA": railA, "railB": railB, "freqTenths": fT, "sampleRate": sr, "sizeQ10": sizeQ10, "decayQ14": decayQ14, "stiffnessQ10": stiffQ10, "bellGainQ10": bellGain, "stickGainQ10": stickGain, "gainQ10": gainQ10, "saltU32": saltU32, "cavityDelays4": dLens, "maxLagCorrPermil": 0, "tailMaxAbs": 0, "peakInt24": 0, "nonlinearCount": 0 };
+              if ((cmdIn.skipAutocorr !== undefined)) {
+                emptyOut.skipAutocorr = skipAutocorr;
+              }
+              return emptyOut;
             }
             var stickOut = subAir.renderTransientAir({ "frameTag": "TRANSIENT_AIR_CMD", "nSamples": n, "modeId": 1, "burstSamples": Math.min(Math.max(1, n), 216), "gainQ10": stickGain, "tiltQ10": 920, "saltU32": saltU32 });
             var isChoked = (decayQ14 <= 14000);
@@ -2673,16 +2678,24 @@
             var peak = normalizeLinearPairToTarget(railA, railB, targetPeak);
             var corrStart = Math.min(n, 1000);
             var corrEnd = Math.min(n, 5200);
-            var maxCorr = measureMaxWhistleAutocorrPermil(railA, corrStart, corrEnd);
+            var maxCorr = ((skipAutocorr === 1) ? 0 : measureMaxWhistleAutocorrPermil(railA, corrStart, corrEnd));
             var tailStart = Math.max(0, (n - 512));
             var tailMax = measurePeakAbs(railA.subarray(tailStart, n));
-            return { "frameTag": "PLATE_SOURCE_BUS", "railA": railA, "railB": railB, "freqTenths": fT, "sampleRate": sr, "sizeQ10": sizeQ10, "decayQ14": decayQ14, "stiffnessQ10": stiffQ10, "bellGainQ10": bellGain, "stickGainQ10": stickGain, "gainQ10": gainQ10, "saltU32": saltU32, "cavityDelays4": dLens, "maxLagCorrPermil": maxCorr, "tailMaxAbs": tailMax, "peakInt24": peak, "nonlinearCount": 0 };
+            var outPlateBus = { "frameTag": "PLATE_SOURCE_BUS", "railA": railA, "railB": railB, "freqTenths": fT, "sampleRate": sr, "sizeQ10": sizeQ10, "decayQ14": decayQ14, "stiffnessQ10": stiffQ10, "bellGainQ10": bellGain, "stickGainQ10": stickGain, "gainQ10": gainQ10, "saltU32": saltU32, "cavityDelays4": dLens, "maxLagCorrPermil": maxCorr, "tailMaxAbs": tailMax, "peakInt24": peak, "nonlinearCount": 0 };
+            if ((cmdIn.skipAutocorr !== undefined)) {
+              outPlateBus.skipAutocorr = skipAutocorr;
+            }
+            return outPlateBus;
           }
           function decodeBasePlate(busIn) {
             assertOrbitalPort("dqf.base_plate", busIn, "PLATE_SOURCE_BUS", SCHEMA_PLATE_BUS);
-            /* @dqf:L3838 [| interface] */
+            /* @dqf:L3849 [| interface] */
             var n = busIn.railA.length;
-            return { "frameTag": "BASE_PLATE_CMD", "freqTenths": ((busIn.freqTenths === undefined) ? 4320 : busIn.freqTenths), "nSamples": n, "sampleRate": ((busIn.sampleRate === undefined) ? 48000 : busIn.sampleRate), "sizeQ10": ((busIn.sizeQ10 === undefined) ? 1024 : busIn.sizeQ10), "decayQ14": ((busIn.decayQ14 === undefined) ? 16260 : busIn.decayQ14), "stiffnessQ10": ((busIn.stiffnessQ10 === undefined) ? 596 : busIn.stiffnessQ10), "bellGainQ10": ((busIn.bellGainQ10 === undefined) ? 460 : busIn.bellGainQ10), "stickGainQ10": ((busIn.stickGainQ10 === undefined) ? 760 : busIn.stickGainQ10), "gainQ10": ((busIn.gainQ10 === undefined) ? 1024 : busIn.gainQ10), "saltU32": ((busIn.saltU32 === undefined) ? 2654435769 : busIn.saltU32) };
+            var outPlateCmd = { "frameTag": "BASE_PLATE_CMD", "freqTenths": ((busIn.freqTenths === undefined) ? 4320 : busIn.freqTenths), "nSamples": n, "sampleRate": ((busIn.sampleRate === undefined) ? 48000 : busIn.sampleRate), "sizeQ10": ((busIn.sizeQ10 === undefined) ? 1024 : busIn.sizeQ10), "decayQ14": ((busIn.decayQ14 === undefined) ? 16260 : busIn.decayQ14), "stiffnessQ10": ((busIn.stiffnessQ10 === undefined) ? 596 : busIn.stiffnessQ10), "bellGainQ10": ((busIn.bellGainQ10 === undefined) ? 460 : busIn.bellGainQ10), "stickGainQ10": ((busIn.stickGainQ10 === undefined) ? 760 : busIn.stickGainQ10), "gainQ10": ((busIn.gainQ10 === undefined) ? 1024 : busIn.gainQ10), "saltU32": ((busIn.saltU32 === undefined) ? 2654435769 : busIn.saltU32) };
+            if ((busIn.skipAutocorr !== undefined)) {
+              outPlateCmd.skipAutocorr = busIn.skipAutocorr;
+            }
+            return outPlateCmd;
           }
           function verifyCompiledBrick() {
             var crashLen = (Boolean(DQF.isVerifyPass && DQF.isVerifyPass()) ? 16000 : 48000);

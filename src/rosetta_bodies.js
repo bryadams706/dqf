@@ -867,10 +867,10 @@
           var ONE_Q10 = 1024;
           var FULL_SCALE_24 = 8388607;
           var NOMINAL_PEAK_24 = 5400000;
-          var SCHEMA_CYMBAL_CMD = {"articKind": {"kind": "int", "min": 0, "max": 3}, "freqTenths": {"kind": "int", "min": 1600, "max": 16000}, "nSamples": {"kind": "int", "min": 0, "max": 960000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "chokeTau": {"kind": "int", "min": 240, "max": 240000}, "sizzleQ10": {"kind": "int", "min": 0, "max": 1536}, "bellPingQ10": {"kind": "int", "min": 0, "max": 1536}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}};
-          var SCHEMA_CYMBAL_BUS = {"railA": {"kind": "intVec", "minLen": 0, "maxLen": 960000, "required": true}, "railB": {"kind": "intVec", "minLen": 0, "maxLen": 960000}, "articKind": {"kind": "int", "min": 0, "max": 3}, "freqTenths": {"kind": "int", "min": 1600, "max": 16000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "chokeTau": {"kind": "int", "min": 240, "max": 240000}, "sizzleQ10": {"kind": "int", "min": 0, "max": 1536}, "bellPingQ10": {"kind": "int", "min": 0, "max": 1536}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}, "maxLagCorrPermil": {"kind": "int", "min": 0, "max": 1000}, "tailMaxAbs": {"kind": "int", "min": 0, "max": 8388607}, "peakInt24": {"kind": "int", "min": 0, "max": 8388607}, "nonlinearCount": {"kind": "int", "min": 0, "max": 0}};
+          var SCHEMA_CYMBAL_CMD = {"articKind": {"kind": "int", "min": 0, "max": 3}, "freqTenths": {"kind": "int", "min": 1600, "max": 16000}, "nSamples": {"kind": "int", "min": 0, "max": 960000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "chokeTau": {"kind": "int", "min": 240, "max": 240000}, "sizzleQ10": {"kind": "int", "min": 0, "max": 1536}, "bellPingQ10": {"kind": "int", "min": 0, "max": 1536}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}, "sizeQ10": {"kind": "int", "min": 512, "max": 1536}, "swellSamples": {"kind": "int", "min": 1, "max": 24000}, "airDarkenQ10": {"kind": "int", "min": 0, "max": 900}, "clutchSample": {"kind": "int", "min": 0, "max": 960000}, "skipAutocorr": {"kind": "int", "min": 0, "max": 1}};
+          var SCHEMA_CYMBAL_BUS = {"railA": {"kind": "intVec", "minLen": 0, "maxLen": 960000, "required": true}, "railB": {"kind": "intVec", "minLen": 0, "maxLen": 960000}, "articKind": {"kind": "int", "min": 0, "max": 3}, "freqTenths": {"kind": "int", "min": 1600, "max": 16000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "chokeTau": {"kind": "int", "min": 240, "max": 240000}, "sizzleQ10": {"kind": "int", "min": 0, "max": 1536}, "bellPingQ10": {"kind": "int", "min": 0, "max": 1536}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}, "sizeQ10": {"kind": "int", "min": 512, "max": 1536}, "swellSamples": {"kind": "int", "min": 1, "max": 24000}, "airDarkenQ10": {"kind": "int", "min": 0, "max": 900}, "clutchSample": {"kind": "int", "min": 0, "max": 960000}, "skipAutocorr": {"kind": "int", "min": 0, "max": 1}, "maxLagCorrPermil": {"kind": "int", "min": 0, "max": 1000}, "tailMaxAbs": {"kind": "int", "min": 0, "max": 8388607}, "peakInt24": {"kind": "int", "min": 0, "max": 8388607}, "nonlinearCount": {"kind": "int", "min": 0, "max": 0}};
           function measurePeakAbs(buf) {
-            /* @dqf:L1234 [= MESH] */
+            /* @dqf:L1244 [= MESH] */
             var n = ((buf && ((typeof (buf.length)) === "number")) ? buf.length : 0);
             var peak = 0;
             for (var i = 0; i < n; i++) {
@@ -882,7 +882,7 @@
             return peak;
           }
           function normalizeLinearPairToTarget(railA, railB, targetPeakIn) {
-            /* @dqf:L1248 [% LEVER] */
+            /* @dqf:L1258 [% LEVER] */
             var n = railA.length;
             var peakA = measurePeakAbs(railA);
             var peakB = measurePeakAbs(railB);
@@ -913,7 +913,7 @@
             return outPeak;
           }
           function toZ2RailBus(bodyBus, optWidthQ10) {
-            /* @dqf:L1281 [= MESH] */
+            /* @dqf:L1291 [= MESH] */
             var w10 = clampIntV3(((optWidthQ10 === undefined) ? 560 : optWidthQ10), 0, ONE_Q10);
             var srcA = ((bodyBus && bodyBus.railA) ? bodyBus.railA : new Int32Array(0));
             var srcB = ((bodyBus && bodyBus.railB) ? bodyBus.railB : new Int32Array(0));
@@ -921,7 +921,7 @@
           }
           function renderBronzeCymbalL2(cmdIn) {
             assertOrbitalPort("dqf.bronze_cymbal_l2", cmdIn, "BRONZE_CYMBAL_CMD", SCHEMA_CYMBAL_CMD);
-            /* @dqf:L1298 [| interface] */
+            /* @dqf:L1308 [| interface] */
             var plateOps = platePort.ops;
             var coreOps = corePort.ops;
             var sr = ((cmdIn.sampleRate === undefined) ? 48000 : cmdIn.sampleRate);
@@ -936,23 +936,55 @@
             var bellPingQ10 = ((cmdIn.bellPingQ10 === undefined) ? defBell : cmdIn.bellPingQ10);
             var gainQ10 = ((cmdIn.gainQ10 === undefined) ? ONE_Q10 : cmdIn.gainQ10);
             var saltU32 = ((cmdIn.saltU32 === undefined) ? 2654435769 : (((cmdIn.saltU32) >>> 0) || 2654435769));
+            var defTopSize = ((articKind <= 1) ? 820 : ((articKind === 2) ? 1140 : 1024));
+            var topSize = ((cmdIn.sizeQ10 === undefined) ? defTopSize : cmdIn.sizeQ10);
+            var defSwell = ((articKind === 3) ? Math.min(480, Math.max(16, cleanZero(Math.trunc((sr) / 110)))) : 8);
+            var swellSamples = ((cmdIn.swellSamples === undefined) ? defSwell : cmdIn.swellSamples);
+            var airDarkenQ10 = ((cmdIn.airDarkenQ10 === undefined) ? 0 : cmdIn.airDarkenQ10);
+            var clutchSample = ((cmdIn.clutchSample === undefined) ? 0 : cmdIn.clutchSample);
+            var skipAutocorr = ((cmdIn.skipAutocorr === undefined) ? 0 : cmdIn.skipAutocorr);
             var railA = new Int32Array(n);
             var railB = new Int32Array(n);
             if ((n === 0)) {
-              return { "frameTag": "CYMBAL_VOICE_BUS", "railA": railA, "railB": railB, "articKind": articKind, "freqTenths": fT, "sampleRate": sr, "chokeTau": chokeTau, "sizzleQ10": sizzleQ10, "bellPingQ10": bellPingQ10, "gainQ10": gainQ10, "saltU32": saltU32, "maxLagCorrPermil": 0, "tailMaxAbs": 0, "peakInt24": 0, "nonlinearCount": 0 };
+              var emptyBus = { "frameTag": "CYMBAL_VOICE_BUS", "railA": railA, "railB": railB, "articKind": articKind, "freqTenths": fT, "sampleRate": sr, "chokeTau": chokeTau, "sizzleQ10": sizzleQ10, "bellPingQ10": bellPingQ10, "gainQ10": gainQ10, "saltU32": saltU32, "maxLagCorrPermil": 0, "tailMaxAbs": 0, "peakInt24": 0, "nonlinearCount": 0 };
+              if ((cmdIn.sizeQ10 !== undefined)) {
+                emptyBus.sizeQ10 = topSize;
+              }
+              if ((cmdIn.swellSamples !== undefined)) {
+                emptyBus.swellSamples = swellSamples;
+              }
+              if ((cmdIn.airDarkenQ10 !== undefined)) {
+                emptyBus.airDarkenQ10 = airDarkenQ10;
+              }
+              if ((cmdIn.clutchSample !== undefined)) {
+                emptyBus.clutchSample = clutchSample;
+              }
+              if ((cmdIn.skipAutocorr !== undefined)) {
+                emptyBus.skipAutocorr = skipAutocorr;
+              }
+              return emptyBus;
             }
-            var topSize = ((articKind <= 1) ? 820 : ((articKind === 2) ? 1140 : 1024));
             var topDecay = ((articKind === 0) ? 15400 : ((articKind === 1) ? 16120 : ((articKind === 2) ? 16310 : 16290)));
-            var topPlate = plateOps.renderBasePlate({ "frameTag": "BASE_PLATE_CMD", "freqTenths": fT, "nSamples": n, "sampleRate": sr, "sizeQ10": topSize, "decayQ14": topDecay, "stiffnessQ10": ((articKind === 2) ? 560 : 612), "bellGainQ10": bellPingQ10, "stickGainQ10": ((articKind === 3) ? 920 : 720), "gainQ10": ONE_Q10, "saltU32": saltU32 });
+            var topPlateCmd = { "frameTag": "BASE_PLATE_CMD", "freqTenths": fT, "nSamples": n, "sampleRate": sr, "sizeQ10": topSize, "decayQ14": topDecay, "stiffnessQ10": ((articKind === 2) ? 560 : 612), "bellGainQ10": bellPingQ10, "stickGainQ10": ((articKind === 3) ? 920 : 720), "gainQ10": ONE_Q10, "saltU32": saltU32 };
+            if ((skipAutocorr === 1)) {
+              topPlateCmd.skipAutocorr = 1;
+            }
+            var topPlate = plateOps.renderBasePlate(topPlateCmd);
             var botPlate = null;
             if ((articKind <= 1)) {
-              botPlate = plateOps.renderBasePlate({ "frameTag": "BASE_PLATE_CMD", "freqTenths": cleanZero(Math.trunc(((fT * 17)) / 16)), "nSamples": n, "sampleRate": sr, "sizeQ10": 910, "decayQ14": (topDecay - 120), "stiffnessQ10": 580, "bellGainQ10": 220, "stickGainQ10": 640, "gainQ10": ONE_Q10, "saltU32": (((saltU32 ^ 271828183)) >>> 0) });
+              var botSize = ((cmdIn.sizeQ10 === undefined) ? 910 : clampIntV3(cleanZero(Math.trunc(((topSize * 910)) / 820)), 512, 1536));
+              var botPlateCmd = { "frameTag": "BASE_PLATE_CMD", "freqTenths": cleanZero(Math.trunc(((fT * 17)) / 16)), "nSamples": n, "sampleRate": sr, "sizeQ10": botSize, "decayQ14": (topDecay - 120), "stiffnessQ10": 580, "bellGainQ10": 220, "stickGainQ10": 640, "gainQ10": ONE_Q10, "saltU32": (((saltU32 ^ 271828183)) >>> 0) };
+              if ((skipAutocorr === 1)) {
+                botPlateCmd.skipAutocorr = 1;
+              }
+              botPlate = plateOps.renderBasePlate(botPlateCmd);
             }
             var env20 = ONE_Q20;
             var hpLpA = 0;
             var hpLpB = 0;
+            var darkLpA = 0;
+            var darkLpB = 0;
             var hpAlphaQ10 = ((articKind <= 1) ? 140 : 48);
-            var swellSamples = ((articKind === 3) ? Math.min(480, Math.max(16, cleanZero(Math.trunc((sr) / 110)))) : 8);
             for (var i = 0; i < n; i++) {
               var rawA = topPlate.railA[i];
               var rawB = topPlate.railB[i];
@@ -964,24 +996,64 @@
               hpLpB = (hpLpB + truncDivV3(((rawB - hpLpB) * hpAlphaQ10), ONE_Q10));
               var airA = (rawA - hpLpA);
               var airB = (rawB - hpLpB);
+              if ((airDarkenQ10 > 0)) {
+                var darkCut10 = clampIntV3((ONE_Q10 - truncDivV3((airDarkenQ10 * (ONE_Q20 - env20)), ONE_Q20)), 96, ONE_Q10);
+                darkLpA = (darkLpA + truncDivV3(((airA - darkLpA) * darkCut10), ONE_Q10));
+                darkLpB = (darkLpB + truncDivV3(((airB - darkLpB) * darkCut10), ONE_Q10));
+                airA = darkLpA;
+                airB = darkLpB;
+              }
               var ramp14 = (((swellSamples > 1) && (i < swellSamples)) ? truncDivV3(((i + 1) * ONE_Q14), swellSamples) : ONE_Q14);
               var shapedA = truncDivV3((truncDivV3((airA * env20), ONE_Q20) * ramp14), ONE_Q14);
               var shapedB = truncDivV3((truncDivV3((airB * env20), ONE_Q20) * ramp14), ONE_Q14);
               railA[i] = cleanZero(shapedA);
               railB[i] = cleanZero(shapedB);
-              env20 = coreOps.stepEnvQ20(env20, chokeTau);
+              var effTau = (((clutchSample > 0) && (i >= clutchSample)) ? Math.min(chokeTau, 680) : chokeTau);
+              env20 = coreOps.stepEnvQ20(env20, effTau);
             }
             var targetPeak = truncDivV3((NOMINAL_PEAK_24 * gainQ10), ONE_Q10);
             var peak = normalizeLinearPairToTarget(railA, railB, targetPeak);
             var tailStart = Math.max(0, (n - 512));
             var tailMax = measurePeakAbs(railA.subarray(tailStart, n));
-            return { "frameTag": "CYMBAL_VOICE_BUS", "railA": railA, "railB": railB, "articKind": articKind, "freqTenths": fT, "sampleRate": sr, "chokeTau": chokeTau, "sizzleQ10": sizzleQ10, "bellPingQ10": bellPingQ10, "gainQ10": gainQ10, "saltU32": saltU32, "maxLagCorrPermil": topPlate.maxLagCorrPermil, "tailMaxAbs": tailMax, "peakInt24": peak, "nonlinearCount": 0 };
+            var outCymBus = { "frameTag": "CYMBAL_VOICE_BUS", "railA": railA, "railB": railB, "articKind": articKind, "freqTenths": fT, "sampleRate": sr, "chokeTau": chokeTau, "sizzleQ10": sizzleQ10, "bellPingQ10": bellPingQ10, "gainQ10": gainQ10, "saltU32": saltU32, "maxLagCorrPermil": topPlate.maxLagCorrPermil, "tailMaxAbs": tailMax, "peakInt24": peak, "nonlinearCount": 0 };
+            if ((cmdIn.sizeQ10 !== undefined)) {
+              outCymBus.sizeQ10 = topSize;
+            }
+            if ((cmdIn.swellSamples !== undefined)) {
+              outCymBus.swellSamples = swellSamples;
+            }
+            if ((cmdIn.airDarkenQ10 !== undefined)) {
+              outCymBus.airDarkenQ10 = airDarkenQ10;
+            }
+            if ((cmdIn.clutchSample !== undefined)) {
+              outCymBus.clutchSample = clutchSample;
+            }
+            if ((cmdIn.skipAutocorr !== undefined)) {
+              outCymBus.skipAutocorr = skipAutocorr;
+            }
+            return outCymBus;
           }
           function decodeBronzeCymbalL2(busIn) {
             assertOrbitalPort("dqf.bronze_cymbal_l2", busIn, "CYMBAL_VOICE_BUS", SCHEMA_CYMBAL_BUS);
-            /* @dqf:L1415 [| interface] */
+            /* @dqf:L1461 [| interface] */
             var n = busIn.railA.length;
-            return { "frameTag": "BRONZE_CYMBAL_CMD", "articKind": ((busIn.articKind === undefined) ? 2 : busIn.articKind), "freqTenths": ((busIn.freqTenths === undefined) ? 4860 : busIn.freqTenths), "nSamples": n, "sampleRate": ((busIn.sampleRate === undefined) ? 48000 : busIn.sampleRate), "chokeTau": ((busIn.chokeTau === undefined) ? 2200 : busIn.chokeTau), "sizzleQ10": ((busIn.sizzleQ10 === undefined) ? 512 : busIn.sizzleQ10), "bellPingQ10": ((busIn.bellPingQ10 === undefined) ? 680 : busIn.bellPingQ10), "gainQ10": ((busIn.gainQ10 === undefined) ? 1024 : busIn.gainQ10), "saltU32": ((busIn.saltU32 === undefined) ? 2654435769 : busIn.saltU32) };
+            var outCymCmd = { "frameTag": "BRONZE_CYMBAL_CMD", "articKind": ((busIn.articKind === undefined) ? 2 : busIn.articKind), "freqTenths": ((busIn.freqTenths === undefined) ? 4860 : busIn.freqTenths), "nSamples": n, "sampleRate": ((busIn.sampleRate === undefined) ? 48000 : busIn.sampleRate), "chokeTau": ((busIn.chokeTau === undefined) ? 2200 : busIn.chokeTau), "sizzleQ10": ((busIn.sizzleQ10 === undefined) ? 512 : busIn.sizzleQ10), "bellPingQ10": ((busIn.bellPingQ10 === undefined) ? 680 : busIn.bellPingQ10), "gainQ10": ((busIn.gainQ10 === undefined) ? 1024 : busIn.gainQ10), "saltU32": ((busIn.saltU32 === undefined) ? 2654435769 : busIn.saltU32) };
+            if ((busIn.sizeQ10 !== undefined)) {
+              outCymCmd.sizeQ10 = busIn.sizeQ10;
+            }
+            if ((busIn.swellSamples !== undefined)) {
+              outCymCmd.swellSamples = busIn.swellSamples;
+            }
+            if ((busIn.airDarkenQ10 !== undefined)) {
+              outCymCmd.airDarkenQ10 = busIn.airDarkenQ10;
+            }
+            if ((busIn.clutchSample !== undefined)) {
+              outCymCmd.clutchSample = busIn.clutchSample;
+            }
+            if ((busIn.skipAutocorr !== undefined)) {
+              outCymCmd.skipAutocorr = busIn.skipAutocorr;
+            }
+            return outCymCmd;
           }
           function verifyCompiledBrick() {
             var closedHat = renderBronzeCymbalL2({ "frameTag": "BRONZE_CYMBAL_CMD", "articKind": 0, "nSamples": 12000, "chokeTau": 1100 });
@@ -990,6 +1062,9 @@
             if (!(((closedHat.peakInt24 > 1000000) && (ride.peakInt24 > 1000000)))) return false;
             if (!(((((closedHat.tailMaxAbs * 20) < ride.tailMaxAbs) && (closedHat.maxLagCorrPermil <= 450)) && (ride.maxLagCorrPermil <= 450)))) return false;
             if (!(((decodeBronzeCymbalL2(closedHat).chokeTau === 1100) && (decodeBronzeCymbalL2(ride).articKind === 2)))) return false;
+            var optProbe = renderBronzeCymbalL2({ "frameTag": "BRONZE_CYMBAL_CMD", "articKind": 1, "nSamples": 4096, "sizeQ10": 1280, "swellSamples": 640, "airDarkenQ10": 360, "clutchSample": 2400, "skipAutocorr": 1 });
+            var optDec = decodeBronzeCymbalL2(optProbe);
+            if (!(((((((optProbe.nonlinearCount === 0) && (optDec.sizeQ10 === 1280)) && (optDec.swellSamples === 640)) && (optDec.airDarkenQ10 === 360)) && (optDec.clutchSample === 2400)) && (optDec.skipAutocorr === 1)))) return false;
             var blocked = false;
             try {
               renderBronzeCymbalL2({ "frameTag": "BRONZE_CYMBAL_CMD", "articKind": 2, "l12DriveBand": 1 });

@@ -177,6 +177,8 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/music_core.js');"
         "require('./src/rosetta_atoms.js');"
         "require('./src/synchro_transmission.js');"
+        "require('./src/rosetta_seeds.js');"
+        "require('./src/rosetta_bodies.js');"
         "require('./src/wasm_dsp_int24.js');"
         "require('./src/music_fourier_synth.js');"
         "require('./src/rosetta_synth.js');"

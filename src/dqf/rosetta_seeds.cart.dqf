@@ -3481,7 +3481,8 @@ CARTRIDGE dqf.base_plate (
     bellGainQ10  : int[0..1536] (optional),
     stickGainQ10 : int[0..2048] (optional),
     gainQ10      : int[0..2048] (optional),
-    saltU32      : int[0..4294967295] (optional)
+    saltU32      : int[0..4294967295] (optional),
+    skipAutocorr : int[0..1] (optional)
   }
 
   ~ spectrum SCHEMA_PLATE_BUS (tag: "PLATE_SOURCE_BUS") {
@@ -3496,6 +3497,7 @@ CARTRIDGE dqf.base_plate (
     stickGainQ10     : int[0..2048] (optional),
     gainQ10          : int[0..2048] (optional),
     saltU32          : int[0..4294967295] (optional),
+    skipAutocorr     : int[0..1] (optional),
     cavityDelays4    : intVec[4..4] (optional),
     maxLagCorrPermil : int[0..1000] (optional),
     tailMaxAbs       : int[0..8388607] (optional),
@@ -3618,6 +3620,7 @@ CARTRIDGE dqf.base_plate (
       LET stickGain = cmdIn.stickGainQ10 == undefined ? 760 : cmdIn.stickGainQ10;
       LET gainQ10 = cmdIn.gainQ10 == undefined ? ONE_Q10 : cmdIn.gainQ10;
       LET saltU32 = cmdIn.saltU32 == undefined ? 2654435769 : (TO_U32(cmdIn.saltU32) || 2654435769);
+      LET skipAutocorr = cmdIn.skipAutocorr == undefined ? 0 : cmdIn.skipAutocorr;
       LET dLens = [
         MAX_INT(32, TRUNC_DIV(BASE_S26_DELAYS[0] * sizeQ10, ONE_Q10)),
         MAX_INT(48, TRUNC_DIV(BASE_S26_DELAYS[1] * sizeQ10, ONE_Q10)),
@@ -3627,7 +3630,7 @@ CARTRIDGE dqf.base_plate (
       LET railA = NEW_I32(n);
       LET railB = NEW_I32(n);
       IF (n == 0) {
-        RETURN {
+        LET emptyOut = {
           frameTag: "PLATE_SOURCE_BUS",
           railA: railA,
           railB: railB,
@@ -3646,6 +3649,10 @@ CARTRIDGE dqf.base_plate (
           peakInt24: 0,
           nonlinearCount: 0
         };
+        IF (cmdIn.skipAutocorr != undefined) {
+          SET emptyOut.skipAutocorr = skipAutocorr;
+        }
+        RETURN emptyOut;
       }
       LET stickOut = subAir.renderTransientAir({
         frameTag: "TRANSIENT_AIR_CMD",
@@ -3809,10 +3816,10 @@ CARTRIDGE dqf.base_plate (
       LET peak = normalizeLinearPairToTarget(railA, railB, targetPeak);
       LET corrStart = MIN_INT(n, 1000);
       LET corrEnd = MIN_INT(n, 5200);
-      LET maxCorr = measureMaxWhistleAutocorrPermil(railA, corrStart, corrEnd);
+      LET maxCorr = skipAutocorr == 1 ? 0 : measureMaxWhistleAutocorrPermil(railA, corrStart, corrEnd);
       LET tailStart = MAX_INT(0, n - 512);
       LET tailMax = measurePeakAbs(railA.subarray(tailStart, n));
-      RETURN {
+      LET outPlateBus = {
         frameTag: "PLATE_SOURCE_BUS",
         railA: railA,
         railB: railB,
@@ -3831,13 +3838,17 @@ CARTRIDGE dqf.base_plate (
         peakInt24: peak,
         nonlinearCount: 0
       };
+      IF (cmdIn.skipAutocorr != undefined) {
+        SET outPlateBus.skipAutocorr = skipAutocorr;
+      }
+      RETURN outPlateBus;
     }
   }
 
   > gradient decodeBasePlate (inParam: "busIn", schema: "SCHEMA_PLATE_BUS", tag: "PLATE_SOURCE_BUS", role: "diverge_view", primary: "decode", export: false) {
     | interface {
       LET n = busIn.railA.length;
-      RETURN {
+      LET outPlateCmd = {
         frameTag: "BASE_PLATE_CMD",
         freqTenths: busIn.freqTenths == undefined ? 4320 : busIn.freqTenths,
         nSamples: n,
@@ -3850,6 +3861,10 @@ CARTRIDGE dqf.base_plate (
         gainQ10: busIn.gainQ10 == undefined ? 1024 : busIn.gainQ10,
         saltU32: busIn.saltU32 == undefined ? 2654435769 : busIn.saltU32
       };
+      IF (busIn.skipAutocorr != undefined) {
+        SET outPlateCmd.skipAutocorr = busIn.skipAutocorr;
+      }
+      RETURN outPlateCmd;
     }
   }
 
@@ -3919,5 +3934,5 @@ CARTRIDGE dqf.base_plate (
       ASSERT (blockedStiff);
     }
   }
-  SEAL LEN:161983 | BLK:256 | CRC16:0xFB41 | F257:172 | F65537:39040 | ECC62:2GeDuS89d0uy7g12T1GPPEAKDNSCxQCbE5ri4gQEHC4sE1IaBm86JO399BiCF4B9Zb11g7OPCZqFQu6aN7xt26m2iG63FDIdBaWBzKEVK9o83567vs7d4A3iE0TFcz81k6F5Gig24zF3h2cU9XZ5FEA6o4ug3Kz2xf1Q7B2tGWJ8zs8Aq9hh884GQ00fPFCA1056RI2Kq01W4KhCQhEio7EpGsu2kn3vTF3j62eExs5AY8AZ6bpDVPGMm9g84836I87wE51C3cy2SV4Fm0Bu1IWBhh7HjCrHCEkFo4Cl31IVFO46ywAtQFlN2Kv9k89ba2olEh57RTEcSGUiGVdFRO4TP5E47V67FH7Dx8gS9VgAy74tQ9zQF0O6XWFDs1d4Fk51yx07k32CBhH8ZhGgJ0Nm1UZ5vo3tN4HQG7g7EH5TL1598hu7CiAYN7LSBV75cf0ot2ULEbpCXqDH63FN0eC9Za6z72T08WP56b4n67za3wz1VCBK4DPL68v7Iu3yH0E2CHT7q576E0RAEJ65gK5xUG8FGN5Fui5E3FK4CP9GLS5JaCgW89a3m7GxKBZgBTzCWxEZz16Q9pFCQqGLR5a00KTEFq96E22HEwX1MD6Uf8iUFIZ7492Xn4M8Aa07iUEtGCuiF9AAgHFwK8iA5JMG7U8qECmQ46r9iDCo86ll1u81hx3yXFMLG6V9rXAzC5GdEsx6OX5Y4DvE0Z624h7j38CxC7GFGvDyjGYZFnnG2u65E4Yr89u2OB4mQ0jB2Uw8U22L9AmS7BD6GJ74M60i7Ya97A5HzBL1FkgH1V0f19E87KZ5F0AzbElL5Bt1X8AaXEpM9NtAiHEOwBeB7MLAQc9RrCdUGrOBcnBAoDz1EL26c03lF0Wd6gzEGx9758827X37F75975jI7yj1XABeC9zKE7C6Sc3PJ8C7E3OCuF31U8RT3PsEOGD0s5NhBTP5yXFuhBry1PD6ihC3LAbk3Ep4MwDJCFN0GZ419d8aZ0f51NpApd805Eeh2Dd36I3gvB1D4G93HQ1fY9lV98m9Ad4ff79c8QSFqm2t25xOA3251S8H8BwFGDACMcE5SBfkAwhDJY0mEEf280t0OX7CkF660Qn4CSGLR3ei0RpEOJCBU6Vx9As73Q3Eu7Bd3MK680AmDGzRF88Emm4BJ5UU8331RPEu7GmsG272F25GIFnt1Jc37f8Rk6j7C8621yDUF6uLAvo0odD1SBHb2gU5792WK0Pv0vx2NK3NiEpLAjSC0P8uC4Pj4B8ACE7XZFgyH1F2j068TFUJ1gy3z8DkZ0MG7oR1evCYH0ll6711PKBjaCq77glG4lE1FGJRFBB9bkC930Ol8IN4j47Mt1LF9rg68WB2qAWB6Iy7Ry71K95KB0qAdEBFuGEcEZ0GrkFHXFsS6WuBB35Uh0MD0Yf8Fy6ddDKR08KA2JDWd4nX06QBKHDsj4Nb0Cr5RzBd7BW29DDBThBCBDuu0Ko0qF8PB1W9CYE0KAAqr9Bs0aDD0pGdm0S790h1EtD1K1gvDDrDzz6L38wGDsq5Sp3IvErc2Vh1We6OdCI0Auw1w03POCThF6U8D43sbAOe01yFAK8ZT5VN2FV2Lh6sOFVx0aZCwnFgh18LC3zE7L7bIDuv3P15usAYLFLW1YH5lYDy5CduGCCD0kBKz36568W4LWCjJGy87ir8Tq2L904mBj8GW723aBaf88e6cD2wk1PrCPk5RS0UO39gD6G93r0gc4wAEjn8pk6BfBM896P0Rw6R71kw5RO1Ej8aD7ZWEFNAaWCTg6QA7rK2Os3K9CsaCBK4o5Bup5tK8gN1QO6EbBVv2TdAMj9pa7Gh7C306H2WQ9Eg0iGAFaE6r7Au5Kk0dB5r5EesDtFDZm2tU03E5RK
+  SEAL LEN:162610 | BLK:256 | CRC16:0x3631 | F257:243 | F65537:42178 | ECC62:2GeDuS89d0uy7g12T1GPPEAKDNSCxQCbE5ri4gQEHC4sE1IaBm86JO399BiCF4B9Zb11g7OPCZqFQu6aN7xt26m2iG63FDIdBaWBzKEVK9o83567vs7d4A3iE0TFcz81k6F5Gig24zF3h2cU9XZ5FEA6o4ug3Kz2xf1Q7B2tGWJ8zs8Aq9hh884GQ00fPFCA1056RI2Kq01W4KhCQhEio7EpGsu2kn3vTF3j62eExs5AY8AZ6bpDVPGMm9g84836I87wE51C3cy2SV4Fm0Bu1IWBhh7HjCrHCEkFo4Cl31IVFO46ywAtQFlN2Kv9k89ba2olEh57RTEcSGUiGVdFRO4TP5E47V67FH7Dx8gS9VgAy74tQ9zQF0O6XWFDs1d4Fk51yx07k32CBhH8ZhGgJ0Nm1UZ5vo3tN4HQG7g7EH5TL1598hu7CiAYN7LSBV75cf0ot2ULEbpCXqDH63FN0eC9Za6z72T08WP56b4n67za3wz1VCBK4DPL68v7Iu3yH0E2CHT7q576E0RAEJ65gK5xUG8FGN5Fui5E3FK4CP9GLS5JaCgW89a3m7GxKBZgBTzCWxEZz16Q9pFCQqGLR5a00KTEFq96E22HEwX1MD6Uf8iUFIZ7492Xn4M8Aa07iUEtGCuiF9AAgHFwK8iA5JMG7U8qECmQ46r9iDCo86ll1u81hx3yXFMLG6V9rXAzC5GdEsx6OX5Y4DvE0Z624h7j38CxC7GFGvDyjGYZFnnG2u65E4Yr89u2OB4mQ0jB2Uw8U22L9AmS7BD6GJ74M60i7Ya97A5HzBL1FkgH1V0f19E87KZ5F0AzbElL5Bt1X8AaXEpM9NtAiHEOwBeB7MLAQc9RrCdUGrOBcnBAoDz1EL26c03lF0Wd6gzEGx9758827X37F75975jI7yj1XABeC9zKE7C6Sc3PJ8C7E3OCuF31U8RT3PsEOGD0s5NhBTP5yXFuhBry1PD6ihC3LAbk3Ep4MwDJCFN0GZ419d8aZ0f51NpApd805Eeh2Dd36I3gvB1D4G93HQ1fY9lV98m9Ad4ff79c8QSFqm2t25xOA3251S8H8BwFGDACMcE5SBfkAwhDJY0mEEf280t0OX7CkF660Qn4CSGLR3ei0RpEOJCBU6Vx9As73Q3Eu7Bd3MK680AmDGzRF88Emm4BJ5UU8331RPEu7GmsG272F25GIFnt1Jc37f8Rk6j7C8621yDUF6uLAvo0odD1SBHb2gU5792WK0Pv0vx2NK3NiEpLAjSC0P8uC4Pj4B8ACE7XZFgyH1F2j068TFUJ1gy3z8DkZ0MG7oR1evCYH0ll6711PKBjaCq77glG4lE1FGJRFBB9bkC930Ol8IN4j47Mt1LF9rg68WB2qAWB6Iy7Ry71K95KB0qAdEBFuGEcEZ0GrkFHXFsS6WuBB35Uh0MD0Yf8Fy6ddDKR08KA2JDWd4nX06QBKHDsj4Nb0Cr5RzBd7BW29DDBThBCBDuu0Ko0qF8PB1W9CYE0KAAqr9Bs0aDD0pGdm0S790h1EtD1K1gvDDrDzz6L38wGDsq5Sp3IvErc2Vh1We6OdCI0Auw1w03POCThF6U8D43sbAOe01yFAK8ZT5VN2FV2Lh6sOFVx0aZCwnFgh18LC3zE7L7bIDuv3P15usAYLFLW1YH5lYDy5CduGCCD0kBKz36568W4LWCjJGy87ir8Tq2L91yD3J0F9P6OV49ZG9E9nc5w01FD60yBIu7rNBtx5GSG4hELGH0fGFI1X466s3RfAqm2r9Fmi2YGC1o2XIAR3AZrC5v42M6K1CtNGZXBUhDRO93c0Dq4mT8wu9Y4FgHEjq2Fa3wDDYi93aCJ78KiEze2ZA5IkDCq0COFGuCaK5Pv3ZI5pDBMY3GE6LfFMgFLQ0jl2wF7gqEa70Is
 }

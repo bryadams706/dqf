@@ -33,9 +33,11 @@ CARTRIDGE dqf.music_lattice (
   / wedge prngPort = bind("dqf.prng_weyl");
   / wedge s20Port  = bind("dqf.s20_damper");
   / wedge dspPort  = bind("dqf.dsp_filter");
-  / wedge distPort = bind("dqf.distortion_cartridge");
-  / wedge cymPort  = bind("dqf.cymbal_cartridge");
-  / wedge gwPort   = bind("dqf.guitar_waveguide");
+  / wedge distPort   = bind("dqf.distortion_cartridge");
+  / wedge cymPort    = bind("dqf.cymbal_cartridge");
+  / wedge bronzePort = bind("dqf.bronze_cymbal_l2");
+  / wedge dacPort    = bind("dqf.galois_dac");
+  / wedge gwPort     = bind("dqf.guitar_waveguide");
   / wedge fsPort   = bind("dqf.fourier_synth");
   / wedge raPort   = bind("dqf.ref_amp");
   / wedge lexPort  = bind("dqf.kinematic_lexicon", optional: true);
@@ -1682,12 +1684,129 @@ CARTRIDGE dqf.music_lattice (
     }
   }
 
-  > gradient synthDrumVoiceInt24 (params: ["kind", "gainBps", "optCymbalCode", "optSnareStyle"], role: "diverge_view") {
+  > gradient synthBronzeDrumVoiceInt24 (params: ["kind", "gBps", "baseCyCode", "varSlot"], role: "diverge_view", export: false) {
+    = MESH {
+      LET cymOps = cymPort.ops;
+      LET cyCfg = cymOps.decodeCymbal12(baseCyCode);
+      LET alloy = cymOps.ALLOY_SPECS_8[cyCfg.alloyDiameter] || cymOps.ALLOY_SPECS_8[1];
+      LET durMs = kind == "crash_elec" ? 920
+        : (kind == "ride_shoulder" ? 920
+        : (kind == "ride" ? 780
+        : (kind == "hat_sizzle" ? 740
+        : (kind == "ride_bell" ? 680
+        : (kind == "ride_elec" ? 500
+        : (kind == "hat_open_close" ? 420
+        : (kind == "hat_o" ? 390
+        : (kind == "hat_15_warm" ? 240
+        : (kind == "hat_bark" ? 175
+        : (kind == "hat_c" ? 76
+        : (kind == "hat_pedal" ? 72 : 56)))))))))));
+      LET nSamples = TRUNC_DIV(SAMPLE_RATE * durMs, 1000);
+      LET isMonoElec = (kind == "ride_elec" || kind == "crash_elec");
+      LET isClosedHat = (kind == "hat_c" || kind == "hat_c_tip" || kind == "hat_pedal");
+      LET isOpenHat = (kind == "hat_bark" || kind == "hat_15_warm" || kind == "hat_o" || kind == "hat_open_close" || kind == "hat_sizzle");
+      LET isAnyHat = (isClosedHat || isOpenHat);
+      LET articKind = isClosedHat ? 0 : (isOpenHat ? 1 : (kind == "crash_elec" ? 3 : 2));
+      LET baseFT = kind == "hat_c_tip" ? 7450
+        : (kind == "hat_c" ? 7000
+        : (kind == "hat_pedal" ? 6500
+        : (kind == "hat_bark" ? 6250
+        : ((kind == "hat_o" || kind == "hat_open_close") ? 6050
+        : (kind == "hat_sizzle" ? 5900
+        : (kind == "hat_15_warm" ? 5600
+        : (kind == "ride_bell" ? 5320
+        : (kind == "ride_elec" ? 5120
+        : (kind == "ride" ? 4860
+        : (kind == "ride_shoulder" ? 4480 : 4360))))))))));
+      LET chokeTau = kind == "hat_c_tip" ? 880
+        : (kind == "hat_pedal" ? 1050
+        : (kind == "hat_c" ? 1150
+        : (kind == "hat_bark" ? 4800
+        : (kind == "hat_15_warm" ? 6800
+        : ((kind == "hat_o" || kind == "hat_open_close") ? 10500
+        : (kind == "ride_elec" ? 14400
+        : (kind == "hat_sizzle" ? 16500
+        : (kind == "crash_elec" ? 21000
+        : (kind == "ride_bell" ? 22000
+        : (kind == "ride" ? 24000 : 34000))))))))));
+      LET nomSize = kind == "hat_15_warm" ? 920 : (isAnyHat ? 820 : (kind == "crash_elec" ? 1024 : 1140));
+      LET cyPitchBlend = isAnyHat ? TRUNC_DIV(alloy.pitchScale + 1024, 2) : alloy.pitchScale;
+      LET sizeQ10 = CLAMP_INT(TRUNC_DIV(nomSize * 1024, cyPitchBlend), 512, 1536);
+      LET sizzleQ10 = kind == "hat_sizzle" ? 900
+        : (isOpenHat ? 740
+        : (kind == "hat_pedal" ? 660
+        : (isClosedHat ? 500
+        : (kind == "ride_bell" ? 320 : 480))));
+      LET bellPingQ10 = kind == "ride_bell" ? 940
+        : (kind == "ride_elec" ? 640
+        : (kind == "ride" ? 540
+        : (kind == "crash_elec" ? 360
+        : (kind == "ride_shoulder" ? 300 : 260))));
+      LET swellSamples = kind == "crash_elec" ? 320
+        : (kind == "ride_shoulder" ? 64
+        : (kind == "hat_sizzle" ? 36
+        : (isOpenHat ? 20 : 8)));
+      LET airDarkenQ10 = CLAMP_INT((isClosedHat ? 180 : 320) - (cyCfg.shimmerCut - 1) * 60, 80, 720);
+      LET kindHash = 2166136261;
+      FOR kc IN 0 ..< kind.length {
+        SET kindHash = TO_U32(IMUL32(kindHash ^ kind.charCodeAt(kc), 16777619));
+      }
+      LET saltU32 = TO_U32(kindHash ^ IMUL32(baseCyCode, 2654435761) ^ IMUL32(varSlot & 3, 2246822519));
+      LET cmd = {
+        frameTag: "BRONZE_CYMBAL_CMD",
+        articKind: articKind,
+        freqTenths: baseFT,
+        nSamples: nSamples,
+        sampleRate: SAMPLE_RATE,
+        chokeTau: chokeTau,
+        sizzleQ10: sizzleQ10,
+        bellPingQ10: bellPingQ10,
+        gainQ10: 1024,
+        saltU32: saltU32,
+        sizeQ10: sizeQ10,
+        swellSamples: swellSamples,
+        airDarkenQ10: airDarkenQ10,
+        skipAutocorr: 1
+      };
+      IF (kind == "hat_open_close") {
+        SET cmd.clutchSample = 12000;
+      }
+      LET bus = bronzePort.encode(cmd);
+      LET widthQ10 = isMonoElec ? 0 : ((kind == "hat_sizzle" || kind == "ride_shoulder") ? 600 : 560);
+      LET st = dacPort.encode({
+        frameTag: "Z2_RAIL_BUS",
+        railA: bus.railA,
+        railB: bus.railB,
+        widthQ10: widthQ10,
+        fadeInSamples: 8,
+        fadeOutSamples: MIN_INT(192, MAX_INT(16, TRUNC_DIV(nSamples, 8)))
+      });
+      LET panL = isMonoElec ? 1024 : (isAnyHat ? 820 : (kind == "ride_shoulder" ? 1024 : 1010));
+      LET panR = isMonoElec ? 1024 : (isAnyHat ? 1024 : (kind == "ride_shoulder" ? 940 : 830));
+      LET targetCeil = CLAMP_INT(TRUNC_DIV(6200000 * gBps, 10000), 400000, INT24_MAX);
+      LET srcPeak = MAX_INT(1, st.peakInt24);
+      LET pcmL = NEW_I32(nSamples);
+      LET pcmR = NEW_I32(nSamples);
+      LET peak = 0;
+      FOR i IN 0 ..< nSamples {
+        LET vL = CLAMP_INT(TRUNC_DIV(TRUNC_DIV(st.pcmL[i] * targetCeil, srcPeak) * panL, 1024), -INT24_MAX, INT24_MAX);
+        LET vR = CLAMP_INT(TRUNC_DIV(TRUNC_DIV(st.pcmR[i] * targetCeil, srcPeak) * panR, 1024), -INT24_MAX, INT24_MAX);
+        SET pcmL[i] = CLEAN_ZERO(vL);
+        SET pcmR[i] = CLEAN_ZERO(vR);
+        LET mag = MAX_INT(ABS_INT(vL), ABS_INT(vR));
+        IF (mag > peak) { SET peak = mag; }
+      }
+      RETURN { pcmL: pcmL, pcmR: pcmR, peak: CLEAN_ZERO(peak) };
+    }
+  }
+
+  > gradient synthDrumVoiceInt24 (params: ["kind", "gainBps", "optCymbalCode", "optSnareStyle", "optVarSlot"], role: "diverge_view") {
     = MESH {
       LET cymOps = cymPort.ops;
       LET fsOps = fsPort.ops;
       LET prngOps = prngPort.ops;
       LET gBps = TRUNC_INT(gainBps || 7800);
+      LET varSlot = (TYPEOF(optVarSlot) == "number" && optVarSlot >= 0) ? (TRUNC_INT(optVarSlot) & 3) : 0;
       LET baseCyCode = (TYPEOF(optCymbalCode) == "number" && optCymbalCode >= 12288 && optCymbalCode < 16384)
         ? TRUNC_INT(optCymbalCode)
         : 12969;
@@ -1697,6 +1816,15 @@ CARTRIDGE dqf.music_lattice (
       }
       IF (kind == "cymbal_roll") {
         RETURN cymOps.renderCymbalRollInt24(baseCyCode, gBps, 1280);
+      }
+      IF (
+        kind == "hat_c" || kind == "hat_c_tip" || kind == "hat_pedal" ||
+        kind == "hat_bark" || kind == "hat_15_warm" || kind == "hat_o" ||
+        kind == "hat_open_close" || kind == "hat_sizzle" ||
+        kind == "ride" || kind == "ride_bell" || kind == "ride_shoulder" ||
+        kind == "ride_elec" || kind == "crash_elec"
+      ) {
+        RETURN synthBronzeDrumVoiceInt24(kind, gBps, baseCyCode, varSlot);
       }
       LET sIdx = (TYPEOF(optSnareStyle) == "number" && optSnareStyle >= 0 && optSnareStyle <= 4)
         ? TRUNC_INT(optSnareStyle)
@@ -1727,28 +1855,15 @@ CARTRIDGE dqf.music_lattice (
       }
 
       LET isBigRoomTom = (kind == "tom_room_hi" || kind == "tom_room_mid" || kind == "tom_room_lo");
-      LET durMs = kind == "crash_elec" ? 920
-        : (kind == "ride_shoulder" ? 920
-        : (kind == "ride" ? 780
-        : (kind == "hat_sizzle" ? 740
-        : (kind == "ride_bell" ? 680
-        : (kind == "tom_room_lo" ? 640
+      LET durMs = kind == "tom_room_lo" ? 640
         : (kind == "tom_room_mid" ? 580
         : (kind == "tom_room_hi" ? 520
-        : (kind == "ride_elec" ? 500
-        : (kind == "hat_open_close" ? 420
-        : (kind == "hat_o" ? 390
         : (kind == "snare_off" ? 360
         : (kind == "snare" ? snProf.durMs
-        : (kind == "hat_15_warm" ? 240
         : (kind == "kick_metal" ? 195
-        : (kind == "hat_bark" ? 175
         : (kind == "kick" ? 155
         : (kind == "kick_r" ? 132
-        : (kind == "hat_c" ? 76
-        : (kind == "hat_pedal" ? 72
-        : (kind == "hat_c_tip" ? 56
-        : (kind == "ghost" ? snProf.ghostMs : 235)))))))))))))))))))));
+        : (kind == "ghost" ? snProf.ghostMs : 235))))))));
       LET nSamples = TRUNC_DIV(SAMPLE_RATE * durMs, 1000);
       LET pcmL = NEW_I32(nSamples);
       LET pcmR = NEW_I32(nSamples);
@@ -1757,55 +1872,26 @@ CARTRIDGE dqf.music_lattice (
       LET ph2_24 = 0;
       LET ph3_24 = 0;
       LET ph4_24 = 0;
-      LET ridePingEnv = 16384;
       LET peak = 0;
-      LET cymHaasRing = NEW_I32(32);
       LET snareHaasRing = NEW_I32(32);
       LET envSnap = 16384;
       LET envShell = 16384;
       LET envTail = 16384;
       LET envWire20 = 1048576;
-      LET envCym20 = 1048576;
       LET envTom20 = 1048576;
       LET tomTau = kind == "tom_room_lo" ? 12400 : (kind == "tom_room_mid" ? 9800 : 7600);
-      LET envCymRise20 = (kind == "hat_sizzle" || kind == "hat_o" || kind == "hat_open_close" || kind == "ride_shoulder") ? 820000 : 0;
-      LET cymTau = kind == "crash_elec" ? 18240
-        : (kind == "ride_shoulder" ? 19600
-        : (kind == "ride" ? 13600
-        : (kind == "hat_sizzle" ? 12800
-        : (kind == "ride_bell" ? 11200
-        : (kind == "hat_open_close" ? 9200
-        : (kind == "ride_elec" ? 8640
-        : (kind == "hat_15_warm" ? 5600
-        : (kind == "hat_bark" ? 4800 : 6400))))))));
-      LET cymRiseTau = kind == "ride_shoulder" ? 2600 : (kind == "hat_sizzle" ? 760 : 420);
-      LET snapMul = (kind == "kick" || kind == "kick_r" || kind == "kick_metal") ? (kind == "kick_metal" ? 16120 : 16180) : (kind == "hat_c_tip" ? 16260 : (sIdx == 3 ? 16295 : 16325));
-      LET shellMul = kind == "kick_metal" ? 16358 : (kind == "kick" ? 16363 : (kind == "kick_r" ? 16356 : ((kind == "ride" || kind == "ride_shoulder" || kind == "ride_bell") ? 16240 : ((kind == "snare" || kind == "snare_off" || kind == "ghost") ? snProf.shellMul : 16360))));
-      LET tailMul = (kind == "hat_c" || kind == "hat_c_tip" || kind == "hat_pedal") ? (kind == "hat_pedal" ? 16210 : 16296)
-        : ((kind == "tom_hi" || kind == "tom_mid" || kind == "tom_lo" || isBigRoomTom) ? 16368 : 16326);
+      LET snapMul = (kind == "kick" || kind == "kick_r" || kind == "kick_metal") ? (kind == "kick_metal" ? 16120 : 16180) : (sIdx == 3 ? 16295 : 16325);
+      LET shellMul = kind == "kick_metal" ? 16358 : (kind == "kick" ? 16363 : (kind == "kick_r" ? 16356 : ((kind == "snare" || kind == "snare_off" || kind == "ghost") ? snProf.shellMul : 16360)));
+      LET tailMul = (kind == "tom_hi" || kind == "tom_mid" || kind == "tom_lo" || isBigRoomTom) ? 16368 : 16326;
       LET svfCut = (kind == "snare" || kind == "snare_off" || kind == "ghost") ? snProf.svfCut : 340;
-      LET isMonoElecCym = (kind == "ride_elec" || kind == "crash_elec");
-      LET isAnyHat = (kind == "hat_c" || kind == "hat_c_tip" || kind == "hat_o" || kind == "hat_sizzle" || kind == "hat_bark" || kind == "hat_pedal" || kind == "hat_open_close" || kind == "hat_15_warm");
-      LET isAnyRide = (kind == "ride" || kind == "ride_shoulder" || kind == "ride_bell");
 
-      LET panL = isMonoElecCym ? 1024
-        : (isAnyHat ? 820
-        : (kind == "ride_shoulder" ? 1024
-        : (isAnyRide ? 1010
-        : (kind == "kick_r" ? 952
-        : ((kind == "tom_hi" || kind == "tom_room_hi") ? 1024 : (kind == "tom_room_lo" ? 690 : (kind == "tom_lo" ? 660 : 980)))))));
-      LET panR = isMonoElecCym ? 1024
-        : (isAnyHat ? 1024
-        : (kind == "ride_shoulder" ? 940
-        : (isAnyRide ? 830
-        : (kind == "kick_r" ? 1008
-        : ((kind == "tom_lo" || kind == "tom_room_lo") ? 1024 : (kind == "tom_room_hi" ? 690 : (kind == "tom_hi" ? 660 : 980)))))));
+      LET panL = kind == "kick_r" ? 952
+        : ((kind == "tom_hi" || kind == "tom_room_hi") ? 1024 : (kind == "tom_room_lo" ? 690 : (kind == "tom_lo" ? 660 : 980)));
+      LET panR = kind == "kick_r" ? 1008
+        : ((kind == "tom_lo" || kind == "tom_room_lo") ? 1024 : (kind == "tom_room_hi" ? 690 : (kind == "tom_hi" ? 660 : 980)));
 
       LET besselShellModal = (kind == "snare" || kind == "snare_off" || kind == "ghost" || kind == "tom_hi" || kind == "tom_mid" || kind == "tom_lo" || isBigRoomTom)
         ? fsOps.getDrumModalWaves16384(0)
-        : null;
-      LET bronzePlateModal = (isAnyHat || isAnyRide || isMonoElecCym)
-        ? fsOps.getDrumModalWaves16384(isAnyHat ? 1 : 2)
         : null;
       LET remDrum = NEW_I32(12);
       LET prevWhite24 = 0;
@@ -1813,14 +1899,6 @@ CARTRIDGE dqf.music_lattice (
       LET bp24 = 0;
       LET lp24 = 0;
       LET beaterLp24 = 0;
-      LET cymLp1L24 = 0;
-      LET cymLp2L24 = 0;
-      LET cymLp1R24 = 0;
-      LET cymLp2R24 = 0;
-      LET cymLowL24 = 0;
-      LET cymLowR24 = 0;
-      LET cymLow2L24 = 0;
-      LET cymLow2R24 = 0;
       LET pcmHold24 = 0;
 
       FOR i IN 0 ..< nSamples {
@@ -1950,220 +2028,35 @@ CARTRIDGE dqf.music_lattice (
             SET sigL24 = TRUNC_DIV(mixSL24 * 5600000, 1900000 + ABS_INT(mixSL24));
             SET sigR24 = TRUNC_DIV(mixSR24 * 5600000, 1900000 + ABS_INT(mixSR24));
           } ELSE {
-            IF (kind == "ride_elec" || kind == "crash_elec") {
-              LET eAtk10 = i < 10 ? TRUNC_DIV(i * 1024, 10) : 1024;
-              LET eCym14 = SHR_U32(envCym20, 6);
-              SET ph24 = (ph24 + TRUNC_DIV(504 * 16777216, SAMPLE_RATE)) & 16777215;
-              LET rim504_24 = TRUNC_DIV(sin24FromPh24Lat(ph24) * eShell14, 16384);
-              LET eMask = bronzePlateModal.tableSize - 1;
-              LET chElec24 = bronzePlateModal.waveL[i & eMask];
-              LET chElec2_24 = bronzePlateModal.waveR[(TRUNC_DIV(i * 239, 169) + 53) & eMask];
-              IF ((i & 1) == 0) {
-                SET pcmHold24 = kind == "crash_elec"
-                  ? TRUNC_DIV(chElec24 * 520 + chElec2_24 * 340 + hp24 * 150 + air24 * 140 + bp24 * 90, 1024)
-                  : TRUNC_DIV(chElec24 * 560 + chElec2_24 * 360 + hp24 * 120 + air24 * 150, 1024);
-              }
-              SET ph2_24 = (ph2_24 + TRUNC_DIV(4368 * 16777216, SAMPLE_RATE)) & 16777215;
-              LET pingElec24 = kind == "ride_elec"
-                ? TRUNC_DIV(TRUNC_DIV(sin24FromPh24Lat(ph2_24) * eSnap14, 16384) * 360, 1024)
-                : TRUNC_DIV(TRUNC_DIV(hp24 * eSnap14, 16384) * 240, 1024);
-              LET bodyElec24 = TRUNC_DIV(TRUNC_DIV(pcmHold24 * eCym14, 16384) * (kind == "crash_elec" ? 860 : 780), 1024);
-              LET rawElec24 = bodyElec24 + pingElec24 + TRUNC_DIV(rim504_24 * (kind == "crash_elec" ? 160 : 96), 1024);
-              SET cymLowL24 = cymLowL24 + fsOps.phiCarryDivInto((rawElec24 - cymLowL24) * (kind == "crash_elec" ? 130 : 240), 1024, remDrum, 4);
-              LET hpElec24 = TRUNC_DIV((rawElec24 - cymLowL24) * eAtk10, 1024);
-              LET linElec24 = TRUNC_DIV(hpElec24 * 2460, 1024);
-              LET absElec24 = ABS_INT(linElec24);
-              IF (absElec24 > 4400000) {
-                LET exE = absElec24 - 4400000;
-                LET clE = 4400000 + TRUNC_DIV(exE * 2000000, 2000000 + exE);
-                SET linElec24 = linElec24 < 0 ? -clE : clE;
-              }
-              SET sigL24 = linElec24;
-              SET sigR24 = sigL24;
+            LET tAtk10 = i < 16 ? TRUNC_DIV(i * 1024, 16) : 1024;
+            LET tBase = (kind == "tom_hi" || kind == "tom_room_hi") ? 156 : ((kind == "tom_mid" || kind == "tom_room_mid") ? 117 : (isBigRoomTom ? 86 : 88));
+            LET bendSnap = isBigRoomTom ? 96 : 68;
+            LET bendShell = isBigRoomTom ? 38 : 22;
+            LET tHz = tBase + TRUNC_DIV(bendSnap * eSnap14, 16384) + TRUNC_DIV(bendShell * eShell14, 16384);
+            LET tBesselHz = TRUNC_DIV(tHz * 19, 12);
+            SET ph24 = (ph24 + TRUNC_DIV(tHz * 16777216, SAMPLE_RATE)) & 16777215;
+            SET ph2_24 = (ph2_24 + TRUNC_DIV(tBesselHz * 16777216, SAMPLE_RATE)) & 16777215;
+            SET ph3_24 = (ph3_24 + TRUNC_DIV(tHz * 2 * 16777216, SAMPLE_RATE)) & 16777215;
+            LET eTomBody14 = isBigRoomTom ? SHR_U32(envTom20, 6) : eTail14;
+            LET tmMask = besselShellModal.tableSize - 1;
+            LET tmPosQ10 = TRUNC_DIV(i * tHz * 1024, 188);
+            LET modalTom24 = fsOps.readHermiteWaveInt24(besselShellModal.waveL, tmMask, SHR_U32(tmPosQ10, 10) & tmMask, tmPosQ10 & 1023);
+            LET tomFund24 = TRUNC_DIV(sin24FromPh24Lat(ph24) * eTomBody14, 16384);
+            LET tomBessEnv14 = isBigRoomTom ? TRUNC_DIV(eShell14 * 580 + eTomBody14 * 444, 1024) : eShell14;
+            LET tomBessel24 = TRUNC_DIV(TRUNC_DIV(sin24FromPh24Lat(ph2_24) * 720 + modalTom24 * 304, 1024) * tomBessEnv14, 16384);
+            LET tomReso24 = TRUNC_DIV(sin24FromPh24Lat(ph3_24) * TRUNC_DIV(eSnap14 * 520 + eShell14 * 240, 1024), 16384);
+            LET stickT24 = TRUNC_DIV(TRUNC_DIV(bp24 * 540 + beaterLp24 * 484, 1024) * eSnap14, 16384);
+            LET rawTomL24 = TRUNC_DIV(TRUNC_DIV(tomFund24 * (isBigRoomTom ? 810 : 730) + tomBessel24 * (isBigRoomTom ? 230 : 220) + tomReso24 * (isBigRoomTom ? 160 : 150) + stickT24 * 370, 1024) * tAtk10, 1024);
+            IF (isBigRoomTom) {
+              SET snareHaasRing[i & 31] = rawTomL24;
             } ELSE {
-              IF (isAnyHat || isAnyRide) {
-                LET isHat = isAnyHat;
-                LET isTipHat = kind == "hat_c_tip";
-                LET isWarm15 = kind == "hat_15_warm";
-                LET cAtk10 = i < 12 ? TRUNC_DIV(i * 1024, 12) : 1024;
-                LET brMask = bronzePlateModal.tableSize - 1;
-                LET pitchRate10 = isWarm15 ? 890 : (isAnyRide ? (kind == "ride_shoulder" ? 910 : 960) : (isTipHat ? 1140 : 1036));
-                LET weylCym = prngOps.weyl2378(i + 23, 1) - 1189;
-                LET posQ10 = i * pitchRate10 + TRUNC_DIV(weylCym * 5, 8);
-                LET idxB = SHR_U32(posQ10, 10) & brMask;
-                LET fracB = posQ10 & 1023;
-                LET metal1L24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveL, brMask, idxB, fracB);
-                LET metal1R24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveR, brMask, (idxB + 97) & brMask, fracB);
-                LET pos2Q10 = TRUNC_DIV(i * pitchRate10 * 239, 169) - TRUNC_DIV(weylCym * 3, 8);
-                LET idxB2 = SHR_U32(pos2Q10, 10) & brMask;
-                LET fracB2 = pos2Q10 & 1023;
-                LET metal2L24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveR, brMask, (idxB2 + 41) & brMask, fracB2);
-                LET metal2R24 = fsOps.readHermiteWaveInt24(bronzePlateModal.waveL, brMask, (idxB2 + 173) & brMask, fracB2);
-                LET metalHiL24 = TRUNC_DIV(metal1L24 * 620 + metal2L24 * 460, 1024);
-                LET metalHiR24 = TRUNC_DIV(metal1R24 * 620 + metal2R24 * 460, 1024);
-
-                LET bronzeWashL24 = (kind == "hat_sizzle" || kind == "hat_bark")
-                  ? TRUNC_DIV(metalHiL24 * 820 + bp24 * (kind == "hat_bark" ? 130 : 70) + hp24 * 120 + air24 * 145, 1024)
-                  : (isHat
-                    ? TRUNC_DIV(metalHiL24 * 840 + hp24 * 115 + air24 * 145, 1024)
-                    : TRUNC_DIV(metalHiL24 * 850 + bp24 * (kind == "ride_shoulder" ? 150 : 95) + hp24 * 95 + air24 * 110, 1024));
-                LET bronzeWashR24 = (kind == "hat_sizzle" || kind == "hat_bark")
-                  ? TRUNC_DIV(metalHiR24 * 830 + bp24 * (kind == "hat_bark" ? 120 : 65) + hp24 * 115 + air24 * 140, 1024)
-                  : (isHat
-                    ? TRUNC_DIV(metalHiR24 * 850 + hp24 * 110 + air24 * 140, 1024)
-                    : TRUNC_DIV(metalHiR24 * 855 + bp24 * (kind == "ride_shoulder" ? 140 : 90) + hp24 * 90 - air24 * 95, 1024));
-                SET cymHaasRing[i & 31] = bronzeWashR24;
-                LET haasTap = (kind == "hat_open_close" || kind == "ride_shoulder") ? 29 : (kind == "hat_o" ? 17 : (kind == "hat_sizzle" ? 13 : 19));
-                LET haasWashR24 = cymHaasRing[(i - haasTap) & 31];
-                LET eLongCym14 = MAX_INT(0, SHR_U32(envCym20 - envCymRise20, 6));
-                LET rawCymL24 = 0;
-                LET rawCymR24 = 0;
-
-                IF (isAnyRide) {
-                  LET bellF1 = kind == "ride_bell" ? 1520 : 1460;
-                  SET ph24 = (ph24 + TRUNC_DIV(bellF1 * 16777216, SAMPLE_RATE) + TRUNC_DIV(metalHiL24, 1024)) & 16777215;
-                  LET eRidePing14 = ridePingEnv;
-                  SET ridePingEnv = FLOOR_DIV_POW2(ridePingEnv * (kind == "ride_bell" ? 16290 : 16230), 16384);
-                  LET cupTick24 = TRUNC_DIV(sin24FromPh24Lat(ph24) * eRidePing14, 16384);
-                  LET washL24 = TRUNC_DIV(bronzeWashL24 * eLongCym14, 16384);
-                  LET washR24 = TRUNC_DIV(haasWashR24 * eLongCym14, 16384);
-                  LET tipClick24 = TRUNC_DIV(TRUNC_DIV(hp24 * 580 + air24 * 444, 1024) * eSnap14, 16384);
-                  IF (kind == "ride_shoulder") {
-                    SET rawCymL24 = TRUNC_DIV(cupTick24 * 105 + washL24 * 895 + tipClick24 * 235, 1024);
-                    SET rawCymR24 = TRUNC_DIV(cupTick24 * 90 + washR24 * 915 + tipClick24 * 215, 1024);
-                  } ELSE {
-                    IF (kind == "ride_bell") {
-                      SET rawCymL24 = TRUNC_DIV(cupTick24 * 295 + washL24 * 635 + tipClick24 * 355, 1024);
-                      SET rawCymR24 = TRUNC_DIV(cupTick24 * 270 + washR24 * 665 + tipClick24 * 335, 1024);
-                    } ELSE {
-                      SET rawCymL24 = TRUNC_DIV(cupTick24 * 145 + washL24 * 790 + tipClick24 * 305, 1024);
-                      SET rawCymR24 = TRUNC_DIV(cupTick24 * 130 + washR24 * 825 + tipClick24 * 285, 1024);
-                    }
-                  }
-                } ELSE {
-                  IF (kind == "hat_open_close") {
-                    LET clutchIdx = 12000;
-                    LET choke10 = 1024;
-                    LET chick14 = 0;
-                    IF (i >= clutchIdx) {
-                      LET dt = i - clutchIdx;
-                      SET choke10 = MAX_INT(96, 1024 - TRUNC_DIV(dt * 860, 2640));
-                      IF (dt < 520) { SET chick14 = TRUNC_DIV((520 - dt) * 10880, 520); }
-                    }
-                    SET ph2_24 = (ph2_24 + TRUNC_DIV(97 * 16777216, SAMPLE_RATE)) & 16777215;
-                    LET ocMod10 = 870 + TRUNC_DIV(sin16384(SHR_U32(ph2_24, 10) & 16383) * 154, 1024);
-                    LET ocTip24 = TRUNC_DIV(TRUNC_DIV(hp24 * 540 + air24 * 484, 1024) * MAX_INT(eSnap14, chick14), 16384);
-                    LET ocEnv14 = TRUNC_DIV(eLongCym14 * choke10, 1024);
-                    SET rawCymL24 = TRUNC_DIV(TRUNC_DIV(bronzeWashL24 * ocMod10, 1024) * ocEnv14, 16384) + TRUNC_DIV(ocTip24 * 410, 1024);
-                    SET rawCymR24 = TRUNC_DIV(TRUNC_DIV((-haasWashR24) * (1740 - ocMod10), 1024) * ocEnv14, 16384) + TRUNC_DIV(ocTip24 * 430, 1024);
-                  } ELSE {
-                    IF (kind == "hat_pedal") {
-                      SET ph2_24 = (ph2_24 + TRUNC_DIV(146 * 16777216, SAMPLE_RATE)) & 16777215;
-                      LET cupThump24 = TRUNC_DIV(sin24FromPh24Lat(ph2_24) * eSnap14, 16384);
-                      LET chickAir24 = TRUNC_DIV(TRUNC_DIV(bp24 * 360 + hp24 * 480 + air24 * 320, 1024) * eTail14, 16384);
-                      SET rawCymL24 = TRUNC_DIV(TRUNC_DIV(bronzeWashL24 * eTail14, 16384) * 620 + chickAir24 * 460 + cupThump24 * 220, 1024);
-                      SET rawCymR24 = TRUNC_DIV(TRUNC_DIV(bronzeWashR24 * eTail14, 16384) * 650 + chickAir24 * 480 + cupThump24 * 200, 1024);
-                    } ELSE {
-                      IF (kind == "hat_bark" || kind == "hat_15_warm") {
-                        SET ph2_24 = (ph2_24 + TRUNC_DIV((isWarm15 ? 79 : 113) * 16777216, SAMPLE_RATE)) & 16777215;
-                        LET bkMod10 = 860 + TRUNC_DIV(sin16384(SHR_U32(ph2_24, 10) & 16383) * 164, 1024);
-                        LET bkTip24 = TRUNC_DIV(TRUNC_DIV(bp24 * 260 + hp24 * 480 + air24 * 390, 1024) * eSnap14, 16384);
-                        LET eBark14 = SHR_U32(envCym20, 6);
-                        SET rawCymL24 = TRUNC_DIV(TRUNC_DIV(bronzeWashL24 * bkMod10, 1024) * eBark14, 16384) + TRUNC_DIV(bkTip24 * 420, 1024);
-                        SET rawCymR24 = TRUNC_DIV(TRUNC_DIV(haasWashR24 * (1720 - bkMod10), 1024) * eBark14, 16384) + TRUNC_DIV(bkTip24 * 440, 1024);
-                      } ELSE {
-                        IF (kind == "hat_sizzle") {
-                          SET ph2_24 = (ph2_24 + TRUNC_DIV(83 * 16777216, SAMPLE_RATE)) & 16777215;
-                          SET ph3_24 = (ph3_24 + TRUNC_DIV(131 * 16777216, SAMPLE_RATE)) & 16777215;
-                          LET snakeModL10 = 820 + TRUNC_DIV(sin16384(SHR_U32(ph2_24, 10) & 16383) * 140 + sin16384(SHR_U32(ph3_24, 10) & 16383) * 96, 1024);
-                          LET snakeModR10 = 820 - TRUNC_DIV(sin16384(SHR_U32(ph2_24, 10) & 16383) * 110 - sin16384(SHR_U32(ph3_24, 10) & 16383) * 116, 1024);
-                          LET tipSiz24 = TRUNC_DIV(TRUNC_DIV(hp24 * 500 + air24 * 524, 1024) * eSnap14, 16384);
-                          SET rawCymL24 = TRUNC_DIV(TRUNC_DIV(bronzeWashL24 * snakeModL10, 1024) * eLongCym14, 16384) + TRUNC_DIV(tipSiz24 * 310, 1024);
-                          SET rawCymR24 = TRUNC_DIV(TRUNC_DIV(haasWashR24 * snakeModR10, 1024) * eLongCym14, 16384) + TRUNC_DIV(tipSiz24 * 330, 1024);
-                        } ELSE {
-                          IF (kind == "hat_o") {
-                            SET ph2_24 = (ph2_24 + TRUNC_DIV(97 * 16777216, SAMPLE_RATE)) & 16777215;
-                            LET plateMod10 = 870 + TRUNC_DIV(sin16384(SHR_U32(ph2_24, 10) & 16383) * 154, 1024);
-                            LET tipAirO24 = TRUNC_DIV(TRUNC_DIV(hp24 * 540 + air24 * 484, 1024) * eSnap14, 16384);
-                            SET rawCymL24 = TRUNC_DIV(TRUNC_DIV(bronzeWashL24 * plateMod10, 1024) * eLongCym14, 16384) + TRUNC_DIV(tipAirO24 * 380, 1024);
-                            SET rawCymR24 = TRUNC_DIV(TRUNC_DIV(haasWashR24 * (1740 - plateMod10), 1024) * eLongCym14, 16384) + TRUNC_DIV(tipAirO24 * 400, 1024);
-                          } ELSE {
-                            LET tipAirC24 = TRUNC_DIV(TRUNC_DIV(hp24 * (isTipHat ? 430 : 510) + air24 * (isTipHat ? 594 : 514), 1024) * eSnap14, 16384);
-                            LET bodyW = isTipHat ? 720 : 880;
-                            LET tipW = isTipHat ? 520 : 440;
-                            SET rawCymL24 = TRUNC_DIV(TRUNC_DIV(bronzeWashL24 * eTail14, 16384) * bodyW, 1024) + TRUNC_DIV(tipAirC24 * tipW, 1024);
-                            SET rawCymR24 = TRUNC_DIV(TRUNC_DIV(bronzeWashR24 * eTail14, 16384) * (bodyW + 30), 1024) + TRUNC_DIV(tipAirC24 * (tipW + 20), 1024);
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-                LET lpCutCym = isTipHat ? 965 : (isWarm15 ? 875 : (isHat ? 935 : (kind == "ride_shoulder" ? 845 : 890)));
-                SET cymLp1L24 = cymLp1L24 + fsOps.phiCarryDivInto((rawCymL24 - cymLp1L24) * lpCutCym, 1024, remDrum, 4);
-                SET cymLp2L24 = cymLp2L24 + fsOps.phiCarryDivInto((cymLp1L24 - cymLp2L24) * lpCutCym, 1024, remDrum, 5);
-                SET cymLp1R24 = cymLp1R24 + fsOps.phiCarryDivInto((rawCymR24 - cymLp1R24) * lpCutCym, 1024, remDrum, 6);
-                SET cymLp2R24 = cymLp2R24 + fsOps.phiCarryDivInto((cymLp1R24 - cymLp2R24) * lpCutCym, 1024, remDrum, 7);
-                LET hpAlpha = isTipHat ? 420 : (kind == "hat_pedal" ? 195 : ((kind == "hat_bark" || isWarm15) ? 240 : (kind == "hat_sizzle" ? 285 : (isHat ? 375 : (kind == "ride_shoulder" ? 205 : 230)))));
-                SET cymLowL24 = cymLowL24 + fsOps.phiCarryDivInto((cymLp2L24 - cymLowL24) * hpAlpha, 1024, remDrum, 8);
-                SET cymLowR24 = cymLowR24 + fsOps.phiCarryDivInto((cymLp2R24 - cymLowR24) * hpAlpha, 1024, remDrum, 9);
-                LET hiStage1L24 = cymLp2L24 - cymLowL24;
-                LET hiStage1R24 = cymLp2R24 - cymLowR24;
-                IF (isHat || isAnyRide) {
-                  LET hpAlpha2 = kind == "hat_sizzle" ? 265 : (isAnyRide ? 195 : hpAlpha);
-                  SET cymLow2L24 = cymLow2L24 + TRUNC_DIV((hiStage1L24 - cymLow2L24) * hpAlpha2, 1024);
-                  SET cymLow2R24 = cymLow2R24 + TRUNC_DIV((hiStage1R24 - cymLow2R24) * hpAlpha2, 1024);
-                  SET hiStage1L24 = hiStage1L24 - cymLow2L24;
-                  SET hiStage1R24 = hiStage1R24 - cymLow2R24;
-                }
-                LET smCymL24 = TRUNC_DIV(TRUNC_DIV(hiStage1L24 * cAtk10, 1024) * 2950, 1024);
-                LET smCymR24 = TRUNC_DIV(TRUNC_DIV(hiStage1R24 * cAtk10, 1024) * 2950, 1024);
-                LET absCymL = ABS_INT(smCymL24);
-                IF (absCymL > 4400000) {
-                  LET exCL = absCymL - 4400000;
-                  LET clCL = 4400000 + TRUNC_DIV(exCL * 2200000, 2200000 + exCL);
-                  SET smCymL24 = smCymL24 < 0 ? -clCL : clCL;
-                }
-                LET absCymR = ABS_INT(smCymR24);
-                IF (absCymR > 4400000) {
-                  LET exCR = absCymR - 4400000;
-                  LET clCR = 4400000 + TRUNC_DIV(exCR * 2200000, 2200000 + exCR);
-                  SET smCymR24 = smCymR24 < 0 ? -clCR : clCR;
-                }
-                SET sigL24 = smCymL24;
-                SET sigR24 = smCymR24;
-              } ELSE {
-                LET tAtk10 = i < 16 ? TRUNC_DIV(i * 1024, 16) : 1024;
-                LET tBase = (kind == "tom_hi" || kind == "tom_room_hi") ? 156 : ((kind == "tom_mid" || kind == "tom_room_mid") ? 117 : (isBigRoomTom ? 86 : 88));
-                LET bendSnap = isBigRoomTom ? 96 : 68;
-                LET bendShell = isBigRoomTom ? 38 : 22;
-                LET tHz = tBase + TRUNC_DIV(bendSnap * eSnap14, 16384) + TRUNC_DIV(bendShell * eShell14, 16384);
-                LET tBesselHz = TRUNC_DIV(tHz * 19, 12);
-                SET ph24 = (ph24 + TRUNC_DIV(tHz * 16777216, SAMPLE_RATE)) & 16777215;
-                SET ph2_24 = (ph2_24 + TRUNC_DIV(tBesselHz * 16777216, SAMPLE_RATE)) & 16777215;
-                SET ph3_24 = (ph3_24 + TRUNC_DIV(tHz * 2 * 16777216, SAMPLE_RATE)) & 16777215;
-                LET eTomBody14 = isBigRoomTom ? SHR_U32(envTom20, 6) : eTail14;
-                LET tmMask = besselShellModal.tableSize - 1;
-                LET tmPosQ10 = TRUNC_DIV(i * tHz * 1024, 188);
-                LET modalTom24 = fsOps.readHermiteWaveInt24(besselShellModal.waveL, tmMask, SHR_U32(tmPosQ10, 10) & tmMask, tmPosQ10 & 1023);
-                LET tomFund24 = TRUNC_DIV(sin24FromPh24Lat(ph24) * eTomBody14, 16384);
-                LET tomBessEnv14 = isBigRoomTom ? TRUNC_DIV(eShell14 * 580 + eTomBody14 * 444, 1024) : eShell14;
-                LET tomBessel24 = TRUNC_DIV(TRUNC_DIV(sin24FromPh24Lat(ph2_24) * 720 + modalTom24 * 304, 1024) * tomBessEnv14, 16384);
-                LET tomReso24 = TRUNC_DIV(sin24FromPh24Lat(ph3_24) * TRUNC_DIV(eSnap14 * 520 + eShell14 * 240, 1024), 16384);
-                LET stickT24 = TRUNC_DIV(TRUNC_DIV(bp24 * 540 + beaterLp24 * 484, 1024) * eSnap14, 16384);
-                LET rawTomL24 = TRUNC_DIV(TRUNC_DIV(tomFund24 * (isBigRoomTom ? 810 : 730) + tomBessel24 * (isBigRoomTom ? 230 : 220) + tomReso24 * (isBigRoomTom ? 160 : 150) + stickT24 * 370, 1024) * tAtk10, 1024);
-                IF (isBigRoomTom) {
-                  SET snareHaasRing[i & 31] = rawTomL24;
-                } ELSE {
-                  SET snareHaasRing[i & 15] = rawTomL24;
-                }
-                LET rawTomR24 = isBigRoomTom
-                  ? (TRUNC_DIV(rawTomL24 * 710, 1024) + TRUNC_DIV(snareHaasRing[(i - 19) & 31] * 210 + snareHaasRing[(i - 29) & 31] * 140, 1024))
-                  : (TRUNC_DIV(rawTomL24 * 820, 1024) + TRUNC_DIV(snareHaasRing[(i - 13) & 15] * 204, 1024));
-                SET sigL24 = TRUNC_DIV(rawTomL24 * 5400000, 1850000 + ABS_INT(rawTomL24));
-                SET sigR24 = TRUNC_DIV(rawTomR24 * 5400000, 1850000 + ABS_INT(rawTomR24));
-              }
+              SET snareHaasRing[i & 15] = rawTomL24;
             }
+            LET rawTomR24 = isBigRoomTom
+              ? (TRUNC_DIV(rawTomL24 * 710, 1024) + TRUNC_DIV(snareHaasRing[(i - 19) & 31] * 210 + snareHaasRing[(i - 29) & 31] * 140, 1024))
+              : (TRUNC_DIV(rawTomL24 * 820, 1024) + TRUNC_DIV(snareHaasRing[(i - 13) & 15] * 204, 1024));
+            SET sigL24 = TRUNC_DIV(rawTomL24 * 5400000, 1850000 + ABS_INT(rawTomL24));
+            SET sigR24 = TRUNC_DIV(rawTomR24 * 5400000, 1850000 + ABS_INT(rawTomR24));
           }
         }
 
@@ -2183,18 +2076,9 @@ CARTRIDGE dqf.music_lattice (
         IF (mag > peak) { SET peak = mag; }
         SET envSnap = FLOOR_DIV_POW2(envSnap * snapMul, 16384);
         SET envShell = FLOOR_DIV_POW2(envShell * shellMul, 16384);
-        LET curTailMul = kind == "hat_c_tip"
-          ? (16366 - MIN_INT(104, TRUNC_DIV(i, 10)))
-          : (kind == "hat_c" ? (16374 - MIN_INT(86, TRUNC_DIV(i, 14))) : tailMul);
-        SET envTail = FLOOR_DIV_POW2(envTail * curTailMul, 16384);
-        IF (envCym20 > 0) {
-          SET envCym20 = MAX_INT(0, envCym20 - MAX_INT(1, TRUNC_DIV(envCym20, cymTau)));
-        }
+        SET envTail = FLOOR_DIV_POW2(envTail * tailMul, 16384);
         IF (envTom20 > 0 && isBigRoomTom) {
           SET envTom20 = MAX_INT(0, envTom20 - MAX_INT(1, TRUNC_DIV(envTom20, tomTau)));
-        }
-        IF (envCymRise20 > 0) {
-          SET envCymRise20 = MAX_INT(0, envCymRise20 - MAX_INT(1, TRUNC_DIV(envCymRise20, cymRiseTau)));
         }
         IF (envWire20 > 0) {
           LET wireTauNow = kind == "ghost" ? MAX_INT(720, TRUNC_DIV(snProf.wireTau, 2)) : snProf.wireTau;
@@ -2743,6 +2627,15 @@ CARTRIDGE dqf.music_lattice (
           }
         }
       }
+      LET hatRr0 = synthDrumVoiceInt24("hat_c", 8600, 12969, 0, 0);
+      LET hatRr1 = synthDrumVoiceInt24("hat_c", 8600, 12969, 0, 1);
+      ASSERT(hatRr0.pcmL[512] != hatRr1.pcmL[512]);
+      LET hatOcChk = synthDrumVoiceInt24("hat_open_close", 8600, 12969);
+      LET ocPre = 0;
+      LET ocPost = 0;
+      FOR oci IN 8000 ..< 11500 { SET ocPre = ocPre + ABS_INT(hatOcChk.pcmL[oci]); }
+      FOR ocj IN 16000 ..< 19500 { SET ocPost = ocPost + ABS_INT(hatOcChk.pcmL[ocj]); }
+      ASSERT(hatOcChk.pcmL[0] == 0 && ocPre > ocPost * 3);
 
       LET snLens = [];
       FOR spI IN 0 ..< 4 {
@@ -2838,5 +2731,5 @@ CARTRIDGE dqf.music_lattice (
       ASSERT(badRange);
     }
   }
-  SEAL LEN:142746 | BLK:256 | CRC16:0xBA2A | F257:251 | F65537:10448 | ECC62:FmQ5ovBMjGF2CMV7RYBPR6DQAde1jCF0sApxAoH9376sf3UA8NU0MZ5J4CRd6R38YuDy4136ERY7Q76xD7hiFCz0yWGDzEwLAKQCwnAmF56nDyRFLo7eZE54DWHAZA4pH4U3GMXCw193b2iU5iu2W29xd5UG5urB8H99RGIl0Sb2bh0FMBix4CiEzf35KAbg9Gd60c9d43TSDdf5YK2u68znGDl1eL98OA6M3j2AXg9Ik1W21YBEkY5SQ08I7j68DC78t24P7oaFO3CwX5lG9fc7bj6LIBIuCdlDVFCtK4Kt9YWAp25PH8lC6Cd1Yo8wr7J6EId93QDlCErN5uG2CEACgGDF4JxD0D59gEjp6mIA4L52oE588vEBId7d7ECRDaaELq7chC6QDCRBu74QR8YqARN4YoGNF1wb0cPCfL4RNCdc3LAGzY3eiC7cDIg43e8OO7ETCwM6Qe2ts5dEBEM2QkDrEFC55XU1DC5Mp4C8DXM7JSCm4Afx8qh8IT97p244FO04WSATeEAtC5R1fp0MAEZ9BT717f1eJDnn6kXAItBcJ3Vz2vo1cv8yQ7w2DhN8F56CdGkMCBl1xVEjf0Lw2raGoLBDk8S70oFDct3ldEuL2VMCluF563Ga415DD6BUd4SF5EN2MWCnUBwBBoRCzi55k066Gg57OS6Uc65RBxC18E1oDGH22oQ7ZMEzo5OP8VPDuz3E3ESK4lk0g15f35T6F5q57wFrM2R56863rhE3BFDt17U2dC3ay1tp432Gd018tE9wCMIFo0DQDB251jA6SIFzUDb4FIn0Pf0xuGaRGKZ5v5BpaB5XEGp9jABkK6PFEUtBq1EYB0G5CzR1iHELwE556vM1B65QtCX52yY3p40c42w68L39ag5wkFG3BRr2819PgH0iBgSFoi5InGIL9l16AgDfN2TVDkf9eW6w9GwT6JW4E1Gy5B2mCjBA8EDhk3xRGbf5moACW0214k73jh93K0GX2Hw6SP9CO0MU6md3zoDVO6BC4wk5q6GX02P1DEFFC0FNeDGDFldFKe1lz4Op47N2SB5AJ31a4LPBoE2JoBzIGdcBA60YZGD27PE0GbBxf3SW0cv8Z64nM4yT22iFi40sc5LXEDN87R0LL0Up9FKElKFXO0XG7sq1K08Z8GtnCdH1ck7JL4wm6s4EuI2adBaf8HO88oDUa0vxFGT0Zw5uVEeHDUPFBw6SvFE93rkF4c10lCQVAT10bfGStA3x3da5WP1XJ5lqBwvAds6ksAFc60D1edDlWGNq3EVBLZGha3TH52P5sF0F58ErGK8GczE5y8MM9XGBtD2fuAW8CfEDTyDeE8gvC533UF1qbBWS9OhGkVF5c1Yn3q00bl7sI7sp6dA51q2ge6csEWq19O6v69Zz5lv53VB0JGlDG5v9xqEtV0V6C8cGxFGLh6lf3MjAMx9T61PfGIQClhB5B4QD1riAsX0XdBlT6Q00mm6T96E922VCNs1m5D548RvCuMBWE1nM9C06MR5hODWa6BhGX6CGyF6f5gf2g448TFlw0rQ8gk6386IaBhC63uAzlGu62RvEZNEak7UeGIXGnR2COFOd98SEDOCwu0L9DWu5Sn1Iz5mw3xr2R3876EVe9iN2ic8907My5pUEzLE5x8k5DqA1VkCkj4k74B522p
+  SEAL LEN:132070 | BLK:256 | CRC16:0x94BC | F257:139 | F65537:24354 | ECC62:FmQ5ovBMjGF2CMV7RY6hV2Sl9cMF14EYk1BZ462BFl6v22d53Tz65OClIGL5A5PDFAAVp5jC0OH17jEYO2hV2ku3pT1qu1B609h9rH0gcF99Bjt9VZ51xBqo22s0E60Eb2HlBEb6KD37S3W07Wx3TuH0s6Lo5Rj37m9KZ9uE0BPGHj0BFGbnC5z1L24faH1v1tjCvOFdp94dFtQ3oW6iL8cGAVuGWz8OK5S0DPt7102zB8Ga4miDwDAKYH0m8uXEOcDNgC3m2k20mB3OK76O2mF9EI9xa4to2duCUY1uS10i5vK3kh6LzB7qGIH3i77Y49fN9SABuzF447nvDmlA3W9e25wYGrO4Dz4PDAWW9ZwCaPG74Abo0Z29JY87U3hX1oBCBv7zO6Ib2gv3ZZD1N5q49lU2aZFBaE3U0QI3T55xX3EG756ET8Bjn6FhFet50b6Vf0pw1oK4Tn9uyBsiEeY3Ba8dB67DFsiCzqAC2Ci4Az6Ah23Lb12Y1N1BBxCxFDDe6o92TB8DQ1Y419M9HjEEHAFT6OJDVu93lFf1FQL42XBGI8hy2Q40oh1kO5kG2NR5ViGsvBmg58Q3ml5oCEjuAAr68hDi3ANA50E7KH6LvCQdDRu33IAmd3BC90k3wc5LG8GTCAv6ET7JB97s9PV8VlAd1BhX3RS8tU3k2EWuAlmBQDC3h6De36w3Nb3qw1ES48p0j4ElD9U706T15x8KSEW11Gf2qi81DB9MEv1FKyC4X4qLBraF5wDhq44ZEmD4IrGepGHKBmx3FpFEI6DK6P52LnBZS6Cn80cFTxABTGSbAmpBkFCfLE0X3tgD3E57F8ux6hu8n70ThEPq3pUCzt4rSFXc5066c9EUx7YZ9zPB4tBQg0Lj00oBeFBKm6KJFxk48uCWa2bu0DhF2K9p6CQ39vpCpIBvxFcWEl71GHCRfDumCvZ8a37gZ7qtD0lDUt0TS30iCzWEPE0eY8Dd6Pk6V406FGeN4BnByO4gZEc41EKEIoD6bForGe33bm4Jg3WV78uBlH4wL8ZRF700PC7zlDhz2y68al5ENGfu6cH0adBXd99A7DU0Gi5GG55e61VCG59iCD6vFMz3dvCeW4Tk3xXGkS31J9xO2AF99YGsm1hI5UL9Rj3SAAEi3cH4V5AIf2dMCNV8F4BPT0j680D5rmGqU0mACckCnaAZrFYWBFB6z39Ob1hlAMz56cEQk9s80HL3aE3D7AlUFrCEO2F781jj1j30jhG4q66KFVs7w2Cj8AgT9HJ2Gt8s4G5z4I36Nu3Iu3xF4icFjp7E96hl8AQGpA2Gw0mQ7jEFpnCdBDFCFIsC9X8m8GIfF1x2c01MWBU309N19V3vx9qdBOp2juCRc6qp33tBtk3KvDF44KWCPrAYrD8pAKzAng7DY2LT8NR6lYAxtC850HEBse34Q2XD9SmBUh0jg3nLF5P95W5QY0g23OP5iw3Ht9P5BSmCBP22QCmc31zAAzAI41co7YgGe3BnzBi234e2iED1uBhnAje9HJ19a92K0uA2Kl9Sy4ew
 }

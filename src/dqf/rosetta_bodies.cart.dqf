@@ -1202,15 +1202,20 @@ CARTRIDGE dqf.bronze_cymbal_l2 (
   ^ incline NOMINAL_PEAK_24 : int[1..8388607] = 5400000;
 
   ~ spectrum SCHEMA_CYMBAL_CMD (tag: "BRONZE_CYMBAL_CMD") {
-    articKind   : int[0..3] (optional),
-    freqTenths  : int[1600..16000] (optional),
-    nSamples    : int[0..960000] (optional),
-    sampleRate  : int[8000..192000] (optional),
-    chokeTau    : int[240..240000] (optional),
-    sizzleQ10   : int[0..1536] (optional),
-    bellPingQ10 : int[0..1536] (optional),
-    gainQ10     : int[0..2048] (optional),
-    saltU32     : int[0..4294967295] (optional)
+    articKind    : int[0..3] (optional),
+    freqTenths   : int[1600..16000] (optional),
+    nSamples     : int[0..960000] (optional),
+    sampleRate   : int[8000..192000] (optional),
+    chokeTau     : int[240..240000] (optional),
+    sizzleQ10    : int[0..1536] (optional),
+    bellPingQ10  : int[0..1536] (optional),
+    gainQ10      : int[0..2048] (optional),
+    saltU32      : int[0..4294967295] (optional),
+    sizeQ10      : int[512..1536] (optional),
+    swellSamples : int[1..24000] (optional),
+    airDarkenQ10 : int[0..900] (optional),
+    clutchSample : int[0..960000] (optional),
+    skipAutocorr : int[0..1] (optional)
   }
 
   ~ spectrum SCHEMA_CYMBAL_BUS (tag: "CYMBAL_VOICE_BUS") {
@@ -1224,6 +1229,11 @@ CARTRIDGE dqf.bronze_cymbal_l2 (
     bellPingQ10      : int[0..1536] (optional),
     gainQ10          : int[0..2048] (optional),
     saltU32          : int[0..4294967295] (optional),
+    sizeQ10          : int[512..1536] (optional),
+    swellSamples     : int[1..24000] (optional),
+    airDarkenQ10     : int[0..900] (optional),
+    clutchSample     : int[0..960000] (optional),
+    skipAutocorr     : int[0..1] (optional),
     maxLagCorrPermil : int[0..1000] (optional),
     tailMaxAbs       : int[0..8388607] (optional),
     peakInt24        : int[0..8388607] (optional),
@@ -1310,10 +1320,17 @@ CARTRIDGE dqf.bronze_cymbal_l2 (
       LET bellPingQ10 = cmdIn.bellPingQ10 == undefined ? defBell : cmdIn.bellPingQ10;
       LET gainQ10 = cmdIn.gainQ10 == undefined ? ONE_Q10 : cmdIn.gainQ10;
       LET saltU32 = cmdIn.saltU32 == undefined ? 2654435769 : (TO_U32(cmdIn.saltU32) || 2654435769);
+      LET defTopSize = articKind <= 1 ? 820 : (articKind == 2 ? 1140 : 1024);
+      LET topSize = cmdIn.sizeQ10 == undefined ? defTopSize : cmdIn.sizeQ10;
+      LET defSwell = articKind == 3 ? MIN_INT(480, MAX_INT(16, TRUNC_DIV(sr, 110))) : 8;
+      LET swellSamples = cmdIn.swellSamples == undefined ? defSwell : cmdIn.swellSamples;
+      LET airDarkenQ10 = cmdIn.airDarkenQ10 == undefined ? 0 : cmdIn.airDarkenQ10;
+      LET clutchSample = cmdIn.clutchSample == undefined ? 0 : cmdIn.clutchSample;
+      LET skipAutocorr = cmdIn.skipAutocorr == undefined ? 0 : cmdIn.skipAutocorr;
       LET railA = NEW_I32(n);
       LET railB = NEW_I32(n);
       IF (n == 0) {
-        RETURN {
+        LET emptyBus = {
           frameTag: "CYMBAL_VOICE_BUS",
           railA: railA,
           railB: railB,
@@ -1330,10 +1347,15 @@ CARTRIDGE dqf.bronze_cymbal_l2 (
           peakInt24: 0,
           nonlinearCount: 0
         };
+        IF (cmdIn.sizeQ10 != undefined) { SET emptyBus.sizeQ10 = topSize; }
+        IF (cmdIn.swellSamples != undefined) { SET emptyBus.swellSamples = swellSamples; }
+        IF (cmdIn.airDarkenQ10 != undefined) { SET emptyBus.airDarkenQ10 = airDarkenQ10; }
+        IF (cmdIn.clutchSample != undefined) { SET emptyBus.clutchSample = clutchSample; }
+        IF (cmdIn.skipAutocorr != undefined) { SET emptyBus.skipAutocorr = skipAutocorr; }
+        RETURN emptyBus;
       }
-      LET topSize = articKind <= 1 ? 820 : (articKind == 2 ? 1140 : 1024);
       LET topDecay = articKind == 0 ? 15400 : (articKind == 1 ? 16120 : (articKind == 2 ? 16310 : 16290));
-      LET topPlate = plateOps.renderBasePlate({
+      LET topPlateCmd = {
         frameTag: "BASE_PLATE_CMD",
         freqTenths: fT,
         nSamples: n,
@@ -1345,28 +1367,38 @@ CARTRIDGE dqf.bronze_cymbal_l2 (
         stickGainQ10: articKind == 3 ? 920 : 720,
         gainQ10: ONE_Q10,
         saltU32: saltU32
-      });
+      };
+      IF (skipAutocorr == 1) {
+        SET topPlateCmd.skipAutocorr = 1;
+      }
+      LET topPlate = plateOps.renderBasePlate(topPlateCmd);
       LET botPlate = null;
       IF (articKind <= 1) {
-        SET botPlate = plateOps.renderBasePlate({
+        LET botSize = cmdIn.sizeQ10 == undefined ? 910 : CLAMP_INT(TRUNC_DIV(topSize * 910, 820), 512, 1536);
+        LET botPlateCmd = {
           frameTag: "BASE_PLATE_CMD",
           freqTenths: TRUNC_DIV(fT * 17, 16),
           nSamples: n,
           sampleRate: sr,
-          sizeQ10: 910,
+          sizeQ10: botSize,
           decayQ14: topDecay - 120,
           stiffnessQ10: 580,
           bellGainQ10: 220,
           stickGainQ10: 640,
           gainQ10: ONE_Q10,
           saltU32: TO_U32(saltU32 ^ 271828183)
-        });
+        };
+        IF (skipAutocorr == 1) {
+          SET botPlateCmd.skipAutocorr = 1;
+        }
+        SET botPlate = plateOps.renderBasePlate(botPlateCmd);
       }
       LET env20 = ONE_Q20;
       LET hpLpA = 0;
       LET hpLpB = 0;
+      LET darkLpA = 0;
+      LET darkLpB = 0;
       LET hpAlphaQ10 = articKind <= 1 ? 140 : 48;
-      LET swellSamples = articKind == 3 ? MIN_INT(480, MAX_INT(16, TRUNC_DIV(sr, 110))) : 8;
       FOR i IN 0..<n {
         LET rawA = topPlate.railA[i];
         LET rawB = topPlate.railB[i];
@@ -1378,6 +1410,13 @@ CARTRIDGE dqf.bronze_cymbal_l2 (
         SET hpLpB = hpLpB + TRUNC_DIV((rawB - hpLpB) * hpAlphaQ10, ONE_Q10);
         LET airA = rawA - hpLpA;
         LET airB = rawB - hpLpB;
+        IF (airDarkenQ10 > 0) {
+          LET darkCut10 = CLAMP_INT(ONE_Q10 - TRUNC_DIV(airDarkenQ10 * (ONE_Q20 - env20), ONE_Q20), 96, ONE_Q10);
+          SET darkLpA = darkLpA + TRUNC_DIV((airA - darkLpA) * darkCut10, ONE_Q10);
+          SET darkLpB = darkLpB + TRUNC_DIV((airB - darkLpB) * darkCut10, ONE_Q10);
+          SET airA = darkLpA;
+          SET airB = darkLpB;
+        }
         LET ramp14 = (swellSamples > 1 && i < swellSamples)
           ? TRUNC_DIV((i + 1) * ONE_Q14, swellSamples)
           : ONE_Q14;
@@ -1385,13 +1424,14 @@ CARTRIDGE dqf.bronze_cymbal_l2 (
         LET shapedB = TRUNC_DIV(TRUNC_DIV(airB * env20, ONE_Q20) * ramp14, ONE_Q14);
         SET railA[i] = CLEAN_ZERO(shapedA);
         SET railB[i] = CLEAN_ZERO(shapedB);
-        SET env20 = coreOps.stepEnvQ20(env20, chokeTau);
+        LET effTau = (clutchSample > 0 && i >= clutchSample) ? MIN_INT(chokeTau, 680) : chokeTau;
+        SET env20 = coreOps.stepEnvQ20(env20, effTau);
       }
       LET targetPeak = TRUNC_DIV(NOMINAL_PEAK_24 * gainQ10, ONE_Q10);
       LET peak = normalizeLinearPairToTarget(railA, railB, targetPeak);
       LET tailStart = MAX_INT(0, n - 512);
       LET tailMax = measurePeakAbs(railA.subarray(tailStart, n));
-      RETURN {
+      LET outCymBus = {
         frameTag: "CYMBAL_VOICE_BUS",
         railA: railA,
         railB: railB,
@@ -1408,13 +1448,19 @@ CARTRIDGE dqf.bronze_cymbal_l2 (
         peakInt24: peak,
         nonlinearCount: 0
       };
+      IF (cmdIn.sizeQ10 != undefined) { SET outCymBus.sizeQ10 = topSize; }
+      IF (cmdIn.swellSamples != undefined) { SET outCymBus.swellSamples = swellSamples; }
+      IF (cmdIn.airDarkenQ10 != undefined) { SET outCymBus.airDarkenQ10 = airDarkenQ10; }
+      IF (cmdIn.clutchSample != undefined) { SET outCymBus.clutchSample = clutchSample; }
+      IF (cmdIn.skipAutocorr != undefined) { SET outCymBus.skipAutocorr = skipAutocorr; }
+      RETURN outCymBus;
     }
   }
 
   > gradient decodeBronzeCymbalL2 (inParam: "busIn", schema: "SCHEMA_CYMBAL_BUS", tag: "CYMBAL_VOICE_BUS", role: "diverge_view", primary: "decode", export: false) {
     | interface {
       LET n = busIn.railA.length;
-      RETURN {
+      LET outCymCmd = {
         frameTag: "BRONZE_CYMBAL_CMD",
         articKind: busIn.articKind == undefined ? 2 : busIn.articKind,
         freqTenths: busIn.freqTenths == undefined ? 4860 : busIn.freqTenths,
@@ -1426,6 +1472,12 @@ CARTRIDGE dqf.bronze_cymbal_l2 (
         gainQ10: busIn.gainQ10 == undefined ? 1024 : busIn.gainQ10,
         saltU32: busIn.saltU32 == undefined ? 2654435769 : busIn.saltU32
       };
+      IF (busIn.sizeQ10 != undefined) { SET outCymCmd.sizeQ10 = busIn.sizeQ10; }
+      IF (busIn.swellSamples != undefined) { SET outCymCmd.swellSamples = busIn.swellSamples; }
+      IF (busIn.airDarkenQ10 != undefined) { SET outCymCmd.airDarkenQ10 = busIn.airDarkenQ10; }
+      IF (busIn.clutchSample != undefined) { SET outCymCmd.clutchSample = busIn.clutchSample; }
+      IF (busIn.skipAutocorr != undefined) { SET outCymCmd.skipAutocorr = busIn.skipAutocorr; }
+      RETURN outCymCmd;
     }
   }
 
@@ -1446,6 +1498,18 @@ CARTRIDGE dqf.bronze_cymbal_l2 (
       ASSERT (closedHat.peakInt24 > 1000000 && ride.peakInt24 > 1000000);
       ASSERT (closedHat.tailMaxAbs * 20 < ride.tailMaxAbs && closedHat.maxLagCorrPermil <= 450 && ride.maxLagCorrPermil <= 450);
       ASSERT (decodeBronzeCymbalL2(closedHat).chokeTau == 1100 && decodeBronzeCymbalL2(ride).articKind == 2);
+      LET optProbe = renderBronzeCymbalL2({
+        frameTag: "BRONZE_CYMBAL_CMD",
+        articKind: 1,
+        nSamples: 4096,
+        sizeQ10: 1280,
+        swellSamples: 640,
+        airDarkenQ10: 360,
+        clutchSample: 2400,
+        skipAutocorr: 1
+      });
+      LET optDec = decodeBronzeCymbalL2(optProbe);
+      ASSERT (optProbe.nonlinearCount == 0 && optDec.sizeQ10 == 1280 && optDec.swellSamples == 640 && optDec.airDarkenQ10 == 360 && optDec.clutchSample == 2400 && optDec.skipAutocorr == 1);
       LET blocked = false;
       TRY {
         CALL renderBronzeCymbalL2({ frameTag: "BRONZE_CYMBAL_CMD", articKind: 2, l12DriveBand: 1 });
@@ -1462,5 +1526,5 @@ CARTRIDGE dqf.bronze_cymbal_l2 (
       ASSERT (blockedRange);
     }
   }
-  SEAL LEN:59132 | BLK:256 | CRC16:0x4527 | F257:141 | F65537:60367 | ECC62:1Va0OSFiPDnT7yGEN9GSZ0Om41cDn9ERuDcYAnE90p8ZR3pEAFNCvwAoTB4i9w88dNAkHEbq6Dt0ofDxe4SWCQ0ErS5RRAOE3cdCzk0cq5iPFHHDKe0Jm2aJBzU0ko8Fx79S3CS3Oz4xm3WD1PF2h10uXGvcEdD2ud4xDCiLFqoDX14P672J9ZU3gcE8615k0G67TFFuC27W0G7AWX6TjCQQ1AUBRm3sYGw98MiCPgGPiBZP5oAFTH7du5xVEu22JAFMg9eDGuWDcD1Yf8RD1Fr0tv6q01MbD2k2SZ7aaEr94z01A70P27c0FXi8RH0CtBHP11476IGX09A8CJ7Amq8bRAwI2E3AmC9qz6h0DlyFfW8wk4S2BwiGDt82QGYt6zHA6KAMDGtzEAWDWYGZuAI44if6QHAATBNw8CLGTIG3M5BH9Eu66Z4NY9Ex4H89Pk0M2GpJ1JsD6BBWTGYp8kUBRr0q204E81qFYg6rh271FWG4AfDvl5dl88p2HS02NGSvGfN9I99ewEpN7Kz5QY6GG7Z29VjE8l46x1Ub8b42YX0WiBYd90B0Vs9QSBZS9Uv4Vj2bHAwUFnA7r89E233w0nr734CveFYt7WYDch0RH44A6A55R1Fsl0xBDd7H161fwCrr2YjD5IDwe6FJGOU7h58XV2JH4pD76x6iCDACAPK98e403
+  SEAL LEN:62850 | BLK:256 | CRC16:0xA45B | F257:14 | F65537:4583 | ECC62:1Va0OSFiPDnT7yGEN9GSZ0Om41cDn9ERuDcYAnE90p8ZR3pEAFNCvwAoTB4i9w88dNAkHEbq6Dt0ofDxe4SWCQ0ErS5RRAOE3cdCzk0cq5iPFHHDKe0Jm2aJBzU0ko8Fx79S3CS3Oz4xm3WD1PF2h10uXGvcEdD2ud4xDCiLFqoDX14P672J9ZU3gcE8615k0G67TFFuC27W0G7AWX6TjCQQ1AUBRm3sYGw98MiCPgGPiBZP5oAFTH7du5xVEu22JAFMg9eDGuWDcD1Yf8RD1Fr0tv6q01MbD2k2SZ7aaEr94z01A70P27c0FXi8RH0CtBHP11476IGX09A8CJ7Amq8bRAwI2E3AmC9qz6h0DlyFfW8wk4S2BwiGDt82QGYt6zHA6KAMDGtzEAWDWYGZuAI44if6QHAATBNw8CLGTIG3M5BH9Eu66Z4NY9Ex4H89Pk0M2GpJ1JsD6BBWTGYp8kUBRr0q204E81qFYg6rh271FWG4AfDvl5dl88p2HS02NGSvGfN9I99ewEpN7Kz5QY6GG7Z29VjE8l46x1Ub8b42YX0WiBYd90B0Vs9QSBZS2Ig5NA6MH7Kn5cC8jwE1t0SK4kC2944F40q33XICmO1KJAWNEefD7U4Hs2VVAxMAuYA1c1lG1YGGPk7KY2vhFEf66d0CJ8BJCLBEA1Bx4AcVDWm6YE2jP0M70KB3MH0mg4ItAnYF9G7HTETYETABfeCGsDX435R2fb
 }
