@@ -194,6 +194,10 @@
             if ((relaxI === 0)) {
               return wBase;
             }
+            if ((seedTopology === 0)) {
+              var multStr14 = clampIntV3((ONE_Q14 + Math.max(0, relaxI)), ONE_Q14, 18432);
+              return clampIntV3(truncDivV3((wBase * multStr14), ONE_Q14), 4, 33554176);
+            }
             if ((seedTopology === 1)) {
               var multMem10 = (ONE_Q10 + Math.max(0, relaxI));
               return clampIntV3(truncDivV3((wBase * multMem10), ONE_Q10), 4, 33554176);
@@ -207,7 +211,7 @@
             return wBase;
           }
           function validateRotorsTuple(rotors) {
-            /* @dqf:L172 [| interface] */
+            /* @dqf:L176 [| interface] */
             var len = rotors.length;
             var out = new Array(len);
             for (var r = 0; r < len; r += 4) {
@@ -229,7 +233,7 @@
             return out;
           }
           function coupleQuadQ14(cCar, sCar, sMod, depthQ14, out2) {
-            /* @dqf:L196 [= MESH] */
+            /* @dqf:L200 [= MESH] */
             if (((depthQ14 <= 0) || (sMod === 0))) {
               out2[0] = cCar;
               out2[1] = sCar;
@@ -246,7 +250,7 @@
             return out2;
           }
           function evalS17BronzeGrainQ14(weylK, wordBit) {
-            /* @dqf:L215 [= MESH] */
+            /* @dqf:L219 [= MESH] */
             var kSafe = (((weylK % 29) === 1) ? ((weylK + 2) % 2378) : (weylK % 2378));
             var chatter29 = ((kSafe % 29) - 14);
             var drift41 = ((kSafe % 41) - 20);
@@ -254,14 +258,14 @@
             return clampIntV3(((chatter29 * tooth) + (drift41 * 180)), (-12288), 12288);
           }
           function coupleQuadDeepQ14(cCar, sCar, sMod, depthQ14, out2) {
-            /* @dqf:L225 [= MESH] */
+            /* @dqf:L229 [= MESH] */
             var mid2 = [0, 0];
             coupleQuadQ14(cCar, sCar, sMod, depthQ14, mid2);
             coupleQuadQ14(mid2[0], mid2[1], sMod, depthQ14, out2);
             return out2;
           }
           function extractRotorQ14(oscOps, rotors, baseIdx, out2) {
-            /* @dqf:L234 [= MESH] */
+            /* @dqf:L238 [= MESH] */
             var w = rotors[baseIdx];
             var x0 = rotors[(baseIdx + 1)];
             var x = rotors[(baseIdx + 2)];
@@ -272,7 +276,7 @@
             return out2;
           }
           function projectOrbitWave(topo, unity4, rotors, pluckNode, cissDir, atkQ20, susQ20, weylK, wordIdx, rngU32, outPair2) {
-            /* @dqf:L247 [= MESH] */
+            /* @dqf:L251 [= MESH] */
             var oscOps = oscPort.ops;
             var airOps = airPort.ops;
             var u0 = unity4[0];
@@ -296,75 +300,72 @@
             var rawB = 0;
             if ((topo === 0)) {
               var pNode = pluckNode;
-              var pickRem = Math.max(0, (atkQ10 - 936));
-              var pickEnv14 = cleanZero(Math.trunc((((pickRem * pickRem) * 2110)) / 1000));
-              if ((rotors.length >= 16)) {
+              if ((rotors.length >= 24)) {
                 var r0q = [0, 0];
                 var r1q = [0, 0];
                 var r2q = [0, 0];
                 var r3q = [0, 0];
+                var r4q = [0, 0];
+                var r5q = [0, 0];
                 extractRotorQ14(oscOps, rotors, 0, r0q);
                 extractRotorQ14(oscOps, rotors, 4, r1q);
                 extractRotorQ14(oscOps, rotors, 8, r2q);
                 extractRotorQ14(oscOps, rotors, 12, r3q);
+                extractRotorQ14(oscOps, rotors, 16, r4q);
+                extractRotorQ14(oscOps, rotors, 20, r5q);
                 var susCu14 = truncDivV3((susSq14 * sus14), ONE_Q14);
-                var susQd14 = truncDivV3((susSq14 * susSq14), ONE_Q14);
                 var atkSq14 = truncDivV3((atk14 * atk14), ONE_Q14);
-                var kTension14 = truncDivV3(((atkSq14 * 2400) + (susSq14 * 420)), ONE_Q14);
+                var kWood14 = truncDivV3(((atk14 * 900) + (susSq14 * 180)), ONE_Q14);
                 var q0 = [0, 0];
-                var q1 = [0, 0];
-                coupleQuadQ14(r0q[0], r0q[1], r0q[0], kTension14, q0);
-                coupleQuadQ14(r1q[0], r1q[1], r1q[0], kTension14, q1);
-                var c0p = q0[0];
-                var s0p = q0[1];
+                coupleQuadQ14(r0q[0], r0q[1], r5q[1], kWood14, q0);
+                var s6 = truncDivV3(((r1q[1] * r3q[0]) + (r1q[0] * r3q[1])), ONE_Q14);
+                var s7 = truncDivV3(((r1q[1] * r4q[0]) + (r1q[0] * r4q[1])), ONE_Q14);
+                var s8 = truncDivV3(((2 * r3q[1]) * r3q[0]), ONE_Q14);
+                var c6 = truncDivV3(((r1q[0] * r3q[0]) - (r1q[1] * r3q[1])), ONE_Q14);
+                var s9 = truncDivV3(((r2q[1] * c6) + (r2q[0] * s6)), ONE_Q14);
+                var s10 = truncDivV3(((2 * r4q[1]) * r4q[0]), ONE_Q14);
+                var s11 = truncDivV3(((r4q[1] * c6) + (r4q[0] * s6)), ONE_Q14);
+                var s12 = truncDivV3(((2 * s6) * c6), ONE_Q14);
+                var modesSin12 = [q0[1], r1q[1], r2q[1], r3q[1], r4q[1], s6, s7, s8, s9, s10, s11, s12];
                 var vertEnv14 = truncDivV3(((sus14 * 11800) + (susSq14 * 4584)), ONE_Q14);
                 var horizEnv14 = sus14;
-                var c1Comb = PLUCK_SIN_8[((pNode * PLUCK_STRIDE_8) + 1)];
-                var fundMid14 = truncDivV3((truncDivV3(((s0p * 11400) + (q1[1] * 4984)), ONE_Q14) * c1Comb), ONE_Q10);
-                var fundSide14 = truncDivV3((truncDivV3(((q1[1] - s0p) * 6400), ONE_Q14) * c1Comb), ONE_Q10);
-                var maxHarm = ((w0 > 1800000) ? 6 : ((w0 > 950000) ? 10 : ((w0 > 480000) ? 13 : 16)));
-                var harmMid14 = 0;
-                var harmSide14 = 0;
-                var uPrev14 = ONE_Q14;
-                var uCur14 = (2 * c0p);
-                for (var h = 2; h <= 16; h++) {
+                var maxHarm = ((w0 > 2400000) ? 4 : ((w0 > 1200000) ? 8 : 12));
+                var strMid14 = 0;
+                var strSide14 = 0;
+                for (var h = 1; h <= 12; h++) {
                   if ((h <= maxHarm)) {
-                    var sinH14 = truncDivV3((s0p * uCur14), ONE_Q14);
-                    if ((h === 2)) {
-                      sinH14 = truncDivV3(((sinH14 * 10800) + (r2q[1] * 5584)), ONE_Q14);
-                    } else if ((h === 3)) {
-                      sinH14 = truncDivV3(((sinH14 * 11600) + (r3q[1] * 4784)), ONE_Q14);
-                    }
                     var comb = PLUCK_SIN_8[((pNode * PLUCK_STRIDE_8) + h)];
                     if ((comb !== 0)) {
-                      var hEnv14 = ((h === 2) ? vertEnv14 : ((h === 3) ? truncDivV3(((sus14 * 8200) + (susSq14 * 8184)), ONE_Q14) : ((h <= 5) ? susSq14 : ((h <= 8) ? truncDivV3(((susCu14 * 9600) + (atk14 * 6784)), ONE_Q14) : ((h <= 12) ? truncDivV3(((susQd14 * 5200) + (atk14 * 11184)), ONE_Q14) : truncDivV3(((atkSq14 * 12400) + (atk14 * 3984)), ONE_Q14))))));
-                      var rollDen = ((h <= 3) ? (h * 1180) : (h * (920 + (h * 110))));
-                      var ampH14 = truncDivV3(((sinH14 * comb) * 1024), (rollDen * ONE_Q10));
-                      var term14 = truncDivV3((ampH14 * hEnv14), ONE_Q14);
-                      harmMid14 += term14;
+                      var effComb = ((h === 1) ? Math.max(980, Math.abs(comb)) : comb);
+                      var hEnv14 = ((h === 1) ? vertEnv14 : ((h === 2) ? truncDivV3(((sus14 * 9600) + (susSq14 * 6784)), ONE_Q14) : ((h === 3) ? truncDivV3(((sus14 * 6800) + (susSq14 * 9584)), ONE_Q14) : ((h <= 5) ? truncDivV3(((susSq14 * 8800) + (atk14 * 7584)), ONE_Q14) : ((h <= 8) ? truncDivV3(((susCu14 * 6200) + (atk14 * 10184)), ONE_Q14) : truncDivV3(((atkSq14 * 11200) + (atk14 * 5184)), ONE_Q14))))));
+                      var tiltQ10 = ((h === 1) ? 1160 : truncDivV3((14 * ONE_Q10), (10 + (5 * h))));
+                      var part14 = truncDivV3((truncDivV3((modesSin12[(h - 1)] * effComb), ONE_Q10) * tiltQ10), ONE_Q10);
+                      var term14 = truncDivV3((part14 * hEnv14), ONE_Q14);
+                      strMid14 += term14;
                       if (((h & 1) === 0)) {
-                        harmSide14 += cleanZero(Math.trunc((term14) / 4));
+                        strSide14 += cleanZero(Math.trunc((term14) / 3));
                       } else {
-                        harmSide14 -= cleanZero(Math.trunc((term14) / 5));
+                        strSide14 -= cleanZero(Math.trunc((term14) / 4));
                       }
-                    }
-                    if ((h < maxHarm)) {
-                      var uNext14 = (truncDivV3(((2 * c0p) * uCur14), ONE_Q14) - uPrev14);
-                      uPrev14 = uCur14;
-                      uCur14 = uNext14;
                     }
                   }
                 }
-                var bodyThumpEnv14 = truncDivV3((atkSq14 * atkSq14), ONE_Q14);
-                var thump14 = truncDivV3((s0p * bodyThumpEnv14), (3 * ONE_Q14));
-                var totalMid14 = ((truncDivV3((fundMid14 * vertEnv14), ONE_Q14) + harmMid14) + thump14);
-                var totalSide14 = (truncDivV3((fundSide14 * horizEnv14), ONE_Q14) + harmSide14);
-                var strMid = cleanZero(Math.trunc(((totalMid14 * ((u0 + u1) + u2))) / 46));
-                var strSide = cleanZero(Math.trunc(((totalSide14 * (u0 + u1))) / 92));
-                var pickA = cleanZero(Math.trunc(((truncDivV3((airQ10 * pickEnv14), ONE_Q14) * u3)) / 640));
+                var woodKnock14 = truncDivV3((r5q[1] * truncDivV3((atkSq14 * atk14), ONE_Q14)), (3 * ONE_Q14));
+                var prevK0 = corePort.ops.stepWeyl2378Rev(weylK);
+                var prevW0 = ((wordIdx + 238) % 239);
+                var prevR0 = ((prngPort.stepRev(rngU32)) >>> 0);
+                var airPrevQ10 = airOps.projectAirQ10(prevK0, prevW0, prevR0);
+                var pickRem = Math.max(0, (atkQ10 - 836));
+                var pickEnv14 = clampIntV3(cleanZero(Math.trunc((((pickRem * pickRem) * 462)) / 1000)), 0, ONE_Q14);
+                var bevelDiff14 = ((airQ10 - airPrevQ10) * 8);
+                var pickA = cleanZero(Math.trunc(((truncDivV3((bevelDiff14 * pickEnv14), ONE_Q14) * u3)) / 22));
+                var strMid = cleanZero(Math.trunc((((strMid14 + woodKnock14) * ((u0 + u1) + u2))) / 72));
+                var strSide = cleanZero(Math.trunc((((strSide14 + truncDivV3((r0q[0] * horizEnv14), (5 * ONE_Q14))) * (u0 + u1))) / 96));
                 rawA = (strMid + pickA);
-                rawB = ((cissDir * strSide) + cleanZero(Math.trunc((pickA) / 4)));
+                rawB = ((cissDir * strSide) + cleanZero(Math.trunc((pickA) / 3)));
               } else {
+                var pickRem = Math.max(0, (atkQ10 - 920));
+                var pickEnv14 = cleanZero(Math.trunc((((pickRem * pickRem) * 1514)) / 1000));
                 var c1 = PLUCK_SIN_8[((pNode * PLUCK_STRIDE_8) + 1)];
                 var susSumA = truncDivV3((sin0Q20 * c1), ONE_Q10);
                 var susSumB = truncDivV3((cos0Q20 * c1), ONE_Q10);
@@ -432,13 +433,13 @@
               var ketB = cleanZero(Math.trunc(((truncDivV3((qm2[0] * susSq14), ONE_Q14) * u1)) / 32));
               var slapA = cleanZero(Math.trunc(((truncDivV3((qm1[1] * atk14), ONE_Q14) * u2)) / 16));
               var slapB = cleanZero(Math.trunc(((truncDivV3((qm1[0] * atk14), ONE_Q14) * u2)) / 16));
-              var stickA = cleanZero(Math.trunc(((truncDivV3((airQ10 * beaterEnv14), ONE_Q14) * u3)) / 512));
+              var stickA = cleanZero(Math.trunc((((truncDivV3((airQ10 * beaterEnv14), ONE_Q14) * u3) * 3)) / 2));
               rawA = (((fundA + ketA) + slapA) + stickA);
               rawB = (cissDir * ((fundB - ketB) + slapB));
             } else if ((topo === 2)) {
               var ammann239 = airOps.AMMANN_239;
-              var stickRem = Math.max(0, (atkQ10 - 920));
-              var stickEnv14 = cleanZero(Math.trunc((((stickRem * stickRem) * 1514)) / 1000));
+              var stickRem = Math.max(0, (atkQ10 - 910));
+              var stickEnv14 = clampIntV3(cleanZero(Math.trunc((((stickRem * stickRem) * 1260)) / 1000)), 0, ONE_Q14);
               if ((rotors.length >= 24)) {
                 var p0q = [0, 0];
                 var p1q = [0, 0];
@@ -455,57 +456,54 @@
                 var susCu14 = truncDivV3((susSq14 * sus14), ONE_Q14);
                 var atkSq14 = truncDivV3((atk14 * atk14), ONE_Q14);
                 var atkQd14 = truncDivV3((atkSq14 * atkSq14), ONE_Q14);
-                var rise14 = (ONE_Q14 - truncDivV3((atk14 * 5600), ONE_Q14));
-                var bodyEnv14 = truncDivV3((truncDivV3(((sus14 * 6200) + (susSq14 * 10184)), ONE_Q14) * rise14), ONE_Q14);
-                var sheenEnv14 = truncDivV3((truncDivV3((((susSq14 * 8200) + (susCu14 * 4600)) + (atk14 * 3584)), ONE_Q14) * rise14), ONE_Q14);
-                var grain14 = evalS17BronzeGrainQ14(weylK, ammann239[wordIdx]);
-                var kDeep14 = truncDivV3(((atk14 * 4096) + (sus14 * 12288)), ONE_Q14);
+                var rise14 = (ONE_Q14 - truncDivV3((atkSq14 * 9600), ONE_Q14));
+                var bodyEnv14 = truncDivV3((truncDivV3(((sus14 * 6400) + (susSq14 * 9984)), ONE_Q14) * rise14), ONE_Q14);
+                var sheenEnv14 = truncDivV3((truncDivV3((((sus14 * 4200) + (susSq14 * 8600)) + (atk14 * 3584)), ONE_Q14) * rise14), ONE_Q14);
+                var kBow14 = truncDivV3(((atk14 * 7200) + (sus14 * 6400)), ONE_Q14);
+                var kRim14 = truncDivV3(((atk14 * 11600) + (sus14 * 9800)), ONE_Q14);
                 var wobA14 = truncDivV3(((p0q[1] * 9200) + (p1q[1] * 7184)), ONE_Q14);
                 var wobB14 = truncDivV3(((p0q[0] * 7600) - (p1q[1] * 8784)), ONE_Q14);
-                var q2a = [0, 0];
                 var q2 = [0, 0];
-                var q3a = [0, 0];
                 var q3 = [0, 0];
                 var q4a = [0, 0];
                 var q4 = [0, 0];
                 var q5a = [0, 0];
                 var q5 = [0, 0];
-                coupleQuadDeepQ14(p2q[0], p2q[1], wobA14, kDeep14, q2a);
-                var mod3 = truncDivV3(((q2a[1] * 10400) + (wobB14 * 7200)), ONE_Q14);
-                coupleQuadDeepQ14(p3q[0], p3q[1], mod3, kDeep14, q3a);
-                var mod4a = truncDivV3(((q3a[1] * 11200) + (q2a[0] * 7600)), ONE_Q14);
-                coupleQuadDeepQ14(p4q[0], p4q[1], mod4a, kDeep14, q4a);
-                coupleQuadQ14(q2a[0], q2a[1], truncDivV3((((q3a[0] * 8600) + (wobB14 * 6200)) + truncDivV3((grain14 * sus14), (3 * ONE_Q14))), ONE_Q14), kDeep14, q2);
-                coupleQuadQ14(q3a[0], q3a[1], truncDivV3((((q4a[1] * 8800) - (wobA14 * 6400)) + truncDivV3((grain14 * sus14), (2 * ONE_Q14))), ONE_Q14), kDeep14, q3);
-                var mod4b = truncDivV3((((wobA14 * 9600) - (q3[0] * 8200)) + truncDivV3((grain14 * sus14), (2 * ONE_Q14))), ONE_Q14);
-                coupleQuadQ14(q4a[0], q4a[1], mod4b, kDeep14, q4);
-                var mod5a = truncDivV3(((q4[1] * 11800) + (q3[1] * 8200)), ONE_Q14);
-                coupleQuadDeepQ14(p5q[0], p5q[1], mod5a, kDeep14, q5a);
-                var mod5b = truncDivV3((((q2[1] * 9800) - (q4[0] * 8800)) + truncDivV3((grain14 * (4096 + truncDivV3((sus14 * 12288), ONE_Q14))), ONE_Q14)), ONE_Q14);
-                coupleQuadQ14(q5a[0], q5a[1], mod5b, kDeep14, q5);
+                coupleQuadQ14(p2q[0], p2q[1], wobA14, kBow14, q2);
+                coupleQuadQ14(p3q[0], p3q[1], truncDivV3(((wobB14 * 7600) + (q2[1] * 8784)), ONE_Q14), kBow14, q3);
+                coupleQuadQ14(p4q[0], p4q[1], truncDivV3(((q2[1] * 9400) + (wobA14 * 6984)), ONE_Q14), kRim14, q4a);
+                coupleQuadQ14(q4a[0], q4a[1], truncDivV3(((q3[0] * 8600) - (wobB14 * 5800)), ONE_Q14), kBow14, q4);
+                coupleQuadQ14(p5q[0], p5q[1], truncDivV3(((q3[1] * 9200) + (q2[0] * 7184)), ONE_Q14), kRim14, q5a);
+                coupleQuadQ14(q5a[0], q5a[1], truncDivV3(((q4[1] * 8400) + (wobB14 * 6200)), ONE_Q14), kBow14, q5);
                 var sum34Sin = truncDivV3(((q3[1] * q4[0]) + (q3[0] * q4[1])), ONE_Q14);
                 var sum34Cos = truncDivV3(((q3[0] * q4[0]) - (q3[1] * q4[1])), ONE_Q14);
+                var sum35Sin = truncDivV3(((q3[1] * q5[0]) + (q3[0] * q5[1])), ONE_Q14);
+                var sum35Cos = truncDivV3(((q3[0] * q5[0]) - (q3[1] * q5[1])), ONE_Q14);
                 var sum45Sin = truncDivV3(((q4[1] * q5[0]) + (q4[0] * q5[1])), ONE_Q14);
                 var sum45Cos = truncDivV3(((q4[0] * q5[0]) - (q4[1] * q5[1])), ONE_Q14);
                 var diff52Sin = truncDivV3(((q5[1] * q2[0]) - (q5[0] * q2[1])), ONE_Q14);
                 var diff52Cos = truncDivV3(((q5[0] * q2[0]) + (q5[1] * q2[1])), ONE_Q14);
+                var dbl4Sin = truncDivV3(((2 * q4[1]) * q4[0]), ONE_Q14);
+                var dbl4Cos = truncDivV3(((q4[0] * q4[0]) - (q4[1] * q4[1])), ONE_Q14);
                 var w5 = rotors[20];
-                var nyqGate14 = (ONE_Q14 - clampIntV3(cleanZero(Math.trunc(((w5 - 7600000)) / 380)), 0, ONE_Q14));
+                var nyqGate14 = (ONE_Q14 - clampIntV3(cleanZero(Math.trunc(((w5 - 6400000)) / 380)), 0, ONE_Q14));
                 var dbl5Sin = truncDivV3((truncDivV3(((2 * q5[1]) * q5[0]), ONE_Q14) * nyqGate14), ONE_Q14);
                 var dbl5Cos = truncDivV3((truncDivV3(((q5[0] * q5[0]) - (q5[1] * q5[1])), ONE_Q14) * nyqGate14), ONE_Q14);
-                var stickBowThud14 = truncDivV3((wobA14 * atkQd14), ONE_Q14);
-                var warmBronzeMid14 = truncDivV3(((((q2[1] * 3600) + (q3[1] * 5200)) + (diff52Sin * 4200)) + (q4[1] * 5400)), ONE_Q14);
-                var warmBronzeSide14 = truncDivV3(((((q2[0] * 1600) - (q3[0] * 2200)) + (diff52Cos * 2000)) - (q4[0] * 2400)), ONE_Q14);
-                var sheenMid14 = truncDivV3(((((sum34Sin * 4600) + (q5[1] * 4800)) + (sum45Sin * 4600)) + (dbl5Sin * 4200)), ONE_Q14);
-                var sheenSide14 = truncDivV3(((((sum34Cos * 2000) - (q5[0] * 2200)) + (sum45Cos * 2000)) - (dbl5Cos * 1800)), ONE_Q14);
-                var bowImpactA = cleanZero(Math.trunc(((stickBowThud14 * u0)) / 140));
-                var bronzeBodyA = cleanZero(Math.trunc(((truncDivV3((warmBronzeMid14 * bodyEnv14), ONE_Q14) * (cleanZero(Math.trunc((u0) / 3)) + u1))) / 24));
-                var bronzeBodyB = cleanZero(Math.trunc(((truncDivV3((warmBronzeSide14 * sus14), ONE_Q14) * (cleanZero(Math.trunc((u0) / 3)) + u1))) / 28));
-                var airSheenA = cleanZero(Math.trunc(((truncDivV3((sheenMid14 * sheenEnv14), ONE_Q14) * u2)) / 5));
-                var airSheenB = cleanZero(Math.trunc(((truncDivV3((sheenSide14 * bodyEnv14), ONE_Q14) * u2)) / 6));
-                var woodTipA = cleanZero(Math.trunc(((truncDivV3((airQ10 * stickEnv14), ONE_Q14) * u3)) / 520));
+                var top25Sin = truncDivV3((truncDivV3(((dbl5Sin * q2[0]) + (dbl5Cos * q2[1])), ONE_Q14) * nyqGate14), ONE_Q14);
+                var top25Cos = truncDivV3((truncDivV3(((dbl5Cos * q2[0]) - (dbl5Sin * q2[1])), ONE_Q14) * nyqGate14), ONE_Q14);
+                var grain14 = evalS17BronzeGrainQ14(weylK, ammann239[wordIdx]);
+                var woodTipA = cleanZero(Math.trunc(((truncDivV3((((airQ10 * 10) + grain14) * stickEnv14), ONE_Q14) * u3)) / 28));
+                var bowImpactA = cleanZero(Math.trunc(((truncDivV3((p2q[1] * atkQd14), ONE_Q14) * u0)) / 110));
+                var warmBronzeMid14 = truncDivV3(((((q2[1] * 2200) + (q3[1] * 4200)) + (diff52Sin * 5200)) + (q4[1] * 5400)), ONE_Q14);
+                var warmBronzeSide14 = truncDivV3(((((q2[0] * 1200) - (q3[0] * 2200)) + (diff52Cos * 2600)) - (q4[0] * 2800)), ONE_Q14);
+                var sheenMid14 = truncDivV3(((((((sum34Sin * 3600) + (dbl4Sin * 3400)) + (sum35Sin * 3600)) + (sum45Sin * 3600)) + (dbl5Sin * 3200)) + (top25Sin * 2600)), ONE_Q14);
+                var sheenSide14 = truncDivV3(((((((sum34Cos * 1800) - (dbl4Cos * 1700)) + (sum35Cos * 1800)) - (sum45Cos * 1800)) + (dbl5Cos * 1600)) - (top25Cos * 1300)), ONE_Q14);
+                var bronzeBodyA = cleanZero(Math.trunc(((truncDivV3((warmBronzeMid14 * bodyEnv14), ONE_Q14) * (cleanZero(Math.trunc((u0) / 3)) + u1))) / 34));
+                var bronzeBodyB = cleanZero(Math.trunc(((truncDivV3((warmBronzeSide14 * bodyEnv14), ONE_Q14) * (cleanZero(Math.trunc((u0) / 3)) + u1))) / 40));
+                var airSheenA = cleanZero(Math.trunc(((truncDivV3((sheenMid14 * sheenEnv14), ONE_Q14) * u2)) / 4));
+                var airSheenB = cleanZero(Math.trunc(((truncDivV3((sheenSide14 * sheenEnv14), ONE_Q14) * u2)) / 5));
                 rawA = (((bowImpactA + bronzeBodyA) + airSheenA) + woodTipA);
-                rawB = ((cissDir * (bronzeBodyB + airSheenB)) - cleanZero(Math.trunc((woodTipA) / 4)));
+                rawB = ((cissDir * (bronzeBodyB + airSheenB)) - cleanZero(Math.trunc((woodTipA) / 3)));
               } else {
                 var p1Sin = ((rotors.length >= 8) ? floorDivPow2V3(rotors[7], 16) : sin0Q20);
                 var p1Cos = ((rotors.length >= 8) ? floorDivPow2V3(oscOps.projectCosQ24(rotors[4], rotors[5], rotors[6], rotors[7]), 16) : cos0Q20);
@@ -545,7 +543,7 @@
             return outPair2;
           }
           function normalizeOrbitState(raw) {
-            /* @dqf:L527 [| interface] */
+            /* @dqf:L525 [| interface] */
             assertOrbitalPort("dqf.orbital_wave_transducer", raw, "ORBITAL_WAVE_STATE", SCHEMA_ORBIT_STATE);
             var rotors = validateRotorsTuple(raw.rotors);
             var unity4 = [raw.unitySplitBps4[0], raw.unitySplitBps4[1], raw.unitySplitBps4[2], raw.unitySplitBps4[3]];
@@ -557,7 +555,7 @@
             return { "seedTopology": raw.seedTopology, "unitySplitBps4": unity4, "rotors": rotors, "pluckNode": pNode, "cissDir": cDir, "dcA": cleanZero(raw.dcA), "dcB": cleanZero(raw.dcB), "s20Tick": raw.s20Tick, "relaxI": cleanZero(raw.relaxI), "errIn": errIn, "attackQ20": raw.attackQ20, "sustainQ20": raw.sustainQ20, "attackTau": raw.attackTau, "sustainTau": raw.sustainTau, "weylK": raw.weylK, "wordIdx": raw.wordIdx, "rngU32": ((raw.rngU32) >>> 0), "tickIdx": raw.tickIdx, "waveA": ((raw.waveA === undefined) ? proj2[0] : cleanZero(raw.waveA)), "waveB": ((raw.waveB === undefined) ? proj2[1] : cleanZero(raw.waveB)) };
           }
           function foldSubNyquistFreq(fBase, multNum, multDen, nyqMax) {
-            /* @dqf:L565 [= MESH] */
+            /* @dqf:L563 [= MESH] */
             var fMode = truncDivV3((fBase * multNum), multDen);
             var _wbCap_1 = 16, _wbCnt_1 = 0;
             while (((fMode > nyqMax) && (fMode > 200))) {
@@ -567,7 +565,7 @@
             return clampIntV3(fMode, 100, nyqMax);
           }
           function tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, multNum, multDen, fallbackHzTenths, sr) {
-            /* @dqf:L575 [| interface] */
+            /* @dqf:L573 [| interface] */
             if (hasRatio) {
               var sNum = (baseNum * multNum);
               var sDen = (baseDen * multDen);
@@ -581,7 +579,7 @@
             return oscOps.tuneRotor(coreOps.hzTenthsToTickRatio(fallbackHzTenths, sr));
           }
           function tuneScaledRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, multNum, multDen, fallbackHzTenths, sr) {
-            /* @dqf:L589 [| interface] */
+            /* @dqf:L587 [| interface] */
             if (hasRatio) {
               var sNum = (baseNum * multNum);
               var sDen = (baseDen * multDen);
@@ -593,7 +591,7 @@
             return oscOps.tuneRotor(coreOps.hzTenthsToTickRatio(fallbackHzTenths, sr));
           }
           function createOrbitFromSpec(specIn) {
-            /* @dqf:L603 [| interface] */
+            /* @dqf:L601 [| interface] */
             var oscOps = oscPort.ops;
             var coreOps = corePort.ops;
             var sp = ((specIn === undefined) ? Object.create(null) : specIn);
@@ -621,23 +619,27 @@
             var cDir = ((sp.cissDir === undefined) ? 1 : sp.cissDir);
             var uSrc = (sp.unitySplitBps4 || DEFAULT_UNITY_BPS4);
             var unity4 = [uSrc[0], uSrc[1], uSrc[2], uSrc[3]];
-            var defAtkTau = ((topo === 0) ? 2200 : ((topo === 1) ? 1100 : ((topo === 2) ? 1800 : 8400)));
-            var defSusTau = ((topo === 0) ? 44000 : ((topo === 1) ? 7200 : ((topo === 2) ? 32000 : 96000)));
+            var defAtkTau = ((topo === 0) ? 1800 : ((topo === 1) ? 1100 : ((topo === 2) ? 1500 : 8400)));
+            var defSusTau = ((topo === 0) ? 36000 : ((topo === 1) ? 7200 : ((topo === 2) ? 26000 : 96000)));
             var atkTau = ((sp.attackTau === undefined) ? defAtkTau : sp.attackTau);
             var susTau = ((sp.sustainTau === undefined) ? defSusTau : sp.sustainTau);
-            var defRelax = ((topo === 1) ? 1400 : ((topo === 3) ? (-340) : 0));
+            var defRelax = ((topo === 0) ? 76 : ((topo === 1) ? 1400 : ((topo === 3) ? (-340) : 0)));
             var relaxI = ((sp.relaxI === undefined) ? defRelax : cleanZero(sp.relaxI));
             var salt = ((sp.saltU32 === undefined) ? 2654435769 : ((sp.saltU32) >>> 0));
             var rotors = [];
             if ((topo === 0)) {
               var r0 = tuneScaledRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 1, 1, fT, sr);
-              var fTwin = foldSubNyquistFreq(fT, 2003, 2000, nyqMax);
-              var fOct = foldSubNyquistFreq(fT, 4005, 2000, nyqMax);
-              var fTwelfth = foldSubNyquistFreq(fT, 6011, 2000, nyqMax);
-              var r1 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 2003, 2000, fTwin, sr);
-              var r2 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 4005, 2000, fOct, sr);
-              var r3 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 6011, 2000, fTwelfth, sr);
-              rotors.push(r0.wQ24, r0.x0Q24, r0.x, r0.y, r1.wQ24, r1.x0Q24, r1.x, r1.y, r2.wQ24, r2.x0Q24, r2.x, r2.y, r3.wQ24, r3.x0Q24, r3.x, r3.y);
+              var fH2 = foldSubNyquistFreq(fT, 2002, 1000, nyqMax);
+              var fH3 = foldSubNyquistFreq(fT, 3011, 1000, nyqMax);
+              var fH4 = foldSubNyquistFreq(fT, 4026, 1000, nyqMax);
+              var fH5 = foldSubNyquistFreq(fT, 5052, 1000, nyqMax);
+              var fWood = clampIntV3(1960, 400, nyqMax);
+              var r1 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 2002, 1000, fH2, sr);
+              var r2 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 3011, 1000, fH3, sr);
+              var r3 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 4026, 1000, fH4, sr);
+              var r4 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 5052, 1000, fH5, sr);
+              var r5 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 9, 4, fWood, sr);
+              rotors.push(r0.wQ24, r0.x0Q24, r0.x, r0.y, r1.wQ24, r1.x0Q24, r1.x, r1.y, r2.wQ24, r2.x0Q24, r2.x, r2.y, r3.wQ24, r3.x0Q24, r3.x, r3.y, r4.wQ24, r4.x0Q24, r4.x, r4.y, r5.wQ24, r5.x0Q24, r5.x, r5.y);
             } else if ((topo === 1)) {
               var r0 = tuneScaledRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 1, 1, fT, sr);
               var f11 = foldSubNyquistFreq(fT, 239, 169, nyqMax);
@@ -646,18 +648,19 @@
               var r21 = tuneScaledRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 21, 16, f21, sr);
               rotors.push(r0.wQ24, r0.x0Q24, r0.x, r0.y, r11.wQ24, r11.x0Q24, r11.x, r11.y, r21.wQ24, r21.x0Q24, r21.x, r21.y);
             } else if ((topo === 2)) {
-              var fWob0 = foldSubNyquistFreq(fT, 100, 239, nyqMax);
-              var fWob1 = foldSubNyquistFreq(fT, 169, 257, nyqMax);
-              var fC2 = foldSubNyquistFreq(fT, 577, 103, nyqMax);
-              var fC3 = foldSubNyquistFreq(fT, 985, 109, nyqMax);
-              var fC4 = foldSubNyquistFreq(fT, 1681, 113, nyqMax);
-              var fC5 = foldSubNyquistFreq(fT, 2378, 107, nyqMax);
+              var nyqBronze = Math.min(nyqMax, 52000);
+              var fWob0 = foldSubNyquistFreq(fT, 100, 239, nyqBronze);
+              var fWob1 = foldSubNyquistFreq(fT, 169, 257, nyqBronze);
+              var fC2 = foldSubNyquistFreq(fT, 577, 199, nyqBronze);
+              var fC3 = foldSubNyquistFreq(fT, 3374, 557, nyqBronze);
+              var fC4 = foldSubNyquistFreq(fT, 1775, 197, nyqBronze);
+              var fC5 = foldSubNyquistFreq(fT, 2892, 227, nyqBronze);
               var p0 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 100, 239, fWob0, sr);
               var p1 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 169, 257, fWob1, sr);
-              var p2 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 577, 103, fC2, sr);
-              var p3 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 985, 109, fC3, sr);
-              var p4 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 1681, 113, fC4, sr);
-              var p5 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 2378, 107, fC5, sr);
+              var p2 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 577, 199, fC2, sr);
+              var p3 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 3374, 557, fC3, sr);
+              var p4 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 1775, 197, fC4, sr);
+              var p5 = tuneOctaveFoldedRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 2892, 227, fC5, sr);
               rotors.push(p0.wQ24, p0.x0Q24, p0.x, p0.y, p1.wQ24, p1.x0Q24, 0, p1.x0Q24, p2.wQ24, p2.x0Q24, p2.x, p2.y, p3.wQ24, p3.x0Q24, p3.x, p3.y, p4.wQ24, p4.x0Q24, 0, (-p4.x0Q24), p5.wQ24, p5.x0Q24, p5.x, p5.y);
             } else {
               var r0 = tuneScaledRatio(oscOps, coreOps, hasRatio, baseNum, baseDen, 1, 1, fT, sr);
@@ -670,7 +673,7 @@
             return { "frameTag": "ORBITAL_WAVE_STATE", "seedTopology": topo, "unitySplitBps4": unity4, "rotors": rotors, "pluckNode": pNode, "cissDir": cDir, "dcA": 0, "dcB": 0, "s20Tick": 0, "relaxI": relaxI, "errIn": 0, "attackQ20": ONE_Q20, "sustainQ20": ONE_Q20, "attackTau": atkTau, "sustainTau": susTau, "weylK": wk, "wordIdx": wi, "rngU32": salt, "tickIdx": 0, "waveA": proj2[0], "waveB": proj2[1] };
           }
           function stepFwd(stateIn) {
-            /* @dqf:L720 [+ TORQUE] */
+            /* @dqf:L725 [+ TORQUE] */
             var envOps = envPort.ops;
             var coreOps = corePort.ops;
             var s = normalizeOrbitState(stateIn);
@@ -713,7 +716,7 @@
             return { "state": { "frameTag": "ORBITAL_WAVE_STATE", "seedTopology": s.seedTopology, "unitySplitBps4": s.unitySplitBps4, "rotors": nextRotors, "pluckNode": s.pluckNode, "cissDir": s.cissDir, "dcA": nextDcA, "dcB": nextDcB, "s20Tick": nextS20Tick, "relaxI": nextRelax, "errIn": s.errIn, "attackQ20": nextAtk, "sustainQ20": nextSus, "attackTau": s.attackTau, "sustainTau": s.sustainTau, "weylK": nextK, "wordIdx": nextW, "rngU32": nextR, "tickIdx": nextTick, "waveA": wave2[0], "waveB": wave2[1] }, "receipt": { "dRelax": dRelax, "dAttack": dAttack, "dSustain": dSustain, "dDcFoldA": dDcFoldA, "dDcFoldB": dDcFoldB } };
           }
           function stepRev(bundleIn) {
-            /* @dqf:L799 [+ TORQUE] */
+            /* @dqf:L804 [+ TORQUE] */
             var envOps = envPort.ops;
             var coreOps = corePort.ops;
             assertOrbitalPort("dqf.orbital_wave_transducer", bundleIn, "ORBITAL_WAVE_BUNDLE", SCHEMA_ORBIT_BUNDLE);
@@ -753,7 +756,7 @@
             return { "frameTag": "ORBITAL_WAVE_STATE", "seedTopology": s.seedTopology, "unitySplitBps4": s.unitySplitBps4, "rotors": prevRotors, "pluckNode": s.pluckNode, "cissDir": s.cissDir, "dcA": dc2[0], "dcB": dc2[1], "s20Tick": prevS20Tick, "relaxI": prevRelax, "errIn": s.errIn, "attackQ20": prevAtk, "sustainQ20": prevSus, "attackTau": s.attackTau, "sustainTau": s.sustainTau, "weylK": prevK, "wordIdx": prevW, "rngU32": prevR, "tickIdx": prevTick, "waveA": prevWave2[0], "waveB": prevWave2[1] };
           }
           function transduceOrbitLoop(specIn, nStepsIn, optVerifyRewind) {
-            /* @dqf:L869 [| interface] */
+            /* @dqf:L874 [| interface] */
             if ((((!isSafeIntV3(nStepsIn)) || (nStepsIn < 0)) || (nStepsIn > 240000))) {
               throw new RangeError("SISO Orbital Port Gate at 'dqf.orbital_wave_transducer': nSteps must be in [0..240000] (CLASS-39).");
             }
@@ -892,7 +895,7 @@
           var SCHEMA_SUB_AIR_OUT = {"rail": {"kind": "intVec", "minLen": 0, "maxLen": 960000, "required": true}, "modeId": {"kind": "int", "min": 0, "max": 2}, "burstSamples": {"kind": "int", "min": 1, "max": 960000}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "tiltQ10": {"kind": "int", "min": 64, "max": 992}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}, "strokeDir": {"kind": "int", "min": -1, "max": 1, "values": [-1, 1]}, "peakInt24": {"kind": "int", "min": 0, "max": 8388607}, "nonlinearCount": {"kind": "int", "min": 0, "max": 0}};
           function renderTransientAir(cmdIn) {
             assertOrbitalPort("dqf.sub_transient_air", cmdIn, "TRANSIENT_AIR_CMD", SCHEMA_SUB_AIR_CMD);
-            /* @dqf:L1063 [| interface] */
+            /* @dqf:L1068 [| interface] */
             var airOps = airPort.ops;
             var ammann239 = airOps.AMMANN_239;
             var n = ((cmdIn.nSamples === undefined) ? 1024 : cmdIn.nSamples);
@@ -947,7 +950,7 @@
           }
           function decodeTransientAir(outIn) {
             assertOrbitalPort("dqf.sub_transient_air", outIn, "PCM_RAIL_INT24", SCHEMA_SUB_AIR_OUT);
-            /* @dqf:L1143 [| interface] */
+            /* @dqf:L1148 [| interface] */
             var n = outIn.rail.length;
             return { "frameTag": "TRANSIENT_AIR_CMD", "nSamples": n, "modeId": ((outIn.modeId === undefined) ? 0 : outIn.modeId), "burstSamples": ((outIn.burstSamples === undefined) ? Math.max(1, n) : outIn.burstSamples), "gainQ10": ((outIn.gainQ10 === undefined) ? 512 : outIn.gainQ10), "tiltQ10": ((outIn.tiltQ10 === undefined) ? 640 : outIn.tiltQ10), "saltU32": ((outIn.saltU32 === undefined) ? 2654435769 : outIn.saltU32), "strokeDir": ((outIn.strokeDir === undefined) ? 1 : outIn.strokeDir) };
           }
@@ -1019,7 +1022,7 @@
           var SCHEMA_SUB_ATK_CMD = {"familyId": {"kind": "int", "min": 0, "max": 3}, "freqTenths": {"kind": "int", "min": 100, "max": 864000}, "nSamples": {"kind": "int", "min": 0, "max": 960000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "pluckNode": {"kind": "int", "min": 2, "max": 9}, "dampingSlope": {"kind": "int", "min": 0, "max": 3}, "cissStrokeDir": {"kind": "int", "min": -1, "max": 1, "values": [-1, 1]}, "pressedQ10": {"kind": "int", "min": 64, "max": 1536}, "strikePosQ10": {"kind": "int", "min": 64, "max": 1024}, "bellGainQ10": {"kind": "int", "min": 0, "max": 1536}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "pitchMultQ14": {"kind": "intVec", "minLen": 0, "maxLen": 960000, "elemMin": 1024, "elemMax": 131072}};
           var SCHEMA_Z2_BUS = {"railA": {"kind": "intVec", "minLen": 0, "maxLen": 9600000, "required": true}, "railB": {"kind": "intVec", "minLen": 0, "maxLen": 9600000}, "widthQ10": {"kind": "int", "min": 0, "max": 1024}, "fadeInSamples": {"kind": "int", "min": 0, "max": 960000}, "fadeOutSamples": {"kind": "int", "min": 0, "max": 960000}, "quadOrbit": {"kind": "int", "min": 0, "max": 1}, "cmdMeta": {"kind": "frame"}};
           function measurePeakAbs(buf) {
-            /* @dqf:L1269 [= MESH] */
+            /* @dqf:L1274 [= MESH] */
             var n = ((buf && ((typeof (buf.length)) === "number")) ? buf.length : 0);
             var peak = 0;
             for (var i = 0; i < n; i++) {
@@ -1031,11 +1034,11 @@
             return peak;
           }
           function hzTenthsToRatioCmd(freqTenthsIn, sampleRateIn) {
-            /* @dqf:L1283 [= MESH] */
+            /* @dqf:L1288 [= MESH] */
             return { "frameTag": "ROTOR_RATIO_CMD", "ratioNum": freqTenthsIn, "ratioDen": (sampleRateIn * 10) };
           }
           function buildPluckCombTableQ10(oscOps, maxNodeIn, maxHarmIn) {
-            /* @dqf:L1293 [= MESH] */
+            /* @dqf:L1298 [= MESH] */
             var maxNode = clampIntV3(maxNodeIn, 2, 12);
             var maxHarm = clampIntV3(maxHarmIn, 1, 32);
             var stride = (maxHarm + 1);
@@ -1063,7 +1066,7 @@
             return table;
           }
           function stepRotorWithMult(oscOps, reg6, wBaseQ24, multQ14) {
-            /* @dqf:L1323 [+ TORQUE] */
+            /* @dqf:L1328 [+ TORQUE] */
             if ((multQ14 !== ONE_Q14)) {
               reg6[0] = clampIntV3(truncDivV3((wBaseQ24 * multQ14), ONE_Q14), 4, ((ONE_Q24 * 2) - 256));
             } else {
@@ -1074,7 +1077,7 @@
           }
           function renderPeriodicAttack(cmdIn) {
             assertOrbitalPort("dqf.sub_periodic_attack", cmdIn, "PERIODIC_ATTACK_CMD", SCHEMA_SUB_ATK_CMD);
-            /* @dqf:L1335 [| interface] */
+            /* @dqf:L1340 [| interface] */
             var oscOps = oscPort.ops;
             var familyId = ((cmdIn.familyId === undefined) ? 0 : cmdIn.familyId);
             var sr = ((cmdIn.sampleRate === undefined) ? 48000 : cmdIn.sampleRate);
@@ -1219,7 +1222,7 @@
           }
           function decodePeriodicAttack(busIn) {
             assertOrbitalPort("dqf.sub_periodic_attack", busIn, "Z2_RAIL_BUS", SCHEMA_Z2_BUS);
-            /* @dqf:L1510 [| interface] */
+            /* @dqf:L1515 [| interface] */
             var n = busIn.railA.length;
             var m = (busIn.cmdMeta || Object.create(null));
             var out = { "frameTag": "PERIODIC_ATTACK_CMD", "familyId": ((m.familyId === undefined) ? 0 : m.familyId), "freqTenths": ((m.freqTenths === undefined) ? 1100 : m.freqTenths), "nSamples": n, "sampleRate": ((m.sampleRate === undefined) ? 48000 : m.sampleRate), "pluckNode": ((m.pluckNode === undefined) ? 5 : m.pluckNode), "dampingSlope": ((m.dampingSlope === undefined) ? 1 : m.dampingSlope), "cissStrokeDir": ((m.cissStrokeDir === undefined) ? 1 : m.cissStrokeDir), "gainQ10": ((m.gainQ10 === undefined) ? 768 : m.gainQ10) };
@@ -1306,7 +1309,7 @@
           var SCHEMA_SUB_SUS_CMD = {"familyId": {"kind": "int", "min": 0, "max": 3}, "freqTenths": {"kind": "int", "min": 100, "max": 864000}, "nSamples": {"kind": "int", "min": 0, "max": 960000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "pluckNode": {"kind": "int", "min": 2, "max": 9}, "dampingSlope": {"kind": "int", "min": 0, "max": 3}, "cissStrokeDir": {"kind": "int", "min": -1, "max": 1, "values": [-1, 1]}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "pitchMultQ14": {"kind": "intVec", "minLen": 0, "maxLen": 960000, "elemMin": 1024, "elemMax": 131072}};
           var SCHEMA_Z2_BUS = {"railA": {"kind": "intVec", "minLen": 0, "maxLen": 9600000, "required": true}, "railB": {"kind": "intVec", "minLen": 0, "maxLen": 9600000}, "widthQ10": {"kind": "int", "min": 0, "max": 1024}, "fadeInSamples": {"kind": "int", "min": 0, "max": 960000}, "fadeOutSamples": {"kind": "int", "min": 0, "max": 960000}, "quadOrbit": {"kind": "int", "min": 0, "max": 1}, "cmdMeta": {"kind": "frame"}};
           function measurePeakAbs(buf) {
-            /* @dqf:L1659 [= MESH] */
+            /* @dqf:L1664 [= MESH] */
             var n = ((buf && ((typeof (buf.length)) === "number")) ? buf.length : 0);
             var peak = 0;
             for (var i = 0; i < n; i++) {
@@ -1318,11 +1321,11 @@
             return peak;
           }
           function hzTenthsToRatioCmd(freqTenthsIn, sampleRateIn) {
-            /* @dqf:L1673 [= MESH] */
+            /* @dqf:L1678 [= MESH] */
             return { "frameTag": "ROTOR_RATIO_CMD", "ratioNum": freqTenthsIn, "ratioDen": (sampleRateIn * 10) };
           }
           function buildPluckCombTableQ10(oscOps, maxNodeIn, maxHarmIn) {
-            /* @dqf:L1683 [= MESH] */
+            /* @dqf:L1688 [= MESH] */
             var maxNode = clampIntV3(maxNodeIn, 2, 12);
             var maxHarm = clampIntV3(maxHarmIn, 1, 32);
             var stride = (maxHarm + 1);
@@ -1350,7 +1353,7 @@
             return table;
           }
           function stepRotorWithMult(oscOps, reg6, wBaseQ24, multQ14) {
-            /* @dqf:L1713 [+ TORQUE] */
+            /* @dqf:L1718 [+ TORQUE] */
             if ((multQ14 !== ONE_Q14)) {
               reg6[0] = clampIntV3(truncDivV3((wBaseQ24 * multQ14), ONE_Q14), 4, ((ONE_Q24 * 2) - 256));
             } else {
@@ -1360,7 +1363,7 @@
             return reg6;
           }
           function renderSustainInternal(cmdIn, optOpenGateOut) {
-            /* @dqf:L1725 [| interface] */
+            /* @dqf:L1730 [| interface] */
             assertOrbitalPort("dqf.sub_periodic_sustain", cmdIn, "PERIODIC_SUSTAIN_CMD", SCHEMA_SUB_SUS_CMD);
             var oscOps = oscPort.ops;
             var familyId = ((cmdIn.familyId === undefined) ? 0 : cmdIn.familyId);
@@ -1476,12 +1479,12 @@
             return { "frameTag": "Z2_RAIL_BUS", "railA": railA, "railB": railB, "widthQ10": 512, "fadeInSamples": 0, "fadeOutSamples": 0, "quadOrbit": 0, "cmdMeta": cmdMeta };
           }
           function renderPeriodicSustain(cmdIn) {
-            /* @dqf:L1869 [| interface] */
+            /* @dqf:L1874 [| interface] */
             return renderSustainInternal(cmdIn, null);
           }
           function decodePeriodicSustain(busIn) {
             assertOrbitalPort("dqf.sub_periodic_sustain", busIn, "Z2_RAIL_BUS", SCHEMA_Z2_BUS);
-            /* @dqf:L1875 [| interface] */
+            /* @dqf:L1880 [| interface] */
             var n = busIn.railA.length;
             var m = (busIn.cmdMeta || Object.create(null));
             return { "frameTag": "PERIODIC_SUSTAIN_CMD", "familyId": ((m.familyId === undefined) ? 0 : m.familyId), "freqTenths": ((m.freqTenths === undefined) ? 1100 : m.freqTenths), "nSamples": n, "sampleRate": ((m.sampleRate === undefined) ? 48000 : m.sampleRate), "pluckNode": ((m.pluckNode === undefined) ? 5 : m.pluckNode), "dampingSlope": ((m.dampingSlope === undefined) ? 1 : m.dampingSlope), "cissStrokeDir": ((m.cissStrokeDir === undefined) ? 1 : m.cissStrokeDir), "gainQ10": ((m.gainQ10 === undefined) ? 768 : m.gainQ10) };
@@ -1559,7 +1562,7 @@
           var SCHEMA_Z2_BUS = {"railA": {"kind": "intVec", "minLen": 0, "maxLen": 9600000, "required": true}, "railB": {"kind": "intVec", "minLen": 0, "maxLen": 9600000}, "widthQ10": {"kind": "int", "min": 0, "max": 1024}, "fadeInSamples": {"kind": "int", "min": 0, "max": 960000}, "fadeOutSamples": {"kind": "int", "min": 0, "max": 960000}, "quadOrbit": {"kind": "int", "min": 0, "max": 1}, "cmdMeta": {"kind": "frame"}};
           function applyDualDecay(cmdIn) {
             assertOrbitalPort("dqf.sub_dual_decay", cmdIn, "DUAL_DECAY_CMD", SCHEMA_SUB_DECAY_CMD);
-            /* @dqf:L2001 [| interface] */
+            /* @dqf:L2006 [| interface] */
             var envOps = envPort.ops;
             var atkA = cmdIn.attackA;
             var atkB = cmdIn.attackB;
@@ -1615,7 +1618,7 @@
           }
           function decodeDualDecay(busIn) {
             assertOrbitalPort("dqf.sub_dual_decay", busIn, "Z2_RAIL_BUS", SCHEMA_Z2_BUS);
-            /* @dqf:L2084 [| interface] */
+            /* @dqf:L2089 [| interface] */
             var srcA = busIn.railA;
             var srcB = (busIn.railB || new Int32Array(srcA.length));
             var m = (busIn.cmdMeta || Object.create(null));
@@ -1690,7 +1693,7 @@
           var SCHEMA_STRING_CMD = {"freqTenths": {"kind": "int", "min": 200, "max": 864000}, "nSamples": {"kind": "int", "min": 0, "max": 960000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "pluckNode": {"kind": "int", "min": 2, "max": 9}, "dampingSlope": {"kind": "int", "min": 0, "max": 3}, "attackSamples": {"kind": "int", "min": 1, "max": 96000}, "attackTau": {"kind": "int", "min": 120, "max": 480000}, "sustainTau": {"kind": "int", "min": 600, "max": 960000}, "pickAirGainQ10": {"kind": "int", "min": 0, "max": 1536}, "cissStrokeDir": {"kind": "int", "min": -1, "max": 1, "values": [-1, 1]}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}};
           var SCHEMA_STRING_BUS = {"railA": {"kind": "intVec", "minLen": 0, "maxLen": 960000, "required": true}, "railB": {"kind": "intVec", "minLen": 0, "maxLen": 960000}, "freqTenths": {"kind": "int", "min": 200, "max": 864000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "pluckNode": {"kind": "int", "min": 2, "max": 9}, "dampingSlope": {"kind": "int", "min": 0, "max": 3}, "attackSamples": {"kind": "int", "min": 1, "max": 96000}, "attackTau": {"kind": "int", "min": 120, "max": 480000}, "sustainTau": {"kind": "int", "min": 600, "max": 960000}, "pickAirGainQ10": {"kind": "int", "min": 0, "max": 1536}, "cissStrokeDir": {"kind": "int", "min": -1, "max": 1, "values": [-1, 1]}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}, "peakInt24": {"kind": "int", "min": 0, "max": 8388607}, "earlyHfBps": {"kind": "int", "min": 0, "max": 40000}, "lateHfBps": {"kind": "int", "min": 0, "max": 40000}, "nonlinearCount": {"kind": "int", "min": 0, "max": 0}};
           function measurePeakAbs(buf) {
-            /* @dqf:L2230 [= MESH] */
+            /* @dqf:L2235 [= MESH] */
             var n = ((buf && ((typeof (buf.length)) === "number")) ? buf.length : 0);
             var peak = 0;
             for (var i = 0; i < n; i++) {
@@ -1702,7 +1705,7 @@
             return peak;
           }
           function normalizeLinearPairToTarget(railA, railB, targetPeakIn) {
-            /* @dqf:L2244 [% LEVER] */
+            /* @dqf:L2249 [% LEVER] */
             var n = railA.length;
             var peakA = measurePeakAbs(railA);
             var peakB = measurePeakAbs(railB);
@@ -1733,7 +1736,7 @@
             return outPeak;
           }
           function measureWindowHfSlopeBps(buf, startIdxIn, endIdxIn) {
-            /* @dqf:L2277 [= MESH] */
+            /* @dqf:L2282 [= MESH] */
             var n = ((buf && ((typeof (buf.length)) === "number")) ? buf.length : 0);
             var sIdx = clampIntV3(startIdxIn, 1, Math.max(1, (n - 1)));
             var eIdx = clampIntV3(endIdxIn, sIdx, n);
@@ -1751,7 +1754,7 @@
             return cleanZero(truncDivV3((sumDiff * 10000), sumAbs));
           }
           function toZ2RailBus(seedBus, optWidthQ10) {
-            /* @dqf:L2297 [= MESH] */
+            /* @dqf:L2302 [= MESH] */
             var w10 = clampIntV3(((optWidthQ10 === undefined) ? 512 : optWidthQ10), 0, ONE_Q10);
             var srcA = ((seedBus && seedBus.railA) ? seedBus.railA : new Int32Array(0));
             var srcB = ((seedBus && seedBus.railB) ? seedBus.railB : new Int32Array(0));
@@ -1759,7 +1762,7 @@
           }
           function renderBaseString(cmdIn) {
             assertOrbitalPort("dqf.base_string", cmdIn, "BASE_STRING_CMD", SCHEMA_STRING_CMD);
-            /* @dqf:L2314 [| interface] */
+            /* @dqf:L2319 [| interface] */
             var subAir = subAirPort.ops;
             var subAtk = subAtkPort.ops;
             var subSus = subSusPort.ops;
@@ -1805,7 +1808,7 @@
           }
           function decodeBaseString(busIn) {
             assertOrbitalPort("dqf.base_string", busIn, "CLEAN_STRING_BUS", SCHEMA_STRING_BUS);
-            /* @dqf:L2421 [| interface] */
+            /* @dqf:L2426 [| interface] */
             var n = busIn.railA.length;
             return { "frameTag": "BASE_STRING_CMD", "freqTenths": ((busIn.freqTenths === undefined) ? 824 : busIn.freqTenths), "nSamples": n, "sampleRate": ((busIn.sampleRate === undefined) ? 48000 : busIn.sampleRate), "pluckNode": ((busIn.pluckNode === undefined) ? 5 : busIn.pluckNode), "dampingSlope": ((busIn.dampingSlope === undefined) ? 1 : busIn.dampingSlope), "attackSamples": ((busIn.attackSamples === undefined) ? 24 : busIn.attackSamples), "attackTau": ((busIn.attackTau === undefined) ? 1680 : busIn.attackTau), "sustainTau": ((busIn.sustainTau === undefined) ? 44000 : busIn.sustainTau), "pickAirGainQ10": ((busIn.pickAirGainQ10 === undefined) ? 320 : busIn.pickAirGainQ10), "cissStrokeDir": ((busIn.cissStrokeDir === undefined) ? 1 : busIn.cissStrokeDir), "gainQ10": ((busIn.gainQ10 === undefined) ? 1024 : busIn.gainQ10), "saltU32": ((busIn.saltU32 === undefined) ? 2654435769 : busIn.saltU32) };
           }
@@ -1886,7 +1889,7 @@
           var SCHEMA_GLOTTIS_CMD = {"freqTenths": {"kind": "int", "min": 400, "max": 14000}, "nSamples": {"kind": "int", "min": 0, "max": 960000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "scoopCents": {"kind": "int", "min": -400, "max": 400}, "tremorDepthCents": {"kind": "int", "min": 0, "max": 80}, "pressedQ10": {"kind": "int", "min": 64, "max": 1536}, "breathGainQ10": {"kind": "int", "min": 0, "max": 1024}, "attackSamples": {"kind": "int", "min": 1, "max": 48000}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}};
           var SCHEMA_GLOTTIS_BUS = {"railA": {"kind": "intVec", "minLen": 0, "maxLen": 960000, "required": true}, "railB": {"kind": "intVec", "minLen": 0, "maxLen": 960000}, "openGateQ10": {"kind": "intVec", "minLen": 0, "maxLen": 960000}, "freqTenths": {"kind": "int", "min": 400, "max": 14000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "scoopCents": {"kind": "int", "min": -400, "max": 400}, "tremorDepthCents": {"kind": "int", "min": 0, "max": 80}, "pressedQ10": {"kind": "int", "min": 64, "max": 1536}, "breathGainQ10": {"kind": "int", "min": 0, "max": 1024}, "attackSamples": {"kind": "int", "min": 1, "max": 48000}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}, "openRatioBps": {"kind": "int", "min": 0, "max": 10000}, "closedRatioBps": {"kind": "int", "min": 0, "max": 10000}, "onsetJumpAbs": {"kind": "int", "min": 0, "max": 8388607}, "peakInt24": {"kind": "int", "min": 0, "max": 8388607}, "nonlinearCount": {"kind": "int", "min": 0, "max": 0}};
           function measurePeakAbs(buf) {
-            /* @dqf:L2587 [= MESH] */
+            /* @dqf:L2592 [= MESH] */
             var n = ((buf && ((typeof (buf.length)) === "number")) ? buf.length : 0);
             var peak = 0;
             for (var i = 0; i < n; i++) {
@@ -1898,7 +1901,7 @@
             return peak;
           }
           function normalizeLinearPairToTarget(railA, railB, targetPeakIn) {
-            /* @dqf:L2601 [% LEVER] */
+            /* @dqf:L2606 [% LEVER] */
             var n = railA.length;
             var peakA = measurePeakAbs(railA);
             var peakB = measurePeakAbs(railB);
@@ -1929,25 +1932,25 @@
             return outPeak;
           }
           function toZ2RailBus(seedBus, optWidthQ10) {
-            /* @dqf:L2634 [= MESH] */
+            /* @dqf:L2639 [= MESH] */
             var w10 = clampIntV3(((optWidthQ10 === undefined) ? 512 : optWidthQ10), 0, ONE_Q10);
             var srcA = ((seedBus && seedBus.railA) ? seedBus.railA : new Int32Array(0));
             var srcB = ((seedBus && seedBus.railB) ? seedBus.railB : new Int32Array(0));
             return { "frameTag": "Z2_RAIL_BUS", "railA": srcA, "railB": srcB, "widthQ10": w10, "fadeInSamples": 0, "fadeOutSamples": 0, "quadOrbit": 0 };
           }
           function hzTenthsToRatioCmd(freqTenthsIn, sampleRateIn) {
-            /* @dqf:L2651 [= MESH] */
+            /* @dqf:L2656 [= MESH] */
             return { "frameTag": "ROTOR_RATIO_CMD", "ratioNum": freqTenthsIn, "ratioDen": (sampleRateIn * 10) };
           }
           function centsOffsetToMultQ14(centsIn) {
-            /* @dqf:L2661 [= MESH] */
+            /* @dqf:L2666 [= MESH] */
             var c = clampIntV3(centsIn, (-600), 600);
             var lin = truncDivV3((c * 9689), ONE_Q10);
             var quad = truncDivV3((lin * lin), (2 * ONE_Q14));
             return clampIntV3(((ONE_Q14 + lin) + quad), 8192, 32768);
           }
           function buildGlottalPitchMultQ14(n, sr, scoopCents, tremorCents, saltU32) {
-            /* @dqf:L2670 [= MESH] */
+            /* @dqf:L2675 [= MESH] */
             var oscOps = oscPort.ops;
             var envOps = envPort.ops;
             var ammann239 = airPort.ops.AMMANN_239;
@@ -1981,7 +1984,7 @@
           }
           function renderBaseGlottis(cmdIn) {
             assertOrbitalPort("dqf.base_glottis", cmdIn, "BASE_GLOTTIS_CMD", SCHEMA_GLOTTIS_CMD);
-            /* @dqf:L2705 [| interface] */
+            /* @dqf:L2710 [| interface] */
             var subAir = subAirPort.ops;
             var subAtk = subAtkPort.ops;
             var subSus = subSusPort.ops;
@@ -2028,7 +2031,7 @@
           }
           function decodeBaseGlottis(busIn) {
             assertOrbitalPort("dqf.base_glottis", busIn, "GLOTTAL_SOURCE_BUS", SCHEMA_GLOTTIS_BUS);
-            /* @dqf:L2828 [| interface] */
+            /* @dqf:L2833 [| interface] */
             var n = busIn.railA.length;
             return { "frameTag": "BASE_GLOTTIS_CMD", "freqTenths": ((busIn.freqTenths === undefined) ? 2200 : busIn.freqTenths), "nSamples": n, "sampleRate": ((busIn.sampleRate === undefined) ? 48000 : busIn.sampleRate), "scoopCents": ((busIn.scoopCents === undefined) ? (-85) : busIn.scoopCents), "tremorDepthCents": ((busIn.tremorDepthCents === undefined) ? 10 : busIn.tremorDepthCents), "pressedQ10": ((busIn.pressedQ10 === undefined) ? 640 : busIn.pressedQ10), "breathGainQ10": ((busIn.breathGainQ10 === undefined) ? 180 : busIn.breathGainQ10), "attackSamples": ((busIn.attackSamples === undefined) ? 720 : busIn.attackSamples), "gainQ10": ((busIn.gainQ10 === undefined) ? 1024 : busIn.gainQ10), "saltU32": ((busIn.saltU32 === undefined) ? 2654435769 : busIn.saltU32) };
           }
@@ -2102,7 +2105,7 @@
           var SCHEMA_MEMBRANE_CMD = {"freqTenths": {"kind": "int", "min": 250, "max": 8000}, "nSamples": {"kind": "int", "min": 0, "max": 960000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "pitchDropRatioQ10": {"kind": "int", "min": 0, "max": 4096}, "pitchDropTau": {"kind": "int", "min": 32, "max": 48000}, "attackTau": {"kind": "int", "min": 64, "max": 120000}, "sustainTau": {"kind": "int", "min": 128, "max": 240000}, "overtoneGainQ10": {"kind": "int", "min": 0, "max": 2048}, "stickGainQ10": {"kind": "int", "min": 0, "max": 2048}, "strikePosQ10": {"kind": "int", "min": 64, "max": 1024}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}};
           var SCHEMA_MEMBRANE_BUS = {"railA": {"kind": "intVec", "minLen": 0, "maxLen": 960000, "required": true}, "railB": {"kind": "intVec", "minLen": 0, "maxLen": 960000}, "freqTenths": {"kind": "int", "min": 250, "max": 8000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "pitchDropRatioQ10": {"kind": "int", "min": 0, "max": 4096}, "pitchDropTau": {"kind": "int", "min": 32, "max": 48000}, "attackTau": {"kind": "int", "min": 64, "max": 120000}, "sustainTau": {"kind": "int", "min": 128, "max": 240000}, "overtoneGainQ10": {"kind": "int", "min": 0, "max": 2048}, "stickGainQ10": {"kind": "int", "min": 0, "max": 2048}, "strikePosQ10": {"kind": "int", "min": 64, "max": 1024}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}, "modeRatios": {"kind": "intVec", "minLen": 4, "maxLen": 4}, "earlyPeriodTenths": {"kind": "int", "min": 0, "max": 960000}, "latePeriodTenths": {"kind": "int", "min": 0, "max": 960000}, "peakInt24": {"kind": "int", "min": 0, "max": 8388607}, "nonlinearCount": {"kind": "int", "min": 0, "max": 0}};
           function measurePeakAbs(buf) {
-            /* @dqf:L2968 [= MESH] */
+            /* @dqf:L2973 [= MESH] */
             var n = ((buf && ((typeof (buf.length)) === "number")) ? buf.length : 0);
             var peak = 0;
             for (var i = 0; i < n; i++) {
@@ -2114,7 +2117,7 @@
             return peak;
           }
           function normalizeLinearPairToTarget(railA, railB, targetPeakIn) {
-            /* @dqf:L2982 [% LEVER] */
+            /* @dqf:L2987 [% LEVER] */
             var n = railA.length;
             var peakA = measurePeakAbs(railA);
             var peakB = measurePeakAbs(railB);
@@ -2145,7 +2148,7 @@
             return outPeak;
           }
           function measureMeanPeriodTenths(buf, startIdxIn, endIdxIn) {
-            /* @dqf:L3015 [= MESH] */
+            /* @dqf:L3020 [= MESH] */
             var n = ((buf && ((typeof (buf.length)) === "number")) ? buf.length : 0);
             var sIdx = clampIntV3(startIdxIn, 1, Math.max(1, (n - 1)));
             var eIdx = clampIntV3(endIdxIn, sIdx, n);
@@ -2167,7 +2170,7 @@
             return cleanZero(truncDivV3(((lastCross - firstCross) * 10), (count - 1)));
           }
           function toZ2RailBus(seedBus, optWidthQ10) {
-            /* @dqf:L3039 [= MESH] */
+            /* @dqf:L3044 [= MESH] */
             var w10 = clampIntV3(((optWidthQ10 === undefined) ? 512 : optWidthQ10), 0, ONE_Q10);
             var srcA = ((seedBus && seedBus.railA) ? seedBus.railA : new Int32Array(0));
             var srcB = ((seedBus && seedBus.railB) ? seedBus.railB : new Int32Array(0));
@@ -2175,7 +2178,7 @@
           }
           function renderBaseMembrane(cmdIn) {
             assertOrbitalPort("dqf.base_membrane", cmdIn, "BASE_MEMBRANE_CMD", SCHEMA_MEMBRANE_CMD);
-            /* @dqf:L3056 [| interface] */
+            /* @dqf:L3061 [| interface] */
             var subAir = subAirPort.ops;
             var subAtk = subAtkPort.ops;
             var subSus = subSusPort.ops;
@@ -2219,7 +2222,7 @@
           }
           function decodeBaseMembrane(busIn) {
             assertOrbitalPort("dqf.base_membrane", busIn, "MEMBRANE_SOURCE_BUS", SCHEMA_MEMBRANE_BUS);
-            /* @dqf:L3158 [| interface] */
+            /* @dqf:L3163 [| interface] */
             var n = busIn.railA.length;
             return { "frameTag": "BASE_MEMBRANE_CMD", "freqTenths": ((busIn.freqTenths === undefined) ? 650 : busIn.freqTenths), "nSamples": n, "sampleRate": ((busIn.sampleRate === undefined) ? 48000 : busIn.sampleRate), "pitchDropRatioQ10": ((busIn.pitchDropRatioQ10 === undefined) ? 1400 : busIn.pitchDropRatioQ10), "pitchDropTau": ((busIn.pitchDropTau === undefined) ? 780 : busIn.pitchDropTau), "attackTau": ((busIn.attackTau === undefined) ? 1100 : busIn.attackTau), "sustainTau": ((busIn.sustainTau === undefined) ? 6800 : busIn.sustainTau), "overtoneGainQ10": ((busIn.overtoneGainQ10 === undefined) ? 420 : busIn.overtoneGainQ10), "stickGainQ10": ((busIn.stickGainQ10 === undefined) ? 480 : busIn.stickGainQ10), "strikePosQ10": ((busIn.strikePosQ10 === undefined) ? 480 : busIn.strikePosQ10), "gainQ10": ((busIn.gainQ10 === undefined) ? 1024 : busIn.gainQ10), "saltU32": ((busIn.saltU32 === undefined) ? 2654435769 : busIn.saltU32) };
           }
@@ -2291,7 +2294,7 @@
           var SCHEMA_PLATE_CMD = {"freqTenths": {"kind": "int", "min": 1200, "max": 18000}, "nSamples": {"kind": "int", "min": 0, "max": 960000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "sizeQ10": {"kind": "int", "min": 512, "max": 1536}, "decayQ14": {"kind": "int", "min": 8192, "max": 16376}, "stiffnessQ10": {"kind": "int", "min": 0, "max": 652}, "bellGainQ10": {"kind": "int", "min": 0, "max": 1536}, "stickGainQ10": {"kind": "int", "min": 0, "max": 2048}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}};
           var SCHEMA_PLATE_BUS = {"railA": {"kind": "intVec", "minLen": 0, "maxLen": 960000, "required": true}, "railB": {"kind": "intVec", "minLen": 0, "maxLen": 960000}, "freqTenths": {"kind": "int", "min": 1200, "max": 18000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "sizeQ10": {"kind": "int", "min": 512, "max": 1536}, "decayQ14": {"kind": "int", "min": 8192, "max": 16376}, "stiffnessQ10": {"kind": "int", "min": 0, "max": 652}, "bellGainQ10": {"kind": "int", "min": 0, "max": 1536}, "stickGainQ10": {"kind": "int", "min": 0, "max": 2048}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}, "cavityDelays4": {"kind": "intVec", "minLen": 4, "maxLen": 4}, "maxLagCorrPermil": {"kind": "int", "min": 0, "max": 1000}, "tailMaxAbs": {"kind": "int", "min": 0, "max": 8388607}, "peakInt24": {"kind": "int", "min": 0, "max": 8388607}, "nonlinearCount": {"kind": "int", "min": 0, "max": 0}};
           function measurePeakAbs(buf) {
-            /* @dqf:L3294 [= MESH] */
+            /* @dqf:L3299 [= MESH] */
             var n = ((buf && ((typeof (buf.length)) === "number")) ? buf.length : 0);
             var peak = 0;
             for (var i = 0; i < n; i++) {
@@ -2303,7 +2306,7 @@
             return peak;
           }
           function normalizeLinearPairToTarget(railA, railB, targetPeakIn) {
-            /* @dqf:L3308 [% LEVER] */
+            /* @dqf:L3313 [% LEVER] */
             var n = railA.length;
             var peakA = measurePeakAbs(railA);
             var peakB = measurePeakAbs(railB);
@@ -2334,14 +2337,14 @@
             return outPeak;
           }
           function toZ2RailBus(seedBus, optWidthQ10) {
-            /* @dqf:L3341 [= MESH] */
+            /* @dqf:L3346 [= MESH] */
             var w10 = clampIntV3(((optWidthQ10 === undefined) ? 512 : optWidthQ10), 0, ONE_Q10);
             var srcA = ((seedBus && seedBus.railA) ? seedBus.railA : new Int32Array(0));
             var srcB = ((seedBus && seedBus.railB) ? seedBus.railB : new Int32Array(0));
             return { "frameTag": "Z2_RAIL_BUS", "railA": srcA, "railB": srcB, "widthQ10": w10, "fadeInSamples": 0, "fadeOutSamples": 0, "quadOrbit": 0 };
           }
           function measureMaxWhistleAutocorrPermil(buf, startIdxIn, endIdxIn) {
-            /* @dqf:L3358 [= MESH] */
+            /* @dqf:L3363 [= MESH] */
             var n = buf.length;
             var sIdx = clampIntV3(startIdxIn, 0, Math.max(0, (n - 1)));
             var eIdx = clampIntV3(endIdxIn, sIdx, n);
@@ -2375,7 +2378,7 @@
           }
           function renderBasePlate(cmdIn) {
             assertOrbitalPort("dqf.base_plate", cmdIn, "BASE_PLATE_CMD", SCHEMA_PLATE_CMD);
-            /* @dqf:L3393 [| interface] */
+            /* @dqf:L3398 [| interface] */
             var subAir = subAirPort.ops;
             var subAtk = subAtkPort.ops;
             var subSus = subSusPort.ops;
@@ -2494,7 +2497,7 @@
           }
           function decodeBasePlate(busIn) {
             assertOrbitalPort("dqf.base_plate", busIn, "PLATE_SOURCE_BUS", SCHEMA_PLATE_BUS);
-            /* @dqf:L3625 [| interface] */
+            /* @dqf:L3630 [| interface] */
             var n = busIn.railA.length;
             return { "frameTag": "BASE_PLATE_CMD", "freqTenths": ((busIn.freqTenths === undefined) ? 4320 : busIn.freqTenths), "nSamples": n, "sampleRate": ((busIn.sampleRate === undefined) ? 48000 : busIn.sampleRate), "sizeQ10": ((busIn.sizeQ10 === undefined) ? 1024 : busIn.sizeQ10), "decayQ14": ((busIn.decayQ14 === undefined) ? 16260 : busIn.decayQ14), "stiffnessQ10": ((busIn.stiffnessQ10 === undefined) ? 596 : busIn.stiffnessQ10), "bellGainQ10": ((busIn.bellGainQ10 === undefined) ? 460 : busIn.bellGainQ10), "stickGainQ10": ((busIn.stickGainQ10 === undefined) ? 760 : busIn.stickGainQ10), "gainQ10": ((busIn.gainQ10 === undefined) ? 1024 : busIn.gainQ10), "saltU32": ((busIn.saltU32 === undefined) ? 2654435769 : busIn.saltU32) };
           }
