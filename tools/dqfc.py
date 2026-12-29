@@ -181,6 +181,11 @@ VALID_ROSETTA_CLAUSES: Dict[str, str] = {
     "S37.Syracuse_Preimage": "S37",
     "S38.Bennett_S20": "S38",
     "S38.Zone2_Tumble": "S38",
+    "S40.Bennett_11": "S40",
+    "S41.ParabolicWeyl": "S41",
+    "S42.Solinas5Term": "S42",
+    "S43.Track120_Cone": "S43",
+    "S44.Householder4_0Bit": "S44",
 }
 
 HEX_RGBA8_RE = re.compile(r"^#[0-9A-Fa-f]{8}$")
@@ -5191,6 +5196,36 @@ def emit_rosetta_clause_js(clause: str, symbols: Dict[str, Any]) -> List[str]:
         return [
             "    var ROSETTA_S26_COMB40 = [3374, 1394];",
             "    var ROSETTA_S26_COMB120 = [2892, 1201];",
+        ]
+    if clause == "S40.Bennett_11":
+        return [
+            "    function rosettaBennett11FwdInto(dcPrevA, dcPrevB, ampIn, out2) {",
+            "      out2[0] = cleanZero(2 * dcPrevA - 2 * dcPrevB - ampIn);",
+            "      out2[1] = cleanZero(2 * dcPrevB - dcPrevA + ampIn);",
+            "      return out2;",
+            "    }",
+            "    function rosettaBennett11RevInto(na, nb, ampIn, out2) {",
+            "      out2[0] = cleanZero(na + nb);",
+            "      out2[1] = cleanZero(floorShr1(na + 2 * nb - ampIn));",
+            "      return out2;",
+            "    }",
+        ]
+    if clause == "S41.ParabolicWeyl":
+        return [
+            "    var ROSETTA_S41_STEP_V = 409;",
+            "    var ROSETTA_S41_PERIOD_2D = 1136684;",
+        ]
+    if clause == "S44.Householder4_0Bit":
+        return [
+            "    function rosettaHouseholder4InvInto(d4, tickIdx, out4) {",
+            "      var s4 = d4[0] + d4[1] + d4[2] + d4[3];",
+            "      var t3 = tickIdx & 3;",
+            "      out4[0] = cleanZero(floorShr1(s4 + (((t3 + 0) & 3) < 2 ? 1 : 0)) - d4[0]);",
+            "      out4[1] = cleanZero(floorShr1(s4 + (((t3 + 1) & 3) < 2 ? 1 : 0)) - d4[1]);",
+            "      out4[2] = cleanZero(floorShr1(s4 + (((t3 + 2) & 3) < 2 ? 1 : 0)) - d4[2]);",
+            "      out4[3] = cleanZero(floorShr1(s4 + (((t3 + 3) & 3) < 2 ? 1 : 0)) - d4[3]);",
+            "      return out4;",
+            "    }",
         ]
     return [f"    /* Rosetta clause bound: {clause} */"]
 

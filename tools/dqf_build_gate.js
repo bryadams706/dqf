@@ -433,24 +433,24 @@ function runGate1ConstantAndLutParity(jsFiles, onlyTok) {
   }
   const rosettaNorm = fs.readFileSync(rosettaPath, "utf8").replace(/\r\n/g, "\n");
   const rosettaSha = crypto.createHash("sha256").update(rosettaNorm, "utf8").digest("hex");
-  const ROSETTA_V6_2_SHA256 = "6909bb5bcd0457e3fbcfdabe07aa7305272bb6f3980dc4dc6af608807cf34dee";
-  const rosettaHeaderPrefix = "[_dqf " + String(6) + "." + String(2) + " ::";
-  if (rosettaNorm.indexOf(rosettaHeaderPrefix) === 0 && rosettaSha !== ROSETTA_V6_2_SHA256) {
+  const ROSETTA_V6_3_SHA256 = "8b2742101416d5e438f344b2f104af4e3ff6458be51ed860bc3a42524d9efc44";
+  const rosettaHeaderPrefix = "[_dqf " + String(6) + "." + String(3) + " ::";
+  if (rosettaNorm.indexOf(rosettaHeaderPrefix) === 0 && rosettaSha !== ROSETTA_V6_3_SHA256) {
     failGate(
       1,
       "Accidental modification detected in canonical docs/DQF - Rosetta.txt (SHA256 " +
-      rosettaSha.slice(0, 12) + " !== " + ROSETTA_V6_2_SHA256.slice(0, 12) +
+      rosettaSha.slice(0, 12) + " !== " + ROSETTA_V6_3_SHA256.slice(0, 12) +
       "). Revert unintentional edits or bump the [_dqf X_Y ::] specification header."
     );
   }
 
-  // Gate 1R: Rosetta.txt 48-Section Structural Completeness & ZLQ-12 3-Hop Bus Grammar Audit
+  // Gate 1R: Rosetta.txt 53-Section Structural Completeness & ZLQ-12 3-Hop Bus Grammar Audit
   const rosettaSpec = parseCanonicalRosettaSpec(rosettaNorm);
   const requiredRosettaTags = [
     "L01", "L02", "L03", "L04", "L05", "L06", "L07", "L08", "L09", "L10", "L11", "L12",
     "KERNEL", "L04_EXT_PROTH_Z2", "L10_EXT_QUAD4", "L12_EXT_4BAND"
   ];
-  for (let sNum = 8; sNum <= 39; sNum++) {
+  for (let sNum = 8; sNum <= 44; sNum++) {
     requiredRosettaTags.push("S" + (sNum < 10 ? "0" + String(sNum) : String(sNum)));
   }
   for (let rti = 0; rti < requiredRosettaTags.length; rti++) {

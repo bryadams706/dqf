@@ -300,14 +300,11 @@ Every time a runtime bug, DSP artifact, layout wrap, or verification fault occur
   1. **Amplitude-Coupled von Kármán Chladni Dispersion & True `2.25 s` B20 Sustain (`src/dqf/rosetta_seeds.cart.dqf`, `src/dqf/rosetta_synth.cart.dqf`, `apps/studio_v4/controller.js`):** Enforce `defSusTau >= 64000` (`72000` datum, `108000` samples = `2.25 s` on Tab 3 Mode B) in `orbital_wave_transducer_gate`, couple wave-turbulence modulation depth `turbDyn14` proportionally to instantaneous plate amplitude (`sus14` + `susSq14 * washBloom14`) with `1/f^2` `> 7.4 kHz` air-sheen roll-off and `< 1.0 ms` wood-tip contact (`0` sustained PRNG hiss), drive `RS1` `seedKind == 3` from the identical `[614:169 .. 8153:416]` (`1.45..8.20 kHz`) Coupled-Orbit B20 Chladni cascade (`< 750 Hz` energy `< 450 bps` locked in `rs1_rosetta_proofs`), and bypass guitar EL34/4x12 coloration on `FS1` percussive families `{5, 6}` in `RA1.renderRung1PhraseInt24` (`0-LSB` Golden Guitar Baselines preserved); and
   2. **Multimodal Audio Listening + Reverse-Peel / 3-Tier Lyapunov Null Verification (`tools/peel_wav_reverse.py`):** Always audit synthesized voice changes both numerically (`snareBodyWarn == 0`, `subFoldoverWarn == 0`, `--null-cascade` 53-bit-safe `>> 7` `2*<R,P> > <P,P>` Lyapunov strict-descent rotor peel + `P0` Haar + `L02` `#@(0, 0)` `maxStereoNullErrorLsb == 0` inverse proof) and by direct `.wav` audio listening before shipping.
 
-
-
-
-
-
-
-
-
-
-
+## CLASS-50: Parallel Bandpass Fundamental Cancellation (Kazoo Buzz) vs. Truncated 4-Pole `48 kHz` Missing Lip-Baffle Radiation (Muffled Front Vowels) (`2026-12-29`)
+- **Symptom:** Two complementary acoustic failure modes surfaced when synthesizing human vowels (`dqf.base_glottis -> dqf.vocal_tract_l2`):
+  1. **Parallel Bandpass Kazoo Buzz (`earlyHfBps >= 1350`):** Routing glottal flow solely through parallel bandpass SVFs (`st4[0]` with `0` DC gain and inverted `-p2`) attenuated the `110..330 Hz` chest fundamental below `F1` (`530..730 Hz` on `/a/, /e/, /ae/`) while hard-switching `H4..H10` glottal-return buzz and `derivBoost = 36` produced a nasal electronic reed/kazoo timbre; and
+  2. **Truncated 4-Pole `48 kHz` Front-Vowel Muffling (`earlyHfBps == lateHfBps == 295` on `OO -> EE`):** Replacing the bandpass bank with a bare 4-pole `lp1 -> lp2 -> lp3 -> lp4` volume-velocity cascade at `48 kHz` without spherical-baffle lip radiation (`1 - z^-1`) or Fant higher-pole (`F5..Finf`) palatal skirt restoration left `/i/` (`EE`, `F1 = 270 Hz, F2 = 2290 Hz`) attenuated by `-40 dB` at `F2/F3`, collapsing `OO -> EE` into an undifferentiated `220 Hz` hum (`295 bps`).
+- **Permanent Guard:**
+  1. **Fant All-Pole Tube + Sample-Rate-Scaled Lip-Baffle Radiation + Higher-Pole Palatal Skirt (`src/dqf/rosetta_bodies.cart.dqf`):** Couple the smooth non-negative LF glottal pulse (`bellWin10`-windowed `H4..H10` return, `1/16`-cent pitch glide, delayed vibrato bloom in `dqf.base_glottis`) into the 4-formant Q14 all-pole lowpass tube (`stepAllPoleTubeQ14Into` with 53-bit-safe Euclidean remainder `CLEAN_ZERO(accBp - dBp * ONE_Q14)` and `openGateQ10` tracheal `F1` damping widening), radiate lip volume velocity through sample-rate-scaled spherical-baffle pressure (`TRUNC_DIV(lp4 * 420, 1024) + (lp4 - prevLp4) * lipRadScale`), and restore truncated `F5..Finf` palatal gain via `radGlotA`-driven `F2/F3` higher-pole coupling; and
+  2. **Dual Acoustic-Bound Breaker Gate (`vocal_tract_l2_gate`):** Assert both `340 < diph.earlyHfBps < 900` (forbidding `> 1200 bps` bandpass kazoo fundamental stripping) and `diph.lateHfBps >= diph.earlyHfBps + 180` on `OO -> EE` (forbidding missing lip-radiation front-vowel collapse) inside `dqf.vocal_tract_l2.verify()`.
 

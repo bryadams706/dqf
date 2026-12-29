@@ -1646,17 +1646,20 @@ CARTRIDGE dqf.sub_periodic_attack (
           LET sinQ10 = FLOOR_DIV_POW2(regG[4], ONE_Q14);
           LET cosQ10 = FLOOR_DIV_POW2(regG[5], ONE_Q14);
           LET cliff24 = 0;
-          IF (cosQ10 > GLOTTAL_CLOSED_COS_Q10 && sinQ10 > 0) {
-            LET u10 = TRUNC_DIV((cosQ10 - GLOTTAL_CLOSED_COS_Q10) * ONE_Q10, GLOTTAL_OPEN_SPAN_Q10);
-            LET snapQ10 = -TRUNC_DIV(u10 * sinQ10 * pressedQ10, ONE_Q10 * 512);
-            SET cliff24 = TRUNC_DIV(snapQ10 * 2400 * gainQ10, ONE_Q10);
-          }
           LET chebA = 0;
           LET chebB = 0;
-          IF (maxHG >= 4 && cosQ10 > GLOTTAL_CLOSED_COS_Q10) {
-            CALL oscOps.evalChebyshevHarmonicsQ20Into(regG, wGlot, maxHG, pair2);
-            SET chebA = TRUNC_DIV(pair2[0] * gainQ10 * 2, ONE_Q10);
-            SET chebB = TRUNC_DIV(pair2[1] * gainQ10 * 2, ONE_Q10);
+          IF (cosQ10 > GLOTTAL_CLOSED_COS_Q10) {
+            LET u10 = CLAMP_INT(TRUNC_DIV((cosQ10 - GLOTTAL_CLOSED_COS_Q10) * ONE_Q10, GLOTTAL_OPEN_SPAN_Q10), 0, ONE_Q10);
+            LET bellWin10 = TRUNC_DIV(u10 * (ONE_Q10 - u10), 256);
+            IF (sinQ10 > 0) {
+              LET snapQ10 = -TRUNC_DIV(TRUNC_DIV(u10 * sinQ10, ONE_Q10) * pressedQ10, 512);
+              SET cliff24 = TRUNC_DIV(snapQ10 * 1800 * gainQ10, ONE_Q10);
+            }
+            IF (maxHG >= 4 && bellWin10 > 0) {
+              CALL oscOps.evalChebyshevHarmonicsQ20Into(regG, wGlot, maxHG, pair2);
+              SET chebA = TRUNC_DIV(TRUNC_DIV(pair2[0] * bellWin10, ONE_Q10) * gainQ10, ONE_Q10);
+              SET chebB = TRUNC_DIV(TRUNC_DIV(pair2[1] * bellWin10, ONE_Q10) * gainQ10, ONE_Q10);
+            }
           }
           SET railA[ig] = CLEAN_ZERO(cliff24 + chebA);
           SET railB[ig] = CLEAN_ZERO(chebB - TRUNC_DIV(cliff24, 2));
@@ -2015,8 +2018,8 @@ CARTRIDGE dqf.sub_periodic_sustain (
           IF (cosQ10 > GLOTTAL_CLOSED_COS_Q10) {
             LET u10 = CLAMP_INT(TRUNC_DIV((cosQ10 - GLOTTAL_CLOSED_COS_Q10) * ONE_Q10, GLOTTAL_OPEN_SPAN_Q10), 0, ONE_Q10);
             LET dome20 = TRUNC_DIV(u10 * u10 * (3072 - 2 * u10), ONE_Q10);
-            LET skew20 = TRUNC_DIV(u10 * sinQ10 * 4142, 10000);
-            SET flow20 = CLAMP_INT(dome20 - skew20, 0, ONE_Q20 + 262144);
+            LET asym10 = ONE_Q10 + TRUNC_DIV(sinQ10 * 424, ONE_Q10);
+            SET flow20 = CLAMP_INT(TRUNC_DIV(dome20 * asym10, ONE_Q10), 0, ONE_Q20 * 2);
             SET gateQ10 = sinQ10 <= 256 ? u10 : TRUNC_DIV(u10 * (ONE_Q10 - sinQ10), ONE_Q10);
             SET gateQ10 = CLAMP_INT(gateQ10, 0, ONE_Q10);
           }
@@ -2027,9 +2030,9 @@ CARTRIDGE dqf.sub_periodic_sustain (
           SET prevFlow20 = flow20;
           SET dcAcc20 = dcAcc20 + TRUNC_DIV(flow20 - dcAcc20, 256);
           LET chestZeroDc20 = flow20 - dcAcc20;
-          LET derivBoost = CLAMP_INT(TRUNC_DIV(sr * 10, MAX_INT(400, fT)), 6, 36);
-          LET voice24 = TRUNC_DIV(((chestZeroDc20 * 2) + (deriv20 * derivBoost)) * gainQ10, ONE_Q10);
-          LET quad24 = TRUNC_DIV(((chestZeroDc20 * 2) - (deriv20 * derivBoost)) * gainQ10, ONE_Q10 * 2);
+          LET derivBoost = CLAMP_INT(TRUNC_DIV(sr * 3, MAX_INT(400, fT)), 5, 14);
+          LET voice24 = TRUNC_DIV(((chestZeroDc20 * 3) + (deriv20 * derivBoost)) * gainQ10, ONE_Q10);
+          LET quad24 = TRUNC_DIV(((chestZeroDc20 * 2) - (deriv20 * TRUNC_DIV(derivBoost, 2))) * gainQ10, ONE_Q10 * 3);
           SET railA[ig] = CLEAN_ZERO(voice24);
           SET railB[ig] = CLEAN_ZERO(quad24);
         }
@@ -2749,7 +2752,7 @@ CARTRIDGE dqf.base_glottis (
     freqTenths: 2200,
     nSamples: 4096,
     sampleRate: 48000,
-    scoopCents: -85,
+    scoopCents: -28,
     tremorDepthCents: 10,
     pressedQ10: 640,
     breathGainQ10: 180,
@@ -2870,12 +2873,18 @@ CARTRIDGE dqf.base_glottis (
     }
   }
 
-  > gradient centsOffsetToMultQ14 (params: ["centsIn"], role: "diverge_view") {
+  > gradient cents16ToMultQ14 (params: ["cents16In"], role: "diverge_view", export: false) {
     = MESH {
-      LET c = CLAMP_INT(centsIn, -600, 600);
-      LET lin = TRUNC_DIV(c * 9689, ONE_Q10);
+      LET c16 = CLAMP_INT(cents16In, -9600, 9600);
+      LET lin = TRUNC_DIV(c16 * 9689, ONE_Q14);
       LET quad = TRUNC_DIV(lin * lin, 2 * ONE_Q14);
       RETURN CLAMP_INT(ONE_Q14 + lin + quad, 8192, 32768);
+    }
+  }
+
+  > gradient centsOffsetToMultQ14 (params: ["centsIn"], role: "diverge_view") {
+    = MESH {
+      RETURN cents16ToMultQ14(CLAMP_INT(centsIn, -600, 600) * 16);
     }
   }
 
@@ -2886,29 +2895,34 @@ CARTRIDGE dqf.base_glottis (
       LET ammann239 = airPort.ops.AMMANN_239;
       LET out = NEW_I32(n);
       LET tremReg = oscOps.createRotorReg(hzTenthsToRatioCmd(52, sr));
-      LET blockSpan = MAX_INT(32, TRUNC_DIV(sr, 150));
-      LET scoopCur = scoopCents * 16;
-      LET scoopNext = envOps.stepS19Relax(scoopCur, 0);
+      LET blockSpan = MAX_INT(64, TRUNC_DIV(sr, 120));
+      LET scoopCur16 = scoopCents * 16;
+      LET scoopNext16 = envOps.stepS19Relax(scoopCur16, 0);
+      LET jitCur16 = 0;
+      LET jitNext16 = 0;
       LET blockPos = 0;
       LET wordCursor = TO_U32(saltU32) % 239;
-      LET jitterAcc = 0;
+      LET vibDelay = TRUNC_DIV(sr, 5);
+      LET vibRamp = MAX_INT(1, TRUNC_DIV(sr, 4));
       FOR i IN 0..<n {
         CALL oscOps.stepRotorFwdInto(tremReg);
         IF (blockPos >= blockSpan) {
           SET blockPos = 0;
-          SET scoopCur = scoopNext;
-          SET scoopNext = envOps.stepS19Relax(scoopCur, 0);
+          SET scoopCur16 = scoopNext16;
+          SET scoopNext16 = envOps.stepS19Relax(scoopCur16, 0);
           SET wordCursor = (wordCursor + 1) % 239;
-          LET targetJit = ammann239[wordCursor] == 1 ? 3 : -3;
-          SET jitterAcc = TRUNC_DIV(jitterAcc * 3 + targetJit, 4);
+          LET targetJit16 = ammann239[wordCursor] == 1 ? 28 : -28;
+          SET jitCur16 = jitNext16;
+          SET jitNext16 = TRUNC_DIV(jitNext16 * 3 + targetJit16, 4);
         }
-        LET interpScoop16 = scoopCur + TRUNC_DIV((scoopNext - scoopCur) * blockPos, blockSpan);
+        LET interpScoop16 = scoopCur16 + TRUNC_DIV((scoopNext16 - scoopCur16) * blockPos, blockSpan);
+        LET interpJit16 = jitCur16 + TRUNC_DIV((jitNext16 - jitCur16) * blockPos, blockSpan);
         SET blockPos += 1;
-        LET scoopNow = TRUNC_DIV(interpScoop16, 16);
-        LET tremFadeQ10 = CLAMP_INT(TRUNC_DIV(i * ONE_Q10, MAX_INT(1, TRUNC_DIV(sr, 11))), 0, ONE_Q10);
+        LET tremAge = MAX_INT(0, i - vibDelay);
+        LET tremFadeQ10 = CLAMP_INT(TRUNC_DIV(tremAge * ONE_Q10, vibRamp), 0, ONE_Q10);
         LET tremSinQ10 = FLOOR_DIV_POW2(tremReg[4], ONE_Q14);
-        LET tremNow = TRUNC_DIV(tremSinQ10 * tremorCents * tremFadeQ10, ONE_Q10 * ONE_Q10);
-        SET out[i] = centsOffsetToMultQ14(scoopNow + tremNow + jitterAcc);
+        LET trem16 = TRUNC_DIV(tremSinQ10 * (tremorCents * 16) * tremFadeQ10, ONE_Q10 * ONE_Q10);
+        SET out[i] = cents16ToMultQ14(interpScoop16 + trem16 + interpJit16);
       }
       RETURN out;
     }
@@ -2923,7 +2937,7 @@ CARTRIDGE dqf.base_glottis (
       LET sr = cmdIn.sampleRate == undefined ? 48000 : cmdIn.sampleRate;
       LET fT = cmdIn.freqTenths == undefined ? 2200 : cmdIn.freqTenths;
       LET n = cmdIn.nSamples == undefined ? 4096 : cmdIn.nSamples;
-      LET scoopCents = cmdIn.scoopCents == undefined ? -85 : CLEAN_ZERO(cmdIn.scoopCents);
+      LET scoopCents = cmdIn.scoopCents == undefined ? -28 : CLEAN_ZERO(cmdIn.scoopCents);
       LET tremorCents = cmdIn.tremorDepthCents == undefined ? 10 : cmdIn.tremorDepthCents;
       LET pressedQ10 = cmdIn.pressedQ10 == undefined ? 640 : cmdIn.pressedQ10;
       LET breathGainQ10 = cmdIn.breathGainQ10 == undefined ? 180 : cmdIn.breathGainQ10;
@@ -3045,7 +3059,7 @@ CARTRIDGE dqf.base_glottis (
         freqTenths: busIn.freqTenths == undefined ? 2200 : busIn.freqTenths,
         nSamples: n,
         sampleRate: busIn.sampleRate == undefined ? 48000 : busIn.sampleRate,
-        scoopCents: busIn.scoopCents == undefined ? -85 : busIn.scoopCents,
+        scoopCents: busIn.scoopCents == undefined ? -28 : busIn.scoopCents,
         tremorDepthCents: busIn.tremorDepthCents == undefined ? 10 : busIn.tremorDepthCents,
         pressedQ10: busIn.pressedQ10 == undefined ? 640 : busIn.pressedQ10,
         breathGainQ10: busIn.breathGainQ10 == undefined ? 180 : busIn.breathGainQ10,
@@ -3934,5 +3948,5 @@ CARTRIDGE dqf.base_plate (
       ASSERT (blockedStiff);
     }
   }
-  SEAL LEN:162610 | BLK:256 | CRC16:0x3631 | F257:243 | F65537:42178 | ECC62:2GeDuS89d0uy7g12T1GPPEAKDNSCxQCbE5ri4gQEHC4sE1IaBm86JO399BiCF4B9Zb11g7OPCZqFQu6aN7xt26m2iG63FDIdBaWBzKEVK9o83567vs7d4A3iE0TFcz81k6F5Gig24zF3h2cU9XZ5FEA6o4ug3Kz2xf1Q7B2tGWJ8zs8Aq9hh884GQ00fPFCA1056RI2Kq01W4KhCQhEio7EpGsu2kn3vTF3j62eExs5AY8AZ6bpDVPGMm9g84836I87wE51C3cy2SV4Fm0Bu1IWBhh7HjCrHCEkFo4Cl31IVFO46ywAtQFlN2Kv9k89ba2olEh57RTEcSGUiGVdFRO4TP5E47V67FH7Dx8gS9VgAy74tQ9zQF0O6XWFDs1d4Fk51yx07k32CBhH8ZhGgJ0Nm1UZ5vo3tN4HQG7g7EH5TL1598hu7CiAYN7LSBV75cf0ot2ULEbpCXqDH63FN0eC9Za6z72T08WP56b4n67za3wz1VCBK4DPL68v7Iu3yH0E2CHT7q576E0RAEJ65gK5xUG8FGN5Fui5E3FK4CP9GLS5JaCgW89a3m7GxKBZgBTzCWxEZz16Q9pFCQqGLR5a00KTEFq96E22HEwX1MD6Uf8iUFIZ7492Xn4M8Aa07iUEtGCuiF9AAgHFwK8iA5JMG7U8qECmQ46r9iDCo86ll1u81hx3yXFMLG6V9rXAzC5GdEsx6OX5Y4DvE0Z624h7j38CxC7GFGvDyjGYZFnnG2u65E4Yr89u2OB4mQ0jB2Uw8U22L9AmS7BD6GJ74M60i7Ya97A5HzBL1FkgH1V0f19E87KZ5F0AzbElL5Bt1X8AaXEpM9NtAiHEOwBeB7MLAQc9RrCdUGrOBcnBAoDz1EL26c03lF0Wd6gzEGx9758827X37F75975jI7yj1XABeC9zKE7C6Sc3PJ8C7E3OCuF31U8RT3PsEOGD0s5NhBTP5yXFuhBry1PD6ihC3LAbk3Ep4MwDJCFN0GZ419d8aZ0f51NpApd805Eeh2Dd36I3gvB1D4G93HQ1fY9lV98m9Ad4ff79c8QSFqm2t25xOA3251S8H8BwFGDACMcE5SBfkAwhDJY0mEEf280t0OX7CkF660Qn4CSGLR3ei0RpEOJCBU6Vx9As73Q3Eu7Bd3MK680AmDGzRF88Emm4BJ5UU8331RPEu7GmsG272F25GIFnt1Jc37f8Rk6j7C8621yDUF6uLAvo0odD1SBHb2gU5792WK0Pv0vx2NK3NiEpLAjSC0P8uC4Pj4B8ACE7XZFgyH1F2j068TFUJ1gy3z8DkZ0MG7oR1evCYH0ll6711PKBjaCq77glG4lE1FGJRFBB9bkC930Ol8IN4j47Mt1LF9rg68WB2qAWB6Iy7Ry71K95KB0qAdEBFuGEcEZ0GrkFHXFsS6WuBB35Uh0MD0Yf8Fy6ddDKR08KA2JDWd4nX06QBKHDsj4Nb0Cr5RzBd7BW29DDBThBCBDuu0Ko0qF8PB1W9CYE0KAAqr9Bs0aDD0pGdm0S790h1EtD1K1gvDDrDzz6L38wGDsq5Sp3IvErc2Vh1We6OdCI0Auw1w03POCThF6U8D43sbAOe01yFAK8ZT5VN2FV2Lh6sOFVx0aZCwnFgh18LC3zE7L7bIDuv3P15usAYLFLW1YH5lYDy5CduGCCD0kBKz36568W4LWCjJGy87ir8Tq2L91yD3J0F9P6OV49ZG9E9nc5w01FD60yBIu7rNBtx5GSG4hELGH0fGFI1X466s3RfAqm2r9Fmi2YGC1o2XIAR3AZrC5v42M6K1CtNGZXBUhDRO93c0Dq4mT8wu9Y4FgHEjq2Fa3wDDYi93aCJ78KiEze2ZA5IkDCq0COFGuCaK5Pv3ZI5pDBMY3GE6LfFMgFLQ0jl2wF7gqEa70Is
+  SEAL LEN:163273 | BLK:256 | CRC16:0x945E | F257:245 | F65537:16957 | ECC62:2GeDuS89d0uy7g12T1GPPEAKDNSCxQCbE5ri4gQEHC4sE1IaBm86JO399BiCF4B9Zb11g7OPCZqFQu6aN7xt26m2iG63FDIdBaWBzKEVK9o83567vs7d4A3iE0TFcz81k6F5Gig24zF3h2cU9XZ5FEA6o4ug3Kz2xf1Q7B2tGWJ8zs8Aq9hh884GQ00fPFCA1056RI2Kq01W4KhCQhEio7EpGsu2kn3vTF3j62eExs5AY8AZ6bpDVPGMm9g84836I87wE51C3cy2SV4Fm0Bu1IWBhh7HjCrHCEkFo4Cl31IVFO46ywAtQFlN2Kv9k89ba2olEh57RTEcSGUiGVdFRO4TP5E47V67FH7Dx8gS9VgAy74tQ9zQF0O6XWFDs1d4Fk51yx07k32CBhH8ZhGgJ0Nm1UZ5vo3tN4HQG7g7EH5TL1598hu7CiAYN7LSBV75cf0ot2ULEbpCXqDH63FN0eC9Za6z72T08WP56b4n67za3wz1VCBK4DPL68v7Iu3yH0E2CHT7q576E0RAEJ65gK5xUG8FGN5Fui5E3FK4CP9GLS5JaCgW89a3m7GxKBZgBTzCWxEZz16Q9pFCQqGLR5a00KTEFq96E22HEwX1MD6Uf8iUFIZ7492Xn4M8Aa07iUEtGCuiF9AAgHFwK8iA5JMG7U8qECmQ46r9iDCo86ll1u81hx3yXFMLG6V9rXAzC5GdEsx6OX5Y4DvE0Z624h7j38CxC7GFGvDyjGYZFnnG2u65E4Yr89u2OB4mQ0jB2Uw8U22L9AmS7BD6GJ74M60i7Ya97A5HzBL1FkgH1V0f19E87KZ5F0AzbElL5Bt1X8AaXEpM9NtBtr74v7Vd3V62WGFJkCdV8G30cfD6wGae0j39Iz2odFXU00xDueEcCCWK14P6zxEpsBE2AmwB8CBnJ8SvBzt8gRGYZ0443PEB0qCHy7eU6Ze6x5FvYE78D4z5CB5Zg6xSFUd69qEOvGi6F368R72Je34F6VI90nAz6F4YEVk0xC6Av6OD1LICJ9CgGBVeEjm0T5EcNAi22LJ0jMFzX95n2g8Egd1AK2g4DzK5La13MEA2FMi2iBBQWGzs7gL2slG7Q0lgB5G4GO0TEAwNFqA4Q801F9gG97t0G5FSGDSF7bjH2MBqeGSm1zCAOf14m4XzEjk0T1Gu9Aeu0F07vV04zBEK8Ld4Rs3TO0tF15d8MWF195XxGQpDcw7qA1yG2UXCXy89zCzh8Wy4xEDZm54o1GgGvg8hD4L36CK2st7jPEvvAgmEyiBds9zF0GFG63GwtDXs7qiEtR7uJFWCDqg59i49i2wJB926km8jg5fXGkmA62970EWIGF35aj3Ry3I9DN92Ni47pF3837l30nAms6LT9vT5ip8KpEud9LxFOL08v20eDzY7KV2s58cI4FXA687771CZ26PFhTGKr2Go7RQ3Nc3FB64FGHZBDG0wC6Jm87K62GG3nEdP9r2GfK3R57hR27bCqW7fv83R6Pg8NH0ke1pEDZ79Ka6Jb7fy7aG2O0AhU1KP3i3EiHGKA5Ps4H8Aus8s39lTAyU8354nnCzQ0DeCW63WU5u0FjnGLI34D9MI1oD56IGbJ3XSARC9rs6tQB4K9a17gb0MA0mx3UQ0p60l8Dsp9nX3qzBCx9mrD5b9Lr0XE7bP9hTGAs6EN85vEE44NqBjC0QE9iRCxXEKUEqn6Fo9Ao1bm5w88FbCuh7Xh7SHFheEp921kBu675O01P1Fq4LZ7xtDvSFEx5Zy0gu2uBCdn9lnDEI0Nu4sYFe38eVAn5GQyEJx4bq98J1leAxhAOEAnlCsq8DtECe83K3rz7Ks2Aj1ed1NQCDWClDAe0Cu67Lf1g46WU95p5ZT0qt0IA5DOAM8BJnAonDps32CGub0ml34W1q06ml3v3
 }

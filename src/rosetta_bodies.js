@@ -368,13 +368,13 @@
         requires: ["dqf.base_glottis", "dqf.osc_rotor"],
         pins: { in: "vocal_tract_cmd", out: "vocal_voice_bus" },
         doc: {
-          summary: "Layer-2B linear human vocal tract cavity: shapes dqf.base_glottis through cascaded + alternating-residue (+F1 - F2 + F3 - F4) diphthong resonators + 3150 Hz Singer's Formant ring with 0 phase-cancellation notches (nonlinearCount == 0).",
+          summary: "Layer-2B linear human vocal tract cavity: shapes dqf.base_glottis through a 4-formant Q14 all-pole lowpass acoustic tube (lp1..lp4 with 53-bit Euclidean remainder carry), openGateQ10 tracheal F1 coupling, front-vowel palatal horn lift, S-curve diphthong morph, and 2920 Hz epilarynx Singer's Formant (nonlinearCount == 0).",
           in: "VOCAL_TRACT_CMD { frameTag: 'VOCAL_TRACT_CMD', glottalBus, freqTenths, nSamples, sampleRate, vowelStart: 0..5, vowelEnd: 0..5, morphStartBps, morphEndBps, singerRingQ10, scoopCents, tremorDepthCents, breathGainQ10, gainQ10 }",
           out: "VOCAL_VOICE_BUS { frameTag: 'VOCAL_VOICE_BUS', railA, railB, freqTenths, sampleRate, vowelStart, vowelEnd, earlyHfBps, lateHfBps, peakInt24, nonlinearCount: 0 }",
           rosettaRef: ["KERNEL", "L01", "L12", "S17", "S19", "S20", "S36", "S38"],
-          guards: ["Combine cascaded all-pole F1->F2->F3 trunk with alternating-sign (+F1 - F2 + F3 - F4) partial-fraction residues so inter-formant energy sums constructively (+30 dB over naive parallel bandpasses).", "Derive all formant SVF coefficients strictly via dqf.osc_rotor (0 Math.sin) and preserve 0-click closed-glottis onset (railA[0] === 0).", "Reject guitar, drum, or nonlinear amp keys at ingress via DQF.assertFrameContract (CLASS-35)."]
+          guards: ["Preserve 0 dB chest-fundamental DC continuity through the 4-formant all-pole lowpass tube (lp1->lp2->lp3->lp4) paired with sample-rate-scaled spherical-baffle lip radiation ((lp4 - prevLp4) * lipRadScale) and higher-pole palatal F2/F3 restoration (CLASS-50).", "Derive all formant SVF coefficients strictly via dqf.osc_rotor (0 Math.sin) and preserve 0-click closed-glottis onset (railA[0] === 0).", "Reject guitar, drum, or nonlinear amp keys at ingress via DQF.assertFrameContract (CLASS-35)."]
         },
-        datum: function () { return {"frameTag": "VOCAL_TRACT_CMD", "freqTenths": 2200, "nSamples": 4096, "sampleRate": 48000, "vowelStart": 0, "vowelEnd": 2, "morphStartBps": 2000, "morphEndBps": 8000, "singerRingQ10": 540, "scoopCents": -85, "tremorDepthCents": 10, "breathGainQ10": 180, "gainQ10": 1024}; },
+        datum: function () { return {"frameTag": "VOCAL_TRACT_CMD", "freqTenths": 2200, "nSamples": 4096, "sampleRate": 48000, "vowelStart": 0, "vowelEnd": 2, "morphStartBps": 2400, "morphEndBps": 4800, "singerRingQ10": 540, "scoopCents": -28, "tremorDepthCents": 10, "breathGainQ10": 180, "gainQ10": 1024}; },
         create: function (ports) {
           var glottisPort = ports["dqf.base_glottis"];
           var oscPort = ports["dqf.osc_rotor"];
@@ -382,7 +382,7 @@
           var ONE_Q10 = 1024;
           var FULL_SCALE_24 = 8388607;
           var NOMINAL_PEAK_24 = 5400000;
-          var VOWEL_FORMANTS_6 = [[730, 1090, 2440, 3400, 130, 120, 150], [530, 1840, 2480, 3450, 120, 115, 145], [270, 2290, 3010, 3650, 110, 105, 135], [570, 840, 2410, 3300, 125, 120, 155], [300, 870, 2240, 3250, 115, 120, 160], [660, 1720, 2410, 3420, 125, 115, 145]];
+          var VOWEL_FORMANTS_6 = [[730, 1090, 2440, 3400, 80, 110, 170], [530, 1840, 2480, 3450, 70, 130, 175], [270, 2290, 3010, 3650, 65, 150, 210], [570, 840, 2410, 3300, 75, 100, 170], [300, 870, 2240, 3250, 65, 100, 165], [660, 1720, 2410, 3420, 75, 125, 175]];
           var SCHEMA_TRACT_CMD = {"glottalBus": {"kind": "frame"}, "freqTenths": {"kind": "int", "min": 400, "max": 14000}, "nSamples": {"kind": "int", "min": 0, "max": 960000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "vowelStart": {"kind": "int", "min": 0, "max": 5}, "vowelEnd": {"kind": "int", "min": 0, "max": 5}, "morphStartBps": {"kind": "int", "min": 0, "max": 9500}, "morphEndBps": {"kind": "int", "min": 100, "max": 10000}, "singerRingQ10": {"kind": "int", "min": 0, "max": 1536}, "scoopCents": {"kind": "int", "min": -400, "max": 400}, "tremorDepthCents": {"kind": "int", "min": 0, "max": 80}, "breathGainQ10": {"kind": "int", "min": 0, "max": 1024}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}};
           var SCHEMA_TRACT_BUS = {"railA": {"kind": "intVec", "minLen": 0, "maxLen": 960000, "required": true}, "railB": {"kind": "intVec", "minLen": 0, "maxLen": 960000}, "freqTenths": {"kind": "int", "min": 400, "max": 14000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "vowelStart": {"kind": "int", "min": 0, "max": 5}, "vowelEnd": {"kind": "int", "min": 0, "max": 5}, "morphStartBps": {"kind": "int", "min": 0, "max": 9500}, "morphEndBps": {"kind": "int", "min": 100, "max": 10000}, "singerRingQ10": {"kind": "int", "min": 0, "max": 1536}, "scoopCents": {"kind": "int", "min": -400, "max": 400}, "tremorDepthCents": {"kind": "int", "min": 0, "max": 80}, "breathGainQ10": {"kind": "int", "min": 0, "max": 1024}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "earlyHfBps": {"kind": "int", "min": 0, "max": 40000}, "lateHfBps": {"kind": "int", "min": 0, "max": 40000}, "peakInt24": {"kind": "int", "min": 0, "max": 8388607}, "nonlinearCount": {"kind": "int", "min": 0, "max": 0}};
           function measurePeakAbs(buf) {
@@ -453,40 +453,55 @@
             var srcB = ((bodyBus && bodyBus.railB) ? bodyBus.railB : new Int32Array(0));
             return { "frameTag": "Z2_RAIL_BUS", "railA": srcA, "railB": srcB, "widthQ10": w10, "fadeInSamples": 0, "fadeOutSamples": 0, "quadOrbit": 0 };
           }
-          function svfFreqQ10FromHz(oscOps, freqHzIn, sampleRateIn) {
+          function svfFreqQ14FromHz(oscOps, freqHzIn, sampleRateIn) {
             /* @dqf:L565 [= MESH] */
             var sr = clampIntV3(sampleRateIn, 8000, 192000);
             var maxHz = cleanZero(Math.trunc(((sr * 38)) / 100));
             var hz = clampIntV3(freqHzIn, 40, maxHz);
             var tuned = oscOps.tuneRotor(hz, sr);
-            return clampIntV3(truncDivV3((tuned.wQ24 + 8192), ONE_Q14), 6, 790);
+            return clampIntV3(truncDivV3((tuned.wQ24 + 512), ONE_Q10), 48, 12640);
           }
-          function stepLinearResonatorQ10Into(sigIn, st2, fQ10, dampQ10) {
-            /* @dqf:L575 [? DAMPER] */
-            var bp0 = st2[0];
-            var lp0 = st2[1];
-            var hp = ((sigIn - lp0) - truncDivV3((dampQ10 * bp0), ONE_Q10));
-            var bp1 = (bp0 + truncDivV3((fQ10 * hp), ONE_Q10));
-            var lp1 = (lp0 + truncDivV3((fQ10 * bp1), ONE_Q10));
-            st2[0] = cleanZero(bp1);
-            st2[1] = cleanZero(lp1);
-            return bp1;
+          function dampQ14FromBwHz(freqHzIn, bwHzIn) {
+            /* @dqf:L575 [= MESH] */
+            return clampIntV3(truncDivV3((bwHzIn * ONE_Q14), Math.max(120, freqHzIn)), 560, 8192);
+          }
+          function stepAllPoleTubeQ14Into(sigIn, st4, fQ14, dampQ14) {
+            /* @dqf:L581 [? DAMPER] */
+            var bp0 = st4[0];
+            var lp0 = st4[1];
+            var hp = ((sigIn - lp0) - truncDivV3((dampQ14 * bp0), ONE_Q14));
+            var accBp = ((fQ14 * hp) + st4[2]);
+            var dBp = floorDivPow2V3(accBp, ONE_Q14);
+            st4[2] = cleanZero((accBp - (dBp * ONE_Q14)));
+            var bp1 = cleanZero((bp0 + dBp));
+            var accLp = ((fQ14 * bp1) + st4[3]);
+            var dLp = floorDivPow2V3(accLp, ONE_Q14);
+            st4[3] = cleanZero((accLp - (dLp * ONE_Q14)));
+            var lp1 = cleanZero((lp0 + dLp));
+            st4[0] = bp1;
+            st4[1] = lp1;
+            return lp1;
+          }
+          function stepBandpassQ14Into(sigIn, st4, fQ14, dampQ14) {
+            /* @dqf:L600 [? DAMPER] */
+            stepAllPoleTubeQ14Into(sigIn, st4, fQ14, dampQ14);
+            return st4[0];
           }
           function renderVocalTractL2(cmdIn) {
             assertOrbitalPort("dqf.vocal_tract_l2", cmdIn, "VOCAL_TRACT_CMD", SCHEMA_TRACT_CMD);
-            /* @dqf:L588 [| interface] */
+            /* @dqf:L607 [| interface] */
             var glottisOps = glottisPort.ops;
             var oscOps = oscPort.ops;
             var sr = ((cmdIn.sampleRate === undefined) ? 48000 : cmdIn.sampleRate);
             var vStart = ((cmdIn.vowelStart === undefined) ? 0 : cmdIn.vowelStart);
             var vEnd = ((cmdIn.vowelEnd === undefined) ? vStart : cmdIn.vowelEnd);
-            var mStartBps = ((cmdIn.morphStartBps === undefined) ? 2000 : cmdIn.morphStartBps);
-            var mEndBps = ((cmdIn.morphEndBps === undefined) ? 8000 : cmdIn.morphEndBps);
+            var mStartBps = ((cmdIn.morphStartBps === undefined) ? 2400 : cmdIn.morphStartBps);
+            var mEndBps = ((cmdIn.morphEndBps === undefined) ? 4800 : cmdIn.morphEndBps);
             if ((mEndBps < (mStartBps + 100))) {
               throw new RangeError((("SISO Orbital Port Gate at 'dqf.vocal_tract_l2': morphEndBps=" + mEndBps) + " must be >= morphStartBps + 100 (CLASS-39)."));
             }
             var singerRingQ10 = ((cmdIn.singerRingQ10 === undefined) ? 540 : cmdIn.singerRingQ10);
-            var scoopCents = ((cmdIn.scoopCents === undefined) ? (-85) : cleanZero(cmdIn.scoopCents));
+            var scoopCents = ((cmdIn.scoopCents === undefined) ? (-28) : cleanZero(cmdIn.scoopCents));
             var tremorDepthCents = ((cmdIn.tremorDepthCents === undefined) ? 10 : cmdIn.tremorDepthCents);
             var breathGainQ10 = ((cmdIn.breathGainQ10 === undefined) ? 180 : cmdIn.breathGainQ10);
             var gainQ10 = ((cmdIn.gainQ10 === undefined) ? ONE_Q10 : cmdIn.gainQ10);
@@ -507,56 +522,75 @@
             }
             var vf0 = VOWEL_FORMANTS_6[vStart];
             var vf1 = VOWEL_FORMANTS_6[vEnd];
-            var fSingerQ10 = svfFreqQ10FromHz(oscOps, 3150, sr);
-            var cas1 = [0, 0];
-            var cas2 = [0, 0];
-            var cas3 = [0, 0];
-            var res1 = [0, 0];
-            var res2 = [0, 0];
-            var res3 = [0, 0];
-            var res4 = [0, 0];
-            var singA = [0, 0];
-            var singB = [0, 0];
-            var f1Q10 = svfFreqQ10FromHz(oscOps, vf0[0], sr);
-            var f2Q10 = svfFreqQ10FromHz(oscOps, vf0[1], sr);
-            var f3Q10 = svfFreqQ10FromHz(oscOps, vf0[2], sr);
-            var f4Q10 = svfFreqQ10FromHz(oscOps, vf0[3], sr);
-            var d1Q10 = vf0[4];
-            var d2Q10 = vf0[5];
-            var d3Q10 = vf0[6];
+            var openGate = gBus.openGateQ10;
+            var fSingerQ14 = svfFreqQ14FromHz(oscOps, 2920, sr);
+            var cas1 = [0, 0, 0, 0];
+            var cas2 = [0, 0, 0, 0];
+            var cas3 = [0, 0, 0, 0];
+            var cas4 = [0, 0, 0, 0];
+            var pal2 = [0, 0, 0, 0];
+            var pal3 = [0, 0, 0, 0];
+            var singA = [0, 0, 0, 0];
+            var singB = [0, 0, 0, 0];
+            var hz2Cur = vf0[1];
+            var f1Q14 = svfFreqQ14FromHz(oscOps, vf0[0], sr);
+            var f2Q14 = svfFreqQ14FromHz(oscOps, vf0[1], sr);
+            var f3Q14 = svfFreqQ14FromHz(oscOps, vf0[2], sr);
+            var f4Q14 = svfFreqQ14FromHz(oscOps, vf0[3], sr);
+            var d1Q14 = dampQ14FromBwHz(vf0[0], vf0[4]);
+            var d2Q14 = dampQ14FromBwHz(vf0[1], vf0[5]);
+            var d3Q14 = dampQ14FromBwHz(vf0[2], vf0[6]);
+            var d4Q14 = dampQ14FromBwHz(vf0[3], 260);
+            var frontOpen10 = clampIntV3(cleanZero(Math.trunc((((hz2Cur - 800) * ONE_Q10)) / 1500)), 0, ONE_Q10);
+            var lipRadScale = clampIntV3(cleanZero(Math.trunc((((sr * 18) + 24000)) / 48000)), 3, 72);
+            var glotDiffScale = clampIntV3(cleanZero(Math.trunc((((sr * 14) + 24000)) / 48000)), 2, 56);
             var prevGinA = 0;
+            var prevGinB = 0;
+            var prevLp4 = 0;
             for (var i = 0; i < n; i++) {
               if ((((i & 31) === 0) && (vStart !== vEnd))) {
                 var posBps = truncDivV3((i * 10000), n);
-                var alphaQ10 = ((posBps <= mStartBps) ? 0 : ((posBps >= mEndBps) ? ONE_Q10 : truncDivV3(((posBps - mStartBps) * ONE_Q10), (mEndBps - mStartBps))));
+                var u10 = ((posBps <= mStartBps) ? 0 : ((posBps >= mEndBps) ? ONE_Q10 : truncDivV3(((posBps - mStartBps) * ONE_Q10), (mEndBps - mStartBps))));
+                var alphaQ10 = cleanZero(Math.trunc((((u10 * u10) * (3072 - (2 * u10)))) / 1048576));
                 var hz1 = (vf0[0] + truncDivV3(((vf1[0] - vf0[0]) * alphaQ10), ONE_Q10));
-                var hz2 = (vf0[1] + truncDivV3(((vf1[1] - vf0[1]) * alphaQ10), ONE_Q10));
+                hz2Cur = (vf0[1] + truncDivV3(((vf1[1] - vf0[1]) * alphaQ10), ONE_Q10));
                 var hz3 = (vf0[2] + truncDivV3(((vf1[2] - vf0[2]) * alphaQ10), ONE_Q10));
                 var hz4 = (vf0[3] + truncDivV3(((vf1[3] - vf0[3]) * alphaQ10), ONE_Q10));
-                f1Q10 = svfFreqQ10FromHz(oscOps, hz1, sr);
-                f2Q10 = svfFreqQ10FromHz(oscOps, hz2, sr);
-                f3Q10 = svfFreqQ10FromHz(oscOps, hz3, sr);
-                f4Q10 = svfFreqQ10FromHz(oscOps, hz4, sr);
-                d1Q10 = (vf0[4] + truncDivV3(((vf1[4] - vf0[4]) * alphaQ10), ONE_Q10));
-                d2Q10 = (vf0[5] + truncDivV3(((vf1[5] - vf0[5]) * alphaQ10), ONE_Q10));
-                d3Q10 = (vf0[6] + truncDivV3(((vf1[6] - vf0[6]) * alphaQ10), ONE_Q10));
+                var bw1 = (vf0[4] + truncDivV3(((vf1[4] - vf0[4]) * alphaQ10), ONE_Q10));
+                var bw2 = (vf0[5] + truncDivV3(((vf1[5] - vf0[5]) * alphaQ10), ONE_Q10));
+                var bw3 = (vf0[6] + truncDivV3(((vf1[6] - vf0[6]) * alphaQ10), ONE_Q10));
+                f1Q14 = svfFreqQ14FromHz(oscOps, hz1, sr);
+                f2Q14 = svfFreqQ14FromHz(oscOps, hz2Cur, sr);
+                f3Q14 = svfFreqQ14FromHz(oscOps, hz3, sr);
+                f4Q14 = svfFreqQ14FromHz(oscOps, hz4, sr);
+                d1Q14 = dampQ14FromBwHz(hz1, bw1);
+                d2Q14 = dampQ14FromBwHz(hz2Cur, bw2);
+                d3Q14 = dampQ14FromBwHz(hz3, bw3);
+                d4Q14 = dampQ14FromBwHz(hz4, 260);
+                frontOpen10 = clampIntV3(cleanZero(Math.trunc((((hz2Cur - 800) * ONE_Q10)) / 1500)), 0, ONE_Q10);
               }
-              var gInA = cleanZero(Math.trunc((srcA[i]) / 8));
-              var gInB = cleanZero(Math.trunc((srcB[i]) / 8));
-              var oralRadA = (((gInA - prevGinA) * 4) + cleanZero(Math.trunc((gInA) / 2)));
+              var gInA = cleanZero(Math.trunc((srcA[i]) / 4));
+              var gInB = cleanZero(Math.trunc((srcB[i]) / 4));
+              var radGlotA = ((gInA - prevGinA) * glotDiffScale);
+              var radGlotB = ((gInB - prevGinB) * glotDiffScale);
               prevGinA = gInA;
-              var c1 = stepLinearResonatorQ10Into(gInA, cas1, f1Q10, d1Q10);
-              var c2 = stepLinearResonatorQ10Into((c1 + oralRadA), cas2, f2Q10, d2Q10);
-              var c3 = stepLinearResonatorQ10Into((c2 + cleanZero(Math.trunc((oralRadA) / 2))), cas3, f3Q10, d3Q10);
-              var r1 = stepLinearResonatorQ10Into(gInA, res1, f1Q10, d1Q10);
-              var r2 = stepLinearResonatorQ10Into(oralRadA, res2, f2Q10, d2Q10);
-              var r3 = stepLinearResonatorQ10Into(oralRadA, res3, f3Q10, d3Q10);
-              var r4 = stepLinearResonatorQ10Into(oralRadA, res4, f4Q10, 170);
-              var altResidue = (((truncDivV3((r1 * 620), ONE_Q10) - truncDivV3((r2 * 1480), ONE_Q10)) + truncDivV3((r3 * 1280), ONE_Q10)) - truncDivV3((r4 * 560), ONE_Q10));
-              var sRingA = stepLinearResonatorQ10Into(oralRadA, singA, fSingerQ10, 130);
-              var sRingB = stepLinearResonatorQ10Into((gInB * 2), singB, fSingerQ10, 130);
-              var tractA = ((((c3 + truncDivV3((c2 * 760), ONE_Q10)) + truncDivV3((c1 * 360), ONE_Q10)) + altResidue) + truncDivV3((sRingA * singerRingQ10), ONE_Q10));
-              var tractB = (((r1 + truncDivV3((r2 * 512), ONE_Q10)) - truncDivV3((r3 * 384), ONE_Q10)) + truncDivV3((sRingB * singerRingQ10), ONE_Q10));
+              prevGinB = gInB;
+              var gate10 = ((openGate && (i < openGate.length)) ? openGate[i] : 0);
+              var d1Eff14 = clampIntV3((d1Q14 + truncDivV3((gate10 * 1100), ONE_Q10)), 960, 9600);
+              var lp1 = stepAllPoleTubeQ14Into(gInA, cas1, f1Q14, d1Eff14);
+              var lp2 = stepAllPoleTubeQ14Into(lp1, cas2, f2Q14, d2Q14);
+              var lp3 = stepAllPoleTubeQ14Into(lp2, cas3, f3Q14, d3Q14);
+              var lp4 = stepAllPoleTubeQ14Into(lp3, cas4, f4Q14, d4Q14);
+              var tubeRadA = (truncDivV3((lp4 * 420), ONE_Q10) + ((lp4 - prevLp4) * lipRadScale));
+              prevLp4 = lp4;
+              var p2 = stepBandpassQ14Into(radGlotA, pal2, f2Q14, clampIntV3((d2Q14 + 380), 900, 8192));
+              var p3 = stepBandpassQ14Into(radGlotA, pal3, f3Q14, clampIntV3((d3Q14 + 480), 1100, 8192));
+              var hpc3Weight10 = (180 + cleanZero(Math.trunc((frontOpen10) / 2)));
+              var palPresence = truncDivV3(((truncDivV3((p2 * frontOpen10), ONE_Q10) * 560) - (truncDivV3((p3 * hpc3Weight10), ONE_Q10) * 340)), ONE_Q10);
+              var sRingA = stepBandpassQ14Into(radGlotA, singA, fSingerQ14, 2600);
+              var sRingB = stepBandpassQ14Into(radGlotB, singB, fSingerQ14, 2600);
+              var tractA = ((tubeRadA + palPresence) + truncDivV3((sRingA * singerRingQ10), (ONE_Q10 * 4)));
+              var tractB = ((cleanZero(Math.trunc(((lp2 - lp4)) / 4)) + cleanZero(Math.trunc((palPresence) / 3))) + truncDivV3((sRingB * singerRingQ10), (ONE_Q10 * 4)));
               railA[i] = cleanZero(tractA);
               railB[i] = cleanZero(tractB);
             }
@@ -568,15 +602,16 @@
           }
           function decodeVocalTractL2(busIn) {
             assertOrbitalPort("dqf.vocal_tract_l2", busIn, "VOCAL_VOICE_BUS", SCHEMA_TRACT_BUS);
-            /* @dqf:L742 [| interface] */
+            /* @dqf:L781 [| interface] */
             var n = busIn.railA.length;
-            return { "frameTag": "VOCAL_TRACT_CMD", "freqTenths": ((busIn.freqTenths === undefined) ? 2200 : busIn.freqTenths), "nSamples": n, "sampleRate": ((busIn.sampleRate === undefined) ? 48000 : busIn.sampleRate), "vowelStart": ((busIn.vowelStart === undefined) ? 0 : busIn.vowelStart), "vowelEnd": ((busIn.vowelEnd === undefined) ? 2 : busIn.vowelEnd), "morphStartBps": ((busIn.morphStartBps === undefined) ? 2000 : busIn.morphStartBps), "morphEndBps": ((busIn.morphEndBps === undefined) ? 8000 : busIn.morphEndBps), "singerRingQ10": ((busIn.singerRingQ10 === undefined) ? 540 : busIn.singerRingQ10), "scoopCents": ((busIn.scoopCents === undefined) ? (-85) : busIn.scoopCents), "tremorDepthCents": ((busIn.tremorDepthCents === undefined) ? 10 : busIn.tremorDepthCents), "breathGainQ10": ((busIn.breathGainQ10 === undefined) ? 180 : busIn.breathGainQ10), "gainQ10": ((busIn.gainQ10 === undefined) ? 1024 : busIn.gainQ10) };
+            return { "frameTag": "VOCAL_TRACT_CMD", "freqTenths": ((busIn.freqTenths === undefined) ? 2200 : busIn.freqTenths), "nSamples": n, "sampleRate": ((busIn.sampleRate === undefined) ? 48000 : busIn.sampleRate), "vowelStart": ((busIn.vowelStart === undefined) ? 0 : busIn.vowelStart), "vowelEnd": ((busIn.vowelEnd === undefined) ? 2 : busIn.vowelEnd), "morphStartBps": ((busIn.morphStartBps === undefined) ? 2400 : busIn.morphStartBps), "morphEndBps": ((busIn.morphEndBps === undefined) ? 4800 : busIn.morphEndBps), "singerRingQ10": ((busIn.singerRingQ10 === undefined) ? 540 : busIn.singerRingQ10), "scoopCents": ((busIn.scoopCents === undefined) ? (-28) : busIn.scoopCents), "tremorDepthCents": ((busIn.tremorDepthCents === undefined) ? 10 : busIn.tremorDepthCents), "breathGainQ10": ((busIn.breathGainQ10 === undefined) ? 180 : busIn.breathGainQ10), "gainQ10": ((busIn.gainQ10 === undefined) ? 1024 : busIn.gainQ10) };
           }
           function verifyCompiledBrick() {
             var diph = renderVocalTractL2({ "frameTag": "VOCAL_TRACT_CMD", "freqTenths": 2200, "nSamples": 7200, "sampleRate": 48000, "vowelStart": 4, "vowelEnd": 2, "morphStartBps": 1800, "morphEndBps": 7500, "singerRingQ10": 540 });
             if (!((((diph.nonlinearCount === 0) && (diph.peakInt24 > 1000000)) && (diph.peakInt24 <= FULL_SCALE_24)))) return false;
             if (!((diph.railA[0] === 0))) return false;
-            if (!((diph.lateHfBps > diph.earlyHfBps))) return false;
+            if (!(((diph.earlyHfBps > 340) && (diph.earlyHfBps < 900)))) return false;
+            if (!((diph.lateHfBps >= (diph.earlyHfBps + 180)))) return false;
             var decDiph = decodeVocalTractL2(diph);
             if (!((((decDiph.vowelEnd === 2) && (decDiph.morphStartBps === 1800)) && (decDiph.morphEndBps === 7500)))) return false;
             var blocked = false;
@@ -640,7 +675,7 @@
           var SCHEMA_DRUM_CMD = {"drumKind": {"kind": "int", "min": 0, "max": 2}, "freqTenths": {"kind": "int", "min": 280, "max": 6000}, "nSamples": {"kind": "int", "min": 0, "max": 960000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "wireMixQ10": {"kind": "int", "min": 0, "max": 1536}, "rimshotQ10": {"kind": "int", "min": 0, "max": 1536}, "shellDepthQ10": {"kind": "int", "min": 0, "max": 1536}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}};
           var SCHEMA_DRUM_BUS = {"railA": {"kind": "intVec", "minLen": 0, "maxLen": 960000, "required": true}, "railB": {"kind": "intVec", "minLen": 0, "maxLen": 960000}, "drumKind": {"kind": "int", "min": 0, "max": 2}, "freqTenths": {"kind": "int", "min": 280, "max": 6000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "wireMixQ10": {"kind": "int", "min": 0, "max": 1536}, "rimshotQ10": {"kind": "int", "min": 0, "max": 1536}, "shellDepthQ10": {"kind": "int", "min": 0, "max": 1536}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}, "shellFreqHz": {"kind": "int", "min": 80, "max": 4200}, "wireHfBps": {"kind": "int", "min": 0, "max": 40000}, "peakInt24": {"kind": "int", "min": 0, "max": 8388607}, "nonlinearCount": {"kind": "int", "min": 0, "max": 0}};
           function measurePeakAbs(buf) {
-            /* @dqf:L872 [= MESH] */
+            /* @dqf:L912 [= MESH] */
             var n = ((buf && ((typeof (buf.length)) === "number")) ? buf.length : 0);
             var peak = 0;
             for (var i = 0; i < n; i++) {
@@ -652,7 +687,7 @@
             return peak;
           }
           function normalizeLinearPairToTarget(railA, railB, targetPeakIn) {
-            /* @dqf:L886 [% LEVER] */
+            /* @dqf:L926 [% LEVER] */
             var n = railA.length;
             var peakA = measurePeakAbs(railA);
             var peakB = measurePeakAbs(railB);
@@ -683,7 +718,7 @@
             return outPeak;
           }
           function measureWindowHfSlopeBps(buf, startIdxIn, endIdxIn) {
-            /* @dqf:L919 [= MESH] */
+            /* @dqf:L959 [= MESH] */
             var n = ((buf && ((typeof (buf.length)) === "number")) ? buf.length : 0);
             var sIdx = clampIntV3(startIdxIn, 1, Math.max(1, (n - 1)));
             var eIdx = clampIntV3(endIdxIn, sIdx, n);
@@ -701,14 +736,14 @@
             return cleanZero(truncDivV3((sumDiff * 10000), sumAbs));
           }
           function toZ2RailBus(bodyBus, optWidthQ10) {
-            /* @dqf:L939 [= MESH] */
+            /* @dqf:L979 [= MESH] */
             var w10 = clampIntV3(((optWidthQ10 === undefined) ? 560 : optWidthQ10), 0, ONE_Q10);
             var srcA = ((bodyBus && bodyBus.railA) ? bodyBus.railA : new Int32Array(0));
             var srcB = ((bodyBus && bodyBus.railB) ? bodyBus.railB : new Int32Array(0));
             return { "frameTag": "Z2_RAIL_BUS", "railA": srcA, "railB": srcB, "widthQ10": w10, "fadeInSamples": 0, "fadeOutSamples": 0, "quadOrbit": 0 };
           }
           function svfFreqQ10FromHz(oscOps, freqHzIn, sampleRateIn) {
-            /* @dqf:L956 [= MESH] */
+            /* @dqf:L996 [= MESH] */
             var sr = clampIntV3(sampleRateIn, 8000, 192000);
             var maxHz = cleanZero(Math.trunc(((sr * 38)) / 100));
             var hz = clampIntV3(freqHzIn, 40, maxHz);
@@ -716,7 +751,7 @@
             return clampIntV3(truncDivV3((tuned.wQ24 + 8192), ONE_Q14), 6, 790);
           }
           function stepLinearResonatorQ10Into(sigIn, st2, fQ10, dampQ10) {
-            /* @dqf:L966 [? DAMPER] */
+            /* @dqf:L1006 [? DAMPER] */
             var bp0 = st2[0];
             var lp0 = st2[1];
             var hp = ((sigIn - lp0) - truncDivV3((dampQ10 * bp0), ONE_Q10));
@@ -728,7 +763,7 @@
           }
           function renderDrumShellSnareL2(cmdIn) {
             assertOrbitalPort("dqf.drum_shell_snare_l2", cmdIn, "DRUM_SHELL_CMD", SCHEMA_DRUM_CMD);
-            /* @dqf:L979 [| interface] */
+            /* @dqf:L1019 [| interface] */
             var memOps = memPort.ops;
             var subAir = subAirPort.ops;
             var oscOps = oscPort.ops;
@@ -800,7 +835,7 @@
           }
           function decodeDrumShellSnareL2(busIn) {
             assertOrbitalPort("dqf.drum_shell_snare_l2", busIn, "DRUM_KIT_VOICE_BUS", SCHEMA_DRUM_BUS);
-            /* @dqf:L1104 [| interface] */
+            /* @dqf:L1144 [| interface] */
             var n = busIn.railA.length;
             var dk = ((busIn.drumKind === undefined) ? 1 : busIn.drumKind);
             return { "frameTag": "DRUM_SHELL_CMD", "drumKind": dk, "freqTenths": ((busIn.freqTenths === undefined) ? 1850 : busIn.freqTenths), "nSamples": n, "sampleRate": ((busIn.sampleRate === undefined) ? 48000 : busIn.sampleRate), "wireMixQ10": ((busIn.wireMixQ10 === undefined) ? ((dk === 1) ? 680 : 0) : busIn.wireMixQ10), "rimshotQ10": ((busIn.rimshotQ10 === undefined) ? ((dk === 1) ? 520 : 160) : busIn.rimshotQ10), "shellDepthQ10": ((busIn.shellDepthQ10 === undefined) ? 640 : busIn.shellDepthQ10), "gainQ10": ((busIn.gainQ10 === undefined) ? 1024 : busIn.gainQ10), "saltU32": ((busIn.saltU32 === undefined) ? 2654435769 : busIn.saltU32) };
@@ -870,7 +905,7 @@
           var SCHEMA_CYMBAL_CMD = {"articKind": {"kind": "int", "min": 0, "max": 3}, "freqTenths": {"kind": "int", "min": 1600, "max": 16000}, "nSamples": {"kind": "int", "min": 0, "max": 960000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "chokeTau": {"kind": "int", "min": 240, "max": 240000}, "sizzleQ10": {"kind": "int", "min": 0, "max": 1536}, "bellPingQ10": {"kind": "int", "min": 0, "max": 1536}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}, "sizeQ10": {"kind": "int", "min": 512, "max": 1536}, "swellSamples": {"kind": "int", "min": 1, "max": 24000}, "airDarkenQ10": {"kind": "int", "min": 0, "max": 900}, "clutchSample": {"kind": "int", "min": 0, "max": 960000}, "skipAutocorr": {"kind": "int", "min": 0, "max": 1}};
           var SCHEMA_CYMBAL_BUS = {"railA": {"kind": "intVec", "minLen": 0, "maxLen": 960000, "required": true}, "railB": {"kind": "intVec", "minLen": 0, "maxLen": 960000}, "articKind": {"kind": "int", "min": 0, "max": 3}, "freqTenths": {"kind": "int", "min": 1600, "max": 16000}, "sampleRate": {"kind": "int", "min": 8000, "max": 192000}, "chokeTau": {"kind": "int", "min": 240, "max": 240000}, "sizzleQ10": {"kind": "int", "min": 0, "max": 1536}, "bellPingQ10": {"kind": "int", "min": 0, "max": 1536}, "gainQ10": {"kind": "int", "min": 0, "max": 2048}, "saltU32": {"kind": "int", "min": 0, "max": 4294967295}, "sizeQ10": {"kind": "int", "min": 512, "max": 1536}, "swellSamples": {"kind": "int", "min": 1, "max": 24000}, "airDarkenQ10": {"kind": "int", "min": 0, "max": 900}, "clutchSample": {"kind": "int", "min": 0, "max": 960000}, "skipAutocorr": {"kind": "int", "min": 0, "max": 1}, "maxLagCorrPermil": {"kind": "int", "min": 0, "max": 1000}, "tailMaxAbs": {"kind": "int", "min": 0, "max": 8388607}, "peakInt24": {"kind": "int", "min": 0, "max": 8388607}, "nonlinearCount": {"kind": "int", "min": 0, "max": 0}};
           function measurePeakAbs(buf) {
-            /* @dqf:L1244 [= MESH] */
+            /* @dqf:L1284 [= MESH] */
             var n = ((buf && ((typeof (buf.length)) === "number")) ? buf.length : 0);
             var peak = 0;
             for (var i = 0; i < n; i++) {
@@ -882,7 +917,7 @@
             return peak;
           }
           function normalizeLinearPairToTarget(railA, railB, targetPeakIn) {
-            /* @dqf:L1258 [% LEVER] */
+            /* @dqf:L1298 [% LEVER] */
             var n = railA.length;
             var peakA = measurePeakAbs(railA);
             var peakB = measurePeakAbs(railB);
@@ -913,7 +948,7 @@
             return outPeak;
           }
           function toZ2RailBus(bodyBus, optWidthQ10) {
-            /* @dqf:L1291 [= MESH] */
+            /* @dqf:L1331 [= MESH] */
             var w10 = clampIntV3(((optWidthQ10 === undefined) ? 560 : optWidthQ10), 0, ONE_Q10);
             var srcA = ((bodyBus && bodyBus.railA) ? bodyBus.railA : new Int32Array(0));
             var srcB = ((bodyBus && bodyBus.railB) ? bodyBus.railB : new Int32Array(0));
@@ -921,7 +956,7 @@
           }
           function renderBronzeCymbalL2(cmdIn) {
             assertOrbitalPort("dqf.bronze_cymbal_l2", cmdIn, "BRONZE_CYMBAL_CMD", SCHEMA_CYMBAL_CMD);
-            /* @dqf:L1308 [| interface] */
+            /* @dqf:L1348 [| interface] */
             var plateOps = platePort.ops;
             var coreOps = corePort.ops;
             var sr = ((cmdIn.sampleRate === undefined) ? 48000 : cmdIn.sampleRate);
@@ -1035,7 +1070,7 @@
           }
           function decodeBronzeCymbalL2(busIn) {
             assertOrbitalPort("dqf.bronze_cymbal_l2", busIn, "CYMBAL_VOICE_BUS", SCHEMA_CYMBAL_BUS);
-            /* @dqf:L1461 [| interface] */
+            /* @dqf:L1501 [| interface] */
             var n = busIn.railA.length;
             var outCymCmd = { "frameTag": "BRONZE_CYMBAL_CMD", "articKind": ((busIn.articKind === undefined) ? 2 : busIn.articKind), "freqTenths": ((busIn.freqTenths === undefined) ? 4860 : busIn.freqTenths), "nSamples": n, "sampleRate": ((busIn.sampleRate === undefined) ? 48000 : busIn.sampleRate), "chokeTau": ((busIn.chokeTau === undefined) ? 2200 : busIn.chokeTau), "sizzleQ10": ((busIn.sizzleQ10 === undefined) ? 512 : busIn.sizzleQ10), "bellPingQ10": ((busIn.bellPingQ10 === undefined) ? 680 : busIn.bellPingQ10), "gainQ10": ((busIn.gainQ10 === undefined) ? 1024 : busIn.gainQ10), "saltU32": ((busIn.saltU32 === undefined) ? 2654435769 : busIn.saltU32) };
             if ((busIn.sizeQ10 !== undefined)) {

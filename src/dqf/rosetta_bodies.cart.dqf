@@ -399,11 +399,11 @@ CARTRIDGE dqf.vocal_tract_l2 (
   rosetta: ["KERNEL", "L01", "L12", "S17", "S19", "S20", "S36", "S38"]
 ) {
   doc {
-    summary: "Layer-2B linear human vocal tract cavity: shapes dqf.base_glottis through cascaded + alternating-residue (+F1 - F2 + F3 - F4) diphthong resonators + 3150 Hz Singer's Formant ring with 0 phase-cancellation notches (nonlinearCount == 0).",
+    summary: "Layer-2B linear human vocal tract cavity: shapes dqf.base_glottis through a 4-formant Q14 all-pole lowpass acoustic tube (lp1..lp4 with 53-bit Euclidean remainder carry), openGateQ10 tracheal F1 coupling, front-vowel palatal horn lift, S-curve diphthong morph, and 2920 Hz epilarynx Singer's Formant (nonlinearCount == 0).",
     in: "VOCAL_TRACT_CMD { frameTag: 'VOCAL_TRACT_CMD', glottalBus, freqTenths, nSamples, sampleRate, vowelStart: 0..5, vowelEnd: 0..5, morphStartBps, morphEndBps, singerRingQ10, scoopCents, tremorDepthCents, breathGainQ10, gainQ10 }",
     out: "VOCAL_VOICE_BUS { frameTag: 'VOCAL_VOICE_BUS', railA, railB, freqTenths, sampleRate, vowelStart, vowelEnd, earlyHfBps, lateHfBps, peakInt24, nonlinearCount: 0 }",
     guards: [
-      "Combine cascaded all-pole F1->F2->F3 trunk with alternating-sign (+F1 - F2 + F3 - F4) partial-fraction residues so inter-formant energy sums constructively (+30 dB over naive parallel bandpasses).",
+      "Preserve 0 dB chest-fundamental DC continuity through the 4-formant all-pole lowpass tube (lp1->lp2->lp3->lp4) paired with sample-rate-scaled spherical-baffle lip radiation ((lp4 - prevLp4) * lipRadScale) and higher-pole palatal F2/F3 restoration (CLASS-50).",
       "Derive all formant SVF coefficients strictly via dqf.osc_rotor (0 Math.sin) and preserve 0-click closed-glottis onset (railA[0] === 0).",
       "Reject guitar, drum, or nonlinear amp keys at ingress via DQF.assertFrameContract (CLASS-35)."
     ]
@@ -419,10 +419,10 @@ CARTRIDGE dqf.vocal_tract_l2 (
     sampleRate: 48000,
     vowelStart: 0,
     vowelEnd: 2,
-    morphStartBps: 2000,
-    morphEndBps: 8000,
+    morphStartBps: 2400,
+    morphEndBps: 4800,
     singerRingQ10: 540,
-    scoopCents: -85,
+    scoopCents: -28,
     tremorDepthCents: 10,
     breathGainQ10: 180,
     gainQ10: 1024
@@ -433,12 +433,12 @@ CARTRIDGE dqf.vocal_tract_l2 (
   ^ incline FULL_SCALE_24 : int[1..8388607] = 8388607;
   ^ incline NOMINAL_PEAK_24 : int[1..8388607] = 5400000;
   ^ incline VOWEL_FORMANTS_6 : table (export: true) = [
-    [730, 1090, 2440, 3400, 130, 120, 150],
-    [530, 1840, 2480, 3450, 120, 115, 145],
-    [270, 2290, 3010, 3650, 110, 105, 135],
-    [570, 840, 2410, 3300, 125, 120, 155],
-    [300, 870, 2240, 3250, 115, 120, 160],
-    [660, 1720, 2410, 3420, 125, 115, 145]
+    [730, 1090, 2440, 3400, 80, 110, 170],
+    [530, 1840, 2480, 3450, 70, 130, 175],
+    [270, 2290, 3010, 3650, 65, 150, 210],
+    [570, 840, 2410, 3300, 75, 100, 170],
+    [300, 870, 2240, 3250, 65, 100, 165],
+    [660, 1720, 2410, 3420, 75, 125, 175]
   ];
 
   ~ spectrum SCHEMA_TRACT_CMD (tag: "VOCAL_TRACT_CMD") {
@@ -561,26 +561,45 @@ CARTRIDGE dqf.vocal_tract_l2 (
     }
   }
 
-  > gradient svfFreqQ10FromHz (params: ["oscOps", "freqHzIn", "sampleRateIn"], role: "diverge_view", export: false) {
+  > gradient svfFreqQ14FromHz (params: ["oscOps", "freqHzIn", "sampleRateIn"], role: "diverge_view", export: false) {
     = MESH {
       LET sr = CLAMP_INT(sampleRateIn, 8000, 192000);
       LET maxHz = TRUNC_DIV(sr * 38, 100);
       LET hz = CLAMP_INT(freqHzIn, 40, maxHz);
       LET tuned = oscOps.tuneRotor(hz, sr);
-      RETURN CLAMP_INT(TRUNC_DIV(tuned.wQ24 + 8192, ONE_Q14), 6, 790);
+      RETURN CLAMP_INT(TRUNC_DIV(tuned.wQ24 + 512, ONE_Q10), 48, 12640);
     }
   }
 
-  > gradient stepLinearResonatorQ10Into (params: ["sigIn", "st2", "fQ10", "dampQ10"], role: "diverge_view", export: false) {
+  > gradient dampQ14FromBwHz (params: ["freqHzIn", "bwHzIn"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN CLAMP_INT(TRUNC_DIV(bwHzIn * ONE_Q14, MAX_INT(120, freqHzIn)), 560, 8192);
+    }
+  }
+
+  > gradient stepAllPoleTubeQ14Into (params: ["sigIn", "st4", "fQ14", "dampQ14"], role: "diverge_view", export: false) {
     ? DAMPER {
-      LET bp0 = st2[0];
-      LET lp0 = st2[1];
-      LET hp = sigIn - lp0 - TRUNC_DIV(dampQ10 * bp0, ONE_Q10);
-      LET bp1 = bp0 + TRUNC_DIV(fQ10 * hp, ONE_Q10);
-      LET lp1 = lp0 + TRUNC_DIV(fQ10 * bp1, ONE_Q10);
-      SET st2[0] = CLEAN_ZERO(bp1);
-      SET st2[1] = CLEAN_ZERO(lp1);
-      RETURN bp1;
+      LET bp0 = st4[0];
+      LET lp0 = st4[1];
+      LET hp = sigIn - lp0 - TRUNC_DIV(dampQ14 * bp0, ONE_Q14);
+      LET accBp = fQ14 * hp + st4[2];
+      LET dBp = FLOOR_DIV_POW2(accBp, ONE_Q14);
+      SET st4[2] = CLEAN_ZERO(accBp - dBp * ONE_Q14);
+      LET bp1 = CLEAN_ZERO(bp0 + dBp);
+      LET accLp = fQ14 * bp1 + st4[3];
+      LET dLp = FLOOR_DIV_POW2(accLp, ONE_Q14);
+      SET st4[3] = CLEAN_ZERO(accLp - dLp * ONE_Q14);
+      LET lp1 = CLEAN_ZERO(lp0 + dLp);
+      SET st4[0] = bp1;
+      SET st4[1] = lp1;
+      RETURN lp1;
+    }
+  }
+
+  > gradient stepBandpassQ14Into (params: ["sigIn", "st4", "fQ14", "dampQ14"], role: "diverge_view", export: false) {
+    ? DAMPER {
+      CALL stepAllPoleTubeQ14Into(sigIn, st4, fQ14, dampQ14);
+      RETURN st4[0];
     }
   }
 
@@ -591,13 +610,13 @@ CARTRIDGE dqf.vocal_tract_l2 (
       LET sr = cmdIn.sampleRate == undefined ? 48000 : cmdIn.sampleRate;
       LET vStart = cmdIn.vowelStart == undefined ? 0 : cmdIn.vowelStart;
       LET vEnd = cmdIn.vowelEnd == undefined ? vStart : cmdIn.vowelEnd;
-      LET mStartBps = cmdIn.morphStartBps == undefined ? 2000 : cmdIn.morphStartBps;
-      LET mEndBps = cmdIn.morphEndBps == undefined ? 8000 : cmdIn.morphEndBps;
+      LET mStartBps = cmdIn.morphStartBps == undefined ? 2400 : cmdIn.morphStartBps;
+      LET mEndBps = cmdIn.morphEndBps == undefined ? 4800 : cmdIn.morphEndBps;
       IF (mEndBps < mStartBps + 100) {
         RAISE_RANGE("SISO Orbital Port Gate at 'dqf.vocal_tract_l2': morphEndBps=" + mEndBps + " must be >= morphStartBps + 100 (CLASS-39).");
       }
       LET singerRingQ10 = cmdIn.singerRingQ10 == undefined ? 540 : cmdIn.singerRingQ10;
-      LET scoopCents = cmdIn.scoopCents == undefined ? -85 : CLEAN_ZERO(cmdIn.scoopCents);
+      LET scoopCents = cmdIn.scoopCents == undefined ? -28 : CLEAN_ZERO(cmdIn.scoopCents);
       LET tremorDepthCents = cmdIn.tremorDepthCents == undefined ? 10 : cmdIn.tremorDepthCents;
       LET breathGainQ10 = cmdIn.breathGainQ10 == undefined ? 180 : cmdIn.breathGainQ10;
       LET gainQ10 = cmdIn.gainQ10 == undefined ? ONE_Q10 : cmdIn.gainQ10;
@@ -653,61 +672,81 @@ CARTRIDGE dqf.vocal_tract_l2 (
       }
       LET vf0 = VOWEL_FORMANTS_6[vStart];
       LET vf1 = VOWEL_FORMANTS_6[vEnd];
-      LET fSingerQ10 = svfFreqQ10FromHz(oscOps, 3150, sr);
-      LET cas1 = [0, 0];
-      LET cas2 = [0, 0];
-      LET cas3 = [0, 0];
-      LET res1 = [0, 0];
-      LET res2 = [0, 0];
-      LET res3 = [0, 0];
-      LET res4 = [0, 0];
-      LET singA = [0, 0];
-      LET singB = [0, 0];
-      LET f1Q10 = svfFreqQ10FromHz(oscOps, vf0[0], sr);
-      LET f2Q10 = svfFreqQ10FromHz(oscOps, vf0[1], sr);
-      LET f3Q10 = svfFreqQ10FromHz(oscOps, vf0[2], sr);
-      LET f4Q10 = svfFreqQ10FromHz(oscOps, vf0[3], sr);
-      LET d1Q10 = vf0[4];
-      LET d2Q10 = vf0[5];
-      LET d3Q10 = vf0[6];
+      LET openGate = gBus.openGateQ10;
+      LET fSingerQ14 = svfFreqQ14FromHz(oscOps, 2920, sr);
+      LET cas1 = [0, 0, 0, 0];
+      LET cas2 = [0, 0, 0, 0];
+      LET cas3 = [0, 0, 0, 0];
+      LET cas4 = [0, 0, 0, 0];
+      LET pal2 = [0, 0, 0, 0];
+      LET pal3 = [0, 0, 0, 0];
+      LET singA = [0, 0, 0, 0];
+      LET singB = [0, 0, 0, 0];
+      LET hz2Cur = vf0[1];
+      LET f1Q14 = svfFreqQ14FromHz(oscOps, vf0[0], sr);
+      LET f2Q14 = svfFreqQ14FromHz(oscOps, vf0[1], sr);
+      LET f3Q14 = svfFreqQ14FromHz(oscOps, vf0[2], sr);
+      LET f4Q14 = svfFreqQ14FromHz(oscOps, vf0[3], sr);
+      LET d1Q14 = dampQ14FromBwHz(vf0[0], vf0[4]);
+      LET d2Q14 = dampQ14FromBwHz(vf0[1], vf0[5]);
+      LET d3Q14 = dampQ14FromBwHz(vf0[2], vf0[6]);
+      LET d4Q14 = dampQ14FromBwHz(vf0[3], 260);
+      LET frontOpen10 = CLAMP_INT(TRUNC_DIV((hz2Cur - 800) * ONE_Q10, 1500), 0, ONE_Q10);
+      LET lipRadScale = CLAMP_INT(TRUNC_DIV(sr * 18 + 24000, 48000), 3, 72);
+      LET glotDiffScale = CLAMP_INT(TRUNC_DIV(sr * 14 + 24000, 48000), 2, 56);
       LET prevGinA = 0;
+      LET prevGinB = 0;
+      LET prevLp4 = 0;
       FOR i IN 0..<n {
         IF ((i & 31) == 0 && vStart != vEnd) {
           LET posBps = TRUNC_DIV(i * 10000, n);
-          LET alphaQ10 = posBps <= mStartBps ? 0 : (
+          LET u10 = posBps <= mStartBps ? 0 : (
             posBps >= mEndBps ? ONE_Q10 : TRUNC_DIV((posBps - mStartBps) * ONE_Q10, mEndBps - mStartBps)
           );
+          LET alphaQ10 = TRUNC_DIV(u10 * u10 * (3072 - 2 * u10), 1048576);
           LET hz1 = vf0[0] + TRUNC_DIV((vf1[0] - vf0[0]) * alphaQ10, ONE_Q10);
-          LET hz2 = vf0[1] + TRUNC_DIV((vf1[1] - vf0[1]) * alphaQ10, ONE_Q10);
+          SET hz2Cur = vf0[1] + TRUNC_DIV((vf1[1] - vf0[1]) * alphaQ10, ONE_Q10);
           LET hz3 = vf0[2] + TRUNC_DIV((vf1[2] - vf0[2]) * alphaQ10, ONE_Q10);
           LET hz4 = vf0[3] + TRUNC_DIV((vf1[3] - vf0[3]) * alphaQ10, ONE_Q10);
-          SET f1Q10 = svfFreqQ10FromHz(oscOps, hz1, sr);
-          SET f2Q10 = svfFreqQ10FromHz(oscOps, hz2, sr);
-          SET f3Q10 = svfFreqQ10FromHz(oscOps, hz3, sr);
-          SET f4Q10 = svfFreqQ10FromHz(oscOps, hz4, sr);
-          SET d1Q10 = vf0[4] + TRUNC_DIV((vf1[4] - vf0[4]) * alphaQ10, ONE_Q10);
-          SET d2Q10 = vf0[5] + TRUNC_DIV((vf1[5] - vf0[5]) * alphaQ10, ONE_Q10);
-          SET d3Q10 = vf0[6] + TRUNC_DIV((vf1[6] - vf0[6]) * alphaQ10, ONE_Q10);
+          LET bw1 = vf0[4] + TRUNC_DIV((vf1[4] - vf0[4]) * alphaQ10, ONE_Q10);
+          LET bw2 = vf0[5] + TRUNC_DIV((vf1[5] - vf0[5]) * alphaQ10, ONE_Q10);
+          LET bw3 = vf0[6] + TRUNC_DIV((vf1[6] - vf0[6]) * alphaQ10, ONE_Q10);
+          SET f1Q14 = svfFreqQ14FromHz(oscOps, hz1, sr);
+          SET f2Q14 = svfFreqQ14FromHz(oscOps, hz2Cur, sr);
+          SET f3Q14 = svfFreqQ14FromHz(oscOps, hz3, sr);
+          SET f4Q14 = svfFreqQ14FromHz(oscOps, hz4, sr);
+          SET d1Q14 = dampQ14FromBwHz(hz1, bw1);
+          SET d2Q14 = dampQ14FromBwHz(hz2Cur, bw2);
+          SET d3Q14 = dampQ14FromBwHz(hz3, bw3);
+          SET d4Q14 = dampQ14FromBwHz(hz4, 260);
+          SET frontOpen10 = CLAMP_INT(TRUNC_DIV((hz2Cur - 800) * ONE_Q10, 1500), 0, ONE_Q10);
         }
-        LET gInA = TRUNC_DIV(srcA[i], 8);
-        LET gInB = TRUNC_DIV(srcB[i], 8);
-        LET oralRadA = (gInA - prevGinA) * 4 + TRUNC_DIV(gInA, 2);
+        LET gInA = TRUNC_DIV(srcA[i], 4);
+        LET gInB = TRUNC_DIV(srcB[i], 4);
+        LET radGlotA = (gInA - prevGinA) * glotDiffScale;
+        LET radGlotB = (gInB - prevGinB) * glotDiffScale;
         SET prevGinA = gInA;
-        LET c1 = stepLinearResonatorQ10Into(gInA, cas1, f1Q10, d1Q10);
-        LET c2 = stepLinearResonatorQ10Into(c1 + oralRadA, cas2, f2Q10, d2Q10);
-        LET c3 = stepLinearResonatorQ10Into(c2 + TRUNC_DIV(oralRadA, 2), cas3, f3Q10, d3Q10);
-        LET r1 = stepLinearResonatorQ10Into(gInA, res1, f1Q10, d1Q10);
-        LET r2 = stepLinearResonatorQ10Into(oralRadA, res2, f2Q10, d2Q10);
-        LET r3 = stepLinearResonatorQ10Into(oralRadA, res3, f3Q10, d3Q10);
-        LET r4 = stepLinearResonatorQ10Into(oralRadA, res4, f4Q10, 170);
-        LET altResidue = TRUNC_DIV(r1 * 620, ONE_Q10) - TRUNC_DIV(r2 * 1480, ONE_Q10) +
-          TRUNC_DIV(r3 * 1280, ONE_Q10) - TRUNC_DIV(r4 * 560, ONE_Q10);
-        LET sRingA = stepLinearResonatorQ10Into(oralRadA, singA, fSingerQ10, 130);
-        LET sRingB = stepLinearResonatorQ10Into(gInB * 2, singB, fSingerQ10, 130);
-        LET tractA = c3 + TRUNC_DIV(c2 * 760, ONE_Q10) + TRUNC_DIV(c1 * 360, ONE_Q10) +
-          altResidue + TRUNC_DIV(sRingA * singerRingQ10, ONE_Q10);
-        LET tractB = (r1 + TRUNC_DIV(r2 * 512, ONE_Q10) - TRUNC_DIV(r3 * 384, ONE_Q10)) +
-          TRUNC_DIV(sRingB * singerRingQ10, ONE_Q10);
+        SET prevGinB = gInB;
+        LET gate10 = (openGate && i < openGate.length) ? openGate[i] : 0;
+        LET d1Eff14 = CLAMP_INT(d1Q14 + TRUNC_DIV(gate10 * 1100, ONE_Q10), 960, 9600);
+
+        LET lp1 = stepAllPoleTubeQ14Into(gInA, cas1, f1Q14, d1Eff14);
+        LET lp2 = stepAllPoleTubeQ14Into(lp1, cas2, f2Q14, d2Q14);
+        LET lp3 = stepAllPoleTubeQ14Into(lp2, cas3, f3Q14, d3Q14);
+        LET lp4 = stepAllPoleTubeQ14Into(lp3, cas4, f4Q14, d4Q14);
+        LET tubeRadA = TRUNC_DIV(lp4 * 420, ONE_Q10) + (lp4 - prevLp4) * lipRadScale;
+        SET prevLp4 = lp4;
+
+        LET p2 = stepBandpassQ14Into(radGlotA, pal2, f2Q14, CLAMP_INT(d2Q14 + 380, 900, 8192));
+        LET p3 = stepBandpassQ14Into(radGlotA, pal3, f3Q14, CLAMP_INT(d3Q14 + 480, 1100, 8192));
+        LET hpc3Weight10 = 180 + TRUNC_DIV(frontOpen10, 2);
+        LET palPresence = TRUNC_DIV(TRUNC_DIV(p2 * frontOpen10, ONE_Q10) * 560 - TRUNC_DIV(p3 * hpc3Weight10, ONE_Q10) * 340, ONE_Q10);
+
+        LET sRingA = stepBandpassQ14Into(radGlotA, singA, fSingerQ14, 2600);
+        LET sRingB = stepBandpassQ14Into(radGlotB, singB, fSingerQ14, 2600);
+
+        LET tractA = tubeRadA + palPresence + TRUNC_DIV(sRingA * singerRingQ10, ONE_Q10 * 4);
+        LET tractB = TRUNC_DIV(lp2 - lp4, 4) + TRUNC_DIV(palPresence, 3) + TRUNC_DIV(sRingB * singerRingQ10, ONE_Q10 * 4);
         SET railA[i] = CLEAN_ZERO(tractA);
         SET railB[i] = CLEAN_ZERO(tractB);
       }
@@ -748,10 +787,10 @@ CARTRIDGE dqf.vocal_tract_l2 (
         sampleRate: busIn.sampleRate == undefined ? 48000 : busIn.sampleRate,
         vowelStart: busIn.vowelStart == undefined ? 0 : busIn.vowelStart,
         vowelEnd: busIn.vowelEnd == undefined ? 2 : busIn.vowelEnd,
-        morphStartBps: busIn.morphStartBps == undefined ? 2000 : busIn.morphStartBps,
-        morphEndBps: busIn.morphEndBps == undefined ? 8000 : busIn.morphEndBps,
+        morphStartBps: busIn.morphStartBps == undefined ? 2400 : busIn.morphStartBps,
+        morphEndBps: busIn.morphEndBps == undefined ? 4800 : busIn.morphEndBps,
         singerRingQ10: busIn.singerRingQ10 == undefined ? 540 : busIn.singerRingQ10,
-        scoopCents: busIn.scoopCents == undefined ? -85 : busIn.scoopCents,
+        scoopCents: busIn.scoopCents == undefined ? -28 : busIn.scoopCents,
         tremorDepthCents: busIn.tremorDepthCents == undefined ? 10 : busIn.tremorDepthCents,
         breathGainQ10: busIn.breathGainQ10 == undefined ? 180 : busIn.breathGainQ10,
         gainQ10: busIn.gainQ10 == undefined ? 1024 : busIn.gainQ10
@@ -774,7 +813,8 @@ CARTRIDGE dqf.vocal_tract_l2 (
       });
       ASSERT (diph.nonlinearCount == 0 && diph.peakInt24 > 1000000 && diph.peakInt24 <= FULL_SCALE_24);
       ASSERT (diph.railA[0] == 0);
-      ASSERT (diph.lateHfBps > diph.earlyHfBps);
+      ASSERT (diph.earlyHfBps > 340 && diph.earlyHfBps < 900);
+      ASSERT (diph.lateHfBps >= diph.earlyHfBps + 180);
       LET decDiph = decodeVocalTractL2(diph);
       ASSERT (decDiph.vowelEnd == 2 && decDiph.morphStartBps == 1800 && decDiph.morphEndBps == 7500);
       LET blocked = false;
@@ -1526,5 +1566,5 @@ CARTRIDGE dqf.bronze_cymbal_l2 (
       ASSERT (blockedRange);
     }
   }
-  SEAL LEN:62850 | BLK:256 | CRC16:0xA45B | F257:14 | F65537:4583 | ECC62:1Va0OSFiPDnT7yGEN9GSZ0Om41cDn9ERuDcYAnE90p8ZR3pEAFNCvwAoTB4i9w88dNAkHEbq6Dt0ofDxe4SWCQ0ErS5RRAOE3cdCzk0cq5iPFHHDKe0Jm2aJBzU0ko8Fx79S3CS3Oz4xm3WD1PF2h10uXGvcEdD2ud4xDCiLFqoDX14P672J9ZU3gcE8615k0G67TFFuC27W0G7AWX6TjCQQ1AUBRm3sYGw98MiCPgGPiBZP5oAFTH7du5xVEu22JAFMg9eDGuWDcD1Yf8RD1Fr0tv6q01MbD2k2SZ7aaEr94z01A70P27c0FXi8RH0CtBHP11476IGX09A8CJ7Amq8bRAwI2E3AmC9qz6h0DlyFfW8wk4S2BwiGDt82QGYt6zHA6KAMDGtzEAWDWYGZuAI44if6QHAATBNw8CLGTIG3M5BH9Eu66Z4NY9Ex4H89Pk0M2GpJ1JsD6BBWTGYp8kUBRr0q204E81qFYg6rh271FWG4AfDvl5dl88p2HS02NGSvGfN9I99ewEpN7Kz5QY6GG7Z29VjE8l46x1Ub8b42YX0WiBYd90B0Vs9QSBZS2Ig5NA6MH7Kn5cC8jwE1t0SK4kC2944F40q33XICmO1KJAWNEefD7U4Hs2VVAxMAuYA1c1lG1YGGPk7KY2vhFEf66d0CJ8BJCLBEA1Bx4AcVDWm6YE2jP0M70KB3MH0mg4ItAnYF9G7HTETYETABfeCGsDX435R2fb
+  SEAL LEN:64820 | BLK:256 | CRC16:0xEDC6 | F257:142 | F65537:21432 | ECC62:1Va0OSFiPDnT7yGEN9GSZ0Om41cDn9ERuDcYAnE90p8ZR3pEAFNCvwAoTB4i9w88dNAkHEbq6Dt0ofDxe4SWCQ0ErS5RRAOE3cdCzk0cq5iPFHHDKe0Jm2aJBzU0ko8Fx79S3CS3Oz4xm3WD1PF2h10uXGvcEdD2ud4xDCiLFqoDX14P672J9ZU3gcE865oW2OU4P95Nd1t259a0Kw3bg3T53pGAsz34mCZ35mU4ID1aS1ubDTyCQd08s114ABQ73SDV851Q6l255l2cdG8s1hp9682ZXDLUB9m0Yp1q76v194JAN19xm6e1FTF5gJ4Ln69DEHYBYw2AO74aGyV12aAvy85v5h4EeQ4g33OL6v18KGBhfBJZ4lY90KD1O6ic7CI6m7DQV6A0BQM1c20w64ikE3RGTF8bbAvf17v3zc3sJEJT2fV8TdFpq3RXADbFQrDvF1pu4Pj4UL0BC6KVF2i1XNDIM1vWCpF9uB0KSGnI1pqDkUAVE9N25iNCX6BVuF2cES5CrqDJfDLjAGnC8dENdEiPF9HCCYAm87Fv0jPG7p2gHAJAEv04oN9VJ4Id74v2MJFEf3tcGOWDTyF42FAQGUU8sq4wj353FoR7WP9Io0Kp2qP2KyFA6Blp0ksGH87RXAmU5Va8B95rlGAv5Fi9k27jCGfxC648a16nsBMQCcOCdiBaT5fk5OX2oWEuO4YD7pG12p33N8JV0MzD1rCJqAvABZaBAWBsZCpr2a58iH1vnGFj06bF5K
 }

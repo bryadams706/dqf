@@ -110,9 +110,9 @@
       },
       "vocalTract": {
         "frames": 4096,
-        "peak": 7224864,
-        "hostFp": "48000:4096:24858:81",
-        "exactLsbFnv32": "0xE64A2C68"
+        "peak": 5465316,
+        "hostFp": "48000:4096:6510:10",
+        "exactLsbFnv32": "0x3A0BBC36"
       }
     },
     "pcm_l3_s31_band_turnaround": {

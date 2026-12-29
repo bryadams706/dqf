@@ -112,7 +112,7 @@
     }
 
     var ALLOWED_CALLER_NS = ["dqf", "z2", "zint", "wire", "host", "ui", "app", "pipe", "chain", "loop", "worker", "tool", "test", "pack"];
-    var VALID_ROSETTA_IDS = {"KERNEL": 1, "L01": 1, "L02": 1, "L03": 1, "L04": 1, "L05": 1, "L06": 1, "L07": 1, "L08": 1, "L09": 1, "L10": 1, "L11": 1, "L12": 1, "L04_EXT_PROTH_Z2": 1, "L10_EXT_QUAD4": 1, "L12_EXT_4BAND": 1, "S08": 1, "S09": 1, "S10": 1, "S11": 1, "S12": 1, "S13": 1, "S14": 1, "S15": 1, "S16": 1, "S17": 1, "S18": 1, "S19": 1, "S20": 1, "S21": 1, "S22": 1, "S23": 1, "S24": 1, "S25": 1, "S26": 1, "S27": 1, "S28": 1, "S29": 1, "S30": 1, "S31": 1, "S32": 1, "S33": 1, "S34": 1, "S35": 1, "S36": 1, "S37": 1, "S38": 1, "S39": 1};
+    var VALID_ROSETTA_IDS = {"KERNEL": 1, "L01": 1, "L02": 1, "L03": 1, "L04": 1, "L05": 1, "L06": 1, "L07": 1, "L08": 1, "L09": 1, "L10": 1, "L11": 1, "L12": 1, "L04_EXT_PROTH_Z2": 1, "L10_EXT_QUAD4": 1, "L12_EXT_4BAND": 1, "S08": 1, "S09": 1, "S10": 1, "S11": 1, "S12": 1, "S13": 1, "S14": 1, "S15": 1, "S16": 1, "S17": 1, "S18": 1, "S19": 1, "S20": 1, "S21": 1, "S22": 1, "S23": 1, "S24": 1, "S25": 1, "S26": 1, "S27": 1, "S28": 1, "S29": 1, "S30": 1, "S31": 1, "S32": 1, "S33": 1, "S34": 1, "S35": 1, "S36": 1, "S37": 1, "S38": 1, "S39": 1, "S40": 1, "S41": 1, "S42": 1, "S43": 1, "S44": 1};
     var EXCLUSIVE_WIRING_ROLES = {"cabinet_ir": 1, "console_eq": 1, "bus_comp": 1, "master_limiter": 1, "dc_output_block": 1, "ecc_frame_seal": 1};
     var ROSETTA_ENTITY_REFS = {"host.storage": ["KERNEL", "S23"], "host.clipboard": ["KERNEL"], "host.file_io": ["KERNEL"], "host.pcm_int24": ["KERNEL", "S20"], "host.mic_int16": ["KERNEL", "S20"], "host.entropy": ["KERNEL", "S17"], "dqf.sfx_cartridge": ["KERNEL", "L01", "S20"], "dqf.ambient_loop": ["KERNEL", "L02", "S17"], "ui.lens": ["KERNEL", "L02", "S38"], "z2.p0_quadrature": ["KERNEL", "L01", "L02", "L10"], "z2.p6_pell_unit": ["KERNEL", "L04", "L09", "L10"], "dqf.prng_weyl": ["KERNEL", "S17"], "zint.uleb128": ["KERNEL", "L04", "S23"], "dqf.nafrho": ["L01", "L02", "L10"], "dqf.l02_tape": ["L02", "L10", "L12", "S08", "S09", "S10", "S37", "S38"], "dqf.lattice_cover": ["L01", "L11", "S27"], "dqf.vec_expr": ["KERNEL", "L01", "L10"], "dqf.s20_damper": ["L12", "L10_EXT_QUAD4", "L12_EXT_4BAND", "S15", "S18", "S20", "S38"], "wire.lz62": ["KERNEL", "L02"], "wire.lz62_bundle": ["KERNEL", "S23", "S33"], "wire.pack_bare_prose": ["KERNEL", "S23", "S33"], "wire.pack_domain_skin": ["KERNEL", "S23", "S33"], "wire.pack_kinematic_lexicon": ["KERNEL", "S23", "S33"], "wire.pack_style_harvester": ["KERNEL", "S23", "S33"], "dqf.kinematic_lexicon": ["KERNEL", "L01", "L10"], "dqf.variation_gravity": ["KERNEL", "L01", "L12", "S17", "S23", "S38"], "dqf.bare_prose": ["KERNEL", "L01", "S17", "S20"], "dqf.kinematic_twin": ["KERNEL", "L01", "L02", "S20", "S23", "S38"], "dqf.domain_skin": ["KERNEL", "L01"], "wire.radix5_48": ["L10", "L12", "S23"], "wire.fermat_ecc48": ["KERNEL", "L04", "S23", "S35"], "dqf.q64_canvas": ["KERNEL", "L01", "S25"], "dqf.wire_ecc": ["KERNEL", "L12", "S23", "S33"], "dqf.csv_cartridge": ["KERNEL", "L01", "S23"], "dqf.problem_solver": ["KERNEL", "L01", "L10", "L12", "S20"], "dqf.agent_turn": ["KERNEL", "S20", "S38"], "wire.agent_0xdb": ["KERNEL", "S20", "S23"], "dqf.guitar_arranger": ["KERNEL", "L01", "L02", "S17"], "dqf.gravity_baseline": ["KERNEL", "L01", "S17", "S23"], "dqf.part_generators": ["KERNEL", "L02", "S17", "S38"], "dqf.interest_scanner": ["KERNEL", "L01", "L12", "S20"], "dqf.orbital_band_field": ["KERNEL", "L01", "L02", "L12"], "dqf.macro_song_form": ["KERNEL", "L01", "L12"], "dqf.full_band_kit": ["KERNEL", "L01", "L02", "S17", "S20", "S23"], "dqf.dsp_filter": ["KERNEL", "L01", "S20"], "dqf.distortion_cartridge": ["KERNEL", "L01", "S23"], "dqf.fx_rack": ["KERNEL", "L01", "S20", "S23"], "dqf.cymbal_cartridge": ["KERNEL", "L01", "L12", "S17", "S20", "S23", "S26", "S34"], "dqf.music_lattice": ["KERNEL", "L01", "L02", "S08", "S20"], "dqf.gravity_cartridge": ["KERNEL", "L01", "S20", "S23"], "dqf.genre_cartridge": ["KERNEL", "L01", "L02", "S17"], "dqf.chord_progression": ["L02", "L12", "S08", "S23"], "dqf.song_producer": ["KERNEL", "L01", "L02", "S20", "S38"], "dqf.orbital_song": ["KERNEL", "L01", "L02", "L12", "S20"], "dqf.midi_ji": ["KERNEL", "L02"], "dqf.riff_album": ["KERNEL", "S23"], "dqf.writers_room": ["KERNEL", "L01", "L02", "S17", "S23"], "dqf.style_harvester": ["KERNEL", "L01", "L02", "S23"], "dqf.music_core": ["KERNEL", "L01", "L02", "L10_EXT_QUAD4", "L12_EXT_4BAND", "S17", "S20"], "dqf.channel_interest": ["KERNEL", "L01", "L12", "S20", "S23"], "dqf.vocal_harmonics": ["KERNEL", "L01", "L02", "S20", "S23"], "dqf.acoustic_unplugged": ["KERNEL", "L01", "L02", "S20", "S23"], "dqf.chamber_rock_palette": ["KERNEL", "L01", "L02", "S20", "S23"], "dqf.harmony_solo": ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"], "dqf.lead_vocal": ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"], "dqf.guitar_waveguide": ["KERNEL", "L01", "L02", "S20", "S23"], "dqf.guitar_tab": ["KERNEL", "L01", "L02", "S23"], "dqf.vocal_coach": ["KERNEL", "L01", "L02", "L12", "S20", "S23"], "dqf.tone_forge": ["KERNEL", "L01", "L02", "S20", "S23"], "dqf.fourier_synth": ["KERNEL", "L01", "L04_EXT_PROTH_Z2", "S17", "S23", "S27", "S35", "S36"], "dqf.voice_foundry": ["KERNEL", "L01", "L12", "S17", "S20", "S36"], "dqf.rosetta_synth": ["KERNEL", "L01", "L02", "L04", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S34", "S36", "S38"], "dqf.osc_rotor": ["KERNEL", "S27", "S36", "S38"], "dqf.env_s20": ["KERNEL", "L01", "L12_EXT_4BAND", "S19", "S20", "S38"], "dqf.air_s17": ["KERNEL", "S17"], "dqf.orbit_couple": ["KERNEL", "L01", "S17", "S21", "S26", "S27", "S33", "S34", "S36", "S38"], "dqf.galois_dac": ["KERNEL", "L01", "L10_EXT_QUAD4", "L12"], "dqf.orbital_wave_transducer": ["KERNEL", "L01", "S17", "S19", "S20", "S21", "S26", "S33", "S34", "S36", "S38"], "dqf.sub_transient_air": ["KERNEL", "L01", "S17"], "dqf.sub_periodic_attack": ["KERNEL", "L01", "S21", "S27", "S33", "S34", "S36", "S38"], "dqf.sub_periodic_sustain": ["KERNEL", "L01", "S21", "S27", "S33", "S34", "S36", "S38"], "dqf.sub_dual_decay": ["KERNEL", "L01", "S20", "S38"], "dqf.base_string": ["KERNEL", "L01", "S20", "S21", "S33", "S36", "S38"], "dqf.base_glottis": ["KERNEL", "L01", "S17", "S19", "S20", "S36", "S38"], "dqf.base_membrane": ["KERNEL", "L01", "S19", "S20", "S34", "S36", "S38"], "dqf.base_plate": ["KERNEL", "L01", "S17", "S20", "S26", "S34", "S36", "S38"], "dqf.poly_string_deck": ["KERNEL", "L01", "L12", "S20", "S21", "S31", "S33", "S36", "S38"], "dqf.vocal_tract_l2": ["KERNEL", "L01", "L12", "S17", "S19", "S20", "S36", "S38"], "dqf.drum_shell_snare_l2": ["KERNEL", "L01", "S17", "S19", "S20", "S34", "S36", "S38"], "dqf.bronze_cymbal_l2": ["KERNEL", "L01", "S17", "S20", "S26", "S34", "S36", "S38"], "dqf.l12_amp_cabinet": ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S20", "S36", "S38"], "dqf.s26_timber_room": ["KERNEL", "L01", "L10_EXT_QUAD4", "L12", "S20", "S26"], "dqf.s31_band_turnaround": ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S20", "S26", "S31", "S38"], "dqf.ref_amp": ["KERNEL", "L01", "L12", "S20", "S23"], "dqf.wasm_dsp_int24": ["KERNEL", "L01", "S20"], "dqf.prime_wire": ["L03", "L04", "L05", "L06", "L11", "L12", "L04_EXT_PROTH_Z2", "S09", "S10", "S11", "S16", "S23", "S26", "S34", "S35", "S37", "S39"], "dqf.feedback_seal": ["KERNEL", "S23"], "dqf.ui_math_q64": ["KERNEL", "L01", "S25"], "dqf.ui_q64_trig": ["KERNEL", "L01", "S25"], "dqf.page_cartridge": ["KERNEL", "L01", "S23"], "dqf.sieve_kitter": ["KERNEL", "L01", "L02", "L04", "L12_EXT_4BAND", "S08", "S20", "S23", "S28", "S32", "S38"], "dqf.synchro_gear_frame": ["KERNEL", "L02", "L12_EXT_4BAND", "S20", "S27", "S38"], "dqf.synchro_transmission": ["KERNEL", "L01", "L02", "L12_EXT_4BAND", "S20", "S21", "S27", "S36", "S38"], "pipe.pair_l02_radix5": ["KERNEL", "L02", "L10", "L12", "S23"], "app.rosetta_solver": ["KERNEL", "L01", "L02", "L12", "S08", "S20", "S38"], "app.music_lab": ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"], "app.ui_playground": ["KERNEL", "L01", "S20", "S23"], "app.studio_v4": ["KERNEL", "L01", "L04", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S31", "S34", "S36", "S38"]};
     var BRICK_CANONICAL_PINS = {"host.storage": {"in": "host_kv_frame", "out": "host_kv_frame"}, "host.clipboard": {"in": "utf8_text", "out": "utf8_text"}, "host.file_io": {"in": "file_blob_spec", "out": "file_blob_spec"}, "host.pcm_int24": {"in": "pcm_int24_48k", "out": "pcm_int24_48k"}, "host.mic_int16": {"in": "pcm_int16_48k", "out": "pcm_int16_48k"}, "host.entropy": {"in": "u32_seed", "out": "u32_seed"}, "dqf.sfx_cartridge": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.ambient_loop": {"in": "ambient_tick", "out": "ambient_tick"}, "ui.lens": {"in": "lens_frame", "out": "lens_frame"}, "z2.p0_quadrature": {"in": "z2_pair", "out": "z2_pair"}, "z2.p6_pell_unit": {"in": "z2_pair", "out": "z2_pair"}, "dqf.prng_weyl": {"in": "u32_seed", "out": "u32_seed"}, "zint.uleb128": {"in": "zint_limbs", "out": "u8_wire"}, "dqf.nafrho": {"in": "z2_pair", "out": "nafrho_packet"}, "dqf.l02_tape": {"in": "z2_pair", "out": "l02_ops"}, "dqf.lattice_cover": {"in": "lattice_query", "out": "lattice_cover_set"}, "dqf.vec_expr": {"in": "vec_expr_str", "out": "z2_pair"}, "dqf.s20_damper": {"in": "s20_frame", "out": "s20_frame"}, "wire.lz62": {"in": "utf8_wire", "out": "utf8_wire"}, "wire.lz62_bundle": {"in": "json_tree", "out": "lz62_bundle"}, "wire.pack_bare_prose": {"in": "u16_probe", "out": "u16_probe"}, "wire.pack_domain_skin": {"in": "u16_probe", "out": "u16_probe"}, "wire.pack_kinematic_lexicon": {"in": "u16_probe", "out": "u16_probe"}, "wire.pack_style_harvester": {"in": "u16_probe", "out": "u16_probe"}, "dqf.kinematic_lexicon": {"in": "lex_descriptor", "out": "u32_lex_word"}, "dqf.variation_gravity": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.bare_prose": {"in": "prose_spec", "out": "z2_pair"}, "dqf.kinematic_twin": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.domain_skin": {"in": "skin_term_key", "out": "utf8_text"}, "wire.radix5_48": {"in": "z2_pair", "out": "utf8_wire"}, "wire.fermat_ecc48": {"in": "ecc48_frame_spec", "out": "u8_wire6"}, "dqf.q64_canvas": {"in": "angle_u8", "out": "angle_u8"}, "dqf.wire_ecc": {"in": "utf8_text", "out": "u8_wire"}, "dqf.csv_cartridge": {"in": "csv_table", "out": "utf8_text"}, "dqf.problem_solver": {"in": "solver_pins4", "out": "z2_pair"}, "dqf.agent_turn": {"in": "agent_turn_frame", "out": "agent_turn_frame"}, "wire.agent_0xdb": {"in": "agent_0xdb_spec", "out": "utf8_wire"}, "dqf.music_core": {"in": "ratio_pair", "out": "cents_tenths"}, "dqf.guitar_arranger": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.gravity_baseline": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.part_generators": {"in": "part_gen_frame", "out": "part_gen_frame"}, "dqf.channel_interest": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.interest_scanner": {"in": "song_plan_v3", "out": "interest_report"}, "dqf.orbital_band_field": {"in": "band_bar_frame", "out": "band_bar_frame"}, "dqf.macro_song_form": {"in": "macro_form_spec", "out": "macro_form_bars"}, "dqf.full_band_kit": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.vocal_harmonics": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.acoustic_unplugged": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.chamber_rock_palette": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.harmony_solo": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.lead_vocal": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.guitar_waveguide": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.dsp_filter": {"in": "dsp_svf_frame", "out": "dsp_svf_frame"}, "dqf.distortion_cartridge": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.fx_rack": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.cymbal_cartridge": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.music_lattice": {"in": "z2_pair", "out": "l02_orbit"}, "dqf.gravity_cartridge": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.genre_cartridge": {"in": "genre29_spec", "out": "genre29_code"}, "dqf.chord_progression": {"in": "z2_or_cx1_spec", "out": "chord_prog_or_cx1"}, "dqf.song_producer": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.orbital_song": {"in": "song_plan_spec", "out": "song_plan_v3"}, "dqf.midi_ji": {"in": "midi_ji_spec", "out": "u8_smf_bytes"}, "dqf.riff_album": {"in": "riff_album_obj", "out": "utf8_json"}, "dqf.guitar_tab": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.vocal_coach": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.tone_forge": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.fourier_synth": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.voice_foundry": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.rosetta_synth": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.osc_rotor": {"in": "rotor_state_frame", "out": "rotor_state_frame"}, "dqf.env_s20": {"in": "env_s20_frame", "out": "env_s20_frame"}, "dqf.air_s17": {"in": "air_s17_frame", "out": "air_s17_frame"}, "dqf.orbit_couple": {"in": "orbit_couple_state", "out": "orbit_couple_state"}, "dqf.galois_dac": {"in": "z2_rail_bus", "out": "pcm_int24_48k"}, "dqf.orbital_wave_transducer": {"in": "orbital_wave_state", "out": "orbital_wave_state"}, "dqf.sub_transient_air": {"in": "transient_air_cmd", "out": "pcm_rail_int24"}, "dqf.sub_periodic_attack": {"in": "periodic_attack_cmd", "out": "z2_rail_bus"}, "dqf.sub_periodic_sustain": {"in": "periodic_sustain_cmd", "out": "z2_rail_bus"}, "dqf.sub_dual_decay": {"in": "dual_decay_cmd", "out": "z2_rail_bus"}, "dqf.base_string": {"in": "base_string_cmd", "out": "clean_string_bus"}, "dqf.base_glottis": {"in": "base_glottis_cmd", "out": "glottal_source_bus"}, "dqf.base_membrane": {"in": "base_membrane_cmd", "out": "membrane_source_bus"}, "dqf.base_plate": {"in": "base_plate_cmd", "out": "plate_source_bus"}, "dqf.poly_string_deck": {"in": "poly_string_cmd", "out": "poly_string_bus"}, "dqf.vocal_tract_l2": {"in": "vocal_tract_cmd", "out": "vocal_voice_bus"}, "dqf.drum_shell_snare_l2": {"in": "drum_shell_cmd", "out": "drum_kit_voice_bus"}, "dqf.bronze_cymbal_l2": {"in": "bronze_cymbal_cmd", "out": "cymbal_voice_bus"}, "dqf.l12_amp_cabinet": {"in": "l12_amp_cmd", "out": "z2_rail_bus"}, "dqf.s26_timber_room": {"in": "s26_room_cmd", "out": "z2_rail_bus"}, "dqf.s31_band_turnaround": {"in": "s31_turnaround_cmd", "out": "z2_rail_bus"}, "dqf.ref_amp": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.wasm_dsp_int24": {"in": "fir128_spec", "out": "pcm_int24_48k"}, "dqf.writers_room": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.style_harvester": {"in": "style_source", "out": "style_rig_v1"}, "dqf.prime_wire": {"in": "prime_wire_spec", "out": "u8_wire"}, "dqf.feedback_seal": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.ui_math_q64": {"in": "angle_u8", "out": "angle_u8"}, "dqf.ui_q64_trig": {"in": "angle_u8", "out": "angle_u8"}, "dqf.page_cartridge": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.sieve_kitter": {"in": "xx1_spec", "out": "xx1_code"}, "dqf.synchro_gear_frame": {"in": "synchro_gear_frame", "out": "synchro_gear_frame"}, "dqf.synchro_transmission": {"in": "xx1_spec", "out": "xx1_code"}, "pipe.pair_l02_radix5": {"in": "z2_pair", "out": "utf8_wire"}};
@@ -245,47 +245,47 @@
     var mountedCleanup = null;
 
     function cleanZero(x) {
-      /* @dqf:L384 [= MESH] */
+      /* @dqf:L385 [= MESH] */
       return ((x === 0) ? 0 : x);
     }
 
     function defaultPairDatum() {
-      /* @dqf:L388 [= MESH] */
+      /* @dqf:L389 [= MESH] */
       return [0, 0];
     }
 
     function defaultZeroDatum() {
-      /* @dqf:L392 [= MESH] */
+      /* @dqf:L393 [= MESH] */
       return 0;
     }
 
     function getBricksReadOnlyView() {
-      /* @dqf:L396 [= MESH] */
+      /* @dqf:L397 [= MESH] */
       return (this).view;
     }
 
     function throwSealedBrickSet() {
-      /* @dqf:L399 [= MESH] */
+      /* @dqf:L400 [= MESH] */
       throw new TypeError("SISO Sealed Brick Table: mutate bricks strictly via DQF.defineBrick (CLASS-35).");
     }
 
     function throwSealedBrickDelete() {
-      /* @dqf:L402 [= MESH] */
+      /* @dqf:L403 [= MESH] */
       throw new TypeError("SISO Sealed Brick Table: deleting registered SISO bricks is forbidden (CLASS-35).");
     }
 
     function throwSealedBrickDefine() {
-      /* @dqf:L405 [= MESH] */
+      /* @dqf:L406 [= MESH] */
       throw new TypeError("SISO Sealed Brick Table: defining raw properties on DQF.bricks is forbidden (CLASS-35).");
     }
 
     function throwSealedBrickOverwrite() {
-      /* @dqf:L408 [= MESH] */
+      /* @dqf:L409 [= MESH] */
       throw new TypeError("SISO Sealed Brick Table: overwriting DQF.bricks is forbidden (CLASS-35).");
     }
 
     function stripNonAlnumUpper(sIn) {
-      /* @dqf:L413 [= MESH] */
+      /* @dqf:L414 [= MESH] */
       var s = String((sIn || "")).trim().toUpperCase();
       var out = [];
       for (var i = 0; i < s.length; i++) {
@@ -298,7 +298,7 @@
     }
 
     function isUpperHex8(s) {
-      /* @dqf:L427 [= MESH] */
+      /* @dqf:L428 [= MESH] */
       if ((s.length !== 8)) {
         return false;
       }
@@ -313,7 +313,7 @@
     }
 
     function isDigitsOnlyStr(sIn) {
-      /* @dqf:L439 [= MESH] */
+      /* @dqf:L440 [= MESH] */
       var s = String((sIn || ""));
       if ((s.length === 0)) {
         return false;
@@ -328,7 +328,7 @@
     }
 
     function strip0xPrefix(sIn) {
-      /* @dqf:L451 [= MESH] */
+      /* @dqf:L452 [= MESH] */
       var s = String((sIn || ""));
       if ((((s.length >= 2) && (s.charCodeAt(0) === 48)) && ((s.charCodeAt(1) === 120) || (s.charCodeAt(1) === 88)))) {
         return s.slice(2);
@@ -337,7 +337,7 @@
     }
 
     function isValidKeyedCallerFormat(c) {
-      /* @dqf:L461 [= MESH] */
+      /* @dqf:L462 [= MESH] */
       var dot = c.indexOf(".");
       if (((dot <= 0) || (dot >= (c.length - 1)))) {
         return false;
@@ -357,7 +357,7 @@
     }
 
     function pushRosettaWordTok(tokRaw, seen, out, requireKnown) {
-      /* @dqf:L476 [= MESH] */
+      /* @dqf:L477 [= MESH] */
       var t = String((tokRaw || "")).trim().toUpperCase();
       if (((!t) || seen[t])) {
         return;
@@ -370,7 +370,7 @@
     }
 
     function scanWordTokensInto(textIn, seen, out, requireKnown) {
-      /* @dqf:L486 [= MESH] */
+      /* @dqf:L487 [= MESH] */
       var s = String((textIn || ""));
       var cur = [];
       for (var i = 0; i < s.length; i++) {
@@ -389,7 +389,7 @@
     }
 
     function unpackDocIfSealed(rawDoc) {
-      /* @dqf:L506 [= MESH] */
+      /* @dqf:L507 [= MESH] */
       if (((!rawDoc) || ((typeof (rawDoc)) !== "object"))) {
         return Object.create(null);
       }
@@ -403,7 +403,7 @@
     }
 
     function extractRosettaRefs(d, optEntityId) {
-      /* @dqf:L519 [= MESH] */
+      /* @dqf:L520 [= MESH] */
       var out = [];
       var seen = Object.create(null);
       if (Array.isArray(d.rosettaRef)) {
@@ -428,7 +428,7 @@
     }
 
     function normalizePins(rawPins, optEntityId) {
-      /* @dqf:L545 [= MESH] */
+      /* @dqf:L546 [= MESH] */
       var defP = ((optEntityId && BRICK_CANONICAL_PINS[optEntityId]) ? BRICK_CANONICAL_PINS[optEntityId] : null);
       var inTok = (((rawPins && ((typeof (rawPins.in)) === "string")) && rawPins.in.trim()) ? rawPins.in.trim() : (defP ? defP.in : ""));
       var outTok = (((rawPins && ((typeof (rawPins.out)) === "string")) && rawPins.out.trim()) ? rawPins.out.trim() : (defP ? defP.out : ""));
@@ -439,7 +439,7 @@
     }
 
     function assertKeyedSeam(upStage, downStage, seamLabel) {
-      /* @dqf:L560 [= MESH] */
+      /* @dqf:L561 [= MESH] */
       var upP = (upStage && upStage.pins);
       var dnP = (downStage && downStage.pins);
       if (((((!upP) || (!dnP)) || (!upP.out)) || (!dnP.in))) {
@@ -452,7 +452,7 @@
     }
 
     function assertFrameContract(brickId, frameObj, expectedTag, allowedKeys) {
-      /* @dqf:L576 [= MESH] */
+      /* @dqf:L577 [= MESH] */
       var bId = String((brickId || "dqf.brick"));
       var expTag = String((expectedTag || "SISO_FRAME"));
       if ((((!frameObj) || ((typeof (frameObj)) !== "object")) || Array.isArray(frameObj))) {
@@ -477,7 +477,7 @@
     }
 
     function assertOrbitalPort(brickId, frameObj, expectedTag, fieldSpecs) {
-      /* @dqf:L604 [= MESH] */
+      /* @dqf:L605 [= MESH] */
       var bId = String((brickId || "dqf.brick"));
       var allowedKeys = ((fieldSpecs && ((typeof (fieldSpecs)) === "object")) ? Object.keys(fieldSpecs) : null);
       assertFrameContract(bId, frameObj, expectedTag, allowedKeys);
@@ -578,7 +578,7 @@
     }
 
     function assertValidCallerId(callerId) {
-      /* @dqf:L714 [= MESH] */
+      /* @dqf:L715 [= MESH] */
       if (((typeof (callerId)) !== "string")) {
         throw new Error("SISO Keyed Caller Fault: bindPort requires an explicit namespaced callerId string (CLASS-35).");
       }
@@ -593,7 +593,7 @@
     }
 
     function normalizeWiringSpec(rawW) {
-      /* @dqf:L731 [= MESH] */
+      /* @dqf:L732 [= MESH] */
       if (((!rawW) || ((typeof (rawW)) !== "object"))) {
         return null;
       }
@@ -676,7 +676,7 @@
     }
 
     function normalizeDoc(rawDoc, optEntityId) {
-      /* @dqf:L838 [= MESH] */
+      /* @dqf:L839 [= MESH] */
       var d = unpackDocIfSealed(rawDoc);
       var gArr = [];
       if (Array.isArray(d.guards)) {
@@ -701,7 +701,7 @@
     }
 
     function deepEq(a, b) {
-      /* @dqf:L875 [= MESH] */
+      /* @dqf:L876 [= MESH] */
       if ((a === b)) {
         return true;
       }
@@ -737,7 +737,7 @@
     }
 
     function assertSisoBrick(brick) {
-      /* @dqf:L899 [= MESH] */
+      /* @dqf:L900 [= MESH] */
       if ((((!brick) || ((typeof (brick.id)) !== "string")) || (!brick.id))) {
         throw new Error("SISO brick missing string 'id'.");
       }
@@ -756,7 +756,7 @@
     }
 
     function makeFrozenPortFacade(brick) {
-      /* @dqf:L919 [= MESH] */
+      /* @dqf:L920 [= MESH] */
       if (facadeCache[brick.id]) {
         return facadeCache[brick.id];
       }
@@ -778,7 +778,7 @@
     }
 
     function recordBrickMeta(brick, optInstallerFn, isExplicit) {
-      /* @dqf:L951 [= MESH] */
+      /* @dqf:L952 [= MESH] */
       (delete (facadeCache)[brick.id]);
       if (((typeof (optInstallerFn)) === "function")) {
         portInstallers[brick.id] = optInstallerFn;
@@ -789,7 +789,7 @@
     }
 
     function fwCallOrig4(origFn, recv, a0, a1, a2, a3) {
-      /* @dqf:L967 [= MESH] */
+      /* @dqf:L968 [= MESH] */
       if ((a3 !== undefined)) {
         return (origFn).apply(recv, [a0, a1, a2, a3]);
       }
@@ -806,7 +806,7 @@
     }
 
     function fwWrappedEncode(arg0, a1, a2, a3) {
-      /* @dqf:L976 [= MESH] */
+      /* @dqf:L977 [= MESH] */
       var c = (this);
       if (((typeof (arg0)) === "number")) {
         if ((((!isSafeIntV3(arg0)) || (arg0 < c.pBase)) || (arg0 > c.pMax))) {
@@ -817,7 +817,7 @@
     }
 
     function fwWrappedDecode(arg0, a1, a2, a3) {
-      /* @dqf:L990 [= MESH] */
+      /* @dqf:L991 [= MESH] */
       var c = (this);
       if (((typeof (arg0)) === "number")) {
         if ((((!isSafeIntV3(arg0)) || (arg0 < c.pBase)) || (arg0 > c.pMax))) {
@@ -833,7 +833,7 @@
     }
 
     function fwWrappedHeal(hexArg, a1, a2, a3) {
-      /* @dqf:L1009 [= MESH] */
+      /* @dqf:L1010 [= MESH] */
       var c = (this);
       if (((typeof (hexArg)) === "string")) {
         var cleanH = stripNonAlnumUpper(hexArg);
@@ -845,7 +845,7 @@
     }
 
     function applyPatchPortFirewall(brick) {
-      /* @dqf:L1022 [= MESH] */
+      /* @dqf:L1023 [= MESH] */
       if (((!brick) || brick._xx1FirewallApplied)) {
         return;
       }
@@ -879,7 +879,7 @@
     }
 
     function registerBrick(brick, optInstallerFn, optRequires) {
-      /* @dqf:L1051 [= MESH] */
+      /* @dqf:L1052 [= MESH] */
       if ((Array.isArray(optRequires) && (!Array.isArray(brick.requires)))) {
         brick.requires = optRequires.slice();
       }
@@ -901,7 +901,7 @@
     }
 
     function bindPort(callerId, targetId, isOptional) {
-      /* @dqf:L1070 [= MESH] */
+      /* @dqf:L1071 [= MESH] */
       var caller = assertValidCallerId(callerId);
       if ((!portGraph[caller])) {
         portGraph[caller] = { "hard": [], "opt": [], "explicit": true };
@@ -921,12 +921,12 @@
     }
 
     function portDirect(targetId) {
-      /* @dqf:L1087 [= MESH] */
+      /* @dqf:L1088 [= MESH] */
       return bindPort("dqf.bus", targetId, false);
     }
 
     function resolveDefinedBrickOptional(optId) {
-      /* @dqf:L1091 [= MESH] */
+      /* @dqf:L1092 [= MESH] */
       var c = (this);
       if ((c.optList.indexOf(optId) < 0)) {
         throw new Error((((("SISO Interface Fault: '" + c.brickId) + "' did not declare optional port '") + optId) + "'."));
@@ -944,7 +944,7 @@
     }
 
     function defineBrick(spec, optInstallerFn) {
-      /* @dqf:L1108 [= MESH] */
+      /* @dqf:L1109 [= MESH] */
       if ((((!spec) || ((typeof (spec.id)) !== "string")) || (!spec.id))) {
         throw new Error("DQF.defineBrick requires a non-empty string 'id'.");
       }
@@ -986,7 +986,7 @@
     }
 
     function setLegacyAlias(aliasName, valueObj) {
-      /* @dqf:L1150 [= MESH] */
+      /* @dqf:L1151 [= MESH] */
       if ((((typeof (aliasName)) === "string") && aliasName)) {
         kernSetDqfProp(aliasName, valueObj);
       }
@@ -994,7 +994,7 @@
     }
 
     function useInstaller(installerFn) {
-      /* @dqf:L1159 [= MESH] */
+      /* @dqf:L1160 [= MESH] */
       if (((typeof (installerFn)) !== "function")) {
         throw new Error("Expected brick installer function.");
       }
@@ -1005,7 +1005,7 @@
     }
 
     function pipeEncodeCtx(c, input) {
-      /* @dqf:L1168 [= MESH] */
+      /* @dqf:L1169 [= MESH] */
       var cur = input;
       for (var k = 0; k < c.stages.length; k++) {
         cur = c.stages[k].encode(cur);
@@ -1014,7 +1014,7 @@
     }
 
     function pipeDecodeCtx(c, wire) {
-      /* @dqf:L1177 [= MESH] */
+      /* @dqf:L1178 [= MESH] */
       var cur = wire;
       for (var k = (c.stages.length - 1); k >= 0; k--) {
         cur = c.stages[k].decode(cur);
@@ -1023,7 +1023,7 @@
     }
 
     function pipeTraceCtx(c, input) {
-      /* @dqf:L1186 [= MESH] */
+      /* @dqf:L1187 [= MESH] */
       var fwdStates = [input];
       var cur = input;
       for (var k = 0; k < c.stages.length; k++) {
@@ -1048,7 +1048,7 @@
     }
 
     function pipeVerifyCtx(c, sampleInputs) {
-      /* @dqf:L1225 [= MESH] */
+      /* @dqf:L1226 [= MESH] */
       for (var k = 0; k < c.stages.length; k++) {
         if ((((typeof (c.stages[k].verify)) === "function") && (!c.stages[k].verify()))) {
           return false;
@@ -1066,27 +1066,27 @@
     }
 
     function pipeEncodeBound(input) {
-      /* @dqf:L1241 [= MESH] */
+      /* @dqf:L1242 [= MESH] */
       return pipeEncodeCtx((this), input);
     }
 
     function pipeDecodeBound(wire) {
-      /* @dqf:L1244 [= MESH] */
+      /* @dqf:L1245 [= MESH] */
       return pipeDecodeCtx((this), wire);
     }
 
     function pipeTraceBound(input) {
-      /* @dqf:L1247 [= MESH] */
+      /* @dqf:L1248 [= MESH] */
       return pipeTraceCtx((this), input);
     }
 
     function pipeVerifyBound(sampleInputs) {
-      /* @dqf:L1250 [= MESH] */
+      /* @dqf:L1251 [= MESH] */
       return pipeVerifyCtx((this), sampleInputs);
     }
 
     function pipe(pipeId, stages, eqFn) {
-      /* @dqf:L1254 [= MESH] */
+      /* @dqf:L1255 [= MESH] */
       if (((!Array.isArray(stages)) || (stages.length === 0))) {
         throw new Error((("DQF.pipe('" + pipeId) + "') requires >= 1 SISO stages."));
       }
@@ -1114,7 +1114,7 @@
     }
 
     function stepperChainFwdBound(seed) {
-      /* @dqf:L1300 [= MESH] */
+      /* @dqf:L1301 [= MESH] */
       var c = (this);
       var cur = seed;
       var receipts = [];
@@ -1132,7 +1132,7 @@
     }
 
     function stepperChainRevBound(bundle) {
-      /* @dqf:L1318 [= MESH] */
+      /* @dqf:L1319 [= MESH] */
       var c = (this);
       var cur = ((bundle && (bundle.state !== undefined)) ? bundle.state : bundle);
       var receipts = ((bundle && Array.isArray(bundle.receipt)) ? bundle.receipt : []);
@@ -1144,7 +1144,7 @@
     }
 
     function stepperChainVerifyBound() {
-      /* @dqf:L1332 [= MESH] */
+      /* @dqf:L1333 [= MESH] */
       var c = (this);
       for (var k = 0; k < c.stages.length; k++) {
         if ((!c.stages[k].verify())) {
@@ -1155,7 +1155,7 @@
     }
 
     function chainPorts(chainId, portIds, opts) {
-      /* @dqf:L1342 [= MESH] */
+      /* @dqf:L1343 [= MESH] */
       var cfg = (opts || {});
       if (((!Array.isArray(portIds)) || (portIds.length === 0))) {
         throw new Error((("DQF.chainPorts('" + chainId) + "') requires >= 1 port id."));
@@ -1191,7 +1191,7 @@
     }
 
     function duplexLoopDefaultAmp(plantSt, maxAmp) {
-      /* @dqf:L1392 [= MESH] */
+      /* @dqf:L1393 [= MESH] */
       var raw = 0;
       if (((typeof (plantSt)) === "number")) {
         raw = plantSt;
@@ -1204,13 +1204,13 @@
     }
 
     function duplexLoopDatumCtx(c) {
-      /* @dqf:L1403 [= MESH] */
+      /* @dqf:L1404 [= MESH] */
       var pDatum = c.plantDatumFn;
       return { "plantState": pDatum(), "dc": [0, 0], "amp": 0 };
     }
 
     function duplexLoopFwdCtx(c, frameIn) {
-      /* @dqf:L1409 [= MESH] */
+      /* @dqf:L1410 [= MESH] */
       var pDatum = c.plantDatumFn;
       var f = (((frameIn && ((typeof (frameIn)) === "object")) && (frameIn.plantState !== undefined)) ? frameIn : { "plantState": ((frameIn !== undefined) ? frameIn : pDatum()), "dc": [0, 0] });
       var dc0 = ((Array.isArray(f.dc) && (f.dc.length >= 2)) ? [cleanZero(cleanZero(Math.trunc((f.dc[0] || 0)))), cleanZero(cleanZero(Math.trunc((f.dc[1] || 0))))] : [0, 0]);
@@ -1233,7 +1233,7 @@
     }
 
     function duplexLoopRevCtx(c, bundleIn) {
-      /* @dqf:L1453 [= MESH] */
+      /* @dqf:L1454 [= MESH] */
       var b = (bundleIn || {});
       var st = (b.state || b);
       var rc = (b.receipt || { "plantMode": 0, "plantReceipt": null, "amp": 0 });
@@ -1245,22 +1245,22 @@
     }
 
     function duplexLoopDatumBound() {
-      /* @dqf:L1473 [= MESH] */
+      /* @dqf:L1474 [= MESH] */
       return duplexLoopDatumCtx((this));
     }
 
     function duplexLoopFwdBound(frameIn) {
-      /* @dqf:L1476 [= MESH] */
+      /* @dqf:L1477 [= MESH] */
       return duplexLoopFwdCtx((this), frameIn);
     }
 
     function duplexLoopRevBound(bundleIn) {
-      /* @dqf:L1479 [= MESH] */
+      /* @dqf:L1480 [= MESH] */
       return duplexLoopRevCtx((this), bundleIn);
     }
 
     function duplexLoopVerifyBound() {
-      /* @dqf:L1482 [= MESH] */
+      /* @dqf:L1483 [= MESH] */
       var c = (this);
       if (((!c.plantPort.verify()) || (!c.damperPort.verify()))) {
         return false;
@@ -1278,7 +1278,7 @@
     }
 
     function duplexLoop(loopId, specIn) {
-      /* @dqf:L1497 [= MESH] */
+      /* @dqf:L1498 [= MESH] */
       var cfg = (specIn || {});
       var id = String((loopId || "")).trim();
       if ((!id)) {
@@ -1308,7 +1308,7 @@
     }
 
     function duplexOrbitPilotKick(dcPair, feedbackDiv, feedbackCap) {
-      /* @dqf:L1548 [= MESH] */
+      /* @dqf:L1549 [= MESH] */
       var da = cleanZero(Math.trunc((dcPair[0] || 0)));
       var db = cleanZero(Math.trunc((dcPair[1] || 0)));
       var pilotLegA = ((3 * da) - (4 * db));
@@ -1317,7 +1317,7 @@
     }
 
     function duplexOrbitFbFwd(c, midSt, kick, dcPair) {
-      /* @dqf:L1557 [= MESH] */
+      /* @dqf:L1558 [= MESH] */
       var fbFn = c.customFbFwd;
       if (fbFn) {
         return fbFn(midSt, kick, dcPair);
@@ -1345,7 +1345,7 @@
     }
 
     function duplexOrbitFbRev(c, nextSt, kick, dcPair) {
-      /* @dqf:L1577 [= MESH] */
+      /* @dqf:L1578 [= MESH] */
       var fbFn = c.customFbRev;
       if (fbFn) {
         return fbFn(nextSt, kick, dcPair);
@@ -1373,7 +1373,7 @@
     }
 
     function duplexOrbitAmpProject(plantSt, maxAmp) {
-      /* @dqf:L1597 [= MESH] */
+      /* @dqf:L1598 [= MESH] */
       var raw = 0;
       if (((typeof (plantSt)) === "number")) {
         raw = plantSt;
@@ -1386,13 +1386,13 @@
     }
 
     function duplexOrbitDatumCtx(c) {
-      /* @dqf:L1608 [= MESH] */
+      /* @dqf:L1609 [= MESH] */
       var pDatum = c.plantDatumFn;
       return { "plantState": pDatum(), "dc": [0, 0], "amp": 0 };
     }
 
     function duplexOrbitFwdCtx(c, frameIn) {
-      /* @dqf:L1614 [= MESH] */
+      /* @dqf:L1615 [= MESH] */
       assertOrbitalPort(c.id, frameIn, "DUPLEX_ORBIT_IN", c.inSchema);
       var dc0 = [cleanZero(frameIn.dc[0]), cleanZero(frameIn.dc[1])];
       var pFwd = c.plantFwdFn;
@@ -1417,7 +1417,7 @@
     }
 
     function duplexOrbitRevCtx(c, bundleIn) {
-      /* @dqf:L1657 [= MESH] */
+      /* @dqf:L1658 [= MESH] */
       if (((!bundleIn) || ((typeof (bundleIn)) !== "object"))) {
         throw new TypeError((("DQF.duplexOrbit('" + c.id) + "').stepRev expects { state, receipt } bundle."));
       }
@@ -1437,22 +1437,22 @@
     }
 
     function duplexOrbitDatumBound() {
-      /* @dqf:L1685 [= MESH] */
+      /* @dqf:L1686 [= MESH] */
       return duplexOrbitDatumCtx((this));
     }
 
     function duplexOrbitFwdBound(frameIn) {
-      /* @dqf:L1688 [= MESH] */
+      /* @dqf:L1689 [= MESH] */
       return duplexOrbitFwdCtx((this), frameIn);
     }
 
     function duplexOrbitRevBound(bundleIn) {
-      /* @dqf:L1691 [= MESH] */
+      /* @dqf:L1692 [= MESH] */
       return duplexOrbitRevCtx((this), bundleIn);
     }
 
     function duplexOrbitVerifyBound() {
-      /* @dqf:L1694 [= MESH] */
+      /* @dqf:L1695 [= MESH] */
       var c = (this);
       if (((!c.plantPort.verify()) || (!c.damperPort.verify()))) {
         return false;
@@ -1472,7 +1472,7 @@
     }
 
     function duplexOrbit(orbitId, specIn) {
-      /* @dqf:L1711 [= MESH] */
+      /* @dqf:L1712 [= MESH] */
       var id = String((orbitId || "loop.duplex_orbit"));
       var cfg = (specIn || {});
       var rawPlant = ((cfg.plant !== undefined) ? cfg.plant : cfg.plantPortId);
@@ -1516,7 +1516,7 @@
     }
 
     function xx1Crc16(word16In, xorMask16) {
-      /* @dqf:L1790 [= MESH] */
+      /* @dqf:L1791 [= MESH] */
       var w = (word16In & 65535);
       var crc = 65535;
       var b0 = ((((w) >>> 0) >>> (8)) & 255);
@@ -1531,19 +1531,19 @@
     }
 
     function xx1HexByte2(v) {
-      /* @dqf:L1805 [= MESH] */
+      /* @dqf:L1806 [= MESH] */
       var h = ((v & 255)).toString(16).toUpperCase();
       return ((h.length < 2) ? ("0" + h) : h);
     }
 
     function xx1Word16ToCodeCtx(c, w16) {
-      /* @dqf:L1811 [= MESH] */
+      /* @dqf:L1812 [= MESH] */
       var cand = (c.highBase ? (c.base + (w16 & 65535)) : (w16 & 65535));
       return (((cand >= c.base) && (cand < (c.base + c.span))) ? cand : (-1));
     }
 
     function xx1EncodeCtx(c, input) {
-      /* @dqf:L1817 [= MESH] */
+      /* @dqf:L1818 [= MESH] */
       if (((typeof (input)) === "number")) {
         if ((((!isSafeIntV3(input)) || (input < c.base)) || (input >= (c.base + c.span)))) {
           throw new RangeError((((((((c.prefix + ".encode: integer code ") + (Object.is(input, -0) ? "-0" : String(input))) + " outside keyway [") + String(c.base)) + "..") + String(((c.base + c.span) - 1))) + "] or non-integer (CLASS-35/39)."));
@@ -1572,7 +1572,7 @@
     }
 
     function xx1DecodeIntCtx(c, codeIn) {
-      /* @dqf:L1850 [= MESH] */
+      /* @dqf:L1851 [= MESH] */
       if ((((((typeof (codeIn)) !== "number") || (!isSafeIntV3(codeIn))) || (codeIn < c.base)) || (codeIn >= (c.base + c.span)))) {
         throw new RangeError((((((((c.prefix + ".decode: integer code ") + (Object.is(codeIn, -0) ? "-0" : String(codeIn))) + " outside keyway [") + String(c.base)) + "..") + String(((c.base + c.span) - 1))) + "] or non-integer (CLASS-35/39)."));
       }
@@ -1587,7 +1587,7 @@
     }
 
     function xx1PackHexCtx(c, specOrCode) {
-      /* @dqf:L1868 [= MESH] */
+      /* @dqf:L1869 [= MESH] */
       var codeVal = xx1EncodeCtx(c, specOrCode);
       var w16 = (c.highBase ? ((codeVal - c.base) & 65535) : (codeVal & 65535));
       var tag = xx1Crc16(w16, c.xorMask16);
@@ -1595,7 +1595,7 @@
     }
 
     function xx1UnpackHealCtx(c, hexIn) {
-      /* @dqf:L1882 [= MESH] */
+      /* @dqf:L1883 [= MESH] */
       var raw = stripNonAlnumUpper(hexIn);
       if ((raw.slice(0, c.prefix.length) === c.prefix)) {
         raw = raw.slice(c.prefix.length);
@@ -1630,12 +1630,12 @@
     }
 
     function xx1EncodeBound(input) {
-      /* @dqf:L1913 [= MESH] */
+      /* @dqf:L1914 [= MESH] */
       return xx1EncodeCtx((this), input);
     }
 
     function xx1DecodeBound(codeOrHex) {
-      /* @dqf:L1916 [= MESH] */
+      /* @dqf:L1917 [= MESH] */
       var c = (this);
       if (((typeof (codeOrHex)) === "string")) {
         return xx1UnpackHealCtx(c, codeOrHex).spec;
@@ -1644,17 +1644,17 @@
     }
 
     function xx1PackHexBound(specOrCode) {
-      /* @dqf:L1923 [= MESH] */
+      /* @dqf:L1924 [= MESH] */
       return xx1PackHexCtx((this), specOrCode);
     }
 
     function xx1UnpackHealBound(hexIn) {
-      /* @dqf:L1926 [= MESH] */
+      /* @dqf:L1927 [= MESH] */
       return xx1UnpackHealCtx((this), hexIn);
     }
 
     function xx1GetPresetBound(id) {
-      /* @dqf:L1929 [= MESH] */
+      /* @dqf:L1930 [= MESH] */
       var c = (this);
       for (var i = 0; i < c.presets.length; i++) {
         if ((c.presets[i] && (c.presets[i].id === id))) {
@@ -1665,7 +1665,7 @@
     }
 
     function xx1VerifyKeyspaceBound() {
-      /* @dqf:L1938 [= MESH] */
+      /* @dqf:L1939 [= MESH] */
       var c = (this);
       var step = ((c.span <= 8192) ? 1 : Math.max(1, cleanZero(Math.trunc((c.span) / 4096))));
       var codeCur = c.base;
@@ -1721,7 +1721,7 @@
     }
 
     function createXx1Codec(specIn) {
-      /* @dqf:L1973 [= MESH] */
+      /* @dqf:L1974 [= MESH] */
       var s = (specIn || {});
       var prefix = String((s.prefix || "XX1")).trim().toUpperCase();
       var base = cleanZero(Math.trunc((s.base || 0)));
@@ -1745,12 +1745,12 @@
     }
 
     function hasBrick(id) {
-      /* @dqf:L2021 [= MESH] */
+      /* @dqf:L2022 [= MESH] */
       return Boolean((id && bricks[id]));
     }
 
     function isVerifyPass(res) {
-      /* @dqf:L2025 [= MESH] */
+      /* @dqf:L2026 [= MESH] */
       if ((res === true)) {
         return true;
       }
@@ -1761,7 +1761,7 @@
     }
 
     function verifyBrick(id) {
-      /* @dqf:L2033 [= MESH] */
+      /* @dqf:L2034 [= MESH] */
       var b = (id ? bricks[id] : null);
       if (((!b) || ((typeof (b.verify)) !== "function"))) {
         return false;
@@ -1770,7 +1770,7 @@
     }
 
     function verifyAll() {
-      /* @dqf:L2041 [= MESH] */
+      /* @dqf:L2042 [= MESH] */
       var t0 = kernNowMs();
       var results = [];
       var allOk = true;
@@ -1800,7 +1800,7 @@
     }
 
     function buildWorkerSource(optInstallerList, workerMainFn) {
-      /* @dqf:L2070 [= MESH] */
+      /* @dqf:L2071 [= MESH] */
       var list = (optInstallerList || installers);
       var chunks = ["\"use strict\";", "var DQF = {}; if (typeof self !== \"undefined\" && self) self.DQF = DQF;"];
       for (var i = 0; i < list.length; i++) {
@@ -1813,7 +1813,7 @@
     }
 
     function minWorkerVisitDfs(pid, st) {
-      /* @dqf:L2084 [= MESH] */
+      /* @dqf:L2085 [= MESH] */
       if (st.visited[pid]) {
         return;
       }
@@ -1858,7 +1858,7 @@
     }
 
     function buildMinimalWorkerSource(rootPortIds, workerMainFn) {
-      /* @dqf:L2128 [= MESH] */
+      /* @dqf:L2129 [= MESH] */
       var st = { "visited": Object.create(null), "hitLegacyOpaque": false, "ordered": [install_siso_bus] };
       var roots = (Array.isArray(rootPortIds) ? rootPortIds : [rootPortIds]);
       for (var r = 0; r < roots.length; r++) {
@@ -1868,7 +1868,7 @@
     }
 
     function wiringGraph() {
-      /* @dqf:L2139 [= MESH] */
+      /* @dqf:L2140 [= MESH] */
       var snap = Object.create(null);
       var keys = Object.keys(portGraph);
       for (var i = 0; i < keys.length; i++) {
@@ -1879,7 +1879,7 @@
     }
 
     function registerData(spec) {
-      /* @dqf:L2155 [= MESH] */
+      /* @dqf:L2156 [= MESH] */
       if ((((!spec) || ((typeof (spec.id)) !== "string")) || (!spec.id))) {
         throw new Error("DQF.registerData requires a non-empty string 'id'.");
       }
@@ -1911,12 +1911,12 @@
     }
 
     function getData(id) {
-      /* @dqf:L2188 [= MESH] */
+      /* @dqf:L2189 [= MESH] */
       return (dataPacks[id] ? dataPacks[id].value : undefined);
     }
 
     function computePackTag16(packId, requiresPacks, providesBricks) {
-      /* @dqf:L2192 [= MESH] */
+      /* @dqf:L2193 [= MESH] */
       var reqs = (Array.isArray(requiresPacks) ? requiresPacks.slice() : []);
       var provs = (Array.isArray(providesBricks) ? providesBricks.slice() : []);
       var sig = ((((("DQFPACK1|" + String((packId || ""))) + "|req:") + reqs.join(",")) + "|out:") + provs.join(","));
@@ -1941,7 +1941,7 @@
     }
 
     function registerPack(spec) {
-      /* @dqf:L2215 [= MESH] */
+      /* @dqf:L2216 [= MESH] */
       if ((((!spec) || ((typeof (spec.id)) !== "string")) || (!spec.id))) {
         throw new Error("DQF.registerPack requires a non-empty string 'id'.");
       }
@@ -1980,7 +1980,7 @@
     }
 
     function verifyPacks() {
-      /* @dqf:L2259 [= MESH] */
+      /* @dqf:L2260 [= MESH] */
       var results = [];
       var allOk = true;
       for (var i = 0; i < packOrder.length; i++) {
@@ -2023,7 +2023,7 @@
     }
 
     function appResetDatumBound() {
-      /* @dqf:L2302 [= MESH] */
+      /* @dqf:L2303 [= MESH] */
       var c = (this);
       c.app.state = c.spec.datum();
       if (((typeof (c.spec.onDatumReset)) === "function")) {
@@ -2033,7 +2033,7 @@
     }
 
     function appPinMapBound() {
-      /* @dqf:L2312 [= MESH] */
+      /* @dqf:L2313 [= MESH] */
       var c = (this);
       if (((typeof (c.spec.pinMap)) === "function")) {
         return c.spec.pinMap(c.app);
@@ -2046,7 +2046,7 @@
     }
 
     function appVerifyBound() {
-      /* @dqf:L2321 [= MESH] */
+      /* @dqf:L2322 [= MESH] */
       var c = (this);
       var base = verifyAll();
       var appOk = true;
@@ -2068,7 +2068,7 @@
     }
 
     function registerApp(spec) {
-      /* @dqf:L2348 [= MESH] */
+      /* @dqf:L2349 [= MESH] */
       if ((((!spec) || ((typeof (spec.id)) !== "string")) || (!spec.id))) {
         throw new Error("DQF.registerApp requires a non-empty string 'id'.");
       }
@@ -2100,7 +2100,7 @@
     }
 
     function runMountedCleanupBound() {
-      /* @dqf:L2390 [= MESH] */
+      /* @dqf:L2391 [= MESH] */
       var c = (this);
       var scFn = c.scopeCleanup;
       var tdFn = c.teardown;
@@ -2115,7 +2115,7 @@
     }
 
     function mountApp(appId, stageEl) {
-      /* @dqf:L2401 [= MESH] */
+      /* @dqf:L2402 [= MESH] */
       var app = apps[appId];
       if ((!app)) {
         throw new Error((("DQF.mountApp: unknown cartridge '" + appId) + "'."));
@@ -2157,7 +2157,7 @@
     }
 
     function describe(id) {
-      /* @dqf:L2443 [= MESH] */
+      /* @dqf:L2444 [= MESH] */
       if (bricks[id]) {
         var fac = makeFrozenPortFacade(bricks[id]);
         var node = (portGraph[id] || { "hard": [], "opt": [] });
@@ -2179,12 +2179,12 @@
     }
 
     function getBrickDoc(id) {
-      /* @dqf:L2495 [= MESH] */
+      /* @dqf:L2496 [= MESH] */
       return (bricks[id] ? makeFrozenPortFacade(bricks[id]).doc : null);
     }
 
     function catalog() {
-      /* @dqf:L2499 [= MESH] */
+      /* @dqf:L2500 [= MESH] */
       var bList = [];
       var aList = [];
       var dList = [];
@@ -2205,7 +2205,7 @@
     }
 
     function exportAgentBrief(optAppId) {
-      /* @dqf:L2513 [= MESH] */
+      /* @dqf:L2514 [= MESH] */
       var actApp = kernGetDqfProp("activeApp");
       var targetId = (optAppId || (actApp ? actApp.id : ((appOrder.length > 0) ? appOrder[0] : "")));
       var appMeta = ((targetId && apps[targetId]) ? describe(targetId) : null);
@@ -2216,7 +2216,7 @@
     }
 
     function auditWiringCheckPortRef(eid, strictPorts, faults, portId, isOptional, ctxLabel, chainId) {
-      /* @dqf:L2549 [= MESH] */
+      /* @dqf:L2550 [= MESH] */
       if (((!portId) || (!strictPorts))) {
         return;
       }
@@ -2226,7 +2226,7 @@
     }
 
     function auditWiringSpec(entityId, rawSpec, optStrictPorts) {
-      /* @dqf:L2563 [= MESH] */
+      /* @dqf:L2564 [= MESH] */
       var w = normalizeWiringSpec(rawSpec);
       var strictPorts = (optStrictPorts !== false);
       var faults = [];
@@ -2326,7 +2326,7 @@
     }
 
     function auditSignalWiring(optTargetId, optStrictPorts) {
-      /* @dqf:L2730 [= MESH] */
+      /* @dqf:L2731 [= MESH] */
       var strictPorts = (optStrictPorts !== false);
       var targets = [];
       if ((((typeof (optTargetId)) === "string") && optTargetId)) {
@@ -2369,7 +2369,7 @@
     }
 
     function formatWiringMapAscii(targetId) {
-      /* @dqf:L2778 [= MESH] */
+      /* @dqf:L2779 [= MESH] */
       var descObj = describe(targetId);
       if ((((!descObj) || (!descObj.doc)) || (!descObj.doc.wiring))) {
         return "";
@@ -2429,7 +2429,7 @@
     }
 
     function getCoreInstallers() {
-      /* @dqf:L2846 [= MESH] */
+      /* @dqf:L2847 [= MESH] */
       if ((installers.length > 0)) {
         var out = [];
         for (var i = 0; i < installers.length; i++) {
@@ -2446,7 +2446,7 @@
     }
 
     function buildCoreKernelSource(targetGlobalExpr) {
-      /* @dqf:L2862 [= MESH] */
+      /* @dqf:L2863 [= MESH] */
       var tgt = (targetGlobalExpr || "self");
       var list = getCoreInstallers();
       var lines = [(((("var __dqfObj = " + tgt) + ".DQF || {}; ") + tgt) + ".DQF = __dqfObj;")];
@@ -2457,7 +2457,7 @@
     }
 
     function installCoreKernel(env) {
-      /* @dqf:L2874 [= MESH] */
+      /* @dqf:L2875 [= MESH] */
       var target = kernResolveEnvOrGlobal(env);
       var dObj = (target.DQF || Object.create(null));
       target.DQF = dObj;
@@ -2470,28 +2470,28 @@
     }
 
     function fmtScaled2IntCore(num, den) {
-      /* @dqf:L2888 [= MESH] */
+      /* @dqf:L2889 [= MESH] */
       var d = Math.max(1, den);
       var scaled = truncDivV3(((num * 100) + cleanZero(Math.trunc((d) / 2))), d);
       return ((String(cleanZero(Math.trunc((scaled) / 100))) + ".") + String((scaled % 100)).padStart(2, "0"));
     }
 
     function fmtScaled1IntCore(num, den) {
-      /* @dqf:L2896 [= MESH] */
+      /* @dqf:L2897 [= MESH] */
       var d = Math.max(1, den);
       var scaled = truncDivV3(((num * 10) + cleanZero(Math.trunc((d) / 2))), d);
       return ((String(cleanZero(Math.trunc((scaled) / 10))) + ".") + String((scaled % 10)));
     }
 
     function buildCoreWorkerSource(expInstallerFn) {
-      /* @dqf:L2904 [= MESH] */
+      /* @dqf:L2905 [= MESH] */
       var expPart = (expInstallerFn ? (("(" + expInstallerFn.toString()) + ")(self.DQF);\n") : "");
       var body = ["\"use strict\";", buildCoreKernelSource("self"), (expPart + "(function(){"), "  var D = self.DQF;", "  self.onmessage = function(e){", "    var d = e.data || {}, taskId = d.taskId;", "    try {", "      if (d.cmd === \"ping\") { self.postMessage({ type: \"done\", taskId: taskId, result: { ok: true } }); return; }", "      if (d.cmd === \"build_sieve\") {", "        var t0 = Date.now(), pk = D.getCyc24RootPack(d.limit);", "        self.postMessage({ type: \"done\", taskId: taskId, result: { limit: pk.limit, count: pk.count, ms: Date.now() - t0, pack: pk.data.slice(0, pk.count * 5) } });", "        return;", "      }", "      if (d.cmd === \"inject_sieve\") { D.injectSharedCyc24Pack(d.limit, d.pack); self.postMessage({ type: \"done\", taskId: taskId, result: { ok: true } }); return; }", "      if (d.cmd === \"call\") {", "        var lastP = Date.now();", "        D.setWorkerHook(function(step, mrs, sec, ringMasks){", "          var now = Date.now();", "          if (now - lastP >= 38) { lastP = now; self.postMessage({ type: \"prog\", taskId: taskId, step: step, mrs: mrs, sec: sec, ringMasks: ringMasks || null }); }", "        });", "        var res = D[d.fn].apply(D, d.args || []);", "        D.setWorkerHook(null);", "        self.postMessage({ type: \"done\", taskId: taskId, result: res });", "        return;", "      }", "      if (d.cmd === \"upgrade_bpsw\") {", "        var tu = Date.now(), okU = D.certifyPrime(D.zFromDec(d.primeStr), false);", "        self.postMessage({ type: \"done\", taskId: taskId, result: { ok: okU, ms: Date.now() - tu } });", "        return;", "      }", "      if (d.cmd === \"decode_wire\") {", "        var rawW = D.hexToBytes(d.hex);", "        if (rawW[0] === 0x03 && rawW[rawW.length - 1] === 0x9E) {", "          var m3 = D.decodeMersenneMode3(rawW);", "          var ratio10 = Math.trunc((m3.exponent * 10) / Math.max(1, m3.payloadBits));", "          self.postMessage({ type: \"done\", taskId: taskId, result: { text: \"[MODE-3 MERSENNE VERIFIED \u2713]\\nExponent P : \" + m3.exponent.toLocaleString() + \" (~\" + m3.approxDigits.toLocaleString() + \" digits)\\nPayload    : \" + m3.payloadBits + \" bits (\" + Math.trunc(ratio10 / 10) + \".\" + (ratio10 % 10) + \":1)\" } });", "          return;", "        }", "        var dec = null, lErr = null;", "        for (var s = 0; s < 16; s++) { try { dec = D.decodeDescriptor(rawW, s); break; } catch (ex) { if (s === 0) lErr = ex; } }", "        if (!dec) throw (lErr || new Error(\"Chiral16 Mismatch\"));", "        var cOk = D.certifyPrime(dec.prime, dec.targetBits >= 4096);", "        self.postMessage({ type: \"done\", taskId: taskId, result: { text: \"[STATELESS WIRE & CHIRAL16 VERIFIED \u2713]\\nFrame   : \" + dec.frameType + \"\\nSize    : \" + dec.targetBits + \" bits | Step t = \" + dec.tStep + \"\\nTag16   : 0x\" + dec.tag16.toString(16).padStart(4, \"0\").toUpperCase() + \" | Certified Prime: \" + cOk + \"\\nPrime p : \" + dec.prime.toString(10) } });", "        return;", "      }", "      if (d.cmd === \"heal_wire\") {", "        var h = D.healSisoWireBlob(new Uint8Array(d.bytes));", "        self.postMessage({ type: \"done\", taskId: taskId, result: { healedHex: D.bytesToHex(h.healedBytes), flippedByte: h.flippedByte, flippedBit: h.flippedBit } });", "        return;", "      }", "      throw new Error(\"Unknown cmd: \" + d.cmd);", "    } catch (err) {", "      D.setWorkerHook(null);", "      self.postMessage({ type: \"err\", taskId: taskId, error: err && err.message ? err.message : String(err) });", "    }", "  };", "})();", ""];
       return body.join("\n");
     }
 
     function vaultSyncCtx(c) {
-      /* @dqf:L2972 [= MESH] */
+      /* @dqf:L2973 [= MESH] */
       if ((c.storePort && c.storePort.ops)) {
         var savedList = c.storePort.ops.get("dqf_prime_vault_v72", null);
         if (Array.isArray(savedList)) {
@@ -2509,14 +2509,14 @@
     }
 
     function vaultSaveCtx(c) {
-      /* @dqf:L2986 [= MESH] */
+      /* @dqf:L2987 [= MESH] */
       if ((c.storePort && c.storePort.ops)) {
         c.storePort.ops.set("dqf_prime_vault_v72", c.vault);
       }
     }
 
     function vaultFormatMs(ms) {
-      /* @dqf:L2993 [= MESH] */
+      /* @dqf:L2994 [= MESH] */
       if (((((typeof (ms)) !== "number") || (!(typeof (ms) === "number" && Number.isFinite(ms)))) || (ms < 0))) {
         return "\u2014";
       }
@@ -2528,7 +2528,7 @@
     }
 
     function vaultFormatKbps(bps) {
-      /* @dqf:L3001 [= MESH] */
+      /* @dqf:L3002 [= MESH] */
       if (((((typeof (bps)) !== "number") || (!(typeof (bps) === "number" && Number.isFinite(bps)))) || (bps <= 0))) {
         return "\u2014";
       }
@@ -2537,7 +2537,7 @@
     }
 
     function vaultTelemetry(res) {
-      /* @dqf:L3008 [= MESH] */
+      /* @dqf:L3009 [= MESH] */
       var zFromDecFn = kernGetDqfProp("zFromDec");
       var bits = (Number(res.bits) || (((res.primeStr && isDigitsOnlyStr(res.primeStr)) && ((typeof (zFromDecFn)) === "function")) ? zFromDecFn(res.primeStr).bitLength() : 0));
       var digits = (Number(res.digits) || (res.primeStr ? String(res.primeStr).length : 0));
@@ -2553,7 +2553,7 @@
     }
 
     function vaultLogRunCtx(c, res, opts) {
-      /* @dqf:L3034 [= MESH] */
+      /* @dqf:L3035 [= MESH] */
       if (((!res) || (!res.primeStr))) {
         return;
       }
@@ -2621,17 +2621,17 @@
     }
 
     function vaultMethodGetList() {
-      /* @dqf:L3098 [= MESH] */
+      /* @dqf:L3099 [= MESH] */
       return (this).vault;
     }
 
     function vaultMethodGetMode() {
-      /* @dqf:L3099 [= MESH] */
+      /* @dqf:L3100 [= MESH] */
       return (this).logMode;
     }
 
     function vaultMethodSetMode(m) {
-      /* @dqf:L3101 [= MESH] */
+      /* @dqf:L3102 [= MESH] */
       var c = (this);
       c.logMode = m;
       if ((c.storePort && c.storePort.ops)) {
@@ -2640,24 +2640,24 @@
     }
 
     function vaultMethodClear() {
-      /* @dqf:L3108 [= MESH] */
+      /* @dqf:L3109 [= MESH] */
       var c = (this);
       c.vault = [];
       vaultSaveCtx(c);
     }
 
     function vaultMethodSync() {
-      /* @dqf:L3114 [= MESH] */
+      /* @dqf:L3115 [= MESH] */
       return vaultSyncCtx((this));
     }
 
     function vaultMethodLogRun(res, opts) {
-      /* @dqf:L3115 [= MESH] */
+      /* @dqf:L3116 [= MESH] */
       vaultLogRunCtx((this), res, opts);
     }
 
     function vaultMethodDeduplicate() {
-      /* @dqf:L3117 [= MESH] */
+      /* @dqf:L3118 [= MESH] */
       var c = (this);
       vaultSyncCtx(c);
       var before = c.vault.length;
@@ -2692,7 +2692,7 @@
     }
 
     function vaultMethodExportTxt() {
-      /* @dqf:L3148 [= MESH] */
+      /* @dqf:L3149 [= MESH] */
       var c = (this);
       var hdr = (((("=========================================================================\nDQF-V12_48 ZERO-BIGINT MODULAR SISO PRIME VAULT & SIEVE-GATE LEDGER\nExported : " + kernNowDateTimeStr()) + "\nCaptured : ") + String(c.vault.length)) + " Primes\n=========================================================================\n\n");
       var rows = [];
@@ -2707,7 +2707,7 @@
     }
 
     function vaultMethodExportCsv() {
-      /* @dqf:L3169 [= MESH] */
+      /* @dqf:L3170 [= MESH] */
       var c = (this);
       var hdr = "time,bits,digits,harvest_ms,mr_calls,ms_per_mr,bits_per_sec,wire_bits,wire_ratio,sector,cert,phase,t_step,gate_edge,wireHex,prime\n";
       var rows = [];
@@ -2721,7 +2721,7 @@
     }
 
     function vaultMethodImportRaw(rawText) {
-      /* @dqf:L3189 [= MESH] */
+      /* @dqf:L3190 [= MESH] */
       var c = (this);
       var tr = String((rawText || "")).trim();
       var arr = [];
@@ -2777,7 +2777,7 @@
     }
 
     function createCoreVaultManager() {
-      /* @dqf:L3248 [= MESH] */
+      /* @dqf:L3249 [= MESH] */
       var storePort = bindPort("dqf.prime_vault", "host.storage", true);
       var vCtx = { "storePort": storePort, "vault": [], "logMode": "all_runs", "seq": 0 };
       vaultSyncCtx(vCtx);

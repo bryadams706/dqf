@@ -296,9 +296,87 @@ function main() {
   assert(99 * 99 - 58 * 13 * 13 === -1 && 99 * 99 === 9801 && 4 * 99 === 396 && (41 * 41 - 2 * 17 * 17) === 1103 && 29 * 70 * 13 === 26390 && 112 + 128 === 240, "S36 Ramanujan & E8 constants");
   proofs++;
 
+  // 8. [S40..S44] L01-L02 Unity Contraction & (1,1) Bennett Damper, Parabolic S17 Weyl, 5-Term Solinas, Track_120 Cone & 0-Bit Z^4 Householder Involution
+  {
+    // S40: Tape(17,-12)==[P4,P0,P0,P0,P3,P7] & (1,1) Bennett damper reversibility
+    const t17 = l02.ops.encodeFull(17, -12);
+    assert(t17.crcV2 === 3 && t17.dSnap === 2, "S40 Tape(17,-12) CRC_v2=3, D_snap=2");
+    for (let dcA = -19; dcA <= 19; dcA += 7) {
+      for (let dcB = -15; dcB <= 15; dcB += 5) {
+        for (let amp = -11; amp <= 11; amp += 4) {
+          const na = 2 * dcA - 2 * dcB - amp;
+          const nb = 2 * dcB - dcA + amp;
+          const sumRecB = na + 2 * nb - amp;
+          const recA = na + nb;
+          const recB = (sumRecB % 2 === 0) ? (sumRecB / 2) : ((sumRecB - 1) / 2);
+          assert(recA === dcA && recB === dcB, "S40 (1,1) Bennett damper exact inverse");
+        }
+      }
+    }
+    // S41: 985^2 % 2378 == 1, f(f(k)) == (k + 406) % 2378, period 41 at k%29==1 vs 82 otherwise, ParabolicWeyl bijection
+    assert((985 * 985) % 2378 === 1, "S41 985^2 % 2378 == 1");
+    for (let k = 0; k < 58; k++) {
+      const f1 = (985 * k + 408) % 2378;
+      const f2 = (985 * f1 + 408) % 2378;
+      assert(f2 === (k + 406) % 2378, "S41 f(f(k)) == (k+406)%2378");
+      const v = (k * 37) % 2378;
+      const kn = (k + v + 409) % 2378;
+      const vn = (v + 409) % 2378;
+      const kb = (kn - vn + 2378) % 2378;
+      const vb = (vn - 409 + 2378) % 2378;
+      assert(kb === k && vb === v, "S41 ParabolicWeyl bijection");
+    }
+    // S42: (1 - Y^2)^2 * N_k(Y) == Y^(4k+4) - 2*Y^(4k+2) + 2*Y^(2k+2) - 2*Y^2 + 1 for k=1,2,3 at Y=2
+    {
+      const Y = 2;
+      const u1 = Y * Y + 1, v1 = Y;
+      const u2 = Y * Y * u1 + 1, v2 = Y * Y * v1 + Y;
+      const u3 = Y * Y * u2 + 1, v3 = Y * Y * v2 + Y;
+      const ns = [[1, u1 * u1 - 2 * v1 * v1], [2, u2 * u2 - 2 * v2 * v2], [3, u3 * u3 - 2 * v3 * v3]];
+      const fac = (1 - Y * Y) * (1 - Y * Y);
+      let yPow2k2 = Y * Y * Y * Y;
+      for (let idx = 0; idx < ns.length; idx++) {
+        const k = ns[idx][0], nk = ns[idx][1];
+        const yPow4k2 = Math.trunc((yPow2k2 * yPow2k2) / (Y * Y));
+        const yPow4k4 = yPow4k2 * Y * Y;
+        const rhs = yPow4k4 - 2 * yPow4k2 + 2 * yPow2k2 - 2 * Y * Y + 1;
+        assert(fac * nk === rhs, "S42 5-term Solinas identity at k=" + k);
+        yPow2k2 = yPow2k2 * Y * Y;
+      }
+    }
+    // S43: (A_120(1), B_120(1)) == (17, 12) & at Y=2: A_120^2 - 2*B_120^2 == Phi_120(2) & 0 < 2*B_120(2) < A_120(2)
+    assert((1 + 1 + 2 + 3 + 3 + 3 + 2 + 1 + 1) === 17 && (1 + 1 + 2 + 2 + 2 + 2 + 1 + 1) === 12, "S43 (A_120(1), B_120(1)) == (17, 12)");
+    {
+      const X = 16;
+      const X2 = X * X, X3 = X2 * X, X4 = X2 * X2, X5 = X4 * X, X7 = X4 * X3, X8 = X4 * X4;
+      const a120 = 65536 + 16384 + 2 * 4096 + 3 * 1024 + 3 * 256 + 3 * 64 + 2 * 16 + 4 + 1;
+      const b120 = 32768 + 8192 + 2 * 2048 + 2 * 512 + 2 * 128 + 2 * 32 + 8 + 2;
+      const phi120 = X8 + X7 - X5 - X4 - X3 + X + 1;
+      assert(a120 * a120 - 2 * b120 * b120 === phi120 && 2 * b120 < a120, "S43 Track_120(2) norm & cone");
+    }
+    // S44: Stateless 0-bit sum-conserving Z^4 Householder involution (including negative odd sums)
+    const testVecs = [[0, 0, 0, 0], [-1, 0, 0, 0], [17, -12, 5, -9], [-31, -14, 8, -4]];
+    function floorHalf(n) { return (n % 2 === 0) ? (n / 2) : ((n - 1) / 2); }
+    for (let tv = 0; tv < testVecs.length; tv++) {
+      const d = testVecs[tv];
+      const s = d[0] + d[1] + d[2] + d[3];
+      for (let t = 0; t < 4; t++) {
+        const dp = [0, 0, 0, 0];
+        for (let i = 0; i < 4; i++) dp[i] = floorHalf(s + (((t + i) & 3) < 2 ? 1 : 0)) - d[i];
+        assert(dp[0] + dp[1] + dp[2] + dp[3] === s, "S44 sum conservation");
+        for (let i = 0; i < 4; i++) {
+          const dbb = floorHalf(s + (((t + i) & 3) < 2 ? 1 : 0)) - dp[i];
+          assert(dbb === d[i], "S44 exact involution");
+        }
+        if (tv === 0) assert(dp[0] === 0 && dp[1] === 0 && dp[2] === 0 && dp[3] === 0, "S44 H4_inv(0)==0");
+      }
+    }
+  }
+  proofs++;
+
   const elapsedMs = Date.now() - t0;
   assert(elapsedMs <= 5500, "CLASS-29 budget exceeded: " + elapsedMs + " ms > 5500 ms");
-  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/7 constructive [L01..L12] + [S08..S39] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
+  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/8 constructive [L01..L12] + [S08..S44] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
 }
 
 main();
