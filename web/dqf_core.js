@@ -30163,7 +30163,7 @@ module.exports = { install_music_core: install_music_core };
     module.exports = { install_synchro_transmission: install_synchro_transmission };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/rosetta_seeds.js (143108 B) */
+/* @dqf-brick src/rosetta_seeds.js (144985 B) */
 /* @dqf-generated-from src/dqf/rosetta_seeds.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/rosetta_seeds.cart.dqf) */
 (function initCompiledDqfModule(root) {
 "use strict";
@@ -30561,22 +30561,33 @@ extractRotorQ14(oscOps, rotors, 4, m1q);
 if ((rotors.length >= 12)) {
 extractRotorQ14(oscOps, rotors, 8, m2q);
 }
+var atkSq14 = truncDivV3((atk14 * atk14), ONE_Q14);
+var susCu14 = truncDivV3((susSq14 * sus14), ONE_Q14);
+var hitRise14 = clampIntV3(((ONE_Q14 - atk14) * 18), 0, ONE_Q14);
+var clickRise14 = clampIntV3(((ONE_Q14 - atk14) * 128), 0, ONE_Q14);
+var kMem14 = truncDivV3(((atkSq14 * 5600) + (susCu14 * 480)), ONE_Q14);
 var qm1 = [0, 0];
 var qm2 = [0, 0];
-var kMem14 = truncDivV3(((atk14 * 8200) + (susSq14 * 2400)), ONE_Q14);
 coupleQuadQ14(m1q[0], m1q[1], m0q[1], kMem14, qm1);
 coupleQuadQ14(m2q[0], m2q[1], cleanZero(Math.trunc(((m0q[1] + qm1[1])) / 2)), kMem14, qm2);
-var beaterRem = Math.max(0, (atkQ10 - 880));
-var beaterEnv14 = cleanZero(Math.trunc((((beaterRem * beaterRem) * 789)) / 1000));
-var fundA = cleanZero(Math.trunc(((truncDivV3((m0q[1] * sus14), ONE_Q14) * u0)) / 32));
-var fundB = cleanZero(Math.trunc(((truncDivV3((m0q[0] * sus14), ONE_Q14) * u0)) / 32));
+var prevKm = corePort.ops.stepWeyl2378Rev(weylK);
+var prevWm = ((wordIdx + 238) % 239);
+var prevRm = ((prngPort.stepRev(rngU32)) >>> 0);
+var airPrevM10 = airOps.projectAirQ10(prevKm, prevWm, prevRm);
+var beaterRem = Math.max(0, (atkQ10 - 840));
+var beaterEnv14 = truncDivV3((clampIntV3(cleanZero(Math.trunc((((beaterRem * beaterRem) * 484)) / 1000)), 0, ONE_Q14) * clickRise14), ONE_Q14);
+var beaterWave14 = ((cleanZero(Math.trunc(((airQ10 + airPrevM10)) / 2)) * 8) + ((airQ10 - airPrevM10) * 5));
+var stickA = cleanZero(Math.trunc(((truncDivV3((beaterWave14 * beaterEnv14), ONE_Q14) * u3)) / 10));
+var fundA = cleanZero(Math.trunc(((truncDivV3((m0q[1] * sus14), ONE_Q14) * u0)) / 30));
+var fundB = cleanZero(Math.trunc(((truncDivV3((m0q[0] * sus14), ONE_Q14) * u0)) / 30));
 var ketA = cleanZero(Math.trunc(((truncDivV3((qm2[1] * susSq14), ONE_Q14) * u1)) / 32));
 var ketB = cleanZero(Math.trunc(((truncDivV3((qm2[0] * susSq14), ONE_Q14) * u1)) / 32));
 var slapA = cleanZero(Math.trunc(((truncDivV3((qm1[1] * atk14), ONE_Q14) * u2)) / 16));
 var slapB = cleanZero(Math.trunc(((truncDivV3((qm1[0] * atk14), ONE_Q14) * u2)) / 16));
-var stickA = cleanZero(Math.trunc((((truncDivV3((airQ10 * beaterEnv14), ONE_Q14) * u3) * 3)) / 2));
-rawA = (((fundA + ketA) + slapA) + stickA);
-rawB = (cissDir * ((fundB - ketB) + slapB));
+var headA = truncDivV3((((fundA + ketA) + slapA) * hitRise14), ONE_Q14);
+var headB = truncDivV3((((fundB - ketB) + slapB) * hitRise14), ONE_Q14);
+rawA = (headA + stickA);
+rawB = ((cissDir * headB) + cleanZero(Math.trunc((stickA) / 3)));
 } else if ((topo === 2)) {
 var ammann239 = airOps.AMMANN_239;
 var stickRem = Math.max(0, (atkQ10 - 910));
@@ -30661,17 +30672,33 @@ rawA = (((doubA + bowA) + bellA) + sizzA);
 rawB = (cissDir * ((doubB + bowB) - cleanZero(Math.trunc((sizzA) / 2))));
 }
 } else {
-var sinQ10 = floorDivPow2V3(y_0, ONE_Q14);
-var cosQ10 = floorDivPow2V3(cos0Q24, ONE_Q14);
-if ((cosQ10 > GLOTTAL_CLOSED_COS_Q10)) {
-var uOpen10 = clampIntV3(truncDivV3(((cosQ10 - GLOTTAL_CLOSED_COS_Q10) * ONE_Q10), GLOTTAL_OPEN_SPAN_Q10), 0, ONE_Q10);
-var dome20 = truncDivV3(((uOpen10 * uOpen10) * (3072 - (2 * uOpen10))), ONE_Q10);
-var skew20 = cleanZero(Math.trunc((((uOpen10 * sinQ10) * 4142)) / 10000));
-var flow20 = clampIntV3((dome20 - skew20), 0, (ONE_Q20 + 262144));
-var cliff20 = cleanZero(Math.trunc(((((-sinQ10) * uOpen10) * ONE_Q10)) / 512));
-var chestA = cleanZero(Math.trunc(((truncDivV3(((flow20 - 360000) * susQ10), ONE_Q10) * u0)) / 2048));
-var snapA = cleanZero(Math.trunc(((truncDivV3((cliff20 * susQ10), ONE_Q10) * (u1 + u2))) / 2048));
-var breathA = cleanZero(Math.trunc((((airQ10 * uOpen10) * u3)) / 1024));
+var sin14 = floorDivPow2V3(y_0, ONE_Q10);
+var cos14 = floorDivPow2V3(cos0Q24, ONE_Q10);
+var closedCos14 = (GLOTTAL_CLOSED_COS_Q10 * 16);
+var openSpan14 = (GLOTTAL_OPEN_SPAN_Q10 * 16);
+if ((cos14 > closedCos14)) {
+var uOpen14 = clampIntV3(truncDivV3(((cos14 - closedCos14) * ONE_Q14), openSpan14), 0, ONE_Q14);
+var uComp14 = (ONE_Q14 - uOpen14);
+var atkSq14 = truncDivV3((atk14 * atk14), ONE_Q14);
+var atkQd14 = truncDivV3((atkSq14 * atkSq14), ONE_Q14);
+var voxEnv14 = truncDivV3((sus14 * (ONE_Q14 - truncDivV3((atkQd14 * 14000), ONE_Q14))), ONE_Q14);
+var arch14 = truncDivV3(((6 * uOpen14) * uComp14), ONE_Q14);
+var alphaQ14 = cleanZero(Math.trunc((((6200 * u0) + (13400 * (u1 + u2)))) / 10000));
+var alphaSin14 = truncDivV3((sin14 * alphaQ14), ONE_Q14);
+var dDomeSym14 = truncDivV3((arch14 * (-sin14)), openSpan14);
+var dDomeAsym14 = truncDivV3((dDomeSym14 * (ONE_Q14 + alphaSin14)), ONE_Q14);
+var uSq14 = truncDivV3((uOpen14 * uOpen14), ONE_Q14);
+var dome14 = truncDivV3((uSq14 * ((3 * ONE_Q14) - (2 * uOpen14))), ONE_Q14);
+var dSkew14 = truncDivV3((truncDivV3((dome14 * cos14), ONE_Q14) * alphaQ14), ONE_Q14);
+var cliffEdge14 = ((dDomeAsym14 - dDomeSym14) + dSkew14);
+var chestA = cleanZero(Math.trunc(((truncDivV3((dDomeSym14 * voxEnv14), ONE_Q14) * u0)) / 26));
+var snapA = cleanZero(Math.trunc(((truncDivV3((cliffEdge14 * voxEnv14), ONE_Q14) * (u1 + u2))) / 18));
+var prevKg = corePort.ops.stepWeyl2378Rev(weylK);
+var prevWg = ((wordIdx + 238) % 239);
+var prevRg = ((prngPort.stepRev(rngU32)) >>> 0);
+var airPrevG10 = airOps.projectAirQ10(prevKg, prevWg, prevRg);
+var silkAir10 = cleanZero(Math.trunc(((airQ10 + airPrevG10)) / 2));
+var breathA = cleanZero(Math.trunc(((truncDivV3((truncDivV3((silkAir10 * uOpen14), ONE_Q14) * voxEnv14), ONE_Q14) * u3)) / 4));
 rawA = ((chestA + snapA) + breathA);
 rawB = (cissDir * (chestA - cleanZero(Math.trunc((snapA) / 2))));
 } else {
@@ -30759,7 +30786,8 @@ var defAtkTau = ((topo === 0) ? 1800 : ((topo === 1) ? 1100 : ((topo === 2) ? 15
 var defSusTau = ((topo === 0) ? 36000 : ((topo === 1) ? 7200 : ((topo === 2) ? 26000 : 96000)));
 var atkTau = ((sp.attackTau === undefined) ? defAtkTau : sp.attackTau);
 var susTau = ((sp.sustainTau === undefined) ? defSusTau : sp.sustainTau);
-var defRelax = ((topo === 0) ? 76 : ((topo === 1) ? 1400 : ((topo === 3) ? (-340) : 0)));
+var defMemRelax = clampIntV3(truncDivV3(920000, Math.max(600, fT)), 320, 1220);
+var defRelax = ((topo === 0) ? 76 : ((topo === 1) ? defMemRelax : ((topo === 3) ? (-340) : 0)));
 var relaxI = ((sp.relaxI === undefined) ? defRelax : cleanZero(sp.relaxI));
 var salt = ((sp.saltU32 === undefined) ? 2654435769 : ((sp.saltU32) >>> 0));
 var rotors = [];
@@ -30813,7 +30841,8 @@ var envOps = envPort.ops;
 var coreOps = corePort.ops;
 var s = normalizeOrbitState(stateIn);
 var nextTick = (s.tickIdx + 1);
-var nextRelax = (((nextTick & 63) === 0) ? envOps.stepS19Relax(s.relaxI, s.errIn) : s.relaxI);
+var relaxMask = ((s.seedTopology === 3) ? 255 : 63);
+var nextRelax = (((nextTick & relaxMask) === 0) ? envOps.stepS19Relax(s.relaxI, s.errIn) : s.relaxI);
 var dRelax = cleanZero((nextRelax - s.relaxI));
 var nextAtk = coreOps.stepEnvQ20(s.attackQ20, s.attackTau);
 var nextSus = coreOps.stepEnvQ20(s.sustainQ20, s.sustainTau);
@@ -31070,7 +31099,7 @@ shapedQ10 = (lpFast - lpSlow);
 envQ10 = ((wBit === 1) ? ONE_Q10 : 860);
 }
 prevAir = rawQ10;
-var sample24 = cleanZero((strokeDir * truncDivV3((((shapedQ10 * envQ10) * gainQ10) * 2), ONE_Q10)));
+var sample24 = clampIntV3(cleanZero((strokeDir * truncDivV3((((shapedQ10 * envQ10) * gainQ10) * 2), ONE_Q10))), (-8388607), 8388607);
 rail[i] = sample24;
 var av = Math.abs(sample24);
 if ((av > peak)) {

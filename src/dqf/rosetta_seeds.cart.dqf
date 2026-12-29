@@ -397,22 +397,33 @@ CARTRIDGE dqf.orbital_wave_transducer (
         IF (rotors.length >= 12) {
           CALL extractRotorQ14(oscOps, rotors, 8, m2q);
         }
+        LET atkSq14 = TRUNC_DIV(atk14 * atk14, ONE_Q14);
+        LET susCu14 = TRUNC_DIV(susSq14 * sus14, ONE_Q14);
+        LET hitRise14 = CLAMP_INT((ONE_Q14 - atk14) * 18, 0, ONE_Q14);
+        LET clickRise14 = CLAMP_INT((ONE_Q14 - atk14) * 128, 0, ONE_Q14);
+        LET kMem14 = TRUNC_DIV(atkSq14 * 5600 + susCu14 * 480, ONE_Q14);
         LET qm1 = [0, 0];
         LET qm2 = [0, 0];
-        LET kMem14 = TRUNC_DIV(atk14 * 8200 + susSq14 * 2400, ONE_Q14);
         CALL coupleQuadQ14(m1q[0], m1q[1], m0q[1], kMem14, qm1);
         CALL coupleQuadQ14(m2q[0], m2q[1], TRUNC_DIV(m0q[1] + qm1[1], 2), kMem14, qm2);
-        LET beaterRem = MAX_INT(0, atkQ10 - 880);
-        LET beaterEnv14 = TRUNC_DIV(beaterRem * beaterRem * 789, 1000);
-        LET fundA = TRUNC_DIV(TRUNC_DIV(m0q[1] * sus14, ONE_Q14) * u0, 32);
-        LET fundB = TRUNC_DIV(TRUNC_DIV(m0q[0] * sus14, ONE_Q14) * u0, 32);
+        LET prevKm = corePort.ops.stepWeyl2378Rev(weylK);
+        LET prevWm = (wordIdx + 238) % 239;
+        LET prevRm = TO_U32(prngPort.stepRev(rngU32));
+        LET airPrevM10 = airOps.projectAirQ10(prevKm, prevWm, prevRm);
+        LET beaterRem = MAX_INT(0, atkQ10 - 840);
+        LET beaterEnv14 = TRUNC_DIV(CLAMP_INT(TRUNC_DIV(beaterRem * beaterRem * 484, 1000), 0, ONE_Q14) * clickRise14, ONE_Q14);
+        LET beaterWave14 = TRUNC_DIV(airQ10 + airPrevM10, 2) * 8 + (airQ10 - airPrevM10) * 5;
+        LET stickA = TRUNC_DIV(TRUNC_DIV(beaterWave14 * beaterEnv14, ONE_Q14) * u3, 10);
+        LET fundA = TRUNC_DIV(TRUNC_DIV(m0q[1] * sus14, ONE_Q14) * u0, 30);
+        LET fundB = TRUNC_DIV(TRUNC_DIV(m0q[0] * sus14, ONE_Q14) * u0, 30);
         LET ketA = TRUNC_DIV(TRUNC_DIV(qm2[1] * susSq14, ONE_Q14) * u1, 32);
         LET ketB = TRUNC_DIV(TRUNC_DIV(qm2[0] * susSq14, ONE_Q14) * u1, 32);
         LET slapA = TRUNC_DIV(TRUNC_DIV(qm1[1] * atk14, ONE_Q14) * u2, 16);
         LET slapB = TRUNC_DIV(TRUNC_DIV(qm1[0] * atk14, ONE_Q14) * u2, 16);
-        LET stickA = TRUNC_DIV(TRUNC_DIV(airQ10 * beaterEnv14, ONE_Q14) * u3 * 3, 2);
-        SET rawA = fundA + ketA + slapA + stickA;
-        SET rawB = cissDir * (fundB - ketB + slapB);
+        LET headA = TRUNC_DIV((fundA + ketA + slapA) * hitRise14, ONE_Q14);
+        LET headB = TRUNC_DIV((fundB - ketB + slapB) * hitRise14, ONE_Q14);
+        SET rawA = headA + stickA;
+        SET rawB = cissDir * headB + TRUNC_DIV(stickA, 3);
       } ELIF (topo == 2) {
         LET ammann239 = airOps.AMMANN_239;
         LET stickRem = MAX_INT(0, atkQ10 - 910);
@@ -497,17 +508,33 @@ CARTRIDGE dqf.orbital_wave_transducer (
           SET rawB = cissDir * (doubB + bowB - TRUNC_DIV(sizzA, 2));
         }
       } ELSE {
-        LET sinQ10 = FLOOR_DIV_POW2(y_0, ONE_Q14);
-        LET cosQ10 = FLOOR_DIV_POW2(cos0Q24, ONE_Q14);
-        IF (cosQ10 > GLOTTAL_CLOSED_COS_Q10) {
-          LET uOpen10 = CLAMP_INT(TRUNC_DIV((cosQ10 - GLOTTAL_CLOSED_COS_Q10) * ONE_Q10, GLOTTAL_OPEN_SPAN_Q10), 0, ONE_Q10);
-          LET dome20 = TRUNC_DIV(uOpen10 * uOpen10 * (3072 - 2 * uOpen10), ONE_Q10);
-          LET skew20 = TRUNC_DIV(uOpen10 * sinQ10 * 4142, 10000);
-          LET flow20 = CLAMP_INT(dome20 - skew20, 0, ONE_Q20 + 262144);
-          LET cliff20 = TRUNC_DIV((-sinQ10) * uOpen10 * ONE_Q10, 512);
-          LET chestA = TRUNC_DIV(TRUNC_DIV((flow20 - 360000) * susQ10, ONE_Q10) * u0, 2048);
-          LET snapA = TRUNC_DIV(TRUNC_DIV(cliff20 * susQ10, ONE_Q10) * (u1 + u2), 2048);
-          LET breathA = TRUNC_DIV(airQ10 * uOpen10 * u3, 1024);
+        LET sin14 = FLOOR_DIV_POW2(y_0, ONE_Q10);
+        LET cos14 = FLOOR_DIV_POW2(cos0Q24, ONE_Q10);
+        LET closedCos14 = GLOTTAL_CLOSED_COS_Q10 * 16;
+        LET openSpan14 = GLOTTAL_OPEN_SPAN_Q10 * 16;
+        IF (cos14 > closedCos14) {
+          LET uOpen14 = CLAMP_INT(TRUNC_DIV((cos14 - closedCos14) * ONE_Q14, openSpan14), 0, ONE_Q14);
+          LET uComp14 = ONE_Q14 - uOpen14;
+          LET atkSq14 = TRUNC_DIV(atk14 * atk14, ONE_Q14);
+          LET atkQd14 = TRUNC_DIV(atkSq14 * atkSq14, ONE_Q14);
+          LET voxEnv14 = TRUNC_DIV(sus14 * (ONE_Q14 - TRUNC_DIV(atkQd14 * 14000, ONE_Q14)), ONE_Q14);
+          LET arch14 = TRUNC_DIV(6 * uOpen14 * uComp14, ONE_Q14);
+          LET alphaQ14 = TRUNC_DIV(6200 * u0 + 13400 * (u1 + u2), 10000);
+          LET alphaSin14 = TRUNC_DIV(sin14 * alphaQ14, ONE_Q14);
+          LET dDomeSym14 = TRUNC_DIV(arch14 * (-sin14), openSpan14);
+          LET dDomeAsym14 = TRUNC_DIV(dDomeSym14 * (ONE_Q14 + alphaSin14), ONE_Q14);
+          LET uSq14 = TRUNC_DIV(uOpen14 * uOpen14, ONE_Q14);
+          LET dome14 = TRUNC_DIV(uSq14 * (3 * ONE_Q14 - 2 * uOpen14), ONE_Q14);
+          LET dSkew14 = TRUNC_DIV(TRUNC_DIV(dome14 * cos14, ONE_Q14) * alphaQ14, ONE_Q14);
+          LET cliffEdge14 = (dDomeAsym14 - dDomeSym14) + dSkew14;
+          LET chestA = TRUNC_DIV(TRUNC_DIV(dDomeSym14 * voxEnv14, ONE_Q14) * u0, 26);
+          LET snapA = TRUNC_DIV(TRUNC_DIV(cliffEdge14 * voxEnv14, ONE_Q14) * (u1 + u2), 18);
+          LET prevKg = corePort.ops.stepWeyl2378Rev(weylK);
+          LET prevWg = (wordIdx + 238) % 239;
+          LET prevRg = TO_U32(prngPort.stepRev(rngU32));
+          LET airPrevG10 = airOps.projectAirQ10(prevKg, prevWg, prevRg);
+          LET silkAir10 = TRUNC_DIV(airQ10 + airPrevG10, 2);
+          LET breathA = TRUNC_DIV(TRUNC_DIV(TRUNC_DIV(silkAir10 * uOpen14, ONE_Q14) * voxEnv14, ONE_Q14) * u3, 4);
           SET rawA = chestA + snapA + breathA;
           SET rawB = cissDir * (chestA - TRUNC_DIV(snapA, 2));
         } ELSE {
@@ -630,7 +657,8 @@ CARTRIDGE dqf.orbital_wave_transducer (
       LET defSusTau = topo == 0 ? 36000 : (topo == 1 ? 7200 : (topo == 2 ? 26000 : 96000));
       LET atkTau = sp.attackTau == undefined ? defAtkTau : sp.attackTau;
       LET susTau = sp.sustainTau == undefined ? defSusTau : sp.sustainTau;
-      LET defRelax = topo == 0 ? 76 : (topo == 1 ? 1400 : (topo == 3 ? -340 : 0));
+      LET defMemRelax = CLAMP_INT(TRUNC_DIV(920000, MAX_INT(600, fT)), 320, 1220);
+      LET defRelax = topo == 0 ? 76 : (topo == 1 ? defMemRelax : (topo == 3 ? -340 : 0));
       LET relaxI = sp.relaxI == undefined ? defRelax : CLEAN_ZERO(sp.relaxI);
       LET salt = sp.saltU32 == undefined ? 2654435769 : TO_U32(sp.saltU32);
       LET rotors = [];
@@ -727,7 +755,8 @@ CARTRIDGE dqf.orbital_wave_transducer (
       LET coreOps = corePort.ops;
       LET s = normalizeOrbitState(stateIn);
       LET nextTick = s.tickIdx + 1;
-      LET nextRelax = ((nextTick & 63) == 0) ? envOps.stepS19Relax(s.relaxI, s.errIn) : s.relaxI;
+      LET relaxMask = s.seedTopology == 3 ? 255 : 63;
+      LET nextRelax = ((nextTick & relaxMask) == 0) ? envOps.stepS19Relax(s.relaxI, s.errIn) : s.relaxI;
       LET dRelax = CLEAN_ZERO(nextRelax - s.relaxI);
       LET nextAtk = coreOps.stepEnvQ20(s.attackQ20, s.attackTau);
       LET nextSus = coreOps.stepEnvQ20(s.sustainQ20, s.sustainTau);
@@ -1122,7 +1151,7 @@ CARTRIDGE dqf.sub_transient_air (
           SET envQ10 = wBit == 1 ? ONE_Q10 : 860;
         }
         SET prevAir = rawQ10;
-        LET sample24 = CLEAN_ZERO(strokeDir * TRUNC_DIV(shapedQ10 * envQ10 * gainQ10 * 2, ONE_Q10));
+        LET sample24 = CLAMP_INT(CLEAN_ZERO(strokeDir * TRUNC_DIV(shapedQ10 * envQ10 * gainQ10 * 2, ONE_Q10)), -8388607, 8388607);
         SET rail[i] = sample24;
         LET av = ABS_INT(sample24);
         IF (av > peak) {
@@ -3711,5 +3740,5 @@ CARTRIDGE dqf.base_plate (
       ASSERT (blockedStiff);
     }
   }
-  SEAL LEN:152542 | BLK:256 | CRC16:0xFCE1 | F257:94 | F65537:31300 | ECC62:2GeDuS89d0uy7g12T1GPPEAKDNSCxQCbE5ri4gQEHC1C41IaBm86JO399BiCF4B9Zb11g7OPCZqFQu6aN7xtDmq8ne1QVAMeDSh0pB5FN3AM3lq5io69OCJl18H7xI05bG6K2qPD2l9NvB8q6y95RkDu8Ai3EHMAbS40B3OnFU17RsDFp7fD28KBWqB0RGGz1GNBIP4PL0GW8G0DOS63e73K3Ks59t8ieDzI5JfBRj3ZbFc1CKZFPU2nSB88FgH7ih7OUCriAxcBQZ9ID3T1B6r5oB1xoGwS9Ir2ti8BU9iO5ir2TM3t01AW0aK8Al7rF82R6gY1kJGmRDkUC5vAiqEWU4kkECzFvM2tZ0r13iV11D65Z8aQGYi16h95b993FFo0aNGwo5eoDeKFXu11J96k5KfBsaA3A3VcFCaA3iEY541b8eO4HR0VaDGX3kM1Xu2302DVFQ43nb6Zy5kP4VoGmzG8LG29CRA65XFkI0OY538H1UAo65cMAteAmu1kQFzf9kN4Q3Fd44EdBs01XR5dQ3Wt3eB3bE1TNCiB23d7ohDRH77l3wa1Ub6IY1hUCFc3kmCWtAwn60J3QD2kuCSu4fMDur3UwCgYGoXFcp0MbFnz3r56nQDZc0dl8ryCjC1axGb72WC69z0V4Doe8Td2lbFMQCZh0li8ddDjvH142Qz2xi72AFjj0IA57rEwb75TBCS0etD7lDRs6mCDsTH1mCsGEatD0j2IC8pQEdJBVfFZ95C8AmfDhC12s2tR2rH3CiFhI1C2H1f0pv4BwF5j76o4GOFvUBeu4MB6Vu2yB10r7cO30MFSLEpuGTt2fJ7hv3TCCdqGT59Te9bL2iP3sK8dU20YAw3Ad74Sg9CtFyB3fjBlLBXe7QHGlW7pX4doGoZA931zhGM81QM9SB9CRE0fCtLFgXAlf97ZE66AOu8xh20h6GP1xc79sD35BuODhFGW60Dp0cd0a73Qa0XhByqDpx5lh5bPBSyERB39V3HQDSRFzBC4b0d25Rf04rGI2BC4BOpDaY9kn0gh6Qu89i4ZG2Gs1kS9953sh4MKCJxCHzC9LAVh9OM87j28jGEO6sKDFCGcK6XxBOR9rI8YJCSF7KxEl3EZLDWh6hl1RC8OQ5771Hn5w3ELo1FsF48CZUDSABGTFMF8E39DrB0F5HaEeo4f7ERu1IaFWPANF2mH4HrEOlGHFAYj2YT2KJG0YC625vQ3iC7hf3QqDcK5uK5rj6IqER87H80150jQAzSDqTD7v0aE6yo0Xa2MK01tAyf0Re0W9CK9GesGpZFRdC1w8SlGP4Bop2E70Re3l1DO793KGYNCAd7yf31XEVy6xdCq98kn1upBcvCjiFfI9prFYEBuL4JlGCc0iKCy4AvzCFy2Bu3OABm7EB59uzFYdDBh59c6CR1YNA0r8t09BdGqq9bSBbh8MeDid9Se2VTGFuAW5A913zO5885m6Efl3RDEBA5IxBIWFTPGD09rv4mjGrM4LF17A0QS3g4Cnr1nQ0Q12wE7LRD502809K59uNFy67xg7EF7Hj7VACEl0teAIgA9i5BhAHaAXz4g4B621ks6l7FTjEacFo2BMA7sH3jl55f6qv77U1wc8QWALJ5JM7SQFsiFzy3Fv2Q5E4u2QcC148ziBE49EqC2PF0fEroFX84Ia7Sd9sF3M0Fxb7L2DSaBZd7G9EGG1moF0o7FtEAP5GJ0clDal4CuB0MFBGB2H8fh8oy0QG01UDu2Eas6543786Ye2Jr3My7rs28a87w2my4xO8kN
+  SEAL LEN:154556 | BLK:256 | CRC16:0xC510 | F257:3 | F65537:32474 | ECC62:2GeDuS89d0uy7g12T1GPPEAKDNSCxQCbE5ri4gQEHC1C41IaBm86JO399BiCF4B9Zb11g7OPCZqFQu6aN7xtDmq8ne1QVAMeDSh0pB5FN3AM3lq5io69OCJl18H7xI05bG6K2qPD2l9NvB8q6y95RkDu8Ai3EHMAbS40B3OnFU17RsDFp7fD28KBWqB0RGGz1GNBIP4PL0GW8G0DOS2YJ5p382TCVSFUACRj47YF3B6Tr6G5Fcw2NpDyb9Ok5Ko0un5gD7nfGsNCuT9148qmDp59AXEMkGFa0gP5WYDpu1MoAsOABR6Qd0045Pr4RD6DiGSrDZl1Zv1R966U2cb3ES1Pv2wRGqgGUQ9zX7ScBwMGNMF7N9M60cU929Gx57gvBXn8TP2ULEbpCXqDH63FN0eC9Za0pW5LH13cGuy0bq2JbDZmCJH6frA1x1bO7Bk3eY7CK2upEZ3H1oFLS9i96B5Gzu8tjG2pBSu4XHGez73l8Z0BfC9zy2hL5iu5zp6gN8gJH2N7CO4Q5CCVECV21FDfp3Q9E8nC3fAmW5Fu5gxFUJ27d8e50X613c1vLDusEbg0zS8GbGlZBlM6XI4Nk9nQ02Z3hGC6F39Z7rBGxKFUd13G3xV9SKF8mDKMFYL7hhCu63l9A4z7Px7bJ2oEFioGcL5ZmDN6D880XN6ocDq0FB03Lx6Kp0wRBOZ4B09ke0d23z27t4CMc4lhAxmDAn3gl1ji9RU2QFDjtDxW1dnDaq1nZCK3Dtc7uDFpWESs8v66xbBSeDxl5rh7DC2Tc8774i34aT2Mh0vqBTE3RPCFVF8nGqp0J9BJz1ik7D142M9iu4RAFSuBRP5vt8Sl6f6GSLFYZGaU9sECdA2AYAzC73R7Gb4m8EDlB7J14OBvLBVV8KE0luDfS8flBqn4zPGrn5UB4ASDCn3OJ0AG0Nc15AGrEFrn2IrGcu8tC7GR1PJGmG6jz2LtGaQ4bxEJr1BK8LIFSL2D5BDgGZU4PTAX9AAm1ZhEx27svBXLAKF9baBAL4706rd9acEsX0nY6fh6tL1N2G5265JESUFbhGw75551Nk4wyC2IARV67b1TJ2Lj2AtEHRALX4po7c62AtE7i83434qATf3ILD0MCKqC384T71O22gN3zr3olBNI3eJ9X2ALJD8t7OzG2Y80h5Io4sY21NFxj0hJCuhBxADgP5OD8HX2sJ9ZeG9Z36b1P62BJ4AR2LV21c7QL8oG4Qa4aNAbzCRP18X1Y05J76jV9FnEu52kx8EDA8ECvX2X86nh34A0TeGumFQPC6a2mv3A7BHr8G51AS6NR26382t3NpBE6FPZEME1983Re4Z50E4A1067l7PF1cm0VJ76SEEx4qv1J4CrX7TMGo81cPEKV6toATR2Pk3606IXDIJE2zGWm6T67PaEirAzD657Dkt58QFpaG94BOS1cp5qc3wC5aE4deGfP4KL6NCCquBaX6QGBaf88e6cD2wk1Pr13I5QxD48AXQ8MpFVA2J34OV5aA6yJ9eZAWJDhh33e48j8FICsP0jl1yV2Pz6qyD2S97C0wc9RGGrQ8j63uV57m1iy4qaCpe8yP5M91VGDgU79PD3kC3G2Bp8jK14S8cgCZ36r3GKn5Gs3vBAVkAdB2PCDWcBA2EegBCI4LBFQ10hi9OXAyc8r331VBpB3UJ8tCDA7EEfGhfF6h9jw75808P1yMGOC7P61a73vI8k42NBAgy9O7FEt56wG9f5E22li45f9bYH1T3it9k57MV2u415u2dWD6GFlz6du6Sq8DK3Va1jA5Gz1HkCdI7ba4FB
 }
