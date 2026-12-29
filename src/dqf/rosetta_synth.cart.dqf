@@ -15,7 +15,7 @@ CARTRIDGE dqf.rosetta_synth (
   presetAlias: "RS_PRESETS_6",
   out: "src/rosetta_synth.js",
   installer: "install_rosetta_synth",
-  requires: ["z2.p0_quadrature"],
+  requires: ["z2.p0_quadrature", "dqf.synchro_gear_frame"],
   inPin: "xx1_spec",
   outPin: "xx1_code",
   rosetta: ["KERNEL", "L01", "L02", "L04", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S34", "S36", "S38"]
@@ -67,6 +67,7 @@ CARTRIDGE dqf.rosetta_synth (
   / wedge corePort = bind("dqf.music_core")
   / wedge oscPort  = bind("dqf.osc_rotor")
   / wedge envPort  = bind("dqf.env_s20")
+  / wedge gearPort = bind("dqf.synchro_gear_frame")
   / wedge rKernel  = rosetta_bind(KERNEL.Ceilings53)
   / wedge rL01     = rosetta_bind(L01.Unity4)
   / wedge rL04     = rosetta_bind(L04.Sqrt_Pell_665857)
@@ -497,6 +498,12 @@ CARTRIDGE dqf.rosetta_synth (
       LET subW = seedKind == 1 ? NEW_I32(nV) : null;
       LET subX = seedKind == 1 ? NEW_I32(nV) : null;
       LET subY = seedKind == 1 ? NEW_I32(nV) : null;
+      LET subPrevY = seedKind == 1 ? NEW_I32(nV) : null;
+      LET subPhase = seedKind == 1 ? NEW_I32(nV) : null;
+      LET subGear = seedKind == 1 ? NEW_I32(nV) : null;
+      LET octTarget = (cfg.synchroOctave == 2 || cfg.synchroOctave == 4 || cfg.synchroOctave == 8) ? TRUNC_INT(cfg.synchroOctave) : 1;
+      LET synLoadBps = cfg.synchroLoadBps > 0 ? CLAMP_INT(TRUNC_INT(cfg.synchroLoadBps), 0, 54794158) : 0;
+      LET octTapV = NEW_I32(nV);
       LET maxHarmArr = NEW_I32(nV);
       LET onsetV = NEW_I32(nV);
       LET ampEnv20 = NEW_I32(nV);
@@ -522,11 +529,14 @@ CARTRIDGE dqf.rosetta_synth (
           SET rStartW[v] = computeRotorParamsQ20(sT).wQ20;
         }
         IF (seedKind == 1) {
-          LET rpSub = computeRotorParamsQ20(MAX_INT(220, TRUNC_DIV(fT, 2)));
-          SET subW[v] = rpSub.wQ20;
-          SET subX[v] = rpSub.x0Q20;
+          SET subW[v] = rpS.wQ20;
+          SET subX[v] = rpS.x0Q20;
           SET subY[v] = 0;
+          SET subPrevY[v] = 0;
+          SET subPhase[v] = 0;
+          SET subGear[v] = 2;
         }
+        SET octTapV[v] = 1;
         SET maxHarmArr[v] = CLAMP_INT(TRUNC_DIV(192000, fT), 2, isPalm ? 10 : 16);
         SET onsetV[v] = v * rollStep;
         SET ampEnv20[v] = ONE_Q20;
@@ -570,6 +580,9 @@ CARTRIDGE dqf.rosetta_synth (
           LET yNextK = yCurK + FLOOR_DIV_POW2(wUse * xNextK, ONE_Q20);
           SET rX[k] = xNextK;
           SET rY[k] = yNextK;
+          IF (octTarget > 1 && gearPort.ops.isTurnaroundSeam(yCurK, yNextK)) {
+            SET octTapV[k] = octTarget;
+          }
 
           LET snap10 = SHR_U32(snapEnv20[k], 10);
           LET bloom10 = SHR_U32(bloomEnv20[k], 10);
@@ -591,6 +604,9 @@ CARTRIDGE dqf.rosetta_synth (
               SET hWeight10 = TRUNC_DIV(hWeight10 * lowBloom10, 1024);
             }
             LET termH = TRUNC_DIV(sinH * hWeight10, 1024);
+            IF (octTapV[k] > 1 && h == octTapV[k]) {
+              SET termH += TRUNC_DIV(sinH * 620, 1024);
+            }
             SET strSigA += termH;
             IF ((h & 1) == 0) {
               SET strSigB += TRUNC_DIV(termH * 420, 1024);
@@ -606,12 +622,24 @@ CARTRIDGE dqf.rosetta_synth (
           }
 
           IF (seedKind == 1 && k == 0) {
-            LET sxN = subX[k] - FLOOR_DIV_POW2(subW[k] * subY[k], ONE_Q20);
-            LET syN = subY[k] + FLOOR_DIV_POW2(subW[k] * sxN, ONE_Q20);
-            SET subX[k] = sxN;
-            SET subY[k] = syN;
-            SET strSigA += TRUNC_DIV(syN * 540, 1024);
-            SET strSigB += TRUNC_DIV(sxN * 220, 1024);
+            SET subPhase[k] += 1;
+            IF (subPhase[k] >= subGear[k]) {
+              SET subPhase[k] = 0;
+              LET syPrev = subY[k];
+              LET sxN = subX[k] - FLOOR_DIV_POW2(subW[k] * syPrev, ONE_Q20);
+              LET syN = syPrev + FLOOR_DIV_POW2(subW[k] * sxN, ONE_Q20);
+              SET subPrevY[k] = syPrev;
+              SET subX[k] = sxN;
+              SET subY[k] = syN;
+              IF (synLoadBps > 0 && gearPort.ops.isTurnaroundSeam(syPrev, syN)) {
+                SET subGear[k] = gearPort.ops.targetGearHysteresis(synLoadBps, subGear[k]);
+              }
+            }
+            LET syInterp = subGear[k] <= 1
+              ? subY[k]
+              : (subPrevY[k] + TRUNC_DIV((subY[k] - subPrevY[k]) * (subPhase[k] + 1), subGear[k]));
+            SET strSigA += TRUNC_DIV(syInterp * 540, 1024);
+            SET strSigB += TRUNC_DIV(subX[k] * 220, 1024);
           }
 
           IF (locI < 384 && snap10 > 64 && !isLegato) {
@@ -904,7 +932,25 @@ CARTRIDGE dqf.rosetta_synth (
         }
       }
       ASSERT (hitDiff >= 64);
+
+      -- [6] Constant-(wQ20, x0Q20) clock-divided sub-rotor & Chebyshev H4 zero-cross octave shift via dqf.synchro_gear_frame
+      LET synEv = renderRosettaSeedEventInt24([778], 1200, {
+        rsSpec: { seedKind: 1, hyperVoicing: 0, snapBloom: 2, l12DriveBand: 1, resonatorBody: 1, galoisStereo: 1 },
+        synchroLoadBps: 19000,
+        synchroOctave: 4
+      });
+      LET synDiff = 0;
+      FOR sdi IN 0..<1200 {
+        IF (synEv.railA[sdi] != subEv.railA[sdi]) {
+          SET synDiff += 1;
+        }
+      }
+      ASSERT (synDiff >= 100);
+      LET chSyn = processRosettaChain3TapInt24(synEv.railA, synEv.railB, RS1_PRESETS[2].spec);
+      FOR syi IN 0..<chSyn.tap3Pcm.length {
+        ASSERT ((chSyn.pcmL[syi] + chSyn.pcmR[syi]) == (2 * chSyn.tap3Pcm[syi]));
+      }
     }
   }
-  SEAL LEN:38939 | BLK:256 | CRC16:0x7586 | F257:91 | F65537:47892 | ECC62:Gxb6QL4Dk9Ds88cA9xAyrAcp9YTA1E4eT5L2Fxj2OYCVwFED4fW5QwDT63vY9QhFRzEXmE68Gn63hHETb80L4s17lN0f77ydFAm2fL8LRDi4Aoz39kFph6wh5QH7irBB39sP6uI86V82N2CVAn11yb6wn0j76WzD1uACT3SsDXa0wf7Ar1SOC5oCzg8xb8sI9u1BGm0PDD51ANUEAm47y5hhBo10aW1H3Fzc5m6EvxCDsEWxF2DFMM5WI0d69VH8KSGXj60b9enGKd49T6a5Fid1ip05zDATAsVB4pCGk37MDzm2AO2jV0EmGUVAOy29Z3Zq87mDzMEGND1gC9HCTR6f5EofEb60UrCa7CNJAM66nW9nk2BN9R8Bam8mPGsfGzhD1j3EpE2hGX919KFmj5bS2f31EZBTs20fDRSDyi5Eg4ZgEuzBZ8EVzF45Cvc5FW6QBAUq8m8
+  SEAL LEN:41110 | BLK:256 | CRC16:0xF317 | F257:197 | F65537:39912 | ECC62:Gxb6QL4Dk7MJGAOFLo7aMC7f0932vgCYxApP98x4oPFFqEYI9xlBTG0yn6t6Ch5AK3Gs1CTn7tFF2MBbo7kM2yM21uGGpAWB8F30qM5HnEq54oI2un9g6BDl1QZ96I1yLAGu2VBE2rEYh13LGp01617Y5ENI5JeGM1BYB8ikCzH8qKGncGLhARFBx41QRCtiAy80ezDNI8DM7xq3H442v2H5CYt4BHD1SD5s6WwFsA4FQ9CQCFfGdE6pS6k6Bwa4HG54A5jp2sw4yn5H44Fd2PnFcGCvICLQ0PR1j77ED8NHDmRBAl1LdBi73nrE6vDnZ6o0CccG17AieEl57Ap0nA1PWBFSFq28aCD470tn1dK7mPCchApECQr9n41eCD1Q6wh5aN3NkDAyFWA5VnGG421qGunBb38Ns6kGAn28PL6NV0Bv2jw6GaCln6D90DWFqk3UF8bME923Wi6Hl0RmFOSATXF1m5vlFlu
 }

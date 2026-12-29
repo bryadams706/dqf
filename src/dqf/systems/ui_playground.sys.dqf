@@ -33,7 +33,8 @@ SYSTEM sys.ui_playground (
   PARALLEL_RECOMBINE ui_widget_cadence (recombineAt: "dqf.ui_q64_trig") [
     { branch: "orbit_viewport_q64", port: "dqf.ui_math_q64", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 8 },
     { branch: "lens_delta_store", port: "ui.lens", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 8 },
-    { branch: "preload_gauge_s20", port: "dqf.s20_damper", latticeNum: 8, latticeDen: 1, allpassDelayTicks: 1 }
+    { branch: "preload_gauge_s20", port: "dqf.s20_damper", latticeNum: 8, latticeDen: 1, allpassDelayTicks: 1 },
+    { branch: "tx1_synchro_frame", port: "dqf.synchro_gear_frame", latticeNum: 8, latticeDen: 1, allpassDelayTicks: 1 }
   ];
 
   DUPLEX_ORBIT_PROOF ui_q24_spring_preload {
@@ -47,5 +48,5 @@ SYSTEM sys.ui_playground (
     seedAmp: 6
   }
 
-  SEAL LEN:2282 | BLK:256 | CRC16:0xB430 | F257:0 | F65537:3054 | ECC62:BmjABP4NqBZi56k26XAemAUNEfF
+  SEAL LEN:2403 | BLK:256 | CRC16:0x789E | F257:40 | F65537:253 | ECC62:BmjABP4NqBZi56k26XAemAUN8YPGzi
 }

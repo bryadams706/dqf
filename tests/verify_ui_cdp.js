@@ -590,8 +590,18 @@ async function verifySinglePage(cdp, htmlPath) {
         "document.getElementById('btnSocketFwd').click();" +
         "document.getElementById('btnSocketRev').click();" +
         "const revS20Txt = (document.getElementById('socketResultPre') && document.getElementById('socketResultPre').textContent) || '';" +
+        "if (sockSel) { sockSel.value = 'dqf.synchro_gear_frame'; sockSel.dispatchEvent(new Event('change')); }" +
+        "document.getElementById('btnSocketFwd').click();" +
+        "document.getElementById('btnSocketRev').click();" +
+        "const revGearTxt = (document.getElementById('socketResultPre') && document.getElementById('socketResultPre').textContent) || '';" +
+        "if (sockSel) { sockSel.value = 'dqf.synchro_transmission'; sockSel.dispatchEvent(new Event('change')); }" +
+        "document.getElementById('btnSocketBitTest').click();" +
+        "const tx1SweepTxt = (document.getElementById('socketResultPre') && document.getElementById('socketResultPre').textContent) || '';" +
         "const probeUnit = document.getElementById('selProbeUnit');" +
         "const probeStim = document.getElementById('selProbeStim');" +
+        "if (probeUnit && probeStim) { probeUnit.value = 'tx1_synchro_gear'; probeStim.value = 'twopeak_73'; }" +
+        "document.getElementById('btnProbeRender').click();" +
+        "const tx1ProbeTxt = (document.getElementById('probeMetricsPre') && document.getElementById('probeMetricsPre').textContent) || '';" +
         "if (probeUnit && probeStim) { probeUnit.value = 'fx_limiter'; probeStim.value = 'twopeak_73'; }" +
         "document.getElementById('btnProbeRender').click();" +
         "const probeTxt = (document.getElementById('probeMetricsPre') && document.getElementById('probeMetricsPre').textContent) || '';" +
@@ -605,7 +615,7 @@ async function verifySinglePage(cdp, htmlPath) {
         "const regBadgeTxt = (document.getElementById('codeRegistrySliceBadge') && document.getElementById('codeRegistrySliceBadge').textContent) || '';" +
         "const slotAuditOk = window.DQF.ui.auditMount(document.getElementById('hotSwapSlotA')).ok && window.DQF.ui.auditMount(document.getElementById('hotSwapSlotB')).ok;" +
         "const hotSlotOk = slotAPatch0.indexOf('AX1') === 0 && slotAPatch1.indexOf('BX1') === 0 && slotAPatchBack === slotAPatch0 && regBadgeTxt.indexOf('sfx+music') >= 0 && regBadgeTxt.indexOf('layout') >= 0 && slotAuditOk;" +
-        "const socketOk = hotSlotOk && sockCount >= 30 && bitSweepTxt.indexOf('Healed 32/32') >= 0 && revL02Txt.indexOf('ROUND-TRIP DECODE') >= 0 && revL02Txt.indexOf('17') >= 0 && revS20Txt.indexOf('ROUND-TRIP STEPREV') >= 0 && probeTxt.indexOf('maxConsecutiveRun = 0 (CLEAN') >= 0;" +
+        "const socketOk = hotSlotOk && sockCount >= 32 && bitSweepTxt.indexOf('Healed 32/32') >= 0 && tx1SweepTxt.indexOf('Healed 32/32') >= 0 && revL02Txt.indexOf('ROUND-TRIP DECODE') >= 0 && revL02Txt.indexOf('17') >= 0 && revS20Txt.indexOf('ROUND-TRIP STEPREV') >= 0 && revGearTxt.indexOf('ROUND-TRIP STEPREV') >= 0 && tx1ProbeTxt.indexOf('maxConsecutiveRun = 0 (CLEAN') >= 0 && probeTxt.indexOf('maxConsecutiveRun = 0 (CLEAN') >= 0;" +
         "const dbgBtn = document.getElementById('btnAutoDebugInspector');" +
         "if (dbgBtn) dbgBtn.click();" +
         "const dbgDrawer = document.querySelector('.dqf-dbg-drawer');" +
@@ -1037,17 +1047,25 @@ async function verifySinglePage(cdp, htmlPath) {
         "if (redoBtnV4) redoBtnV4.click();" +
         "const rosModeOk = Boolean(rosBtn && rsHealOk && rsSlotMounted && afterUndoOk && app.state.engineMode === prevEngBeforeRos && t1TitleEl && (t1TitleEl.textContent || '').indexOf('RS1') >= 0 && bandsEl && (bandsEl.textContent || '').indexOf('Pure Rosetta RS1') >= 0);" +
         "const tabL0 = document.querySelector('button.tab-btn[data-tab=\"layer0\"]'); if (tabL0) tabL0.click();" +
+        "const selL0Atom = document.getElementById('selL0Atom'); if (selL0Atom) { selL0Atom.value = '5'; selL0Atom.dispatchEvent(new Event('change')); }" +
         "const l0Stats = (document.querySelector('#mountL0Scope [data-scope-role=\"stats\"]') && document.querySelector('#mountL0Scope [data-scope-role=\"stats\"]').textContent) || '';" +
+        "const btnL0Rw = document.getElementById('btnL0Rewind'); if (btnL0Rw) btnL0Rw.click();" +
+        "const l0RwTxt = (document.getElementById('txtL0Receipt') && document.getElementById('txtL0Receipt').textContent) || '';" +
         "const btnL0Fw = document.getElementById('btnL0Firewall'); if (btnL0Fw) btnL0Fw.click();" +
-        "const l0Ok = Boolean(tabL0 && document.querySelector('#mountL0Scope [data-scope-role=\"canvas\"]') && l0Stats.indexOf('H2/H1') >= 0 && document.getElementById('btnL0Loop') && document.getElementById('btnL0ExportWav') && ((document.getElementById('txtL0FirewallLine') && document.getElementById('txtL0FirewallLine').textContent) || '').indexOf('5/5') >= 0);" +
+        "if (selL0Atom) { selL0Atom.value = '0'; selL0Atom.dispatchEvent(new Event('change')); }" +
+        "const l0Ok = Boolean(tabL0 && document.querySelector('#mountL0Scope [data-scope-role=\"canvas\"]') && l0Stats.indexOf('H2/H1') >= 0 && l0RwTxt.indexOf('TX1 0-Receipt Gear=PASS') >= 0 && document.getElementById('btnL0Loop') && document.getElementById('btnL0ExportWav') && ((document.getElementById('txtL0FirewallLine') && document.getElementById('txtL0FirewallLine').textContent) || '').indexOf('6/6') >= 0);" +
         "const tabL1 = document.querySelector('button.tab-btn[data-tab=\"layer1\"]'); if (tabL1) tabL1.click();" +
         "const l1Stats = (document.querySelector('#mountL1Scope [data-scope-role=\"stats\"]') && document.querySelector('#mountL1Scope [data-scope-role=\"stats\"]').textContent) || '';" +
         "const btnL1Loop = document.getElementById('btnL1Loop'); if (btnL1Loop) btnL1Loop.click();" +
         "const l1LoopLive = Boolean(btnL1Loop && (btnL1Loop.textContent || '').indexOf('Loop: Live') >= 0);" +
         "const selL1Seed = document.getElementById('selL1Seed'); if (selL1Seed) { selL1Seed.value = '2'; selL1Seed.dispatchEvent(new Event('change')); }" +
         "const l1HotSwapOk = Boolean(l1LoopLive && ((document.getElementById('txtL1Receipt') && document.getElementById('txtL1Receipt').textContent) || '').indexOf('1C dqf.base_membrane') >= 0);" +
+        "if (selL1Seed) { selL1Seed.value = '4'; selL1Seed.dispatchEvent(new Event('change')); }" +
+        "const l1Tx1SwapOk = Boolean(((document.getElementById('txtL1Receipt') && document.getElementById('txtL1Receipt').textContent) || '').indexOf('1E dqf.synchro_transmission') >= 0);" +
+        "const btnL1Fw = document.getElementById('btnL1Firewall'); if (btnL1Fw) btnL1Fw.click();" +
+        "const l1FwOk = Boolean(((document.getElementById('v4L1Badge') && document.getElementById('v4L1Badge').textContent) || '').indexOf('10/10') === 0);" +
         "const btnL1Orb = document.getElementById('btnL1OrbitalLoop'); if (btnL1Orb) btnL1Orb.click();" +
-        "const l1OrbOk = Boolean(btnL1Orb && ((document.getElementById('v4L1Badge') && document.getElementById('v4L1Badge').textContent) || '').indexOf('0-LSB Orbit Rewind=0') === 0);" +
+        "const l1OrbOk = Boolean(btnL1Orb && l1Tx1SwapOk && l1FwOk && ((document.getElementById('v4L1Badge') && document.getElementById('v4L1Badge').textContent) || '').indexOf('0-LSB Orbit Rewind=0') === 0);" +
         "if (selL1Seed) { selL1Seed.value = '0'; selL1Seed.dispatchEvent(new Event('change')); }" +
         "const btnL1Stop = document.getElementById('btnL1Stop'); if (btnL1Stop) btnL1Stop.click();" +
         "const l1Ok = Boolean(l1Stats.indexOf('H2/H1') >= 0 && l1HotSwapOk && l1OrbOk && btnL1Loop && (btnL1Loop.textContent || '').indexOf('Loop: Off') >= 0 && document.getElementById('btnL1ExportWav'));" +

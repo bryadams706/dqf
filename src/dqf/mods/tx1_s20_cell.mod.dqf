@@ -1,0 +1,18 @@
+# Tier-2 Module: TX1 [S20]+[S38] Synchro-Gear Damper Cell mounted strictly on tx1_gear_chamber
+MODULE dqf.mod.tx1_s20_cell
+  MOUNT_BASE    dqf.base.tx1_gear_chamber
+  RAIL          u27_mul_rail
+  POLARITY      +1
+  ROSETTA       S20 S38
+  DATUM         (54794158, 54794158, 54794158)
+  LATTICE       1 : 1
+  STATE         reg_dc: u27[2] = DATUM
+
+  BULKHEAD_IN   cell_in  | WdcA: u27, WdcB: u27, Wamp: u27 | POLARITY +1
+  BULKHEAD_OUT  cell_out | WnextA: u27, WnextB: u27, WampOut: u27 | POLARITY +1
+
+  REF_ORBIT     damper = "../orbits/s20_damper.orbit.dqf"
+
+  CLAMP_CHAIN   SELF.cell_in -> damper -> SELF.cell_out
+  SEAL LEN:619 | BLK:256 | CRC16:0x1585 | F257:231 | F65537:13092 | ECC62:EQD5KDEWY
+END

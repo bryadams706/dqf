@@ -60,6 +60,7 @@ const CORE_BRICK_FILES = [
   "agent_link.js",
   "music_core.js",
   "rosetta_atoms.js",
+  "synchro_transmission.js",
   "rosetta_seeds.js",
   "rosetta_bodies.js",
   "rosetta_modifiers.js",

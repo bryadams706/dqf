@@ -15,6 +15,8 @@ PAGE app.studio_v4 (deck_slot: true, pg1: "PG17828577C") {
     "dqf.galois_dac",
     "dqf.orbital_wave_transducer",
     "dqf.orbit_couple",
+    "dqf.synchro_gear_frame",
+    "dqf.synchro_transmission",
     "ui.lens"
   ]
 
@@ -38,5 +40,5 @@ PAGE app.studio_v4 (deck_slot: true, pg1: "PG17828577C") {
       { id: "selV4Phrase", values: [0, 1, 2, 3] }
     ]
   }
-  SEAL LEN:1267 | BLK:256 | CRC16:0xE67D | F257:210 | F65537:45105 | ECC62:ETk8UmArFEFV4En
+  SEAL LEN:1329 | BLK:256 | CRC16:0x1847 | F257:173 | F65537:60971 | ECC62:ETk8Um7jG6ke0SF3od
 }

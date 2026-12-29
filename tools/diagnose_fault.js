@@ -55,6 +55,7 @@ const KERNEL_LOAD_ORDER = [
   "agent_link.js",
   "music_core.js",
   "rosetta_atoms.js",
+  "synchro_transmission.js",
   "rosetta_seeds.js",
   "rosetta_bodies.js",
   "rosetta_modifiers.js",

@@ -8,7 +8,7 @@ Ahead-of-Time (AOT) discrete physical-math specification language compiled by [d
 
 ## 1. Core Physical & Structural Axioms (`abstractions == null`, `RAW_BLOCK == 0`)
 
-1. **9-Tier 1-to-1 File Hierarchy (`repoJsCoverage == 100%` Across `109` Sealed `.dqf` Units -> `58` `src/*.js` + `4` `packs/*.pack.js`):**
+1. **9-Tier 1-to-1 File Hierarchy (`repoJsCoverage == 100%` Across `112` Sealed `.dqf` Units -> `59` `src/*.js` + `4` `packs/*.pack.js`):**
    - `*.orbit.dqf` (`ORBIT`): **Stateless single-operation** 1:1 reversible shift-swap-add atom (`OP_FWD` / `OP_REV`, optional `LET` guard/body wires) grounded to its enclosing `b3` `DC_OFFSET` reference rail `R`. Verified in both directions (`OP_REV(OP_FWD(x)) == x` and `OP_FWD(OP_REV(y)) == y` right-inverse, including `[S38]` Zone-II', plus static `SHR1_EXACT` `6*R <= 2^31-1` proof). Forbids raw JavaScript, floats, closures, and raw 32-bit `<<` / `>>` / `>>>` operators (`18` atoms, including `rot_q64_trig.orbit.dqf`).
    - `*.mod.dqf` (`MODULE`): Chains referenced `*.orbit.dqf` atoms inside a single parent base (`MOUNT_BASE`), owns enclosed state registers behind clamped `BULKHEAD_IN` / `BULKHEAD_OUT` interfaces, and steps on an integer `LATTICE` ratio (`ratioNum : ratioDen`, `5` modules).
    - `*.base.dqf` (`BASE`): Enclosing `b3` bounded chamber (`_` Base) establishing a shared `Uint16Array` / `Uint32Array` / `Array` bus, shared `DC_OFFSET` ground reference `R` (`#@(0, 0)` when `W == R`), zero-allocation block-streaming airlocks (`stepBlockFwd` / LIFO `nFrames - 1 -> 0` `stepBlockRev`), and strict perimeter containment (`10` bases).

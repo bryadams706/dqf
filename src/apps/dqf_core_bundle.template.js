@@ -33,6 +33,7 @@
 /* @dqf-import src/agent_link.js */
 /* @dqf-import src/music_core.js */
 /* @dqf-import src/rosetta_atoms.js */
+/* @dqf-import src/synchro_transmission.js */
 /* @dqf-import src/rosetta_seeds.js */
 /* @dqf-import src/rosetta_bodies.js */
 /* @dqf-import src/rosetta_modifiers.js */

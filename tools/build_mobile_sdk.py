@@ -176,6 +176,7 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./packs/style_harvester_data.pack.js');"
         "require('./src/music_core.js');"
         "require('./src/rosetta_atoms.js');"
+        "require('./src/synchro_transmission.js');"
         "require('./src/wasm_dsp_int24.js');"
         "require('./src/music_fourier_synth.js');"
         "require('./src/rosetta_synth.js');"
@@ -235,6 +236,7 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const Vf = B['dqf.voice_foundry'].ops;"
         "const Rs = B['dqf.rosetta_synth'].ops;"
         "const Sb = B['dqf.sieve_kitter'].ops;"
+        "const Tx = B['dqf.synchro_transmission'].ops;"
         "const Ix = B['dqf.channel_interest'].ops;"
         "const Song = B['dqf.orbital_song'].ops;"
         "const intervals = M.CANONICAL_18.map((it, idx) => ({"
@@ -273,10 +275,11 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const vf1 = (Vf.VF_PRESETS_6 || []).map((p) => ({ id: p.id, hex: Vf.packPatchHex(p.spec) }));"
         "const rs1 = (Rs.RS_PRESETS_6 || []).map((p) => ({ id: p.id, hex: Rs.packPatchHex(p.spec) }));"
         "const sb1 = (Sb.PRESETS || []).map((p) => ({ id: p.id, hex: Sb.packPatchHex(p.spec) }));"
+        "const tx1 = (Tx.TX_PRESETS_4 || Tx.PRESETS || []).map((p) => ({ id: p.id, hex: Tx.packPatchHex(p.spec) }));"
         "const ix1 = Ix.IX_PRESETS_6.map((p) => ({ id: p.id, hex: Ix.packPatchHex(p.spec) }));"
         "const forms = (Song.SONG_FORMS_14 || Song.SONG_FORMS_8).map((f) => ({ id: f.id, label: f.shortTitle || f.title || f.id }));"
         "const songWiringAscii = typeof globalThis.DQF.formatWiringMapAscii === 'function' ? globalThis.DQF.formatWiringMapAscii('dqf.orbital_song') : '';"
-        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, wx1, kx1, lx1, yx1, zx1, hx1, lv1, vc1, gw1, tb1, tf1, ra1, fs1, vf1, rs1, sb1, ix1, forms, songWiringAscii }));"
+        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, wx1, kx1, lx1, yx1, zx1, hx1, lv1, vc1, gw1, tb1, tf1, ra1, fs1, vf1, rs1, sb1, tx1, ix1, forms, songWiringAscii }));"
     )
     proc = subprocess.run(
         ["node", "-e", js_code],
@@ -392,6 +395,7 @@ def build_music_lab_digest_md(cheat: Dict[str, Any], apps_list: List[Dict[str, A
             "- **`VF1` Voice Foundry Mid-Scoop/Tilt EQ & Cycle Microscope Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("vf1", [])) or "—"),
             "- **`RS1` Pure Rosetta 3-Seed `[S27]+[S38]` Symplectic Rotor Synth Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("rs1", [])) or "—"),
             "- **`SB1` Zero-Bitmask `[S20]` Parity Sieve, Reverse `Becklin $` BOM Kitter & `F_11` Chiral Tool Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("sb1", [])) or "—"),
+            "- **`TX1` Zero-Cross `P0` Synchro-Gearbox & Operational Neutral Pre-Charge Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("tx1", [])) or "—"),
             "- **`IX1` 5-Channel Interest Mixer & S20 Learning Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("ix1", [])) or "—"),
             "",
         ]
@@ -1077,7 +1081,7 @@ def build_and_sync_mobile_sdk(
             "DQF Reference Rock Studio v4 (app.studio_v4 + L0..L3 Rosetta Wave Stack + RS1 src/rosetta_synth.js + SB1 src/sieve_kitter.js)",
             "web_vault/templates/studio_v4.template.html",
             "apps/studio_v4",
-            ["src/rosetta_atoms.js", "src/rosetta_seeds.js", "src/rosetta_bodies.js", "src/rosetta_modifiers.js", "src/rosetta_synth.js", "src/sieve_kitter.js"],
+            ["src/rosetta_atoms.js", "src/synchro_transmission.js", "src/rosetta_seeds.js", "src/rosetta_bodies.js", "src/rosetta_modifiers.js", "src/rosetta_synth.js", "src/sieve_kitter.js"],
         ),
     ]
     for out_name, title, tpl_rel, app_rel, extras in studio_specs:
