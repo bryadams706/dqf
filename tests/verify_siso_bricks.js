@@ -78,6 +78,7 @@ const { install_ui_math_q64 } = require(path.join(ROOT, "src/ui_math_q64.js"));
 const { install_ui_studio } = require(path.join(ROOT, "src/ui_studio.js"));
 const { install_ui_page_layout } = require(path.join(ROOT, "src/ui_page_layout.js"));
 const { install_sieve_kitter } = require(path.join(ROOT, "src/sieve_kitter.js"));
+const { install_synchro_transmission } = require(path.join(ROOT, "src/synchro_transmission.js"));
 
 function assert(cond, msg) {
   if (!cond) throw new Error("ASSERTION FAILED: " + msg);
@@ -97,7 +98,7 @@ for (let ai = 0; ai < CLI_ARGS.length; ai++) {
 const BENCH_T0 = Date.now();
 
 // ---- 1. Lightweight 53-Bit-Only Assembly (NO zint_wasm attached!) ----
-const D53 = createDQF([install_host_bridge, install_audio_sfx, install_ui_lens, install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_lz62_bundle, install_pack_pack_domain_skin, install_pack_pack_kinematic_lexicon, install_pack_pack_bare_prose, install_pack_pack_style_harvester, install_kinematic_lexicon, install_variation_gravity, install_bare_prose, install_kinematic_twin, install_domain_skin, install_fermat_ecc48, install_csv_cartridge, install_problem_solver, install_agent_link, install_music_core, install_rosetta_atoms, install_rosetta_seeds, install_rosetta_bodies, install_rosetta_modifiers, install_wasm_dsp_int24, install_music_fourier_synth, install_rosetta_synth, install_music_arrangement, install_music_generators, install_music_interest, install_music_band_field, install_music_full_band, install_music_vocal_harmonics, install_music_acoustic_unplugged, install_music_chamber_palette, install_music_harmony_solo, install_music_lead_vocal, install_music_guitar_waveguide, install_music_ref_amp, install_music_dsp_filter, install_music_distortion, install_music_fx_rack, install_music_cymbal, install_music_lattice, install_music_gravity, install_music_chord_progression, install_music_genre, install_music_song_producer, install_music_orbital_song, install_music_guitar_tab, install_music_vocal_coach, install_music_tone_forge, install_music_writers_room, install_music_style_harvester, install_feedback_seal, install_ui_math_q64, install_ui_studio, install_ui_page_layout, install_sieve_kitter]);
+const D53 = createDQF([install_host_bridge, install_audio_sfx, install_ui_lens, install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_lz62_bundle, install_pack_pack_domain_skin, install_pack_pack_kinematic_lexicon, install_pack_pack_bare_prose, install_pack_pack_style_harvester, install_kinematic_lexicon, install_variation_gravity, install_bare_prose, install_kinematic_twin, install_domain_skin, install_fermat_ecc48, install_csv_cartridge, install_problem_solver, install_agent_link, install_music_core, install_rosetta_atoms, install_synchro_transmission, install_rosetta_seeds, install_rosetta_bodies, install_rosetta_modifiers, install_wasm_dsp_int24, install_music_fourier_synth, install_rosetta_synth, install_music_arrangement, install_music_generators, install_music_interest, install_music_band_field, install_music_full_band, install_music_vocal_harmonics, install_music_acoustic_unplugged, install_music_chamber_palette, install_music_harmony_solo, install_music_lead_vocal, install_music_guitar_waveguide, install_music_ref_amp, install_music_dsp_filter, install_music_distortion, install_music_fx_rack, install_music_cymbal, install_music_lattice, install_music_gravity, install_music_chord_progression, install_music_genre, install_music_song_producer, install_music_orbital_song, install_music_guitar_tab, install_music_vocal_coach, install_music_tone_forge, install_music_writers_room, install_music_style_harvester, install_feedback_seal, install_ui_math_q64, install_ui_studio, install_ui_page_layout, install_sieve_kitter]);
 const v53 = D53.verifyAll();
 assert(v53.allOk, "53-bit lightweight brick suite failed: " + JSON.stringify(v53));
 const vp53 = D53.verifyPacks();
@@ -151,6 +152,7 @@ const DFull = createDQF([
   install_agent_link,
   install_music_core,
   install_rosetta_atoms,
+  install_synchro_transmission,
   install_rosetta_seeds,
   install_rosetta_bodies,
   install_rosetta_modifiers,

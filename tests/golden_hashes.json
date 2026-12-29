@@ -31,6 +31,7 @@
     "PG1_studio_cockpit": "PG17828577C",
     "RS1_hyper_wall_90s": "RS105A0E3F3",
     "SB1_bench_kitter": "SB10E10FAB4",
+    "TX1_auto_synchro_2x": "TX105514173",
     "SX1_wire_heal": "SX10AA24B90",
     "MX1_harvest_dropd": "MX1C800F1A7",
     "FBK1_six_section": "FBK114612EBE"
@@ -119,6 +120,12 @@
       "peak": 6868786,
       "hostFp": "48000:14400:54822:11",
       "exactLsbFnv32": "0x8C546D63"
+    },
+    "pcm_tx1_synchro_auto_2x": {
+      "frames": 12000,
+      "peak": 3436477,
+      "hostFp": "48000:12000:39425:101",
+      "exactLsbFnv32": "0x90D02E1C"
     }
   }
 }

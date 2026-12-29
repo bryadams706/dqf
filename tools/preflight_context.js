@@ -98,7 +98,8 @@ const CORE_BRICK_FILES = [
   "ui_math_q64.js",
   "ui_studio.js",
   "ui_page_layout.js",
-  "sieve_kitter.js"
+  "sieve_kitter.js",
+  "synchro_transmission.js"
 ];
 
 function readGitBranch(repoDir) {

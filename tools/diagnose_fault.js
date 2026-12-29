@@ -93,7 +93,8 @@ const KERNEL_LOAD_ORDER = [
   "ui_math_q64.js",
   "ui_studio.js",
   "ui_page_layout.js",
-  "sieve_kitter.js"
+  "sieve_kitter.js",
+  "synchro_transmission.js"
 ];
 
 function walkFilesByExt(dirPath, ext, outList) {

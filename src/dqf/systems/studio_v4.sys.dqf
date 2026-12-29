@@ -35,7 +35,8 @@ SYSTEM sys.studio_v4 (
   PARALLEL_RECOMBINE layer1_orbital_sub_seeds (recombineAt: "dqf.galois_dac") [
     { branch: "periodic_attack", port: "dqf.sub_periodic_attack", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 8 },
     { branch: "periodic_sustain", port: "dqf.sub_periodic_sustain", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 8 },
-    { branch: "s20_dual_decay", port: "dqf.sub_dual_decay", latticeNum: 8, latticeDen: 1, allpassDelayTicks: 1 }
+    { branch: "s20_dual_decay", port: "dqf.sub_dual_decay", latticeNum: 8, latticeDen: 1, allpassDelayTicks: 1 },
+    { branch: "tx1_synchro_gear", port: "dqf.synchro_gear_frame", latticeNum: 8, latticeDen: 1, allpassDelayTicks: 1 }
   ];
 
   DUPLEX_ORBIT_PROOF studio_orbital_wave_preload {
@@ -49,5 +50,5 @@ SYSTEM sys.studio_v4 (
     seedAmp: 10
   }
 
-  SEAL LEN:2681 | BLK:256 | CRC16:0xF0AC | F257:157 | F65537:59113 | ECC62:9lC7XG7NMB9LDkQEZm70JDpDBQT8bE7uK
+  SEAL LEN:2801 | BLK:256 | CRC16:0x8536 | F257:250 | F65537:51544 | ECC62:9lC7XG7NMB9LDkQEZm70JDpDBQT79OCKx
 }

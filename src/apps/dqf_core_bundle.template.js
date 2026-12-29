@@ -72,3 +72,4 @@
 /* @dqf-import src/ui_studio.js */
 /* @dqf-import src/ui_page_layout.js */
 /* @dqf-import src/sieve_kitter.js */
+/* @dqf-import src/synchro_transmission.js */

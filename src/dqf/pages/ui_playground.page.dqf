@@ -15,6 +15,8 @@ PAGE app.ui_playground (deck_slot: true, pg1: "PG171BC91D2") {
     "dqf.sfx_cartridge",
     "dqf.ambient_loop",
     "dqf.feedback_seal",
+    "dqf.synchro_gear_frame",
+    "dqf.synchro_transmission",
     "ui.lens"
   ]
 
@@ -31,5 +33,5 @@ PAGE app.ui_playground (deck_slot: true, pg1: "PG171BC91D2") {
     ],
     select_domains: []
   }
-  SEAL LEN:1040 | BLK:256 | CRC16:0xE291 | F257:72 | F65537:41513 | ECC62:415Djm8D0AA3Axv
+  SEAL LEN:1102 | BLK:256 | CRC16:0xC344 | F257:199 | F65537:10524 | ECC62:415DjmH1uBOsEj2
 }

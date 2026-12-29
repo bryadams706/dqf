@@ -98,6 +98,7 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "ui_studio.js": ("ui_q64_trig", "domain_skin"),
     "ui_page_layout.js": ("page_cartridge",),
     "sieve_kitter.js": ("sieve_kitter",),
+    "synchro_transmission.js": ("synchro_gear_frame", "synchro_transmission"),
 }
 
 
