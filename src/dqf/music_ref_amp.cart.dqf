@@ -512,11 +512,11 @@ CARTRIDGE dqf.ref_amp (
       IF (vFam == 6) {
         LET cStep = 12000;
         LET cHits = [
-          { p: 0, dur: 6400,  fr: [3400],       grp: 0, pm: true,  vel: 860 },
-          { p: 1, dur: 6400,  fr: [3400],       grp: 0, pm: true,  vel: 800 },
-          { p: 2, dur: 18000, fr: [3150, 4220], grp: 1, pm: false, vel: 920 },
-          { p: 4, dur: 6400,  fr: [3400],       grp: 0, pm: true,  vel: 870 },
-          { p: 5, dur: 48000, fr: [2480, 3340], grp: 2, pm: false, vel: 980 }
+          { p: 0, dur: 6400,  fr: [4860],       grp: 0, pm: true,  vel: 860 },
+          { p: 1, dur: 6400,  fr: [4860],       grp: 0, pm: true,  vel: 800 },
+          { p: 2, dur: 22000, fr: [4320, 5280], grp: 1, pm: false, vel: 920 },
+          { p: 4, dur: 6400,  fr: [4860],       grp: 0, pm: true,  vel: 870 },
+          { p: 5, dur: 68000, fr: [3840, 4680], grp: 2, pm: false, vel: 980 }
         ];
         FOR ci2 IN 0 ..< cHits.length {
           LET ch = cHits[ci2];
@@ -530,7 +530,7 @@ CARTRIDGE dqf.ref_amp (
             rollSamples: 0
           });
         }
-        RETURN clampPhraseRa({ totalSamples: 5 * cStep + 52000, events: evs, label: "B20 Bronze Hi-Hat & Crash Plate" }, maxSmp);
+        RETURN clampPhraseRa({ totalSamples: 5 * cStep + 72000, events: evs, label: "B20 Bronze Hi-Hat & Crash Plate" }, maxSmp);
       }
 
       IF (vFam == 7) {
@@ -1636,6 +1636,12 @@ CARTRIDGE dqf.ref_amp (
         CALL applyZeroCrossingLoopWrapInt24(tap3);
         CALL applyZeroCrossingLoopWrapInt24(stereoL);
         CALL applyZeroCrossingLoopWrapInt24(stereoR);
+      } ELIF (t1.engineMode == 1 && (fsPort.ops.decodeFs12(t1.fsCode12).voiceFamily == 5 || fsPort.ops.decodeFs12(t1.fsCode12).voiceFamily == 6)) {
+        SET tap1Out = t1.hasVfActive ? vfOps.processVoiceFoundryEqInt24(t1.pcm, t1.vfSpec) : t1.pcm;
+        SET tap2 = tap1Out;
+        SET tap3 = tap1Out;
+        SET stereoL = tap1Out;
+        SET stereoR = tap1Out;
       } ELSE {
         SET tap2 = processTap2El34PreampInt24(t1.pcm, cfg);
         LET tap3Raw = processTap3CabinetInt24(tap2, cfg);
@@ -2070,5 +2076,5 @@ CARTRIDGE dqf.ref_amp (
       ASSERT(tour4 && IS_ARRAY(tour4.takes) && tour4.takes.length == 4);
     }
   }
-  SEAL LEN:90738 | BLK:256 | CRC16:0xB5BB | F257:106 | F65537:20683 | ECC62:BKD44688K542BUqEhf0CxFaMAjA94s4Dv91SF3H3Ke6nt3goDEy6TsABM3mf0iYCzSDfu0mFGfnAZs45P1jbGF54UPBjLAxu4ObGVbG8350h1iO0JTEm0FPpDlg62T75D1bHA1NEmb2yn9S92QpAqg165947DSs4IR3a7COxEk8FqH4pR9PgB89AoH4ZeEaa0Su2GXBLWBxN8gb7nDGNOCuP8sjFyu8M5GMJ5gd4Jk3ZPEBy7116mfAVL3cb9qA8tc9qxFlX6gr2YS1BqBgDAlSBDfDYFEf74nE6NQ1bZ5HIChBAmI4B8AfxG0G5K9BETCQFCEu07bCYf3gP4ox0kAGDABGzFiq6I04Rz8PwA4dCpg76qGuSEyFGnVBmY38k6lk5ov8HP5n76ET4LF95DF2DGUj4Uk46x4RL6HACkZ1o5G7F6aiC5WC060fK8zZ2MQ0gy8OzBfdAkf3AnCcO48yB0zA201DkCpnDmv1ff8YN83g3iB5sb73m49Y4B290C04W0qkGIs7EE81j7fO4wp9Su87K0J0F9qAFC1rr1I10NaE0O8ZX60p9dPDlS5s23M2ARxGkG1zxD6E2t94yGCYNCx1DoM9C8Bm8DAn9jt2JP7SGFvz35SGVe9oC2jH6CyFU28AD87l6f3GBJ4ih3Lo86A3Mp1eQEnXFeF2F99IX63P1IX2jTC0Q0pZ4Zc6ATAYO7jj5YOExz5mL3Ga2pkBURDMR88w0lB3gI2561Hi0wh5heEU89VL1D94kl6W1F3iE0R50uB3Z2504F9Afy6bjCWXGhJBpvC2M6XDFoB91c5Ez2ax0wS4246jl6u8Agt3epBuB1XhGIN8Zc4ODAdsFS52jHCSU1D64FgCDTCZ8ECn7F6BTW2sAB2xDPl9Iu0EPAHdGUk8dK0Yg0kV0Hy93JEFa48v92Q6dyD5vEpU1yABpxDsL24p6A48de4gw1FDBodAGQE5rAPTBhgE6y9XdCTg0wC7Vd9AT93b44m98pGJV5YoGXkD767rb06b6OX7ga0zNB0x5NnGx6A8g3Rn5jR1SAEUKBbp9hb4FW
+  SEAL LEN:91105 | BLK:256 | CRC16:0x3C36 | F257:70 | F65537:20042 | ECC62:BKD44688K542BUqEhf0CxFaMAjA94s4Dv91SF3H3Ke6nt3goDEy6TsABM3mf0iYCzSDfu0mFGfnAZs45P1jbGF54UPBjLAxu4ObGVbG8350h1iO0JTEm0FPpDlg62T75D1bHA1NEmb2yn9S92QpAqg165947DSs4IR3a7COxEk8FqH4pR9PgB89AoH4ZeEaa0Su2GXBLWBxN8gb7nDGNOCuP8sjFyu8M5GMJ5gd4Jk3ZPEBy7116mfAVL3cb9qA1564CvFlXCkM2YS1BqBgDAlSBDfDYFEf74nE6NQ1bZ5HIChBAmI4B8AfxG0G5K9BETCQFCEu07bCYf3gP4ox0kAGDABGzFiq6I04Rz8PwA4dCpg76qGuSEyFGnVBmY38k6lk5ov8HP5n76ET4LF95DF2DGUj4Uk46x4RL6HACkZ1o5G7F6aiC5WC060fK8zZ2MQ0gy8OzBfdAkf3AnCcO48yB0zA201DkCpnDmv1ff8YN83g3iB5sb73m49Y4B290C04W0qkGIs7EE81j7fO4wp9Su87K0J0F9qAFC1rr1I10NaE0O8ZX60p9dPDlS5s23M2ARxGkG1zxD6E2t94yGCYNCx1DoM9C8Bm8DAn9jt2JP7SGFvz35SGVe9oC2jH6CyFU28AD87l6f3GBJ4ih3Lo86A3Mp1eQEnXFeF2F99IX63P1IX2jTC0Q0pZ4Zc6ATAYO7jj5YOExz5mL3Ga2pkBURDMR88w0lB3gI2561Hi0wh5heEU89VL1D94kl6W1F3iE0R50uB3Z2504F9Afy6bjCWXGhJBpvC2M6XDFoB91c5Ez2ax0wS4246jl6u81cR1tyBiaED10D912K9XwDnX7UU19s3Oa20t71sBnv2yKBSy7ob2utG5M6Ju3kH3Bx7gb7nY8mp8IAD7z1fN1EcGdh64c8Ko0tdFqtDYC2JTDtnG3uB0c3AH4747Yj2UtEwS7Ux8GPGWcEi5C6dDShCrk5ndB8s2t06IoBGrCyYE906Iv4RO9IUA5a4YsCajFog9aFDI6CdqGBsGli7W5FNF2AY1nx2gq6cq4he4Jc7iF
 }

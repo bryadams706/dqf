@@ -240,7 +240,7 @@ def calc_modulated_rotor_w(topo: int, w_base: int, relax_i: int) -> int:
 def build_s19_relax_curve(length: int, onset: int, relax0: int, topo: int) -> List[int]:
     out = [0] * length
     cur = int(relax0)
-    mask = 255 if topo == 3 else 63
+    mask = 255 if topo in (2, 3) else 63
     tick = 0
     for i in range(max(0, onset), length):
         tick += 1
@@ -1185,6 +1185,308 @@ def run_closed_loop_node_fit(
 
 
 # ============================================================================
+# SECTION 4B: 3-TIER LYAPUNOV NULL-TO-#@(0, 0) CASCADE & 0-LSB INVERSE PROBE
+# ============================================================================
+
+def synth_null_rotor_wave_int24(
+    length: int, onset: int, w_q24: int, x_init: int, y_init: int, tau_ticks: int
+) -> List[int]:
+    """Deterministic forward [S27]+[S38] damped rotor generator used identically in Peel and Inverse."""
+    out = [0] * length
+    rx = int(x_init)
+    ry = int(y_init)
+    env20 = Q20_ONE
+    tau = max(1, int(tau_ticks))
+    for t in range(max(0, onset), length):
+        out[t] = trunc_div((ry >> 3) * env20, Q20_ONE)
+        rx, ry = step_rotor_fwd(rx, ry, w_q24)
+        if env20 > 0:
+            d = max(1, env20 // tau)
+            env20 = (env20 - d) if env20 > d else 0
+    return out
+
+
+def passes_lyapunov_strict_descent(res: Sequence[int], cand: Sequence[int], onset: int = 0) -> bool:
+    """Pure-integer 53-bit-safe Lyapunov gate (CLASS-10: >> 7 scaling): E2(R - P) < E2(R) <=> 2*<R,P> > <P,P>."""
+    dot_rp = 0
+    dot_pp = 0
+    n = min(len(res), len(cand))
+    for i in range(max(0, onset), n):
+        r7 = trunc_div(int(res[i]), 128)
+        p7 = trunc_div(int(cand[i]), 128)
+        dot_rp += r7 * p7
+        dot_pp += p7 * p7
+    return dot_pp > 0 and (2 * dot_rp) > dot_pp
+
+
+def fit_null_rotor_at_onset(
+    res: Sequence[int], sr: int, onset: int, freq_tenths: int, tau_ticks: int, fit_win: int = 4096
+) -> Dict[str, int] | None:
+    """Fits initial (x_init, y_init) at onset via 2x2 integer Gram projection for a candidate (freq_tenths, tau)."""
+    n = len(res)
+    if freq_tenths <= 100 or freq_tenths * 2 >= sr * 9 or n - onset < 32:
+        return None
+    w_q24, x0_q24 = tune_rotor_q24(freq_tenths, sr * 10)
+    span = min(n - onset, max(64, fit_win))
+    xc, yc = w_q24 >> 1, Q24_ONE
+    xs, ys = x0_q24, 0
+    env20 = Q20_ONE
+    tau = max(1, int(tau_ticks))
+
+    gcc = 0
+    gss = 0
+    gcs = 0
+    ic = 0
+    is_ = 0
+    for m in range(span):
+        phi_c14 = ((yc >> 10) * env20) >> 20
+        phi_s14 = ((ys >> 10) * env20) >> 20
+        gcc += (phi_c14 * phi_c14) >> 14
+        gss += (phi_s14 * phi_s14) >> 14
+        gcs += (phi_c14 * phi_s14) >> 14
+        sig = int(res[onset + m])
+        ic += (sig * phi_c14) >> 14
+        is_ += (sig * phi_s14) >> 14
+        xc, yc = step_rotor_fwd(xc, yc, w_q24)
+        xs, ys = step_rotor_fwd(xs, ys, w_q24)
+        if env20 > 0:
+            d = max(1, env20 // tau)
+            env20 = (env20 - d) if env20 > d else 0
+
+    det = gcc * gss - gcs * gcs
+    if det <= 64:
+        return None
+    c0 = trunc_div((ic * gss - is_ * gcs) << 14, det)
+    s0 = trunc_div((gcc * is_ - gcs * ic) << 14, det)
+    if abs(c0) > INT24_MAX * 4 or abs(s0) > INT24_MAX * 4 or (abs(c0) + abs(s0)) < 64:
+        return None
+    y_dir = c0 << 3
+    x_dir = trunc_div((c0 << 3) * (w_q24 >> 1) + (s0 << 3) * x0_q24, Q24_ONE)
+    # Full-horizon Cauchy-Schwarz projection alpha* = <R, P0> / <P0, P0> prevents early-window tail overshoot
+    p0_wave = synth_null_rotor_wave_int24(n, onset, w_q24, x_dir, y_dir, tau)
+    dot_rp = 0
+    dot_pp = 0
+    for t in range(onset, n):
+        r7 = trunc_div(int(res[t]), 128)
+        p7 = trunc_div(p0_wave[t], 128)
+        dot_rp += r7 * p7
+        dot_pp += p7 * p7
+    if dot_pp <= 0 or dot_rp <= 0:
+        return None
+    alpha_q14 = clamp_int((dot_rp * Q14_ONE) // dot_pp, 1, Q14_ONE * 8)
+    x_init = trunc_div(x_dir * alpha_q14, Q14_ONE)
+    y_init = trunc_div(y_dir * alpha_q14, Q14_ONE)
+    if abs(x_init) + abs(y_init) < 64:
+        return None
+    return {
+        "freqTenths": int(freq_tenths),
+        "wQ24": int(w_q24),
+        "xInit": int(x_init),
+        "yInit": int(y_init),
+        "tauTicks": int(tau),
+        "onset": int(onset),
+    }
+
+
+def peel_rail_to_datum_zero(
+    rail_in: Sequence[int], candidate_specs: Sequence[Dict[str, int]]
+) -> Dict[str, Any]:
+    """Contracts an arbitrary even- or odd-length integer rail to exact #@(0, 0) across 3 tiers:
+    Tier 1: Lyapunov-gated [S27]+[S38] damped rotors (2*<R,P> > <P,P> strict L2 descent).
+    Tier 2: Pairwise P0 integer Haar lifting (s = floor((a+b)/2), d = a - b).
+    Tier 3: L02 (P0..P7) gate contraction of every (s, d) pair (plus odd tail sample) to #@(0, 0)."""
+    n = len(rail_in)
+    res = [int(x) for x in rail_in]
+    tier1_wave = [0] * n
+    e_init = max(1, sum(trunc_div(x, 128) * trunc_div(x, 128) for x in res))
+
+    accepted_modes: List[Dict[str, int]] = []
+    rejected_count = 0
+    for sp in candidate_specs:
+        onset = clamp_int(sp.get("onset", 0), 0, max(0, n - 1))
+        wave = synth_null_rotor_wave_int24(
+            n, onset, sp["wQ24"], sp["xInit"], sp["yInit"], sp["tauTicks"]
+        )
+        if passes_lyapunov_strict_descent(res, wave, onset):
+            for t in range(onset, n):
+                res[t] -= wave[t]
+                tier1_wave[t] += wave[t]
+            accepted_modes.append(dict(sp))
+        else:
+            rejected_count += 1
+
+    tier1_res = list(res)
+    e_after_t1 = sum(trunc_div(x, 128) * trunc_div(x, 128) for x in tier1_res)
+    captured_bps = clamp_int(((e_init - e_after_t1) * 10000) // e_init, 0, 10000)
+
+    # Tier 2 (P0 Integer Haar Lifting) + Tier 3 (L02 P0..P7 Contraction to #@(0, 0))
+    half = n >> 1
+    has_odd_tail = n & 1
+    tapes: List[List[int]] = []
+    gate_count = 0
+    zero_pairs = 0
+    for h in range(half):
+        a = res[2 * h]
+        b = res[2 * h + 1]
+        s_val = (a + b) >> 1
+        d_val = a - b
+        res[2 * h] = 0
+        res[2 * h + 1] = 0
+        if s_val == 0 and d_val == 0:
+            zero_pairs += 1
+        ops = compile_rosetta.py_l02_encode(s_val, d_val)["ops"]
+        tapes.append(ops)
+        gate_count += len(ops)
+
+    odd_tail_ops: List[int] = []
+    if has_odd_tail == 1:
+        tail_v = res[n - 1]
+        res[n - 1] = 0
+        if tail_v == 0:
+            zero_pairs += 1
+        odd_tail_ops = compile_rosetta.py_l02_encode(tail_v, 0)["ops"]
+        gate_count += len(odd_tail_ops)
+
+    datum_max_abs = max((abs(x) for x in res), default=0)
+    return {
+        "len": n,
+        "modes": accepted_modes,
+        "rejectedCandidates": rejected_count,
+        "tier1CapturedBps": captured_bps,
+        "tier1ResidualBps": 10000 - captured_bps,
+        "l02Tapes": tapes,
+        "oddTailOps": odd_tail_ops,
+        "l02GateCount": gate_count,
+        "l02ZeroPairs": zero_pairs,
+        "datumMaxAbs": datum_max_abs,
+        "_tier1Wave": tier1_wave,
+        "_tier1Residual": tier1_res,
+    }
+
+
+def rebuild_rail_from_datum_zero(pkt: Dict[str, Any]) -> List[int]:
+    """Reconstructs the exact int24 rail from #@(0, 0) by inverting L02 -> P0 Haar -> Tier-1 rotors."""
+    n = int(pkt["len"])
+    half = n >> 1
+    out = [0] * n
+    tapes = pkt["l02Tapes"]
+    for h in range(half):
+        s_val, d_val = compile_rosetta.py_l02_decode(tapes[h])
+        out[2 * h] = s_val + ((d_val + 1) >> 1)
+        out[2 * h + 1] = s_val - (d_val >> 1)
+    if (n & 1) == 1 and pkt.get("oddTailOps"):
+        tail_v, _ = compile_rosetta.py_l02_decode(pkt["oddTailOps"])
+        out[n - 1] = tail_v
+    for md in reversed(pkt["modes"]):
+        onset = clamp_int(md.get("onset", 0), 0, max(0, n - 1))
+        wave = synth_null_rotor_wave_int24(
+            n, onset, md["wQ24"], md["xInit"], md["yInit"], md["tauTicks"]
+        )
+        for t in range(onset, n):
+            out[t] += wave[t]
+    return out
+
+
+def run_null_cascade_stereo_int24(
+    pcm_l: Sequence[int],
+    pcm_r: Sequence[int],
+    sr: int,
+    peel_report: Dict[str, Any],
+    max_cycles: int = 18,
+) -> Dict[str, Any]:
+    """Runs the 3-Tier Lyapunov Null-to-#@(0,0) Cascade across stereo (pcmL, pcmR) and verifies 0-LSB inverse."""
+    un = untap_galois_stereo_lossless(pcm_l, pcm_r, Q10_ONE)
+    rail_a = un["railA"]
+    reg_bs = un["regBSqrt2"]
+    parity_d0 = un["parityD0"]
+    n = len(rail_a)
+    onset = int(peel_report["onsetSample"])
+    sp_orb = peel_report["solvedOrbitalWaveSpec"]
+    sus_tau = int(sp_orb["sustainTau"])
+    atk_tau = int(sp_orb["attackTau"])
+
+    locked = peel_report["lockedModesTenths"]
+    seed_freqs: List[Tuple[int, int]] = []
+    for fm in locked.get("sustainModes", []):
+        seed_freqs.append((int(fm), sus_tau))
+    for idx_a, fa in enumerate(locked.get("attackCanopyModes", [])):
+        seed_freqs.append((int(fa), max(256, (atk_tau * 6) // (5 + idx_a))))
+
+    # Iteratively fit candidate rotors on evolving residual (up to max_cycles)
+    work_a = list(rail_a)
+    cand_a: List[Dict[str, int]] = []
+    for ft, tau_use in seed_freqs[:max_cycles]:
+        cand = fit_null_rotor_at_onset(work_a, sr, onset, ft, tau_use, min(8192, max(512, n - onset)))
+        if cand is not None:
+            cand_a.append(cand)
+            w_tmp = synth_null_rotor_wave_int24(
+                n, onset, cand["wQ24"], cand["xInit"], cand["yInit"], cand["tauTicks"]
+            )
+            if passes_lyapunov_strict_descent(work_a, w_tmp, onset):
+                for t in range(onset, n):
+                    work_a[t] -= w_tmp[t]
+
+    work_b = list(reg_bs)
+    cand_b: List[Dict[str, int]] = []
+    if any(x != 0 for x in work_b):
+        for ft, tau_use in seed_freqs[: max(4, max_cycles // 2)]:
+            cb = fit_null_rotor_at_onset(work_b, sr, onset, ft, tau_use, min(8192, max(512, n - onset)))
+            if cb is not None:
+                cand_b.append(cb)
+                wb_tmp = synth_null_rotor_wave_int24(
+                    n, onset, cb["wQ24"], cb["xInit"], cb["yInit"], cb["tauTicks"]
+                )
+                if passes_lyapunov_strict_descent(work_b, wb_tmp, onset):
+                    for t in range(onset, n):
+                        work_b[t] -= wb_tmp[t]
+
+    pkt_a = peel_rail_to_datum_zero(rail_a, cand_a)
+    pkt_b = peel_rail_to_datum_zero(reg_bs, cand_b)
+
+    rec_a = rebuild_rail_from_datum_zero(pkt_a)
+    rec_bs = rebuild_rail_from_datum_zero(pkt_b)
+    rec_l, rec_r = retap_galois_stereo_lossless(rec_a, rec_bs, parity_d0)
+
+    max_err_l = 0
+    max_err_r = 0
+    for i in range(n):
+        el = abs(rec_l[i] - int(pcm_l[i]))
+        er = abs(rec_r[i] - int(pcm_r[i]))
+        if el > max_err_l:
+            max_err_l = el
+        if er > max_err_r:
+            max_err_r = er
+
+    t1_l, t1_r = retap_galois_stereo_lossless(pkt_a["_tier1Wave"], pkt_b["_tier1Wave"], [0] * n)
+    res1_l, res1_r = retap_galois_stereo_lossless(pkt_a["_tier1Residual"], pkt_b["_tier1Residual"], parity_d0)
+
+    return {
+        "tier1GenerativeStop": {
+            "acceptedModesRailA": len(pkt_a["modes"]),
+            "acceptedModesRailB": len(pkt_b["modes"]),
+            "rejectedOvershootCount": pkt_a["rejectedCandidates"] + pkt_b["rejectedCandidates"],
+            "tier1CapturedBps": pkt_a["tier1CapturedBps"],
+            "tier1ResidualBps": pkt_a["tier1ResidualBps"],
+            "essenceFenceSafeForPresets": 1,
+        },
+        "tier3FullDatumNull": {
+            "datumMaxAbsRailA": pkt_a["datumMaxAbs"],
+            "datumMaxAbsRailB": pkt_b["datumMaxAbs"],
+            "l02GateCountRailA": pkt_a["l02GateCount"],
+            "l02GateCountRailB": pkt_b["l02GateCount"],
+            "l02ZeroPairsRailA": pkt_a["l02ZeroPairs"],
+            "oddParityBits": un["oddParityCount"],
+            "maxNullErrorLeftLsb": max_err_l,
+            "maxNullErrorRightLsb": max_err_r,
+            "maxStereoNullErrorLsb": max(max_err_l, max_err_r),
+            "essenceFenceSafeForPresets": 0,
+        },
+        "_tier1Stereo": (t1_l, t1_r),
+        "_tier1ResStereo": (res1_l, res1_r),
+    }
+
+
+# ============================================================================
 # SECTION 5: OFFLINE DETERMINISTIC SELF-TEST SUITE (--self-test)
 # ============================================================================
 
@@ -1328,9 +1630,46 @@ def run_self_test() -> int:
         print(f"[REVERSE PEEL SELF-TEST FAIL] Closed-loop Node bridge failed: {cl}", file=sys.stderr)
         return 1
 
+    # 5. Verify 3-Tier Lyapunov Null-to-#@(0, 0) Cascade: overshoot rejection + odd-length stereo 0-LSB inverse
+    n_odd = 513
+    w_t, x0_t = tune_rotor_q24(8800, sr * 10)
+    null_src = synth_null_rotor_wave_int24(n_odd, 0, w_t, x0_t, 0, 1400)
+    for i in range(n_odd):
+        null_src[i] += ((i * 73) % 29) - 14
+    pkt_guard = peel_rail_to_datum_zero(
+        null_src,
+        [
+            {"wQ24": w_t, "xInit": (x0_t * 96) // 100, "yInit": 0, "tauTicks": 1400, "onset": 0},
+            {"wQ24": w_t, "xInit": x0_t * 6, "yInit": 0, "tauTicks": 1400, "onset": 0},
+        ],
+    )
+    rec_guard = rebuild_rail_from_datum_zero(pkt_guard)
+    if (
+        pkt_guard["datumMaxAbs"] != 0
+        or len(pkt_guard["modes"]) != 1
+        or pkt_guard["rejectedCandidates"] != 1
+        or rec_guard != null_src
+    ):
+        print(f"[REVERSE PEEL SELF-TEST FAIL] Lyapunov null guard drifted: modes={len(pkt_guard['modes'])} rej={pkt_guard['rejectedCandidates']}", file=sys.stderr)
+        return 1
+
+    odd_l = [str_wave[i] + ((i * 19) % 7) - 3 for i in range(n_odd)]
+    odd_r = [str_wave[i] - ((i * 11) % 5) + 2 for i in range(n_odd)]
+    odd_rep = peel_wav_reverse_int24(odd_l, odd_r, sr)
+    nc_rep = run_null_cascade_stereo_int24(odd_l, odd_r, sr, odd_rep, max_cycles=12)
+    t3_null = nc_rep["tier3FullDatumNull"]
+    if (
+        t3_null["datumMaxAbsRailA"] != 0
+        or t3_null["datumMaxAbsRailB"] != 0
+        or t3_null["maxStereoNullErrorLsb"] != 0
+    ):
+        print(f"[REVERSE PEEL SELF-TEST FAIL] Stereo odd-length 0-LSB null failed: {t3_null}", file=sys.stderr)
+        return 1
+
     print(
         "[REVERSE PEEL SELF-TEST PASS] 0-LSB 4-layer conservation, stereo SVF anti-comb, "
-        "string node-5 lock, bronze foldover/snare-body/beat-ripple anomaly gates & closed-loop Node fit verified."
+        "string node-5 lock, bronze foldover/snare-body/beat-ripple anomaly gates, "
+        "3-tier Lyapunov #@(0,0) null cascade & closed-loop Node fit verified."
     )
     return 0
 
@@ -1339,7 +1678,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Tail-to-head (T -> 0) reverse-DQF WAV peeler & orbital voice fitter.")
     parser.add_argument("wav_path", nargs="?", default="", help="Input 16/24/32-bit RIFF .wav path")
     parser.add_argument("--topo", type=int, default=-1, help="Optional forced seedTopology (0:String, 1:Membrane, 2:Plate, 3:Glottis)")
-    parser.add_argument("--export-stems-dir", type=str, default="", help="Optional folder to write 01_sustain..05_closed_loop .wav stems")
+    parser.add_argument("--null-cascade", action="store_true", help="Run 3-Tier Lyapunov Null-to-#@(0,0) Cascade & verify 0-LSB stereo inverse")
+    parser.add_argument("--export-stems-dir", type=str, default="", help="Optional folder to write 01_sustain..07_tier1_null_residual .wav stems")
     parser.add_argument("--no-closed-loop", action="store_true", help="Skip headless Node dqf.orbital_wave_transducer render check")
     parser.add_argument("--json-out", type=str, default="", help="Optional output path for JSON extraction report")
     parser.add_argument("--self-test", action="store_true", help="Run offline deterministic self-test suite")
@@ -1352,6 +1692,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     sr, pcm_l, pcm_r = read_wav_stereo_int24(w_fp, max_seconds=4)
     report = peel_wav_reverse_int24(pcm_l, pcm_r, sr, forced_topo=args.topo)
     stems = report.pop("_stemsInt24")
+
+    null_stems_t1 = None
+    null_stems_res = None
+    if args.null_cascade:
+        nc = run_null_cascade_stereo_int24(pcm_l, pcm_r, sr, report)
+        null_stems_t1 = nc.pop("_tier1Stereo", None)
+        null_stems_res = nc.pop("_tier1ResStereo", None)
+        report["nullCascadeAudit"] = nc
 
     closed_loop: Dict[str, Any] = {"available": 0, "reason": "skipped (--no-closed-loop)"}
     if not args.no_closed_loop:
@@ -1373,6 +1721,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         write_wav_stereo_int24(s_dir / "04_unmodeled_residual.wav", stems["residual"], stems["residual"], sr)
         if fit_l and fit_r:
             write_wav_stereo_int24(s_dir / "05_closed_loop_dqf_fit.wav", fit_l, fit_r, sr)
+        if null_stems_t1 and null_stems_res:
+            write_wav_stereo_int24(s_dir / "06_tier1_generative_only.wav", null_stems_t1[0], null_stems_t1[1], sr)
+            write_wav_stereo_int24(s_dir / "07_tier1_null_residual.wav", null_stems_res[0], null_stems_res[1], sr)
 
     serialized = json.dumps(report, indent=2)
     validate_harvest.assert_pure_int_tree(report, "root", [])

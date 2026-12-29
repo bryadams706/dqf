@@ -78,6 +78,30 @@ def py_l02_encode(a_in: int, b_in: int) -> Dict[str, Any]:
     return {"ops": [int(x[1:]) for x in ops], "opLabels": ops, "crcV2": crc_v2, "dSnap": d_snap, "lRad": crc_v2 + 2 * d_snap}
 
 
+def py_l02_decode(ops_in: List[Any]) -> Tuple[int, int]:
+    a = 0
+    b = 0
+    for raw_op in reversed(ops_in):
+        code = int(raw_op[1:]) if isinstance(raw_op, str) and raw_op.startswith("P") else int(raw_op)
+        if code == 7:
+            a, b = 0, 0
+        elif code == 0:
+            a, b = 2 * b, a
+        elif code in (1, 2, 3, 4):
+            s = 1 if code <= 2 else -1
+            d0 = (code - 1) & 1
+            prev_b = 2 * s * a + 2 * b - s - d0
+            prev_a = 2 * s * prev_b - 2 * a + 1
+            a, b = prev_a, prev_b
+        elif code == 5:
+            a, b = py_z2_mul(3, 2, a, b)
+        elif code == 6:
+            a, b = py_z2_mul(1, 1, a, b)
+        else:
+            raise ValueError(f"Unknown L02 gate code: {raw_op}")
+    return (a, b)
+
+
 def py_s20_step_fwd(dc_a: int, dc_b: int, amp: int) -> Tuple[int, int]:
     ra, rb = py_z2_mul(-2, 2, dc_a, dc_b)
     ia, ib = py_z2_mul(3, -2, amp, 0)

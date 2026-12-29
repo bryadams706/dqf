@@ -276,6 +276,41 @@ CARTRIDGE dqf.rosetta_synth (
     }
   }
 
+  > gradient coupleQuadRsQ14 (params: ["cCar", "sCar", "sMod", "depthQ14", "out2"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (depthQ14 <= 0 || sMod == 0) {
+        SET out2[0] = cCar;
+        SET out2[1] = sCar;
+        RETURN out2;
+      }
+      LET t12 = CLAMP_INT(TRUNC_DIV(depthQ14 * sMod, 65536), -12288, 12288);
+      LET tSq = t12 * t12;
+      LET oneSq = 16777216;
+      LET den = oneSq + tSq;
+      LET mc14 = TRUNC_DIV((oneSq - tSq) * 16384, den);
+      LET ms14 = TRUNC_DIV((8192 * t12) * 16384, den);
+      SET out2[0] = TRUNC_DIV(cCar * mc14 - sCar * ms14, 16384);
+      SET out2[1] = TRUNC_DIV(sCar * mc14 + cCar * ms14, 16384);
+      RETURN out2;
+    }
+  }
+
+  > gradient cmulRsQ14 (params: ["a2", "b2", "out2"], role: "diverge_view", export: false) {
+    = MESH {
+      SET out2[0] = CLEAN_ZERO(TRUNC_DIV(a2[0] * b2[0] - a2[1] * b2[1], 16384));
+      SET out2[1] = CLEAN_ZERO(TRUNC_DIV(a2[1] * b2[0] + a2[0] * b2[1], 16384));
+      RETURN out2;
+    }
+  }
+
+  > gradient cmulConjRsQ14 (params: ["a2", "b2", "out2"], role: "diverge_view", export: false) {
+    = MESH {
+      SET out2[0] = CLEAN_ZERO(TRUNC_DIV(a2[0] * b2[0] + a2[1] * b2[1], 16384));
+      SET out2[1] = CLEAN_ZERO(TRUNC_DIV(a2[1] * b2[0] - a2[0] * b2[1], 16384));
+      RETURN out2;
+    }
+  }
+
   > gradient renderRosettaSeedEventInt24 (params: ["freqsArr", "nSamplesIn", "opts"], role: "diverge_view", export: true) {
     + TORQUE {
       LET coreOps = corePort.ops;
@@ -300,78 +335,205 @@ CARTRIDGE dqf.rosetta_synth (
       LET snapMode = rsSpec.snapBloom;
 
       IF (seedKind == 3) {
-        LET basePlateT = MAX_INT(1400, TRUNC_INT(freqsArr[0] || 2800));
+        LET oscOps = oscPort.ops;
+        LET rawInT = TRUNC_INT(freqsArr[0] || 3840);
+        LET normInT = rawInT < 2200 ? CLAMP_INT(2600 + rawInT * 2, 2800, 5600) : CLAMP_INT(rawInT, 2200, 6200);
+        LET fPlate = CLAMP_INT(1900 + TRUNC_DIV(normInT * 5600, 10000), 2800, 6200);
         LET plateRatios6 = [
-          [1, 1],
-          [99, 70],
-          ROSETTA_S34_2P,
-          ROSETTA_S34_E3,
-          ROSETTA_S26_COMB120,
-          ROSETTA_S34_E7
+          [614, 169],
+          [1241, 239],
+          [5173, 702],
+          [7847, 761],
+          [8909, 626],
+          [8153, 416]
         ];
-        LET pW = NEW_I32(6);
-        LET pX = NEW_I32(6);
-        LET pY = NEW_I32(6);
-        LET pX0 = NEW_I32(6);
-        FOR pm IN 0..<6 {
-          LET rPair = plateRatios6[pm];
-          LET rp = computeRotorParamsQ20(MIN_INT(145000, TRUNC_DIV(basePlateT * rPair[0], rPair[1])));
-          SET pW[pm] = rp.wQ20;
-          SET pX0[pm] = rp.x0Q20;
-          SET pX[pm] = rp.x0Q20;
-          SET pY[pm] = 0;
-        }
-        LET pAmp20 = ONE_Q20;
-        LET pAir20 = ONE_Q20;
-        LET pAmpTau = isPalm ? 4200 : [18000, 28000, 42000, 58000][snapMode];
-        LET pAirTau = isPalm ? 2200 : 14000;
         LET hitSeedU32 = cfg.hitSeed != undefined
           ? TO_U32(TRUNC_INT(cfg.hitSeed))
-          : TO_U32((basePlateT * 2654435761) + (snapMode * 40503) + (voicing * 65537));
+          : TO_U32((fPlate * 2654435761) + (snapMode * 40503) + (voicing * 65537));
+        LET pW24 = NEW_I32(6);
+        LET pX24 = NEW_I32(6);
+        LET pY24 = NEW_I32(6);
+        LET pX0_24 = NEW_I32(6);
+        LET baseSteps6 = [1, 7, 19, 31, 47, 61];
+        FOR pm IN 0..<6 {
+          LET rPair = plateRatios6[pm];
+          LET fMode = TRUNC_DIV(fPlate * rPair[0], rPair[1]);
+          WHILE_BOUNDED (fMode > 92000 && fMode > 200, 16) {
+            SET fMode = TRUNC_DIV(fMode, 2);
+          }
+          LET tunedP = oscOps.tuneRotor(coreOps.hzTenthsToTickRatio(CLAMP_INT(fMode, 1200, 92000), SAMPLE_RATE));
+          LET preSteps = baseSteps6[pm] + ((TO_U32(hitSeedU32 + pm * 17) % 13) * (pm + 1));
+          FOR ps IN 0..<preSteps {
+            SET tunedP = oscPort.stepFwd(tunedP);
+          }
+          SET pW24[pm] = tunedP.wQ24;
+          SET pX0_24[pm] = tunedP.x0Q24;
+          SET pX24[pm] = tunedP.x;
+          SET pY24[pm] = tunedP.y;
+        }
+        LET pAtk20 = ONE_Q20;
+        LET pSus20 = ONE_Q20;
+        LET pAtkTau = isPalm ? 480 : [2800, 2400, 2000, 1400][snapMode];
+        LET pSusTau = isPalm ? 4600 : [52000, 66000, 76000, 92000][snapMode];
+        LET isBellRide = (voicing == 3 && !isPalm) ? 1 : 0;
         LET weylCursor = (17 + (hitSeedU32 % ROSETTA_S17_STEP_FWD)) % ROSETTA_S17_MOD;
         LET wordIdx = hitSeedU32 % ROSETTA_S17_WORD_LEN;
-        LET prevPlateA = 0;
-        LET rngAir = TO_U32(hitSeedU32 ^ 2166136261);
-        IF (rngAir == 0) {
-          SET rngAir = 2166136261;
-        }
+        LET relaxRs = 20;
+        LET velScale10 = 480 + TRUNC_DIV(velQ10 * 544, 1024);
+
+        LET p0q = [0, 0];
+        LET p1q = [0, 0];
+        LET p2q = [0, 0];
+        LET p3q = [0, 0];
+        LET p4q = [0, 0];
+        LET p5q = [0, 0];
+        LET u0q = [0, 0];
+        LET u1q = [0, 0];
+        LET u2q = [0, 0];
+        LET u3q = [0, 0];
+        LET u4q = [0, 0];
+        LET u5q = [0, 0];
+        LET d20 = [0, 0];
+        LET d31 = [0, 0];
+        LET d30 = [0, 0];
+        LET d42 = [0, 0];
+        LET d41 = [0, 0];
+        LET d21 = [0, 0];
+        LET d52 = [0, 0];
+        LET d51 = [0, 0];
+        LET w0 = [0, 0];
+        LET w1 = [0, 0];
+        LET w2 = [0, 0];
+        LET w3 = [0, 0];
+        LET w4 = [0, 0];
+        LET w5 = [0, 0];
+        LET w6 = [0, 0];
+        LET w7 = [0, 0];
+        LET c1 = [0, 0];
+        LET c2 = [0, 0];
+        LET c3 = [0, 0];
+        LET c4 = [0, 0];
+        LET q6 = [p0q, p1q, p2q, p3q, p4q, p5q];
 
         FOR pi IN 0..<nSamples {
-          IF ((wordIdx % 17) == 0 && coreOps.AMMANN_239[wordIdx] == 1) {
-            LET targetM = weylCursor % 6;
-            IF (targetM >= 1) {
-              LET tmpX = pX[targetM];
-              SET pX[targetM] = CLEAN_ZERO(-pY[targetM]);
-              SET pY[targetM] = CLEAN_ZERO(tmpX);
-            }
+          IF (((pi + 1) & 255) == 0) {
+            SET relaxRs = TRUNC_DIV(7 * relaxRs, 12);
           }
           SET wordIdx = (wordIdx + 1) % ROSETTA_S17_WORD_LEN;
           SET weylCursor = (weylCursor + ROSETTA_S17_STEP_FWD) % ROSETTA_S17_MOD;
-          LET sumL = 0;
-          LET sumQ = 0;
           FOR m2 IN 0..<6 {
-            LET prevPx = pX[m2];
-            LET xnP = prevPx - FLOOR_DIV_POW2(pW[m2] * pY[m2], ONE_Q20);
-            LET ynP = pY[m2] + FLOOR_DIV_POW2(pW[m2] * xnP, ONE_Q20);
-            SET pX[m2] = xnP;
-            SET pY[m2] = ynP;
-            LET cP = CLAMP_INT(TRUNC_DIV((prevPx + xnP) * ONE_Q20, 2 * pX0[m2]), -ONE_Q20, ONE_Q20);
-            LET h2P = TRUNC_DIV(2 * ynP * cP, ONE_Q20);
-            LET wt = m2 >= 2 ? SHR_U32(pAir20, 10) : 1024;
-            SET sumL += TRUNC_DIV((ynP + h2P) * wt, 1024);
-            SET sumQ += ((m2 & 1) == 0 ? cP : -cP);
+            LET wEff = pW24[m2];
+            IF (relaxRs > 0 && wEff < 26000000) {
+              SET wEff = CLAMP_INT(TRUNC_DIV(wEff * (16384 + relaxRs), 16384), 4, 28000000);
+            }
+            LET xp = pX24[m2];
+            LET yc = pY24[m2];
+            LET xn = CLEAN_ZERO(xp - FLOOR_DIV_POW2(wEff * yc, 16777216));
+            LET yn = CLEAN_ZERO(yc + FLOOR_DIV_POW2(wEff * xn, 16777216));
+            SET pX24[m2] = xn;
+            SET pY24[m2] = yn;
+            LET cos24 = oscOps.projectCosQ24(pW24[m2], pX0_24[m2], xn, yn);
+            SET q6[m2][0] = FLOOR_DIV_POW2(cos24, 1024);
+            SET q6[m2][1] = FLOOR_DIV_POW2(yn, 1024);
           }
-          SET rngAir = prngPort.stepFwd(rngAir);
-          LET sizzle = ((prngOps.mixU32(rngAir) & 2047) - 1024) * SHR_U32(pAir20, 10);
-          LET rawPlate = TRUNC_DIV(sumL * 540, 1024) + TRUNC_DIV(sizzle, 4);
-          LET hpPlate = rawPlate - prevPlateA;
-          SET prevPlateA = TRUNC_DIV(prevPlateA * 820 + rawPlate * 204, 1024);
-          LET env14P = SHR_U32(pAmp20, 6);
-          LET atkP = pi < 24 ? TRUNC_DIV(pi * 1024, 24) : 1024;
-          SET outA[pi] = CLAMP_INT(TRUNC_DIV(TRUNC_DIV(hpPlate * env14P, 16384) * atkP, 1024), -FULL_SCALE_24, FULL_SCALE_24);
-          SET outB[pi] = CLAMP_INT(TRUNC_DIV(TRUNC_DIV(sumQ * env14P, 32768) * atkP, 1024), -FULL_SCALE_24, FULL_SCALE_24);
-          SET pAmp20 = coreOps.stepEnvQ20(pAmp20, pAmpTau);
-          SET pAir20 = coreOps.stepEnvQ20(pAir20, pAirTau);
+
+          LET atk14 = FLOOR_DIV_POW2(pAtk20, 64);
+          LET sus14 = FLOOR_DIV_POW2(pSus20, 64);
+          LET susSq14 = TRUNC_DIV(sus14 * sus14, 16384);
+          LET susCu14 = TRUNC_DIV(susSq14 * sus14, 16384);
+          LET oneMinusAtk14 = 16384 - atk14;
+          LET strikeRise14 = CLAMP_INT(oneMinusAtk14 * 192, 0, 16384);
+          LET bloomFloor14 = (isBellRide == 1 || isPalm) ? 9200 : 2000;
+          LET washBloom14 = CLAMP_INT(bloomFloor14 + TRUNC_DIV(oneMinusAtk14 * 22, 10), 0, 16384);
+          LET bowBloom14 = CLAMP_INT(2400 + TRUNC_DIV(oneMinusAtk14 * 20, 10), 0, 16384);
+
+          LET splashAmp14 = TRUNC_DIV(susSq14 * washBloom14, 16384);
+          LET turbBase = isBellRide == 1 ? 6200 : 6800;
+          LET kHi14 = turbBase + TRUNC_DIV(sus14 * 3000 + splashAmp14 * 3400, 16384);
+          LET kMid14 = TRUNC_DIV(kHi14 * 12600, 16384);
+          LET kLo14 = TRUNC_DIV(kHi14 * 9400, 16384);
+
+          CALL coupleQuadRsQ14(p0q[0], p0q[1], p1q[1], kLo14, u0q);
+          CALL coupleQuadRsQ14(p1q[0], p1q[1], u0q[0], kLo14, u1q);
+          CALL coupleQuadRsQ14(p2q[0], p2q[1], u0q[1], kMid14, u2q);
+          CALL coupleQuadRsQ14(p3q[0], p3q[1], u1q[0], kMid14, u3q);
+          CALL coupleQuadRsQ14(p4q[0], p4q[1], u2q[1], kHi14, u4q);
+          CALL coupleQuadRsQ14(p5q[0], p5q[1], u2q[0], kHi14, u5q);
+
+          CALL cmulConjRsQ14(u2q, u0q, d20);
+          CALL cmulConjRsQ14(u3q, u1q, d31);
+          CALL cmulConjRsQ14(u3q, u0q, d30);
+          CALL cmulConjRsQ14(u4q, u2q, d42);
+          CALL cmulConjRsQ14(u4q, u1q, d41);
+          CALL cmulConjRsQ14(u5q, u3q, d21);
+          CALL cmulConjRsQ14(u5q, u2q, d52);
+          CALL cmulConjRsQ14(u5q, u1q, d51);
+
+          CALL cmulRsQ14(d20, d31, w0);
+          CALL cmulRsQ14(d20, d30, w1);
+          CALL cmulRsQ14(d20, d42, w2);
+          CALL cmulRsQ14(d31, d30, w3);
+          CALL cmulRsQ14(d31, d42, w4);
+          CALL cmulRsQ14(d30, d42, w5);
+          CALL cmulRsQ14(d31, d41, w6);
+          CALL cmulRsQ14(d30, d41, w7);
+
+          CALL cmulRsQ14(d41, d21, c1);
+          CALL cmulRsQ14(d42, d52, c2);
+          CALL cmulRsQ14(d41, d52, c3);
+          CALL cmulRsQ14(d52, d51, c4);
+
+          LET bowEnv14 = TRUNC_DIV(TRUNC_DIV(sus14 * bowBloom14, 16384) * strikeRise14, 16384);
+          LET heartEnv14 = TRUNC_DIV(TRUNC_DIV(TRUNC_DIV(sus14 * 11600 + susSq14 * 4784, 16384) * washBloom14, 16384) * strikeRise14, 16384);
+          LET canopyEnv14 = TRUNC_DIV(TRUNC_DIV(TRUNC_DIV(sus14 * 8200 + susSq14 * 8184, 16384) * washBloom14, 16384) * strikeRise14, 16384);
+          LET sheenEnv14 = TRUNC_DIV(TRUNC_DIV(TRUNC_DIV(sus14 * 4200 + susSq14 * 8600 + susCu14 * 3584, 16384) * washBloom14, 16384) * strikeRise14, 16384);
+
+          LET stickTapA = 0;
+          IF (pi < 48) {
+            LET tipEnv14 = TRUNC_DIV((48 - pi) * (48 - pi) * 16384, 2304);
+            LET tipWave14 = ((weylCursor - 1189) * (coreOps.AMMANN_239[wordIdx] == 1 ? 3 : -2)) +
+              TRUNC_DIV(p2q[1] * 8200 + p3q[1] * 8184, 16384);
+            SET stickTapA = TRUNC_DIV(tipWave14 * tipEnv14, isBellRide == 1 ? 44 : 96);
+          }
+
+          LET bowMid14 = TRUNC_DIV(
+            u0q[1] * 2400 + d20[1] * 2900 + u1q[1] * 2800 + d31[1] * 2900 + d30[1] * 2700 + d42[1] * 2684,
+            16384
+          );
+          LET bowSide14 = TRUNC_DIV(
+            u0q[0] * 2200 - d20[0] * 2650 + u1q[0] * 2550 - d31[0] * 2650 + d30[0] * 2450 - d42[0] * 2450,
+            16384
+          );
+          LET heartMid14 = TRUNC_DIV(
+            u2q[1] * 2000 + w0[1] * 2300 + d41[1] * 2200 + d21[1] * 2200 +
+            u3q[1] * 1900 + w1[1] * 2100 + w2[1] * 2100 + w3[1] * 1800 + w4[1] * 1784,
+            16384
+          );
+          LET heartSide14 = TRUNC_DIV(
+            u2q[0] * 1850 - w0[0] * 2100 + d41[0] * 2000 - d21[0] * 2000 +
+            u3q[0] * 1750 - w1[0] * 1950 + w2[0] * 1950 - w3[0] * 1650 + w4[0] * 1650,
+            16384
+          );
+          LET canopyMid14 = TRUNC_DIV(d52[1] * 3200 + w5[1] * 3400 + w6[1] * 3300 + d51[1] * 3200 + w7[1] * 3284, 16384);
+          LET canopySide14 = TRUNC_DIV(d52[0] * 2900 - w5[0] * 3100 + w6[0] * 3000 - d51[0] * 2900 + w7[0] * 3000, 16384);
+          LET sheenMid14 = TRUNC_DIV(c1[1] * 4500 + c2[1] * 4300 + c3[1] * 4000 + c4[1] * 3584, 16384);
+          LET sheenSide14 = TRUNC_DIV(c1[0] * 4100 - c2[0] * 3950 + c3[0] * 3650 - c4[0] * 3250, 16384);
+
+          LET sumMid = TRUNC_DIV(bowMid14 * bowEnv14, 300) +
+            TRUNC_DIV(heartMid14 * heartEnv14, 128) +
+            TRUNC_DIV(canopyMid14 * canopyEnv14, 210) +
+            TRUNC_DIV(sheenMid14 * sheenEnv14, 320) +
+            stickTapA;
+          LET sumSide = TRUNC_DIV(bowSide14 * bowEnv14, 340) +
+            TRUNC_DIV(heartSide14 * heartEnv14, 148) +
+            TRUNC_DIV(canopySide14 * canopyEnv14, 240) +
+            TRUNC_DIV(sheenSide14 * sheenEnv14, 360) -
+            TRUNC_DIV(stickTapA, 3);
+
+          SET outA[pi] = CLAMP_INT(TRUNC_DIV(sumMid * velScale10, 1024), -FULL_SCALE_24, FULL_SCALE_24);
+          SET outB[pi] = CLAMP_INT(TRUNC_DIV(sumSide * velScale10, 1024), -FULL_SCALE_24, FULL_SCALE_24);
+          SET pAtk20 = coreOps.stepEnvQ20(pAtk20, pAtkTau);
+          SET pSus20 = coreOps.stepEnvQ20(pSus20, pSusTau);
         }
         RETURN { railA: outA, railB: outB };
       }
@@ -918,6 +1080,26 @@ CARTRIDGE dqf.rosetta_synth (
         ASSERT ((chHot.pcmL[hj] + chHot.pcmR[hj]) == (2 * chHot.tap3Pcm[hj]));
       }
       ASSERT (pkStr >= 250000 && pkStr <= 6500000 && pkSkn >= 150000 && pkPlt >= 80000);
+      LET rsPltLp1 = 0;
+      LET rsPltRem1 = 0;
+      LET rsPltLp2 = 0;
+      LET rsPltRem2 = 0;
+      LET rsPltELow = 1;
+      LET rsPltETot = 1;
+      FOR rpi IN 0..<pltEv.railA.length {
+        LET rxv = pltEv.railA[rpi];
+        LET rAcc1 = (rxv - rsPltLp1) * 96 + rsPltRem1;
+        SET rsPltLp1 += FLOOR_DIV_POW2(rAcc1, 1024);
+        SET rsPltRem1 = rAcc1 & 1023;
+        LET rAcc2 = (rsPltLp1 - rsPltLp2) * 96 + rsPltRem2;
+        SET rsPltLp2 += FLOOR_DIV_POW2(rAcc2, 1024);
+        SET rsPltRem2 = rAcc2 & 1023;
+        LET rlv8 = FLOOR_DIV_POW2(rsPltLp2, 256);
+        LET rxv8 = FLOOR_DIV_POW2(rxv, 256);
+        SET rsPltELow += rlv8 * rlv8;
+        SET rsPltETot += rxv8 * rxv8;
+      }
+      ASSERT (TRUNC_DIV(rsPltELow * 10000, rsPltETot) < 450);
 
       -- [5] Band 0 strict linearity (0 soft-knee above 5,200,000) & Euclidean Phi_s floor remainder (0..1023)
       ASSERT (applyL12FourBandCushionInt24(6400000, 0) == 6400000);
@@ -952,5 +1134,5 @@ CARTRIDGE dqf.rosetta_synth (
       }
     }
   }
-  SEAL LEN:41110 | BLK:256 | CRC16:0xF317 | F257:197 | F65537:39912 | ECC62:Gxb6QL4Dk7MJGAOFLo7aMC7f0932vgCYxApP98x4oPFFqEYI9xlBTG0yn6t6Ch5AK3Gs1CTn7tFF2MBbo7kM2yM21uGGpAWB8F30qM5HnEq54oI2un9g6BDl1QZ96I1yLAGu2VBE2rEYh13LGp01617Y5ENI5JeGM1BYB8ikCzH8qKGncGLhARFBx41QRCtiAy80ezDNI8DM7xq3H442v2H5CYt4BHD1SD5s6WwFsA4FQ9CQCFfGdE6pS6k6Bwa4HG54A5jp2sw4yn5H44Fd2PnFcGCvICLQ0PR1j77ED8NHDmRBAl1LdBi73nrE6vDnZ6o0CccG17AieEl57Ap0nA1PWBFSFq28aCD470tn1dK7mPCchApECQr9n41eCD1Q6wh5aN3NkDAyFWA5VnGG421qGunBb38Ns6kGAn28PL6NV0Bv2jw6GaCln6D90DWFqk3UF8bME923Wi6Hl0RmFOSATXF1m5vlFlu
+  SEAL LEN:48943 | BLK:256 | CRC16:0x3A75 | F257:93 | F65537:23878 | ECC62:Gxb6QL4Dk7MJGAOFLo7aMC7f0932vgCYxApP98x4oPFFqEYI9xlBTG0yn6t6Ch5AK3Gs1CTn7tFF2MBbo7kM2yM21uGGpAWB8F30qM5HnEq54oI2un9g6BDl1QZ96I1yLAGu2VBE2rEYh13LGp02qzBRm5kJDQs1Ao3DBA2K81x9A947S7oQEwl5eq8Cf5ad5sTEvS2Zg7aIFexASZEgd3w1BmFG8F4rSFKBF4SCfFEgcANP8BB7qB5mB6li8Cm6DC7d6A2x68i548D3T3dbF2gCGDDXgCjS2NoD7D9Uf6pK5iLCotEfG8dS79o5Ao1MnCsU8dp1W066VASU7uqEn96k86mQD0Z1LG8sG9TV6nZDbYGei67E8Xr3jlFyOB8bDyXAT3ESt9YUBSa3LZ5Ps6rw1G227vExR4uf72bAey2M74QWGM1FYkEHgFA49waAuADuF7pUBVl7UuAI87ciE7iCWF0w505qDvmBr63er7TB35lDUz8ssGYV1QX8sT5x6GCv1xK623DvsG7VEZm0QvF02DyM5hc7mb5bAFayGNF2Zk9jR14y5d1AMk2zg9Ka
 }

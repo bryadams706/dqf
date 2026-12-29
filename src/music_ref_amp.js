@@ -869,12 +869,12 @@
             }
             if ((vFam === 6)) {
               var cStep = 12000;
-              var cHits = [{ "p": 0, "dur": 6400, "fr": [3400], "grp": 0, "pm": true, "vel": 860 }, { "p": 1, "dur": 6400, "fr": [3400], "grp": 0, "pm": true, "vel": 800 }, { "p": 2, "dur": 18000, "fr": [3150, 4220], "grp": 1, "pm": false, "vel": 920 }, { "p": 4, "dur": 6400, "fr": [3400], "grp": 0, "pm": true, "vel": 870 }, { "p": 5, "dur": 48000, "fr": [2480, 3340], "grp": 2, "pm": false, "vel": 980 }];
+              var cHits = [{ "p": 0, "dur": 6400, "fr": [4860], "grp": 0, "pm": true, "vel": 860 }, { "p": 1, "dur": 6400, "fr": [4860], "grp": 0, "pm": true, "vel": 800 }, { "p": 2, "dur": 22000, "fr": [4320, 5280], "grp": 1, "pm": false, "vel": 920 }, { "p": 4, "dur": 6400, "fr": [4860], "grp": 0, "pm": true, "vel": 870 }, { "p": 5, "dur": 68000, "fr": [3840, 4680], "grp": 2, "pm": false, "vel": 980 }];
               for (var ci2 = 0; ci2 < cHits.length; ci2++) {
                 var ch = cHits[ci2];
                 evs.push({ "startSample": (ch.p * cStep), "durSamples": ch.dur, "freqs": ch.fr, "stringGroup": ch.grp, "palmMute": ch.pm, "velQ10": ch.vel, "rollSamples": 0 });
               }
-              return clampPhraseRa({ "totalSamples": ((5 * cStep) + 52000), "events": evs, "label": "B20 Bronze Hi-Hat & Crash Plate" }, maxSmp);
+              return clampPhraseRa({ "totalSamples": ((5 * cStep) + 72000), "events": evs, "label": "B20 Bronze Hi-Hat & Crash Plate" }, maxSmp);
             }
             if ((vFam === 7)) {
               var vRoot = fretHzRa(tIdx, 4, 2);
@@ -1724,6 +1724,12 @@
               applyZeroCrossingLoopWrapInt24(tap3);
               applyZeroCrossingLoopWrapInt24(stereoL);
               applyZeroCrossingLoopWrapInt24(stereoR);
+            } else if (((t1.engineMode === 1) && ((fsPort.ops.decodeFs12(t1.fsCode12).voiceFamily === 5) || (fsPort.ops.decodeFs12(t1.fsCode12).voiceFamily === 6)))) {
+              tap1Out = (t1.hasVfActive ? vfOps.processVoiceFoundryEqInt24(t1.pcm, t1.vfSpec) : t1.pcm);
+              tap2 = tap1Out;
+              tap3 = tap1Out;
+              stereoL = tap1Out;
+              stereoR = tap1Out;
             } else {
               tap2 = processTap2El34PreampInt24(t1.pcm, cfg);
               var tap3Raw = processTap3CabinetInt24(tap2, cfg);
@@ -1736,7 +1742,7 @@
             return { "code": code, "patchHex": packRA1HexStrict(code), "engineMode": t1.engineMode, "fsCode12": t1.fsCode12, "fsPatchHex": t1.fsPatchHex, "vfCode12": t1.vfCode12, "vfPatchHex": t1.vfPatchHex, "vfSpec": t1.vfSpec, "rsCode12": t1.rsCode12, "rsPatchHex": t1.rsPatchHex, "rsSpec": t1.rsSpec, "hintFreqTenths": t1.hintFreqTenths, "spec": cfg, "phraseLabel": t1.phraseLabel, "tuningLabel": TUNING_LABELS_4[cfg.tuningMode], "gwCode12": t1.gwCode12, "activePcm": activePcm, "tap1StringPcm": tap1Out, "tap2TubePcm": tap2, "tap3CabPcm": tap3, "stereoPcmL": stereoL, "stereoPcmR": stereoR, "tap1Telem": measureTapTelemetryInt24(tap1Out), "tap2Telem": measureTapTelemetryInt24(tap2), "tap3Telem": measureTapTelemetryInt24(tap3) };
           }
           function getAcousticCorridorForFamily(voiceFamilyIn, isCleanGuitar) {
-            /* @dqf:L1679 [= MESH] */
+            /* @dqf:L1685 [= MESH] */
             var fam = clampIntV3(voiceFamilyIn, 0, 7);
             if ((fam === 3)) {
               return { "label": "Sitka Steel Acoustic (#24B6)", "targetBps4": [5770, 3077, 1072, 81], "minH2Permil": 400, "maxFizzBps": 520, "minBodyBps": 2100, "maxSubBps": 6800 };
@@ -1762,7 +1768,7 @@
             return { "label": "1990 Driven 4x12 Guitar (12-Spec)", "targetBps4": copyIntArray(REF_TARGET_ISOLATED_GUITAR_BPS4), "minH2Permil": 360, "maxFizzBps": 760, "minBodyBps": 2300, "maxSubBps": 4400 };
           }
           function snapToAcousticCorridor(bundleIn) {
-            /* @dqf:L1707 [? DAMPER] */
+            /* @dqf:L1713 [? DAMPER] */
             var bIn = (bundleIn || {});
             var probeSamples = ((bIn.probeSamples > 0) ? clampIntV3(bIn.probeSamples, 9600, 48000) : 16000);
             var fsOps = fsPort.ops;
@@ -1850,7 +1856,7 @@
             return { "corridorLabel": corr.label, "targetBps4": corr.targetBps4, "selectedTap": useTap, "engineMode": eng, "raCode12": raCodeOut, "patchHex": packRA1HexStrict(raCodeOut), "raSpec": decodeRA1Strict(raCodeOut), "fsCode12": fsCodeOut, "fsPatchHex": fsOps.packPatchHex(fsCodeOut), "fsSpec": fsOps.decodeFs12(fsCodeOut), "vfCode12": vfCodeOut, "vfPatchHex": vfOps.packPatchHex(vfCodeOut), "vfSpec": vfOps.decodeVf12(vfCodeOut), "rsCode12": rsCodeOut, "rsPatchHex": rsOps.packPatchHex(rsCodeOut), "rsSpec": rsOps.decodeRs12(rsCodeOut), "beforeBands": pTel0.bandBps4, "afterBands": pTel1.bandBps4, "beforeH2Permil": cyc0.h2ToH1Permil, "afterH2Permil": cyc1.h2ToH1Permil, "fixes": fixes };
           }
           function evolveVoiceFoundryTakes4(bundleIn, optSeedU32) {
-            /* @dqf:L1825 [= MESH] */
+            /* @dqf:L1831 [= MESH] */
             var bIn = (bundleIn || {});
             var fsOps = fsPort.ops;
             var rsOps = rsPort.ops;
@@ -1895,13 +1901,13 @@
             return { "nextSeedU32": ((seed) >>> 0), "winnerIdx": bestIdx, "corridorLabel": corr.label, "takes": takes };
           }
           function buildBaselineSnapshot(id, title, specIn) {
-            /* @dqf:L1928 [= MESH] */
+            /* @dqf:L1934 [= MESH] */
             var res = renderRung1PhraseInt24(specIn);
             var t3 = res.tap3Telem;
             return { "id": String((id || "baseline_rung1")), "rung": 1, "epochId": "STUDIO_V4_REF_2026_12", "title": String((title || res.phraseLabel)), "ra1Code12": res.code, "patchHex": res.patchHex, "tuningLabel": res.tuningLabel, "phraseLabel": res.phraseLabel, "peak24": t3.peak24, "rms24": t3.rms24, "crestPermil": t3.crestPermil, "headroomBps": t3.headroomBps, "bandBps4": copyIntArray(t3.bandBps4), "fnv32Hex": t3.fnv32Hex, "chiralTag16": t3.chiralTag16 };
           }
           function getFactoryBaselines(frameIn) {
-            /* @dqf:L1952 [= MESH] */
+            /* @dqf:L1958 [= MESH] */
             if (RA_RUNTIME_STATE.cachedFactoryBaselines) {
               return RA_RUNTIME_STATE.cachedFactoryBaselines;
             }
@@ -1914,7 +1920,7 @@
             return list;
           }
           function diffAgainstBaseline(currentTelem, baselineEntry) {
-            /* @dqf:L1967 [= MESH] */
+            /* @dqf:L1973 [= MESH] */
             var cur = (currentTelem || { "peak24": 0, "rms24": 0, "headroomBps": 0, "bandBps4": [5858, 2426, 1005, 711], "fnv32Hex": "" });
             var base = (baselineEntry || cur);
             var bb = (base.bandBps4 || [5858, 2426, 1005, 711]);
