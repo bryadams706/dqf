@@ -1,0 +1,55 @@
+-- ============================================================================
+-- src/dqf/systems/music_lab.sys.dqf — Multi-Brick System Topology Manifest
+-- Studio Rack: app.music_lab + dqf.orbital_song (8-Bus / 4-Chain Gate 3W Lock)
+-- Verifies u24_pcm_rail [L01] 10,000 bps band bus conservation, exclusive
+-- mastering roles, parallel stem tick alignment, & 1,000-tick duplexOrbit loop.
+-- ============================================================================
+
+SYSTEM sys.music_lab (
+  appId: "app.music_lab",
+  page: "src/dqf/pages/music_lab.page.dqf",
+  wiringEntity: "dqf.orbital_song",
+  rosetta: ["KERNEL", "L01", "L02", "L12", "L12_EXT_4BAND", "S17", "S20", "S38"]
+) {
+  doc {
+    summary: "6-tab Guitar Band Song Studio, 8-Bus Orbital Band Field, Tone Forge, Vocal Dojo & Gate 3W Signal-Chain Rack."
+  }
+
+  BUS_BUDGET band_l01_four_tap_bus (rail: "u24_pcm_rail", mode: "L01_UNITY_SUM") {
+    tapsBps: [5858, 2426, 1005, 711],
+    sources: [
+      { port: "dqf.guitar_waveguide", peakAbs: 8388607, weightBps: 5858 },
+      { port: "dqf.full_band_kit", peakAbs: 8388607, weightBps: 2426 },
+      { port: "dqf.harmony_solo", peakAbs: 8388607, weightBps: 1005 },
+      { port: "dqf.lead_vocal", peakAbs: 8388607, weightBps: 711 }
+    ],
+    jointRegulation: { port: "dqf.fx_rack", maxJointPeak: 8388607 }
+  }
+
+  SERIES_CHAIN guitar_master_chain (rail: "u24_pcm_rail", forbidRoles: []) [
+    { id: "gw1_source", port: "dqf.guitar_waveguide", role: "waveguide_source", outPin: "pcm_int24_48k" },
+    { id: "dx1_clip_cab", port: "dqf.distortion_cartridge", role: "cabinet_ir", exclusive: true, inPin: "pcm_int24_48k", outPin: "pcm_int24_48k" },
+    { id: "tf1_match_eq", port: "dqf.tone_forge", role: "console_eq", exclusive: true, inPin: "pcm_int24_48k", outPin: "pcm_int24_48k" },
+    { id: "fx1_lookahead", port: "dqf.fx_rack", role: "master_limiter", exclusive: true, inPin: "pcm_int24_48k", outPin: "pcm_int24_48k" },
+    { id: "wav24_out", port: "host.pcm_int24", role: "dc_output_block", exclusive: true, inPin: "pcm_int24_48k", outPin: "pcm_int24_48k" }
+  ];
+
+  PARALLEL_RECOMBINE stereo_band_stems (recombineAt: "dqf.orbital_song") [
+    { branch: "gtr1_left_wall", port: "dqf.guitar_waveguide", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 8 },
+    { branch: "gtr2_galois_right", port: "dqf.orbital_band_field", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 8 },
+    { branch: "ix1_s20_arbiter", port: "dqf.channel_interest", latticeNum: 8, latticeDen: 1, allpassDelayTicks: 1 }
+  ];
+
+  DUPLEX_ORBIT_PROOF music_env_s20_preload {
+    plant: "dqf.env_s20",
+    damper: "dqf.s20_damper",
+    ticks: 1000,
+    maxAmp: 12,
+    feedbackDiv: 64,
+    ceilingBps: 4142,
+    seedDc: [0, 0],
+    seedAmp: 9
+  }
+
+  SEAL LEN:2735 | BLK:256 | CRC16:0xB48D | F257:117 | F65537:42686 | ECC62:8sF4XP1N66J6CNT3Vi7X8CozBJQ4hSCvk
+}

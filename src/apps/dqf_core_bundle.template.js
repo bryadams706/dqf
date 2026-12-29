@@ -68,6 +68,7 @@
 /* @dqf-import src/music_style_harvester.js */
 /* @dqf-import src/prime_kernel.js */
 /* @dqf-import src/feedback_seal.js */
+/* @dqf-import src/ui_math_q64.js */
 /* @dqf-import src/ui_studio.js */
 /* @dqf-import src/ui_page_layout.js */
 /* @dqf-import src/sieve_kitter.js */

@@ -7,6 +7,7 @@ PAGE app.ui_playground (deck_slot: true, pg1: "PG171BC91D2") {
   UI_LAYOUT L01_4TAP [5858, 2426, 1005, 711] BG #050912FF FG #E2E8F0FF
 
   CH_0_BRICKS [
+    "dqf.ui_math_q64",
     "dqf.ui_q64_trig",
     "dqf.page_cartridge",
     "dqf.domain_skin",
@@ -30,5 +31,5 @@ PAGE app.ui_playground (deck_slot: true, pg1: "PG171BC91D2") {
     ],
     select_domains: []
   }
-  SEAL LEN:1017 | BLK:256 | CRC16:0xA154 | F257:136 | F65537:31040 | ECC62:4155Qj7SEAPD
+  SEAL LEN:1040 | BLK:256 | CRC16:0xE291 | F257:72 | F65537:41513 | ECC62:415Djm8D0AA3Axv
 }

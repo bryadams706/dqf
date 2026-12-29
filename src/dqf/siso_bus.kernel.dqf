@@ -1,0 +1,3320 @@
+-- ============================================================================
+-- src/dqf/siso_bus.kernel.dqf — Tier-0 Base (_) Router & Interface (|) Port Gate
+-- Compiled Root Substrate -> src/siso_bus.js (install_siso_bus, createDQF, DQFCore)
+-- Fractal Conjugate SISO Cartridge Registry, Frozen Port Dependency Injection,
+-- Tick-3 (135 deg) Chain Breaker, Closed-Feedback duplexOrbit, Universal XX1
+-- Codec Factory, Gate 3W Signal-Wiring Auditor, and Minimal Worker Tree-Shaker.
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0
+-- ============================================================================
+
+KERNEL siso_bus (
+  out: "src/siso_bus.js",
+  installer: "install_siso_bus",
+  dqfCoreVersion: "12.48.0",
+  rosetta: ["KERNEL", "L01", "L02", "L12_EXT_4BAND", "S20", "S23", "S33", "S38"]
+) {
+  doc {
+    summary: "Base (_) SISO kernel router, write-sealed brick/pack/data/app registries, DQF.assertOrbitalPort firewall, DQF.duplexOrbit combinator, XX1 Chiral16 factory, Gate 3W wiring auditor, and zero-closure Worker DAG compiler."
+  }
+
+  CAPABILITIES [
+    "DQF", "Object", "Proxy", "ArrayBuffer", "Float32Array", "Float64Array",
+    "Date", "document", "globalThis", "self", "window"
+  ];
+
+  -- Leaf-Only EXTERN_HOST Kernel Bootstrap & Sealing Syscalls (<= 12 lines, 0 loops, 0 shifts, 0 closures)
+  EXTERN_HOST kernFreezeShallow (params: ["obj"]) ALLOW ["Object"] {{{
+    return Object.freeze ? Object.freeze(obj) : obj;
+  }}}
+
+  EXTERN_HOST kernShallowCloneObj (params: ["obj"]) ALLOW ["Object"] {{{
+    return Object.assign({}, obj);
+  }}}
+
+  EXTERN_HOST kernIsArrayBufferView (params: ["v"]) ALLOW ["ArrayBuffer"] {{{
+    return Boolean(v && typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(v));
+  }}}
+
+  EXTERN_HOST kernIsTypedIntView (params: ["v"]) ALLOW ["ArrayBuffer", "Float32Array", "Float64Array"] {{{
+    if (!v || typeof ArrayBuffer === "undefined" || !ArrayBuffer.isView(v)) return false;
+    if (typeof Float32Array !== "undefined" && v instanceof Float32Array) return false;
+    if (typeof Float64Array !== "undefined" && v instanceof Float64Array) return false;
+    return typeof v.length === "number";
+  }}}
+
+  EXTERN_HOST kernSealBricksOnDqf (params: ["bricksMap", "getFn", "setTrap", "delTrap", "defTrap", "ovwTrap"]) ALLOW ["DQF", "Object", "Proxy"] {{{
+    var roView = typeof Proxy === "function"
+      ? new Proxy(bricksMap, { set: setTrap, deleteProperty: delTrap, defineProperty: defTrap })
+      : bricksMap;
+    if (Object.defineProperty) {
+      Object.defineProperty(DQF, "bricks", { get: getFn.bind({ view: roView }), set: ovwTrap, enumerable: true, configurable: false });
+    } else {
+      DQF.bricks = roView;
+    }
+  }}}
+
+  EXTERN_HOST kernMountInitialTables (params: ["bOrd", "dMap", "dOrd", "pMap", "pOrd", "aMap", "aOrd", "instArr"]) ALLOW ["DQF"] {{{
+    DQF.brickOrder = bOrd;
+    DQF.data = dMap;
+    DQF.dataOrder = dOrd;
+    DQF.packs = pMap;
+    DQF.packOrder = pOrd;
+    DQF.apps = aMap;
+    DQF.appOrder = aOrd;
+    DQF.activeApp = DQF.activeApp || null;
+    DQF.deckMode = Boolean(DQF.deckMode);
+    DQF.installers = instArr;
+  }}}
+
+  EXTERN_HOST kernSetDqfProp (params: ["propName", "val"]) ALLOW ["DQF"] {{{
+    DQF[propName] = val;
+    return val;
+  }}}
+
+  EXTERN_HOST kernGetDqfProp (params: ["propName"]) ALLOW ["DQF"] {{{
+    return DQF[propName];
+  }}}
+
+  EXTERN_HOST kernInvokeInstallerOnDqf (params: ["fn"]) ALLOW ["DQF"] {{{
+    fn(DQF);
+    return DQF;
+  }}}
+
+  EXTERN_HOST kernGetLegacyBundleUnpacker (params: []) ALLOW ["DQF"] {{{
+    if (DQF.bundle && typeof DQF.bundle.unpack === "function") return DQF.bundle.unpack;
+    if (DQF.wire && DQF.wire.bundle && typeof DQF.wire.bundle.unpack === "function") return DQF.wire.bundle.unpack;
+    return null;
+  }}}
+
+  EXTERN_HOST kernNowMs (params: []) ALLOW ["Date"] {{{
+    return Date.now();
+  }}}
+
+  EXTERN_HOST kernNowTimeStr (params: []) ALLOW ["Date"] {{{
+    return new Date().toLocaleTimeString();
+  }}}
+
+  EXTERN_HOST kernNowDateTimeStr (params: []) ALLOW ["Date"] {{{
+    return new Date().toLocaleString();
+  }}}
+
+  EXTERN_HOST kernRoundNum (params: ["n"]) ALLOW [] {{{
+    return Math.round(n);
+  }}}
+
+  EXTERN_HOST kernGetDocOrNull (params: []) ALLOW ["document"] {{{
+    return typeof document !== "undefined" ? document : null;
+  }}}
+
+  EXTERN_HOST kernCloneAppTemplateIntoStage (params: ["appId", "stageEl"]) ALLOW ["document"] {{{
+    if (!stageEl || typeof document === "undefined" || !document || typeof document.getElementById !== "function") return;
+    var tpl = document.getElementById("tpl-app-" + appId);
+    if (tpl && tpl.content) {
+      stageEl.innerHTML = "";
+      stageEl.appendChild(tpl.content.cloneNode(true));
+    }
+  }}}
+
+  EXTERN_HOST kernResolveEnvOrGlobal (params: ["env"]) ALLOW ["globalThis", "self", "window"] {{{
+    if (env) return env;
+    return typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window);
+  }}}
+
+  -- Canonical docs/DQF - Rosetta.txt Section Mapping & Pin Keyways Across All 102 SISO Bricks & 4 Studio Apps
+  ^ incline ALLOWED_CALLER_NS : strList = [
+    "dqf", "z2", "zint", "wire", "host", "ui", "app", "pipe", "chain", "loop", "worker", "tool", "test", "pack"
+  ];
+
+  ^ incline VALID_ROSETTA_IDS : table = {
+    "KERNEL": 1,
+    "L01": 1, "L02": 1, "L03": 1, "L04": 1, "L05": 1, "L06": 1,
+    "L07": 1, "L08": 1, "L09": 1, "L10": 1, "L11": 1, "L12": 1,
+    "L04_EXT_PROTH_Z2": 1, "L10_EXT_QUAD4": 1, "L12_EXT_4BAND": 1,
+    "S08": 1, "S09": 1, "S10": 1, "S11": 1, "S12": 1, "S13": 1, "S14": 1, "S15": 1,
+    "S16": 1, "S17": 1, "S18": 1, "S19": 1, "S20": 1, "S21": 1, "S22": 1, "S23": 1,
+    "S24": 1, "S25": 1, "S26": 1, "S27": 1, "S28": 1, "S29": 1, "S30": 1, "S31": 1,
+    "S32": 1, "S33": 1, "S34": 1, "S35": 1, "S36": 1, "S37": 1, "S38": 1, "S39": 1
+  };
+
+  ^ incline EXCLUSIVE_WIRING_ROLES : table = {
+    cabinet_ir: 1,
+    console_eq: 1,
+    bus_comp: 1,
+    master_limiter: 1,
+    dc_output_block: 1,
+    ecc_frame_seal: 1
+  };
+
+  ^ incline ROSETTA_ENTITY_REFS : table = {
+    "host.storage": ["KERNEL", "S23"],
+    "host.clipboard": ["KERNEL"],
+    "host.file_io": ["KERNEL"],
+    "host.pcm_int24": ["KERNEL", "S20"],
+    "host.mic_int16": ["KERNEL", "S20"],
+    "host.entropy": ["KERNEL", "S17"],
+    "dqf.sfx_cartridge": ["KERNEL", "L01", "S20"],
+    "dqf.ambient_loop": ["KERNEL", "L02", "S17"],
+    "ui.lens": ["KERNEL", "L02", "S38"],
+    "z2.p0_quadrature": ["KERNEL", "L01", "L02", "L10"],
+    "z2.p6_pell_unit": ["KERNEL", "L04", "L09", "L10"],
+    "dqf.prng_weyl": ["KERNEL", "S17"],
+    "zint.uleb128": ["KERNEL", "L04", "S23"],
+    "dqf.nafrho": ["L01", "L02", "L10"],
+    "dqf.l02_tape": ["L02", "L10", "L12", "S08", "S09", "S10", "S37", "S38"],
+    "dqf.lattice_cover": ["L01", "L11", "S27"],
+    "dqf.vec_expr": ["KERNEL", "L01", "L10"],
+    "dqf.s20_damper": ["L12", "L10_EXT_QUAD4", "L12_EXT_4BAND", "S15", "S18", "S20", "S38"],
+    "wire.lz62": ["KERNEL", "L02"],
+    "wire.lz62_bundle": ["KERNEL", "S23", "S33"],
+    "wire.pack_bare_prose": ["KERNEL", "S23", "S33"],
+    "wire.pack_domain_skin": ["KERNEL", "S23", "S33"],
+    "wire.pack_kinematic_lexicon": ["KERNEL", "S23", "S33"],
+    "wire.pack_style_harvester": ["KERNEL", "S23", "S33"],
+    "dqf.kinematic_lexicon": ["KERNEL", "L01", "L10"],
+    "dqf.variation_gravity": ["KERNEL", "L01", "L12", "S17", "S23", "S38"],
+    "dqf.bare_prose": ["KERNEL", "L01", "S17", "S20"],
+    "dqf.kinematic_twin": ["KERNEL", "L01", "L02", "S20", "S23", "S38"],
+    "dqf.domain_skin": ["KERNEL", "L01"],
+    "wire.radix5_48": ["L10", "L12", "S23"],
+    "wire.fermat_ecc48": ["KERNEL", "L04", "S23", "S35"],
+    "dqf.q64_canvas": ["KERNEL", "L01", "S25"],
+    "dqf.wire_ecc": ["KERNEL", "L12", "S23", "S33"],
+    "dqf.csv_cartridge": ["KERNEL", "L01", "S23"],
+    "dqf.problem_solver": ["KERNEL", "L01", "L10", "L12", "S20"],
+    "dqf.agent_turn": ["KERNEL", "S20", "S38"],
+    "wire.agent_0xdb": ["KERNEL", "S20", "S23"],
+    "dqf.guitar_arranger": ["KERNEL", "L01", "L02", "S17"],
+    "dqf.gravity_baseline": ["KERNEL", "L01", "S17", "S23"],
+    "dqf.part_generators": ["KERNEL", "L02", "S17", "S38"],
+    "dqf.interest_scanner": ["KERNEL", "L01", "L12", "S20"],
+    "dqf.orbital_band_field": ["KERNEL", "L01", "L02", "L12"],
+    "dqf.macro_song_form": ["KERNEL", "L01", "L12"],
+    "dqf.full_band_kit": ["KERNEL", "L01", "L02", "S17", "S20", "S23"],
+    "dqf.dsp_filter": ["KERNEL", "L01", "S20"],
+    "dqf.distortion_cartridge": ["KERNEL", "L01", "S23"],
+    "dqf.fx_rack": ["KERNEL", "L01", "S20", "S23"],
+    "dqf.cymbal_cartridge": ["KERNEL", "L01", "S17", "S23"],
+    "dqf.music_lattice": ["KERNEL", "L01", "L02", "S08", "S20"],
+    "dqf.gravity_cartridge": ["KERNEL", "L01", "S20", "S23"],
+    "dqf.genre_cartridge": ["KERNEL", "L01", "L02", "S17"],
+    "dqf.chord_progression": ["L02", "L12", "S08", "S23"],
+    "dqf.song_producer": ["KERNEL", "L01", "L02", "S20", "S38"],
+    "dqf.orbital_song": ["KERNEL", "L01", "L02", "L12", "S20"],
+    "dqf.midi_ji": ["KERNEL", "L02"],
+    "dqf.riff_album": ["KERNEL", "S23"],
+    "dqf.writers_room": ["KERNEL", "L01", "L02", "S17", "S23"],
+    "dqf.style_harvester": ["KERNEL", "L01", "L02", "S23"],
+    "dqf.music_core": ["KERNEL", "L01", "L02", "L10_EXT_QUAD4", "L12_EXT_4BAND", "S17", "S20"],
+    "dqf.channel_interest": ["KERNEL", "L01", "L12", "S20", "S23"],
+    "dqf.vocal_harmonics": ["KERNEL", "L01", "L02", "S20", "S23"],
+    "dqf.acoustic_unplugged": ["KERNEL", "L01", "L02", "S20", "S23"],
+    "dqf.chamber_rock_palette": ["KERNEL", "L01", "L02", "S20", "S23"],
+    "dqf.harmony_solo": ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"],
+    "dqf.lead_vocal": ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"],
+    "dqf.guitar_waveguide": ["KERNEL", "L01", "L02", "S20", "S23"],
+    "dqf.guitar_tab": ["KERNEL", "L01", "L02", "S23"],
+    "dqf.vocal_coach": ["KERNEL", "L01", "L02", "L12", "S20", "S23"],
+    "dqf.tone_forge": ["KERNEL", "L01", "L02", "S20", "S23"],
+    "dqf.fourier_synth": ["KERNEL", "L01", "L04_EXT_PROTH_Z2", "S17", "S23", "S27", "S35", "S36"],
+    "dqf.voice_foundry": ["KERNEL", "L01", "L12", "S17", "S20", "S36"],
+    "dqf.rosetta_synth": ["KERNEL", "L01", "L02", "L04", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S34", "S36", "S38"],
+    "dqf.osc_rotor": ["KERNEL", "S27", "S36", "S38"],
+    "dqf.env_s20": ["KERNEL", "L01", "L12_EXT_4BAND", "S19", "S20", "S38"],
+    "dqf.air_s17": ["KERNEL", "S17"],
+    "dqf.orbit_couple": ["KERNEL", "L01", "S17", "S21", "S26", "S27", "S33", "S34", "S36", "S38"],
+    "dqf.galois_dac": ["KERNEL", "L01", "L10_EXT_QUAD4", "L12"],
+    "dqf.orbital_wave_transducer": ["KERNEL", "L01", "S17", "S19", "S20", "S21", "S26", "S33", "S34", "S36", "S38"],
+    "dqf.sub_transient_air": ["KERNEL", "L01", "S17"],
+    "dqf.sub_periodic_attack": ["KERNEL", "L01", "S21", "S27", "S33", "S34", "S36", "S38"],
+    "dqf.sub_periodic_sustain": ["KERNEL", "L01", "S21", "S27", "S33", "S34", "S36", "S38"],
+    "dqf.sub_dual_decay": ["KERNEL", "L01", "S20", "S38"],
+    "dqf.base_string": ["KERNEL", "L01", "S20", "S21", "S33", "S36", "S38"],
+    "dqf.base_glottis": ["KERNEL", "L01", "S17", "S19", "S20", "S36", "S38"],
+    "dqf.base_membrane": ["KERNEL", "L01", "S19", "S20", "S34", "S36", "S38"],
+    "dqf.base_plate": ["KERNEL", "L01", "S17", "S20", "S26", "S34", "S36", "S38"],
+    "dqf.poly_string_deck": ["KERNEL", "L01", "L12", "S20", "S21", "S31", "S33", "S36", "S38"],
+    "dqf.vocal_tract_l2": ["KERNEL", "L01", "L12", "S17", "S19", "S20", "S36", "S38"],
+    "dqf.drum_shell_snare_l2": ["KERNEL", "L01", "S17", "S19", "S20", "S34", "S36", "S38"],
+    "dqf.bronze_cymbal_l2": ["KERNEL", "L01", "S17", "S20", "S26", "S34", "S36", "S38"],
+    "dqf.l12_amp_cabinet": ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S20", "S36", "S38"],
+    "dqf.s26_timber_room": ["KERNEL", "L01", "L10_EXT_QUAD4", "L12", "S20", "S26"],
+    "dqf.s31_band_turnaround": ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S20", "S26", "S31", "S38"],
+    "dqf.ref_amp": ["KERNEL", "L01", "L12", "S20", "S23"],
+    "dqf.wasm_dsp_int24": ["KERNEL", "L01", "S20"],
+    "dqf.prime_wire": ["L03", "L04", "L05", "L06", "L11", "L12", "L04_EXT_PROTH_Z2", "S09", "S10", "S11", "S16", "S23", "S26", "S34", "S35", "S37", "S39"],
+    "dqf.feedback_seal": ["KERNEL", "S23"],
+    "dqf.ui_math_q64": ["KERNEL", "L01", "S25"],
+    "dqf.ui_q64_trig": ["KERNEL", "L01", "S25"],
+    "dqf.page_cartridge": ["KERNEL", "L01", "S23"],
+    "dqf.sieve_kitter": ["KERNEL", "L01", "L02", "L04", "L12_EXT_4BAND", "S08", "S20", "S23", "S28", "S32", "S38"],
+    "pipe.pair_l02_radix5": ["KERNEL", "L02", "L10", "L12", "S23"],
+    "app.rosetta_solver": ["KERNEL", "L01", "L02", "L12", "S08", "S20", "S38"],
+    "app.music_lab": ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S38"],
+    "app.ui_playground": ["KERNEL", "L01", "S20", "S23"],
+    "app.studio_v4": ["KERNEL", "L01", "L04", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S31", "S34", "S36", "S38"]
+  };
+
+  ^ incline BRICK_CANONICAL_PINS : table = {
+    "host.storage": { "in": "host_kv_frame", "out": "host_kv_frame" },
+    "host.clipboard": { "in": "utf8_text", "out": "utf8_text" },
+    "host.file_io": { "in": "file_blob_spec", "out": "file_blob_spec" },
+    "host.pcm_int24": { "in": "pcm_int24_48k", "out": "pcm_int24_48k" },
+    "host.mic_int16": { "in": "pcm_int16_48k", "out": "pcm_int16_48k" },
+    "host.entropy": { "in": "u32_seed", "out": "u32_seed" },
+    "dqf.sfx_cartridge": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.ambient_loop": { "in": "ambient_tick", "out": "ambient_tick" },
+    "ui.lens": { "in": "lens_frame", "out": "lens_frame" },
+    "z2.p0_quadrature": { "in": "z2_pair", "out": "z2_pair" },
+    "z2.p6_pell_unit": { "in": "z2_pair", "out": "z2_pair" },
+    "dqf.prng_weyl": { "in": "u32_seed", "out": "u32_seed" },
+    "zint.uleb128": { "in": "zint_limbs", "out": "u8_wire" },
+    "dqf.nafrho": { "in": "z2_pair", "out": "nafrho_packet" },
+    "dqf.l02_tape": { "in": "z2_pair", "out": "l02_ops" },
+    "dqf.lattice_cover": { "in": "lattice_query", "out": "lattice_cover_set" },
+    "dqf.vec_expr": { "in": "vec_expr_str", "out": "z2_pair" },
+    "dqf.s20_damper": { "in": "s20_frame", "out": "s20_frame" },
+    "wire.lz62": { "in": "utf8_wire", "out": "utf8_wire" },
+    "wire.lz62_bundle": { "in": "json_tree", "out": "lz62_bundle" },
+    "wire.pack_bare_prose": { "in": "u16_probe", "out": "u16_probe" },
+    "wire.pack_domain_skin": { "in": "u16_probe", "out": "u16_probe" },
+    "wire.pack_kinematic_lexicon": { "in": "u16_probe", "out": "u16_probe" },
+    "wire.pack_style_harvester": { "in": "u16_probe", "out": "u16_probe" },
+    "dqf.kinematic_lexicon": { "in": "lex_descriptor", "out": "u32_lex_word" },
+    "dqf.variation_gravity": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.bare_prose": { "in": "prose_spec", "out": "z2_pair" },
+    "dqf.kinematic_twin": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.domain_skin": { "in": "skin_term_key", "out": "utf8_text" },
+    "wire.radix5_48": { "in": "z2_pair", "out": "utf8_wire" },
+    "wire.fermat_ecc48": { "in": "ecc48_frame_spec", "out": "u8_wire6" },
+    "dqf.q64_canvas": { "in": "angle_u8", "out": "angle_u8" },
+    "dqf.wire_ecc": { "in": "utf8_text", "out": "u8_wire" },
+    "dqf.csv_cartridge": { "in": "csv_table", "out": "utf8_text" },
+    "dqf.problem_solver": { "in": "solver_pins4", "out": "z2_pair" },
+    "dqf.agent_turn": { "in": "agent_turn_frame", "out": "agent_turn_frame" },
+    "wire.agent_0xdb": { "in": "agent_0xdb_spec", "out": "utf8_wire" },
+    "dqf.music_core": { "in": "ratio_pair", "out": "cents_tenths" },
+    "dqf.guitar_arranger": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.gravity_baseline": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.part_generators": { "in": "part_gen_frame", "out": "part_gen_frame" },
+    "dqf.channel_interest": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.interest_scanner": { "in": "song_plan_v3", "out": "interest_report" },
+    "dqf.orbital_band_field": { "in": "band_bar_frame", "out": "band_bar_frame" },
+    "dqf.macro_song_form": { "in": "macro_form_spec", "out": "macro_form_bars" },
+    "dqf.full_band_kit": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.vocal_harmonics": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.acoustic_unplugged": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.chamber_rock_palette": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.harmony_solo": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.lead_vocal": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.guitar_waveguide": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.dsp_filter": { "in": "dsp_svf_frame", "out": "dsp_svf_frame" },
+    "dqf.distortion_cartridge": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.fx_rack": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.cymbal_cartridge": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.music_lattice": { "in": "z2_pair", "out": "l02_orbit" },
+    "dqf.gravity_cartridge": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.genre_cartridge": { "in": "genre29_spec", "out": "genre29_code" },
+    "dqf.chord_progression": { "in": "z2_or_cx1_spec", "out": "chord_prog_or_cx1" },
+    "dqf.song_producer": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.orbital_song": { "in": "song_plan_spec", "out": "song_plan_v3" },
+    "dqf.midi_ji": { "in": "midi_ji_spec", "out": "u8_smf_bytes" },
+    "dqf.riff_album": { "in": "riff_album_obj", "out": "utf8_json" },
+    "dqf.guitar_tab": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.vocal_coach": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.tone_forge": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.fourier_synth": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.voice_foundry": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.rosetta_synth": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.osc_rotor": { "in": "rotor_state_frame", "out": "rotor_state_frame" },
+    "dqf.env_s20": { "in": "env_s20_frame", "out": "env_s20_frame" },
+    "dqf.air_s17": { "in": "air_s17_frame", "out": "air_s17_frame" },
+    "dqf.orbit_couple": { "in": "orbit_couple_state", "out": "orbit_couple_state" },
+    "dqf.galois_dac": { "in": "z2_rail_bus", "out": "pcm_int24_48k" },
+    "dqf.orbital_wave_transducer": { "in": "orbital_wave_state", "out": "orbital_wave_state" },
+    "dqf.sub_transient_air": { "in": "transient_air_cmd", "out": "pcm_rail_int24" },
+    "dqf.sub_periodic_attack": { "in": "periodic_attack_cmd", "out": "z2_rail_bus" },
+    "dqf.sub_periodic_sustain": { "in": "periodic_sustain_cmd", "out": "z2_rail_bus" },
+    "dqf.sub_dual_decay": { "in": "dual_decay_cmd", "out": "z2_rail_bus" },
+    "dqf.base_string": { "in": "base_string_cmd", "out": "clean_string_bus" },
+    "dqf.base_glottis": { "in": "base_glottis_cmd", "out": "glottal_source_bus" },
+    "dqf.base_membrane": { "in": "base_membrane_cmd", "out": "membrane_source_bus" },
+    "dqf.base_plate": { "in": "base_plate_cmd", "out": "plate_source_bus" },
+    "dqf.poly_string_deck": { "in": "poly_string_cmd", "out": "poly_string_bus" },
+    "dqf.vocal_tract_l2": { "in": "vocal_tract_cmd", "out": "vocal_voice_bus" },
+    "dqf.drum_shell_snare_l2": { "in": "drum_shell_cmd", "out": "drum_kit_voice_bus" },
+    "dqf.bronze_cymbal_l2": { "in": "bronze_cymbal_cmd", "out": "cymbal_voice_bus" },
+    "dqf.l12_amp_cabinet": { "in": "l12_amp_cmd", "out": "z2_rail_bus" },
+    "dqf.s26_timber_room": { "in": "s26_room_cmd", "out": "z2_rail_bus" },
+    "dqf.s31_band_turnaround": { "in": "s31_turnaround_cmd", "out": "z2_rail_bus" },
+    "dqf.ref_amp": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.wasm_dsp_int24": { "in": "fir128_spec", "out": "pcm_int24_48k" },
+    "dqf.writers_room": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.style_harvester": { "in": "style_source", "out": "style_rig_v1" },
+    "dqf.prime_wire": { "in": "prime_wire_spec", "out": "u8_wire" },
+    "dqf.feedback_seal": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.ui_math_q64": { "in": "angle_u8", "out": "angle_u8" },
+    "dqf.ui_q64_trig": { "in": "angle_u8", "out": "angle_u8" },
+    "dqf.page_cartridge": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.sieve_kitter": { "in": "xx1_spec", "out": "xx1_code" },
+    "pipe.pair_l02_radix5": { "in": "z2_pair", "out": "utf8_wire" }
+  };
+
+  init {
+    LET bricks = EMPTY_MAP();
+    LET brickOrder = [];
+    LET dataPacks = EMPTY_MAP();
+    LET dataOrder = [];
+    LET nativePacks = EMPTY_MAP();
+    LET packOrder = [];
+    LET apps = EMPTY_MAP();
+    LET appOrder = [];
+    LET installers = [install_siso_bus];
+    LET portGraph = EMPTY_MAP();
+    LET portInstallers = EMPTY_MAP();
+    LET facadeCache = EMPTY_MAP();
+    LET mountedCleanup = null;
+  }
+
+  -- Core Zero-Closure Helpers & Sealed Proxy Traps
+  > gradient cleanZero (params: ["x"], dqfProp: "cleanZero", role: "diverge_view") {
+    = MESH { RETURN x === 0 ? 0 : x; }
+  }
+
+  > gradient defaultPairDatum (params: [], role: "diverge_view") {
+    = MESH { RETURN [0, 0]; }
+  }
+
+  > gradient defaultZeroDatum (params: [], role: "diverge_view") {
+    = MESH { RETURN 0; }
+  }
+
+  > gradient getBricksReadOnlyView (params: [], role: "diverge_view") {
+    = MESH { RETURN SELF_CTX().view; }
+  }
+  > gradient throwSealedBrickSet (params: [], role: "diverge_view") {
+    = MESH { RAISE_TYPE("SISO Sealed Brick Table: mutate bricks strictly via DQF.defineBrick (CLASS-35)."); }
+  }
+  > gradient throwSealedBrickDelete (params: [], role: "diverge_view") {
+    = MESH { RAISE_TYPE("SISO Sealed Brick Table: deleting registered SISO bricks is forbidden (CLASS-35)."); }
+  }
+  > gradient throwSealedBrickDefine (params: [], role: "diverge_view") {
+    = MESH { RAISE_TYPE("SISO Sealed Brick Table: defining raw properties on DQF.bricks is forbidden (CLASS-35)."); }
+  }
+  > gradient throwSealedBrickOverwrite (params: [], role: "diverge_view") {
+    = MESH { RAISE_TYPE("SISO Sealed Brick Table: overwriting DQF.bricks is forbidden (CLASS-35)."); }
+  }
+
+  -- Regex-Free Pure String Validators & Tokenizers
+  > gradient stripNonAlnumUpper (params: ["sIn"], role: "diverge_view") {
+    = MESH {
+      LET s = STR_VAL(sIn || "").trim().toUpperCase();
+      LET out = [];
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF ((cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 90)) {
+          CALL out.push(CHAR_FROM_CODE(cc));
+        }
+      }
+      RETURN out.join("");
+    }
+  }
+
+  > gradient isUpperHex8 (params: ["s"], role: "diverge_view") {
+    = MESH {
+      IF (s.length != 8) { RETURN false; }
+      FOR i IN 0 ..< 8 {
+        LET cc = s.charCodeAt(i);
+        LET ok = (cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 70);
+        IF (!ok) { RETURN false; }
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient isDigitsOnlyStr (params: ["sIn"], role: "diverge_view") {
+    = MESH {
+      LET s = STR_VAL(sIn || "");
+      IF (s.length == 0) { RETURN false; }
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF (cc < 48 || cc > 57) { RETURN false; }
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient strip0xPrefix (params: ["sIn"], role: "diverge_view") {
+    = MESH {
+      LET s = STR_VAL(sIn || "");
+      IF (s.length >= 2 && s.charCodeAt(0) == 48 && (s.charCodeAt(1) == 120 || s.charCodeAt(1) == 88)) {
+        RETURN s.slice(2);
+      }
+      RETURN s;
+    }
+  }
+
+  > gradient isValidKeyedCallerFormat (params: ["c"], role: "diverge_view") {
+    = MESH {
+      LET dot = c.indexOf(".");
+      IF (dot <= 0 || dot >= c.length - 1) { RETURN false; }
+      LET ns = c.slice(0, dot);
+      IF (ALLOWED_CALLER_NS.indexOf(ns) < 0) { RETURN false; }
+      FOR i IN dot + 1 ..< c.length {
+        LET cc = c.charCodeAt(i);
+        LET ok = (cc >= 65 && cc <= 90) || (cc >= 97 && cc <= 122) || (cc >= 48 && cc <= 57) || cc == 95 || cc == 46 || cc == 45;
+        IF (!ok) { RETURN false; }
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient pushRosettaWordTok (params: ["tokRaw", "seen", "out", "requireKnown"], role: "diverge_view") {
+    = MESH {
+      LET t = STR_VAL(tokRaw || "").trim().toUpperCase();
+      IF (!t || seen[t]) { RETURN; }
+      IF (requireKnown && !VALID_ROSETTA_IDS[t]) { RETURN; }
+      SET seen[t] = 1;
+      CALL out.push(t);
+    }
+  }
+
+  > gradient scanWordTokensInto (params: ["textIn", "seen", "out", "requireKnown"], role: "diverge_view") {
+    = MESH {
+      LET s = STR_VAL(textIn || "");
+      LET cur = [];
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        LET isW = (cc >= 65 && cc <= 90) || (cc >= 97 && cc <= 122) || (cc >= 48 && cc <= 57) || cc == 95;
+        IF (isW) {
+          CALL cur.push(CHAR_FROM_CODE(cc));
+        } ELIF (cur.length > 0) {
+          CALL pushRosettaWordTok(cur.join(""), seen, out, requireKnown);
+          SET cur = [];
+        }
+      }
+      IF (cur.length > 0) {
+        CALL pushRosettaWordTok(cur.join(""), seen, out, requireKnown);
+      }
+    }
+  }
+
+  > gradient unpackDocIfSealed (params: ["rawDoc"], role: "diverge_view") {
+    = MESH {
+      IF (!rawDoc || TYPEOF(rawDoc) != "object") { RETURN EMPTY_MAP(); }
+      IF (rawDoc._dqfBundle == "LZ62v1" || ((rawDoc.v == 1 || rawDoc.v == 2) && rawDoc.t !== undefined)) {
+        LET bPort = bricks["wire.lz62_bundle"];
+        IF (bPort && bPort.ops && TYPEOF(bPort.ops.unpack) == "function") {
+          RETURN bPort.ops.unpack(rawDoc).value || EMPTY_MAP();
+        }
+      }
+      RETURN rawDoc;
+    }
+  }
+
+  > gradient extractRosettaRefs (params: ["d", "optEntityId"], role: "diverge_view") {
+    = MESH {
+      LET out = [];
+      LET seen = EMPTY_MAP();
+      IF (IS_ARRAY(d.rosettaRef)) {
+        FOR i IN 0 ..< d.rosettaRef.length {
+          CALL pushRosettaWordTok(d.rosettaRef[i], seen, out, false);
+        }
+      } ELIF (TYPEOF(d.rosettaRef) == "string" && d.rosettaRef) {
+        CALL scanWordTokensInto(d.rosettaRef, seen, out, false);
+      }
+      IF (TYPEOF(d.specRef) == "string" && d.specRef) {
+        CALL scanWordTokensInto(d.specRef, seen, out, true);
+      }
+      IF (out.length == 0) {
+        LET defaults = optEntityId ? ROSETTA_ENTITY_REFS[optEntityId] : null;
+        IF (IS_ARRAY(defaults)) {
+          FOR k IN 0 ..< defaults.length {
+            CALL pushRosettaWordTok(defaults[k], seen, out, false);
+          }
+        }
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient normalizePins (params: ["rawPins", "optEntityId"], role: "diverge_view") {
+    = MESH {
+      LET defP = (optEntityId && BRICK_CANONICAL_PINS[optEntityId]) ? BRICK_CANONICAL_PINS[optEntityId] : null;
+      LET inTok = (rawPins && TYPEOF(rawPins.in) == "string" && rawPins.in.trim())
+        ? rawPins.in.trim()
+        : (defP ? defP.in : "");
+      LET outTok = (rawPins && TYPEOF(rawPins.out) == "string" && rawPins.out.trim())
+        ? rawPins.out.trim()
+        : (defP ? defP.out : "");
+      IF (!inTok && !outTok) { RETURN null; }
+      RETURN kernFreezeShallow({ "in": inTok, "out": outTok });
+    }
+  }
+
+  -- Keyed Seam, Frame Contract & Orbital Port Firewalls (CLASS-35 / CLASS-37 / CLASS-39)
+  > gradient assertKeyedSeam (params: ["upStage", "downStage", "seamLabel"], dqfProp: "assertKeyedSeam", role: "diverge_view") {
+    = MESH {
+      LET upP = upStage && upStage.pins;
+      LET dnP = downStage && downStage.pins;
+      IF (!upP || !dnP || !upP.out || !dnP.in) { RETURN true; }
+      IF (upP.out != dnP.in) {
+        RAISE_ERR(
+          "SISO Keyway Mismatch at " + STR_VAL(seamLabel || "seam") + ": '" +
+          STR_VAL(upStage.id || "upstream") + "' emits [" + upP.out + "] into '" +
+          STR_VAL(downStage.id || "downstream") + "' expecting [" + dnP.in + "] (CLASS-35)."
+        );
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient assertFrameContract (params: ["brickId", "frameObj", "expectedTag", "allowedKeys"], dqfProp: "assertFrameContract", role: "diverge_view") {
+    = MESH {
+      LET bId = STR_VAL(brickId || "dqf.brick");
+      LET expTag = STR_VAL(expectedTag || "SISO_FRAME");
+      IF (!frameObj || TYPEOF(frameObj) != "object" || IS_ARRAY(frameObj)) {
+        RAISE_TYPE("SISO Frame Ingress Fault at '" + bId + "': expected [" + expTag + "] object frame (CLASS-35).");
+      }
+      IF (frameObj.frameTag !== undefined && frameObj.frameTag != expTag) {
+        RAISE_TYPE(
+          "SISO Frame Tag Mismatch at '" + bId + "': expected [" + expTag + "], got [" + STR_VAL(frameObj.frameTag) + "] (CLASS-35)."
+        );
+      }
+      IF (IS_ARRAY(allowedKeys)) {
+        LET fKeys = MAP_KEYS(frameObj);
+        FOR i IN 0 ..< fKeys.length {
+          LET k = fKeys[i];
+          IF (k == "frameTag") { CONTINUE; }
+          IF (allowedKeys.indexOf(k) < 0) {
+            RAISE_TYPE(
+              "SISO Ingress Firewall at '" + bId + "': rejected foreign key '" + k + "' outside [" + expTag + "] schema (CLASS-35)."
+            );
+          }
+        }
+      }
+      RETURN frameObj;
+    }
+  }
+
+  > gradient assertOrbitalPort (params: ["brickId", "frameObj", "expectedTag", "fieldSpecs"], dqfProp: "assertOrbitalPort", role: "diverge_view") {
+    = MESH {
+      LET bId = STR_VAL(brickId || "dqf.brick");
+      LET allowedKeys = (fieldSpecs && TYPEOF(fieldSpecs) == "object") ? MAP_KEYS(fieldSpecs) : null;
+      CALL assertFrameContract(bId, frameObj, expectedTag, allowedKeys);
+      IF (!fieldSpecs || TYPEOF(fieldSpecs) != "object") { RETURN frameObj; }
+      FOR i IN 0 ..< allowedKeys.length {
+        LET key = allowedKeys[i];
+        LET spec = fieldSpecs[key];
+        IF (!spec || TYPEOF(spec) != "object") { CONTINUE; }
+        LET val = frameObj[key];
+        IF (val === undefined) {
+          IF (spec.required) {
+            RAISE_RANGE("SISO Orbital Port Gate at '" + bId + "': missing required field '" + key + "' (CLASS-39).");
+          }
+          CONTINUE;
+        }
+        LET kind = spec.kind || "int";
+        IF (kind == "int") {
+          IF (!IS_SAFE_INT(val)) {
+            RAISE_RANGE(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "' must be a safe non-(-0) integer, got " +
+              (IS_NEG_ZERO(val) ? "-0" : STR_VAL(val)) + " (CLASS-39)."
+            );
+          }
+          IF (spec.min !== undefined && val < spec.min) {
+            RAISE_RANGE(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "'=" + STR_VAL(val) +
+              " below domain [" + STR_VAL(spec.min) + ".." + (spec.max === undefined ? "inf" : STR_VAL(spec.max)) + "] (CLASS-39)."
+            );
+          }
+          IF (spec.max !== undefined && val > spec.max) {
+            RAISE_RANGE(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "'=" + STR_VAL(val) +
+              " above domain [" + (spec.min === undefined ? "-inf" : STR_VAL(spec.min)) + ".." + STR_VAL(spec.max) + "] (CLASS-39)."
+            );
+          }
+          IF (IS_ARRAY(spec.values) && spec.values.indexOf(val) < 0) {
+            RAISE_RANGE(
+              "SISO Orbital Port Gate at '" + bId + "': field '" + key + "'=" + STR_VAL(val) +
+              " outside allowed set [" + spec.values.join(",") + "] (CLASS-39)."
+            );
+          }
+        } ELIF (kind == "unity4") {
+          LET isVec4 = (IS_ARRAY(val) || kernIsTypedIntView(val)) && val.length == 4;
+          IF (!isVec4) {
+            RAISE_RANGE("SISO Orbital Port Gate at '" + bId + "': field '" + key + "' must be a 4-tap L01 unity tuple (CLASS-39).");
+          }
+          LET sum4 = 0;
+          FOR u IN 0 ..< 4 {
+            LET tap = val[u];
+            IF (!IS_SAFE_INT(tap) || tap < 0 || tap > 10000) {
+              RAISE_RANGE("SISO Orbital Port Gate at '" + bId + "': unity tap " + STR_VAL(u) + " in '" + key + "' invalid (" + STR_VAL(tap) + ") (CLASS-39).");
+            }
+            SET sum4 = sum4 + tap;
+          }
+          IF (sum4 != 10000) {
+            RAISE_RANGE("SISO Orbital Port Gate at '" + bId + "': '" + key + "' sum=" + STR_VAL(sum4) + " !== 10000 bps [KERNEL] unity (CLASS-39).");
+          }
+        } ELIF (kind == "intVec") {
+          IF (kernIsTypedIntView(val)) {
+            IF (spec.minLen !== undefined && val.length < spec.minLen) {
+              RAISE_RANGE("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length < " + STR_VAL(spec.minLen) + " (CLASS-39).");
+            }
+            IF (spec.maxLen !== undefined && val.length > spec.maxLen) {
+              RAISE_RANGE("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length > " + STR_VAL(spec.maxLen) + " (CLASS-39).");
+            }
+            IF (spec.strideMod && (val.length % spec.strideMod) != 0) {
+              RAISE_RANGE("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length must be multiple of " + STR_VAL(spec.strideMod) + " (CLASS-39).");
+            }
+            IF (spec.elemMin !== undefined || spec.elemMax !== undefined) {
+              FOR ti IN 0 ..< val.length {
+                LET tv = val[ti];
+                IF ((spec.elemMin !== undefined && tv < spec.elemMin) || (spec.elemMax !== undefined && tv > spec.elemMax)) {
+                  RAISE_RANGE("SISO Orbital Port Gate at '" + bId + "': '" + key + "[" + STR_VAL(ti) + "]'=" + STR_VAL(tv) + " out of domain (CLASS-39).");
+                }
+              }
+            }
+          } ELIF (IS_ARRAY(val)) {
+            IF (spec.minLen !== undefined && val.length < spec.minLen) {
+              RAISE_RANGE("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length < " + STR_VAL(spec.minLen) + " (CLASS-39).");
+            }
+            IF (spec.maxLen !== undefined && val.length > spec.maxLen) {
+              RAISE_RANGE("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length > " + STR_VAL(spec.maxLen) + " (CLASS-39).");
+            }
+            IF (spec.strideMod && (val.length % spec.strideMod) != 0) {
+              RAISE_RANGE("SISO Orbital Port Gate at '" + bId + "': '" + key + "' length must be multiple of " + STR_VAL(spec.strideMod) + " (CLASS-39).");
+            }
+            FOR ai IN 0 ..< val.length {
+              LET av = val[ai];
+              IF (!IS_SAFE_INT(av)) {
+                RAISE_RANGE("SISO Orbital Port Gate at '" + bId + "': '" + key + "[" + STR_VAL(ai) + "]' must be a safe non-(-0) integer (CLASS-39).");
+              }
+              IF ((spec.elemMin !== undefined && av < spec.elemMin) || (spec.elemMax !== undefined && av > spec.elemMax)) {
+                RAISE_RANGE("SISO Orbital Port Gate at '" + bId + "': '" + key + "[" + STR_VAL(ai) + "]'=" + STR_VAL(av) + " out of domain (CLASS-39).");
+              }
+            }
+          } ELSE {
+            RAISE_RANGE("SISO Orbital Port Gate at '" + bId + "': field '" + key + "' must be an integer vector (Int32Array/Array) (CLASS-39).");
+          }
+        } ELIF (kind == "frame") {
+          IF (!val || TYPEOF(val) != "object" || IS_ARRAY(val)) {
+            RAISE_RANGE("SISO Orbital Port Gate at '" + bId + "': field '" + key + "' must be a frame object (CLASS-39).");
+          }
+        }
+      }
+      RETURN frameObj;
+    }
+  }
+
+  > gradient assertValidCallerId (params: ["callerId"], dqfProp: "assertValidCallerId", role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(callerId) != "string") {
+        RAISE_ERR("SISO Keyed Caller Fault: bindPort requires an explicit namespaced callerId string (CLASS-35).");
+      }
+      LET c = callerId.trim();
+      IF (!c || c == "dqf.anonymous") {
+        RAISE_ERR("SISO Keyed Caller Fault: anonymous callerId '" + callerId + "' is forbidden (CLASS-35).");
+      }
+      IF (bricks[c] || apps[c] || portGraph[c] || isValidKeyedCallerFormat(c)) {
+        RETURN c;
+      }
+      RAISE_ERR("SISO Keyed Caller Fault: unauthenticated non-namespaced callerId '" + c + "' rejected (CLASS-35).");
+    }
+  }
+
+  -- Gate 3W doc.wiring & doc Normalization
+  > gradient normalizeWiringSpec (params: ["rawW"], role: "diverge_view") {
+    = MESH {
+      IF (!rawW || TYPEOF(rawW) != "object") { RETURN null; }
+      LET buses = [];
+      IF (IS_ARRAY(rawW.buses)) {
+        FOR b IN 0 ..< rawW.buses.length {
+          LET rb = rawW.buses[b];
+          IF (!rb || TYPEOF(rb) != "object") { CONTINUE; }
+          LET bPorts = [];
+          IF (IS_ARRAY(rb.ports)) {
+            FOR bp IN 0 ..< rb.ports.length {
+              IF (rb.ports[bp]) { CALL bPorts.push(STR_VAL(rb.ports[bp])); }
+            }
+          }
+          CALL buses.push(kernFreezeShallow({
+            ch: TYPEOF(rb.ch) == "number" ? cleanZero(TRUNC_INT(rb.ch)) : (b + 1),
+            bit: TYPEOF(rb.bit) == "number" ? cleanZero(TRUNC_INT(rb.bit)) : SHL_I32(1, MIN_INT(30, b)),
+            id: STR_VAL(rb.id || ("ch" + STR_VAL(b + 1))),
+            label: STR_VAL(rb.label || rb.id || ("Ch " + STR_VAL(b + 1))),
+            ports: kernFreezeShallow(bPorts),
+            role: STR_VAL(rb.role || "")
+          }));
+        }
+      }
+      LET chains = [];
+      IF (IS_ARRAY(rawW.chains)) {
+        FOR c IN 0 ..< rawW.chains.length {
+          LET rc = rawW.chains[c];
+          IF (!rc || TYPEOF(rc) != "object") { CONTINUE; }
+          LET fRoles = [];
+          IF (IS_ARRAY(rc.forbidRoles)) {
+            FOR fr IN 0 ..< rc.forbidRoles.length {
+              IF (rc.forbidRoles[fr]) { CALL fRoles.push(STR_VAL(rc.forbidRoles[fr])); }
+            }
+          }
+          LET stages = [];
+          IF (IS_ARRAY(rc.stages)) {
+            FOR s IN 0 ..< rc.stages.length {
+              LET rs = rc.stages[s];
+              IF (!rs || TYPEOF(rs) != "object") { CONTINUE; }
+              LET sRole = STR_VAL(rs.role || "transform");
+              LET oRoles = [];
+              IF (IS_ARRAY(rs.ownsRoles)) {
+                FOR orIdx IN 0 ..< rs.ownsRoles.length {
+                  IF (rs.ownsRoles[orIdx]) { CALL oRoles.push(STR_VAL(rs.ownsRoles[orIdx])); }
+                }
+              }
+              CALL stages.push(kernFreezeShallow({
+                id: STR_VAL(rs.id || ("s" + STR_VAL(s + 1))),
+                role: sRole,
+                ownsRoles: kernFreezeShallow(oRoles),
+                port: STR_VAL(rs.port || ""),
+                optionalPort: rs.optionalPort ? 1 : 0,
+                exclusive: (rs.exclusive || EXCLUSIVE_WIRING_ROLES[sRole]) ? 1 : 0,
+                attenuated: rs.attenuated ? 1 : 0,
+                inPin: TYPEOF(rs.inPin) == "string" ? rs.inPin.trim() : "",
+                outPin: TYPEOF(rs.outPin) == "string" ? rs.outPin.trim() : "",
+                notes: STR_VAL(rs.notes || "")
+              }));
+            }
+          }
+          CALL chains.push(kernFreezeShallow({
+            id: STR_VAL(rc.id || ("chain_" + STR_VAL(c + 1))),
+            label: STR_VAL(rc.label || rc.id || ("Chain " + STR_VAL(c + 1))),
+            domain: STR_VAL(rc.domain || "int32"),
+            forbidRoles: kernFreezeShallow(fRoles),
+            stages: kernFreezeShallow(stages)
+          }));
+        }
+      }
+      LET owners = [];
+      IF (IS_ARRAY(rawW.stateOwners)) {
+        FOR o IN 0 ..< rawW.stateOwners.length {
+          LET ro = rawW.stateOwners[o];
+          IF (!ro || TYPEOF(ro) != "object") { CONTINUE; }
+          CALL owners.push(kernFreezeShallow({
+            key: STR_VAL(ro.key || ""),
+            owner: STR_VAL(ro.owner || ""),
+            port: STR_VAL(ro.port || ""),
+            optionalPort: ro.optionalPort ? 1 : 0,
+            syncSeam: STR_VAL(ro.syncSeam || "")
+          }));
+        }
+      }
+      LET patchPorts = [];
+      IF (IS_ARRAY(rawW.patchPorts)) {
+        FOR p IN 0 ..< rawW.patchPorts.length {
+          LET rp = rawW.patchPorts[p];
+          IF (!rp || TYPEOF(rp) != "object") { CONTINUE; }
+          CALL patchPorts.push(kernFreezeShallow({
+            prefix: STR_VAL(rp.prefix || ""),
+            port: STR_VAL(rp.port || ""),
+            optionalPort: rp.optionalPort ? 1 : 0,
+            urlHash: rp.urlHash === 0 ? 0 : 1,
+            resetDatum: rp.resetDatum === 0 ? 0 : 1
+          }));
+        }
+      }
+      RETURN kernFreezeShallow({
+        buses: kernFreezeShallow(buses),
+        chains: kernFreezeShallow(chains),
+        stateOwners: kernFreezeShallow(owners),
+        patchPorts: kernFreezeShallow(patchPorts)
+      });
+    }
+  }
+
+  > gradient normalizeDoc (params: ["rawDoc", "optEntityId"], role: "diverge_view") {
+    = MESH {
+      LET d = unpackDocIfSealed(rawDoc);
+      LET gArr = [];
+      IF (IS_ARRAY(d.guards)) {
+        FOR i IN 0 ..< d.guards.length {
+          IF (d.guards[i]) { CALL gArr.push(STR_VAL(d.guards[i])); }
+        }
+      }
+      LET rArr = extractRosettaRefs(d, optEntityId);
+      LET rawSpecRef = TYPEOF(d.specRef) == "string" ? d.specRef : "";
+      LET finalSpecRef = rawSpecRef;
+      IF (rArr.length > 0) {
+        LET rosTag = "Rosetta:" + rArr.join(",");
+        IF (!rawSpecRef) { SET finalSpecRef = rosTag; }
+        ELIF (rawSpecRef.indexOf("Rosetta:") == -1) { SET finalSpecRef = rawSpecRef + " | " + rosTag; }
+      }
+      RETURN kernFreezeShallow({
+        title: TYPEOF(d.title) == "string" ? d.title : "",
+        short: TYPEOF(d.short) == "string" ? d.short : "",
+        summary: TYPEOF(d.summary) == "string" ? d.summary : "",
+        "in": TYPEOF(d.in) == "string" ? d.in : "",
+        "out": TYPEOF(d.out) == "string" ? d.out : "",
+        l1: TYPEOF(d.l1) == "string" ? d.l1 : "",
+        l2: TYPEOF(d.l2) == "string" ? d.l2 : "",
+        eq: TYPEOF(d.eq) == "string" ? d.eq : "",
+        l3: (TYPEOF(d.l3) == "string" || IS_ARRAY(d.l3)) ? d.l3 : "",
+        patch: (d.patch && TYPEOF(d.patch) == "object") ? d.patch : null,
+        wiring: (d.wiring && TYPEOF(d.wiring) == "object") ? normalizeWiringSpec(d.wiring) : null,
+        skinHints: (d.skinHints && TYPEOF(d.skinHints) == "object") ? d.skinHints : null,
+        specRef: finalSpecRef,
+        rosettaRef: kernFreezeShallow(rArr),
+        guards: kernFreezeShallow(gArr)
+      });
+    }
+  }
+
+  > gradient deepEq (params: ["a", "b"], dqfProp: "deepEq", role: "diverge_view") {
+    = MESH {
+      IF (a === b) { RETURN true; }
+      IF (!a || !b) { RETURN false; }
+      IF (TYPEOF(a.eq) == "function") { RETURN BOOL_VAL(a.eq(b)); }
+      IF (IS_ARRAY(a) && IS_ARRAY(b)) {
+        IF (a.length != b.length) { RETURN false; }
+        FOR i IN 0 ..< a.length {
+          IF (!deepEq(a[i], b[i])) { RETURN false; }
+        }
+        RETURN true;
+      }
+      IF (kernIsArrayBufferView(a) && kernIsArrayBufferView(b)) {
+        IF (a.length != b.length) { RETURN false; }
+        FOR j IN 0 ..< a.length {
+          IF (a[j] != b[j]) { RETURN false; }
+        }
+        RETURN true;
+      }
+      RETURN JSON_ENCODE(a) == JSON_ENCODE(b);
+    }
+  }
+
+  -- Brick Assertions, Frozen Facades & XX1 Patch Port Firewalls
+  > gradient assertSisoBrick (params: ["brick"], dqfProp: "assertSisoBrick", role: "diverge_view") {
+    = MESH {
+      IF (!brick || TYPEOF(brick.id) != "string" || !brick.id) {
+        RAISE_ERR("SISO brick missing string 'id'.");
+      }
+      LET isCodec = TYPEOF(brick.encode) == "function" && TYPEOF(brick.decode) == "function";
+      LET isStepper = TYPEOF(brick.stepFwd) == "function" && TYPEOF(brick.stepRev) == "function";
+      IF (!isCodec && !isStepper) {
+        RAISE_ERR("SISO brick '" + brick.id + "' must expose (encode & decode) or (stepFwd & stepRev).");
+      }
+      IF (TYPEOF(brick.verify) != "function") {
+        RAISE_ERR("SISO brick '" + brick.id + "' must expose deterministic verify().");
+      }
+      IF (TYPEOF(brick.datum) != "function") {
+        SET brick.datum = defaultPairDatum;
+      }
+      RETURN brick;
+    }
+  }
+
+  > gradient makeFrozenPortFacade (params: ["brick"], role: "diverge_view") {
+    = MESH {
+      IF (facadeCache[brick.id]) { RETURN facadeCache[brick.id]; }
+      LET isCodec = TYPEOF(brick.encode) == "function" && TYPEOF(brick.decode) == "function";
+      LET isStepper = TYPEOF(brick.stepFwd) == "function" && TYPEOF(brick.stepRev) == "function";
+      LET rawOps = (brick.ops && TYPEOF(brick.ops) == "object") ? brick.ops : EMPTY_MAP();
+      LET opsCopy = EMPTY_MAP();
+      LET opKeys = MAP_KEYS(rawOps);
+      FOR i IN 0 ..< opKeys.length {
+        SET opsCopy[opKeys[i]] = rawOps[opKeys[i]];
+      }
+      LET resolvedPins = normalizePins(brick.pins, brick.id);
+      IF (resolvedPins && !brick.pins) { SET brick.pins = resolvedPins; }
+      LET facade = kernFreezeShallow({
+        id: brick.id,
+        kind: (isCodec && isStepper) ? "duplex" : (isCodec ? "codec" : "stepper"),
+        pins: resolvedPins,
+        datum: TYPEOF(brick.datum) == "function" ? brick.datum : defaultPairDatum,
+        encode: isCodec ? brick.encode : null,
+        decode: isCodec ? brick.decode : null,
+        stepFwd: isStepper ? brick.stepFwd : null,
+        stepRev: isStepper ? brick.stepRev : null,
+        ops: kernFreezeShallow(opsCopy),
+        doc: normalizeDoc(brick.doc, brick.id),
+        uiSpec: (brick.uiSpec && TYPEOF(brick.uiSpec) == "object") ? brick.uiSpec : null,
+        verify: brick.verify
+      });
+      SET facadeCache[brick.id] = facade;
+      RETURN facade;
+    }
+  }
+
+  > gradient recordBrickMeta (params: ["brick", "optInstallerFn", "isExplicit"], role: "diverge_view") {
+    = MESH {
+      CALL DEL_KEY(facadeCache, brick.id);
+      IF (TYPEOF(optInstallerFn) == "function") {
+        SET portInstallers[brick.id] = optInstallerFn;
+      }
+      IF (!portGraph[brick.id] || isExplicit || IS_ARRAY(brick.requires) || IS_ARRAY(brick.optional)) {
+        SET portGraph[brick.id] = {
+          hard: IS_ARRAY(brick.requires) ? brick.requires.slice() : [],
+          opt: IS_ARRAY(brick.optional) ? brick.optional.slice() : [],
+          explicit: BOOL_VAL(isExplicit || IS_ARRAY(brick.requires) || IS_ARRAY(brick.optional))
+        };
+      }
+    }
+  }
+
+  > gradient fwCallOrig4 (params: ["origFn", "recv", "a0", "a1", "a2", "a3"], role: "diverge_view") {
+    = MESH {
+      IF (a3 !== undefined) { RETURN APPLY_FN(origFn, recv, [a0, a1, a2, a3]); }
+      IF (a2 !== undefined) { RETURN APPLY_FN(origFn, recv, [a0, a1, a2]); }
+      IF (a1 !== undefined) { RETURN APPLY_FN(origFn, recv, [a0, a1]); }
+      IF (a0 !== undefined) { RETURN APPLY_FN(origFn, recv, [a0]); }
+      RETURN APPLY_FN(origFn, recv, []);
+    }
+  }
+  > gradient fwWrappedEncode (params: ["arg0", "a1", "a2", "a3"], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      IF (TYPEOF(arg0) == "number") {
+        IF (!IS_SAFE_INT(arg0) || arg0 < c.pBase || arg0 > c.pMax) {
+          RAISE_RANGE(
+            c.brick.id + ".encode (" + c.pPrefix + "): integer code " + (IS_NEG_ZERO(arg0) ? "-0" : STR_VAL(arg0)) +
+            " outside keyway [" + STR_VAL(c.pBase) + ".." + STR_VAL(c.pMax) + "] or non-integer (CLASS-35/39)."
+          );
+        }
+      }
+      RETURN fwCallOrig4(c.origFn, c.brick, arg0, a1, a2, a3);
+    }
+  }
+  > gradient fwWrappedDecode (params: ["arg0", "a1", "a2", "a3"], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      IF (TYPEOF(arg0) == "number") {
+        IF (!IS_SAFE_INT(arg0) || arg0 < c.pBase || arg0 > c.pMax) {
+          RAISE_RANGE(
+            c.brick.id + ".decode (" + c.pPrefix + "): integer code " + (IS_NEG_ZERO(arg0) ? "-0" : STR_VAL(arg0)) +
+            " outside keyway [" + STR_VAL(c.pBase) + ".." + STR_VAL(c.pMax) + "] or non-integer (CLASS-35/39)."
+          );
+        }
+      } ELIF (TYPEOF(arg0) == "string") {
+        LET cleanD = stripNonAlnumUpper(arg0);
+        IF (cleanD.length > 8 && cleanD.slice(0, c.pPrefix.length) != c.pPrefix) {
+          RAISE_RANGE(c.brick.id + ".decode (" + c.pPrefix + "): foreign patch prefix in '" + arg0 + "' (CLASS-35).");
+        }
+      }
+      RETURN fwCallOrig4(c.origFn, c.brick, arg0, a1, a2, a3);
+    }
+  }
+  > gradient fwWrappedHeal (params: ["hexArg", "a1", "a2", "a3"], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      IF (TYPEOF(hexArg) == "string") {
+        LET cleanH = stripNonAlnumUpper(hexArg);
+        IF (cleanH.length > 8 && cleanH.slice(0, c.pPrefix.length) != c.pPrefix) {
+          RAISE_RANGE(c.brick.id + "." + c.fnName + ": expected prefix " + c.pPrefix + ", got '" + hexArg + "' (CLASS-35).");
+        }
+      }
+      RETURN fwCallOrig4(c.origFn, c.brick.ops, hexArg, a1, a2, a3);
+    }
+  }
+
+  > gradient applyPatchPortFirewall (params: ["brick"], role: "diverge_view") {
+    = MESH {
+      IF (!brick || brick._xx1FirewallApplied) { RETURN; }
+      LET normD = brick.doc ? normalizeDoc(brick.doc, brick.id) : null;
+      LET pSpec = normD && normD.patch;
+      IF (!pSpec || TYPEOF(pSpec.prefix) != "string" || !pSpec.prefix) { RETURN; }
+      IF (!IS_SAFE_INT(pSpec.base) || !IS_SAFE_INT(pSpec.span) || pSpec.span <= 0) { RETURN; }
+      LET pPrefix = pSpec.prefix.trim().toUpperCase();
+      LET pBase = pSpec.base;
+      LET pMax = pBase + pSpec.span - 1;
+      IF (TYPEOF(brick.encode) == "function") {
+        SET brick.encode = fwWrappedEncode.bind({ brick: brick, origFn: brick.encode, pPrefix: pPrefix, pBase: pBase, pMax: pMax });
+      }
+      IF (TYPEOF(brick.decode) == "function") {
+        SET brick.decode = fwWrappedDecode.bind({ brick: brick, origFn: brick.decode, pPrefix: pPrefix, pBase: pBase, pMax: pMax });
+      }
+      IF (brick.ops && TYPEOF(brick.ops) == "object") {
+        LET healKeys = ["unpackAndHealPatchHex", "unpackAndHealStyleHex", "healVx1Hex"];
+        FOR hi IN 0 ..< healKeys.length {
+          LET hk = healKeys[hi];
+          IF (TYPEOF(brick.ops[hk]) == "function") {
+            SET brick.ops[hk] = fwWrappedHeal.bind({ brick: brick, origFn: brick.ops[hk], pPrefix: pPrefix, fnName: hk });
+          }
+        }
+      }
+      SET brick._xx1FirewallApplied = true;
+    }
+  }
+
+  > gradient registerBrick (params: ["brick", "optInstallerFn", "optRequires"], dqfProp: "registerBrick", role: "diverge_view") {
+    = MESH {
+      IF (IS_ARRAY(optRequires) && !IS_ARRAY(brick.requires)) {
+        SET brick.requires = optRequires.slice();
+      }
+      CALL assertSisoBrick(brick);
+      CALL applyPatchPortFirewall(brick);
+      LET bPins = normalizePins(brick.pins, brick.id);
+      IF (bPins) { SET brick.pins = bPins; }
+      IF (!bricks[brick.id]) { CALL brickOrder.push(brick.id); }
+      SET bricks[brick.id] = brick;
+      CALL recordBrickMeta(brick, optInstallerFn, false);
+      IF (TYPEOF(optInstallerFn) == "function" && installers.indexOf(optInstallerFn) < 0) {
+        CALL installers.push(optInstallerFn);
+      }
+      RETURN brick;
+    }
+  }
+
+  > gradient bindPort (params: ["callerId", "targetId", "isOptional"], dqfProp: "bindPort", role: "diverge_view") {
+    = MESH {
+      LET caller = assertValidCallerId(callerId);
+      IF (!portGraph[caller]) {
+        SET portGraph[caller] = { hard: [], opt: [], explicit: true };
+      }
+      LET list = isOptional ? portGraph[caller].opt : portGraph[caller].hard;
+      IF (list.indexOf(targetId) < 0) { CALL list.push(targetId); }
+      LET target = bricks[targetId];
+      IF (!target) {
+        IF (isOptional) { RETURN null; }
+        RAISE_ERR("SISO Interface Fault: '" + caller + "' missing required port '" + targetId + "'.");
+      }
+      RETURN makeFrozenPortFacade(target);
+    }
+  }
+
+  > gradient portDirect (params: ["targetId"], dqfProp: "port", role: "diverge_view") {
+    = MESH { RETURN bindPort("dqf.bus", targetId, false); }
+  }
+
+  > gradient resolveDefinedBrickOptional (params: ["optId"], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      IF (c.optList.indexOf(optId) < 0) {
+        RAISE_ERR("SISO Interface Fault: '" + c.brickId + "' did not declare optional port '" + optId + "'.");
+      }
+      IF (c.cachedEpoch != brickOrder.length) {
+        SET c.optCache = EMPTY_MAP();
+        SET c.cachedEpoch = brickOrder.length;
+      }
+      IF (c.optCache[optId] !== undefined) { RETURN c.optCache[optId]; }
+      LET resolved = bricks[optId] ? makeFrozenPortFacade(bricks[optId]) : null;
+      SET c.optCache[optId] = resolved;
+      RETURN resolved;
+    }
+  }
+
+  > gradient defineBrick (params: ["spec", "optInstallerFn"], dqfProp: "defineBrick", role: "diverge_view") {
+    = MESH {
+      IF (!spec || TYPEOF(spec.id) != "string" || !spec.id) {
+        RAISE_ERR("DQF.defineBrick requires a non-empty string 'id'.");
+      }
+      LET hardList = IS_ARRAY(spec.requires) ? spec.requires.slice() : [];
+      LET optList = IS_ARRAY(spec.optional) ? spec.optional.slice() : [];
+      SET portGraph[spec.id] = { hard: hardList.slice(), opt: optList.slice(), explicit: true };
+      LET ports = EMPTY_MAP();
+      FOR i IN 0 ..< hardList.length {
+        SET ports[hardList[i]] = bindPort(spec.id, hardList[i], false);
+      }
+      SET ports.optional = resolveDefinedBrickOptional.bind({
+        brickId: spec.id,
+        optList: optList,
+        cachedEpoch: -1,
+        optCache: EMPTY_MAP()
+      });
+      LET built = TYPEOF(spec.create) == "function" ? spec.create(ports) : spec;
+      SET built.id = spec.id;
+      SET built.requires = hardList;
+      SET built.optional = optList;
+      IF (spec.doc && !built.doc) { SET built.doc = spec.doc; }
+      IF (spec.uiSpec && !built.uiSpec) { SET built.uiSpec = spec.uiSpec; }
+      IF (spec.pins && !built.pins) { SET built.pins = spec.pins; }
+      LET normBuiltPins = normalizePins(built.pins, spec.id);
+      IF (normBuiltPins) { SET built.pins = normBuiltPins; }
+      IF (TYPEOF(spec.datum) == "function" && TYPEOF(built.datum) != "function") {
+        SET built.datum = spec.datum;
+      }
+      CALL recordBrickMeta(built, optInstallerFn, true);
+      LET registered = registerBrick(built, optInstallerFn, undefined);
+      IF (TYPEOF(spec.legacyAlias) == "string" && spec.legacyAlias) {
+        LET aliasTarget = (TYPEOF(spec.legacyTarget) == "object" && spec.legacyTarget !== null)
+          ? spec.legacyTarget
+          : registered;
+        CALL kernSetDqfProp(spec.legacyAlias, aliasTarget);
+      }
+      RETURN registered;
+    }
+  }
+
+  > gradient setLegacyAlias (params: ["aliasName", "valueObj"], dqfProp: "setLegacyAlias", role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(aliasName) == "string" && aliasName) {
+        CALL kernSetDqfProp(aliasName, valueObj);
+      }
+      RETURN valueObj;
+    }
+  }
+
+  > gradient useInstaller (params: ["installerFn"], dqfProp: "use", role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(installerFn) != "function") { RAISE_ERR("Expected brick installer function."); }
+      IF (installers.indexOf(installerFn) < 0) { CALL installers.push(installerFn); }
+      RETURN kernInvokeInstallerOnDqf(installerFn);
+    }
+  }
+
+  -- Fractal SISO Pipeline Composer (DQF.pipe)
+  > gradient pipeEncodeCtx (params: ["c", "input"], role: "diverge_view") {
+    = MESH {
+      LET cur = input;
+      FOR k IN 0 ..< c.stages.length {
+        SET cur = c.stages[k].encode(cur);
+      }
+      RETURN cur;
+    }
+  }
+  > gradient pipeDecodeCtx (params: ["c", "wire"], role: "diverge_view") {
+    = MESH {
+      LET cur = wire;
+      FOR k DOWN c.stages.length - 1 ..= 0 {
+        SET cur = c.stages[k].decode(cur);
+      }
+      RETURN cur;
+    }
+  }
+  > gradient pipeTraceCtx (params: ["c", "input"], role: "diverge_view") {
+    = MESH {
+      LET fwdStates = [input];
+      LET cur = input;
+      FOR k IN 0 ..< c.stages.length {
+        SET cur = c.stages[k].encode(cur);
+        CALL fwdStates.push(cur);
+      }
+      LET revCur = cur;
+      LET seams = [];
+      LET brokenStage = null;
+      LET cmpFn = c.cmpEq;
+      FOR r DOWN c.stages.length - 1 ..= 0 {
+        LET afterEncode = revCur;
+        SET revCur = c.stages[r].decode(afterEncode);
+        LET expectedBefore = fwdStates[r];
+        LET ok = cmpFn(revCur, expectedBefore);
+        IF (!ok && brokenStage === null) {
+          SET brokenStage = c.stages[r].id || ("stage_" + STR_VAL(r));
+        }
+        CALL seams.unshift({
+          index: r,
+          stageId: c.stages[r].id || ("stage_" + STR_VAL(r)),
+          ok: ok,
+          input: expectedBefore,
+          encoded: afterEncode,
+          decoded: revCur
+        });
+      }
+      RETURN {
+        pipeId: c.pipeId,
+        ok: brokenStage === null,
+        brokenStage: brokenStage,
+        output: fwdStates[fwdStates.length - 1],
+        recovered: revCur,
+        seams: seams
+      };
+    }
+  }
+  > gradient pipeVerifyCtx (params: ["c", "sampleInputs"], role: "diverge_view") {
+    = MESH {
+      FOR k IN 0 ..< c.stages.length {
+        IF (TYPEOF(c.stages[k].verify) == "function" && !c.stages[k].verify()) {
+          RETURN false;
+        }
+      }
+      IF (IS_ARRAY(sampleInputs)) {
+        FOR s IN 0 ..< sampleInputs.length {
+          LET tr = pipeTraceCtx(c, sampleInputs[s]);
+          IF (!tr.ok) { RETURN false; }
+        }
+      }
+      RETURN true;
+    }
+  }
+  > gradient pipeEncodeBound (params: ["input"], role: "diverge_view") {
+    = MESH { RETURN pipeEncodeCtx(SELF_CTX(), input); }
+  }
+  > gradient pipeDecodeBound (params: ["wire"], role: "diverge_view") {
+    = MESH { RETURN pipeDecodeCtx(SELF_CTX(), wire); }
+  }
+  > gradient pipeTraceBound (params: ["input"], role: "diverge_view") {
+    = MESH { RETURN pipeTraceCtx(SELF_CTX(), input); }
+  }
+  > gradient pipeVerifyBound (params: ["sampleInputs"], role: "diverge_view") {
+    = MESH { RETURN pipeVerifyCtx(SELF_CTX(), sampleInputs); }
+  }
+
+  > gradient pipe (params: ["pipeId", "stages", "eqFn"], dqfProp: "pipe", role: "diverge_view") {
+    = MESH {
+      IF (!IS_ARRAY(stages) || stages.length == 0) {
+        RAISE_ERR("DQF.pipe('" + pipeId + "') requires >= 1 SISO stages.");
+      }
+      FOR i IN 0 ..< stages.length {
+        LET st = stages[i];
+        IF (!st || TYPEOF(st.encode) != "function" || TYPEOF(st.decode) != "function") {
+          RAISE_ERR("DQF.pipe('" + pipeId + "') stage " + STR_VAL(i) + " must expose encode() & decode().");
+        }
+        IF (i > 0) {
+          CALL assertKeyedSeam(stages[i - 1], st, "DQF.pipe('" + pipeId + "')[" + STR_VAL(i - 1) + "->" + STR_VAL(i) + "]");
+        }
+      }
+      LET stagesCopy = stages.slice();
+      LET pCtx = { pipeId: pipeId, stages: stagesCopy, cmpEq: eqFn || deepEq };
+      LET stageNames = [];
+      FOR sn IN 0 ..< stagesCopy.length {
+        CALL stageNames.push(stagesCopy[sn].id || ("stage_" + STR_VAL(sn)));
+      }
+      LET firstDoc = normalizeDoc(stagesCopy[0].doc, undefined);
+      LET lastDoc = normalizeDoc(stagesCopy[stagesCopy.length - 1].doc, undefined);
+      LET firstPins = stagesCopy[0].pins || normalizePins(null, stagesCopy[0].id);
+      LET lastPins = stagesCopy[stagesCopy.length - 1].pins || normalizePins(null, stagesCopy[stagesCopy.length - 1].id);
+      LET pipePins = (firstPins && lastPins && firstPins.in && lastPins.out)
+        ? kernFreezeShallow({ "in": firstPins.in, "out": lastPins.out })
+        : null;
+      RETURN assertSisoBrick({
+        id: pipeId,
+        pins: pipePins,
+        doc: {
+          summary: "Composite SISO codec pipeline (" + stageNames.join(" -> ") + ").",
+          "in": firstDoc.in || "stage_0 input",
+          "out": lastDoc.out || "final wire output",
+          guards: ["Verify bijective stage-by-stage decode(encode(x)) === x across all composed stages."]
+        },
+        stages: stagesCopy,
+        encode: pipeEncodeBound.bind(pCtx),
+        decode: pipeDecodeBound.bind(pCtx),
+        trace: pipeTraceBound.bind(pCtx),
+        verify: pipeVerifyBound.bind(pCtx)
+      });
+    }
+  }
+
+  -- Tick-3 (135 deg) Guarded Port Chain Composer (DQF.chainPorts)
+  > gradient stepperChainFwdBound (params: ["seed"], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      LET cur = seed;
+      LET receipts = [];
+      FOR k IN 0 ..< c.stages.length {
+        LET out = c.stages[k].stepFwd(cur);
+        IF (out && TYPEOF(out) == "object" && out.receipt !== undefined && out.state !== undefined) {
+          CALL receipts.push({ mode: "receipt", receipt: out.receipt });
+          SET cur = out.state;
+        } ELSE {
+          CALL receipts.push({ mode: "symmetric" });
+          SET cur = out;
+        }
+      }
+      RETURN { state: cur, receipt: receipts };
+    }
+  }
+  > gradient stepperChainRevBound (params: ["bundle"], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      LET cur = (bundle && bundle.state !== undefined) ? bundle.state : bundle;
+      LET receipts = (bundle && IS_ARRAY(bundle.receipt)) ? bundle.receipt : [];
+      FOR r DOWN c.stages.length - 1 ..= 0 {
+        LET rc = receipts[r];
+        SET cur = (rc && rc.mode == "receipt")
+          ? c.stages[r].stepRev({ state: cur, receipt: rc.receipt })
+          : c.stages[r].stepRev(cur);
+      }
+      RETURN cur;
+    }
+  }
+  > gradient stepperChainVerifyBound (params: [], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      FOR k IN 0 ..< c.stages.length {
+        IF (!c.stages[k].verify()) { RETURN false; }
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient chainPorts (params: ["chainId", "portIds", "opts"], dqfProp: "chainPorts", role: "diverge_view") {
+    = MESH {
+      LET cfg = opts || {};
+      IF (!IS_ARRAY(portIds) || portIds.length == 0) {
+        RAISE_ERR("DQF.chainPorts('" + chainId + "') requires >= 1 port id.");
+      }
+      IF (!cfg.commitAnchor && portIds.length > 3) {
+        RAISE_RANGE("Tick-3 (135 deg) SISO Breaker: '" + chainId + "' exceeds 3 unanchored hops (" + STR_VAL(portIds.length) + ").");
+      }
+      LET stages = [];
+      LET allCodec = true;
+      LET allStepper = true;
+      FOR i IN 0 ..< portIds.length {
+        LET st = bindPort(chainId, portIds[i], false);
+        CALL stages.push(st);
+        IF (!st.encode || !st.decode) { SET allCodec = false; }
+        IF (!st.stepFwd || !st.stepRev) { SET allStepper = false; }
+      }
+      IF (allCodec && cfg.mode != "stepper") {
+        RETURN pipe(chainId, stages, cfg.eqFn);
+      }
+      IF (!allStepper) {
+        RAISE_ERR("DQF.chainPorts('" + chainId + "') mixes incompatible codec and stepper ports.");
+      }
+      FOR si IN 1 ..< stages.length {
+        CALL assertKeyedSeam(stages[si - 1], stages[si], "DQF.chainPorts('" + chainId + "')[" + STR_VAL(si - 1) + "->" + STR_VAL(si) + "]");
+      }
+      LET chainPins = (stages[0].pins && stages[stages.length - 1].pins)
+        ? kernFreezeShallow({ "in": stages[0].pins.in, "out": stages[stages.length - 1].pins.out })
+        : null;
+      LET cCtx = { stages: stages.slice() };
+      RETURN assertSisoBrick({
+        id: chainId,
+        pins: chainPins,
+        doc: {
+          summary: "Guarded Tick-3 (135 deg) SISO stepper chain (" + portIds.join(" -> ") + ").",
+          "in": stages[0].doc.in || "seed state",
+          "out": "{ state, receipt } reversible bundle",
+          guards: ["Enforce Tick-3 (135 deg) <= 3 unanchored hops unless commitAnchor is explicitly set."]
+        },
+        stages: cCtx.stages,
+        datum: stages[0].datum,
+        stepFwd: stepperChainFwdBound.bind(cCtx),
+        stepRev: stepperChainRevBound.bind(cCtx),
+        verify: stepperChainVerifyBound.bind(cCtx)
+      });
+    }
+  }
+
+  -- Rosetta [S20] + [L12_EXT_4BAND] + [S38] Closed-Loop Duplex Plant-Damper Combinator (DQF.duplexLoop)
+  > gradient duplexLoopDefaultAmp (params: ["plantSt", "maxAmp"], role: "diverge_view") {
+    = MESH {
+      LET raw = 0;
+      IF (TYPEOF(plantSt) == "number") { SET raw = plantSt; }
+      ELIF (IS_ARRAY(plantSt) && plantSt.length > 0) { SET raw = NUM_VAL(plantSt[0]) || 0; }
+      ELIF (plantSt && TYPEOF(plantSt) == "object") {
+        SET raw = NUM_VAL(plantSt.amp !== undefined ? plantSt.amp : (plantSt.load !== undefined ? plantSt.load : 0)) || 0;
+      }
+      RETURN CLAMP_INT(raw, -maxAmp, maxAmp);
+    }
+  }
+  > gradient duplexLoopDatumCtx (params: ["c"], role: "diverge_view") {
+    = MESH {
+      LET pDatum = c.plantDatumFn;
+      RETURN { plantState: pDatum(), dc: [0, 0], amp: 0 };
+    }
+  }
+  > gradient duplexLoopFwdCtx (params: ["c", "frameIn"], role: "diverge_view") {
+    = MESH {
+      LET pDatum = c.plantDatumFn;
+      LET f = (frameIn && TYPEOF(frameIn) == "object" && frameIn.plantState !== undefined)
+        ? frameIn
+        : { plantState: frameIn !== undefined ? frameIn : pDatum(), dc: [0, 0] };
+      LET dc0 = (IS_ARRAY(f.dc) && f.dc.length >= 2)
+        ? [cleanZero(TRUNC_INT(f.dc[0] || 0)), cleanZero(TRUNC_INT(f.dc[1] || 0))]
+        : [0, 0];
+      LET pOut = c.plantPort.stepFwd(f.plantState);
+      LET plantMode = 0;
+      LET nextPlant = pOut;
+      LET plantReceipt = null;
+      IF (pOut && TYPEOF(pOut) == "object" && pOut.state !== undefined && pOut.receipt !== undefined) {
+        SET plantMode = 1;
+        SET nextPlant = pOut.state;
+        SET plantReceipt = pOut.receipt;
+      }
+      LET ampFn = c.customAmpFn;
+      LET ampVal = f.amp !== undefined
+        ? CLAMP_INT(f.amp || 0, -c.maxAmp, c.maxAmp)
+        : (ampFn ? CLAMP_INT(ampFn(nextPlant, f.plantState) || 0, -c.maxAmp, c.maxAmp) : duplexLoopDefaultAmp(nextPlant, c.maxAmp));
+      LET dOut = c.damperPort.stepFwd({ dc: dc0, amp: ampVal });
+      LET nextDc = (dOut && IS_ARRAY(dOut.dc))
+        ? [cleanZero(TRUNC_INT(dOut.dc[0])), cleanZero(TRUNC_INT(dOut.dc[1]))]
+        : [0, 0];
+      LET loadBps = MIN_INT(10000, TRUNC_DIV(ABS_INT(nextDc[0]) * 4142, c.satCapA));
+      LET band = loadBps < 2426 ? 0 : (loadBps < 3431 ? 1 : (loadBps < 4142 ? 2 : 3));
+      RETURN {
+        state: {
+          plantState: nextPlant,
+          dc: nextDc,
+          band: band,
+          loadBps: cleanZero(loadBps),
+          autoFresh: band >= 3 ? 1 : 0
+        },
+        receipt: {
+          plantMode: plantMode,
+          plantReceipt: plantReceipt,
+          amp: cleanZero(ampVal)
+        }
+      };
+    }
+  }
+  > gradient duplexLoopRevCtx (params: ["c", "bundleIn"], role: "diverge_view") {
+    = MESH {
+      LET b = bundleIn || {};
+      LET st = b.state || b;
+      LET rc = b.receipt || { plantMode: 0, plantReceipt: null, amp: 0 };
+      LET dc1 = IS_ARRAY(st.dc) ? [TRUNC_INT(st.dc[0] || 0), TRUNC_INT(st.dc[1] || 0)] : [0, 0];
+      LET prevD = c.damperPort.stepRev({ dc: dc1, amp: TRUNC_INT(rc.amp || 0) });
+      LET prevDc = (prevD && IS_ARRAY(prevD.dc))
+        ? [cleanZero(TRUNC_INT(prevD.dc[0])), cleanZero(TRUNC_INT(prevD.dc[1]))]
+        : [0, 0];
+      LET prevPlant = rc.plantMode == 1
+        ? c.plantPort.stepRev({ state: st.plantState, receipt: rc.plantReceipt })
+        : c.plantPort.stepRev(st.plantState);
+      RETURN {
+        plantState: prevPlant,
+        dc: prevDc,
+        amp: cleanZero(TRUNC_INT(rc.amp || 0))
+      };
+    }
+  }
+  > gradient duplexLoopDatumBound (params: [], role: "diverge_view") {
+    = MESH { RETURN duplexLoopDatumCtx(SELF_CTX()); }
+  }
+  > gradient duplexLoopFwdBound (params: ["frameIn"], role: "diverge_view") {
+    = MESH { RETURN duplexLoopFwdCtx(SELF_CTX(), frameIn); }
+  }
+  > gradient duplexLoopRevBound (params: ["bundleIn"], role: "diverge_view") {
+    = MESH { RETURN duplexLoopRevCtx(SELF_CTX(), bundleIn); }
+  }
+  > gradient duplexLoopVerifyBound (params: [], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      IF (!c.plantPort.verify() || !c.damperPort.verify()) { RETURN false; }
+      LET d0 = duplexLoopDatumCtx(c);
+      LET fw0 = c.plantPort.stepFwd(d0.plantState);
+      LET pCanon = c.plantPort.stepRev(fw0);
+      LET sample = { plantState: pCanon, dc: [17, -12], amp: 9 };
+      LET fwd = duplexLoopFwdCtx(c, sample);
+      IF (!fwd || !fwd.receipt || fwd.receipt.dc !== undefined) { RETURN false; }
+      LET rev = duplexLoopRevCtx(c, fwd);
+      RETURN deepEq(rev, sample);
+    }
+  }
+
+  > gradient duplexLoop (params: ["loopId", "specIn"], dqfProp: "duplexLoop", role: "diverge_view") {
+    = MESH {
+      LET cfg = specIn || {};
+      LET id = STR_VAL(loopId || "").trim();
+      IF (!id) { RAISE_ERR("DQF.duplexLoop requires a non-empty loopId."); }
+      LET plantId = STR_VAL(cfg.plantPortId || cfg.plant || "").trim();
+      LET damperId = STR_VAL(cfg.damperPortId || cfg.damper || "dqf.s20_damper").trim();
+      IF (!plantId) { RAISE_ERR("DQF.duplexLoop('" + id + "') requires plantPortId."); }
+      LET plantPort = bindPort(id, plantId, false);
+      LET damperPort = bindPort(id, damperId, false);
+      IF (!plantPort.stepFwd || !plantPort.stepRev) {
+        RAISE_ERR("DQF.duplexLoop('" + id + "') plant '" + plantId + "' must expose stepFwd() & stepRev().");
+      }
+      IF (!damperPort.stepFwd || !damperPort.stepRev) {
+        RAISE_ERR("DQF.duplexLoop('" + id + "') damper '" + damperId + "' must expose stepFwd() & stepRev().");
+      }
+      LET maxAmp = CLAMP_INT(cfg.maxAmp || 20, 1, 20);
+      LET satCapA = MAX_INT(1, TRUNC_DIV(4497540 * maxAmp, 20));
+      LET lCtx = {
+        plantPort: plantPort,
+        damperPort: damperPort,
+        plantDatumFn: TYPEOF(plantPort.datum) == "function" ? plantPort.datum : defaultZeroDatum,
+        maxAmp: maxAmp,
+        satCapA: satCapA,
+        customAmpFn: TYPEOF(cfg.ampFromState) == "function" ? cfg.ampFromState : null
+      };
+      LET loopBrick = {
+        id: id,
+        requires: [plantId, damperId],
+        pins: kernFreezeShallow({ "in": "duplex_loop_frame", "out": "duplex_loop_frame" }),
+        doc: {
+          summary: "Closed-loop S20/L12 reversible plant-damper duplex (" + plantId + " <-> " + damperId + ").",
+          "in": "{ plantState, dc: [a, b], amp }",
+          "out": "{ state: { plantState, dc, band, loadBps, autoFresh }, receipt: { plantMode, plantReceipt, amp } }",
+          rosettaRef: ["L12_EXT_4BAND", "S20", "S38"],
+          guards: [
+            "Enforce CLASS-21 state-coupled Bennett stepRev(stepFwd(x)) === x without storing full plantState or dc snapshots in receipt.",
+            "Classify S20 preload across Rosetta [L12_EXT_4BAND] thresholds (<2426 | <3431 | <4142 | >=4142 autoFresh)."
+          ]
+        },
+        datum: duplexLoopDatumBound.bind(lCtx),
+        stepFwd: duplexLoopFwdBound.bind(lCtx),
+        stepRev: duplexLoopRevBound.bind(lCtx),
+        verify: duplexLoopVerifyBound.bind(lCtx)
+      };
+      IF (cfg.register) { RETURN registerBrick(loopBrick, undefined, undefined); }
+      RETURN assertSisoBrick(loopBrick);
+    }
+  }
+
+  -- Closed-Feedback Orbital Duplex Combinator (DQF.duplexOrbit — CLK_alpha <-> CLK_beta (3,-2)% 1716 bps S20 Pilot)
+  > gradient duplexOrbitPilotKick (params: ["dcPair", "feedbackDiv", "feedbackCap"], role: "diverge_view") {
+    = MESH {
+      LET da = TRUNC_INT(dcPair[0] || 0);
+      LET db = TRUNC_INT(dcPair[1] || 0);
+      LET pilotLegA = (3 * da) - (4 * db);
+      LET kick = TRUNC_DIV(pilotLegA * 1716, 10000 * feedbackDiv);
+      RETURN CLAMP_INT(kick, -feedbackCap, feedbackCap);
+    }
+  }
+  > gradient duplexOrbitFbFwd (params: ["c", "midSt", "kick", "dcPair"], role: "diverge_view") {
+    = MESH {
+      LET fbFn = c.customFbFwd;
+      IF (fbFn) { RETURN fbFn(midSt, kick, dcPair); }
+      IF (TYPEOF(midSt) == "number") { RETURN cleanZero(TRUNC_INT(midSt) - kick); }
+      IF (IS_ARRAY(midSt) && midSt.length >= 2 && TYPEOF(midSt[0]) == "number" && TYPEOF(midSt[1]) == "number") {
+        LET copyArr = midSt.slice();
+        SET copyArr[0] = cleanZero(TRUNC_INT(copyArr[0]) - kick);
+        RETURN copyArr;
+      }
+      IF (midSt && TYPEOF(midSt) == "object") {
+        LET outObj = kernShallowCloneObj(midSt);
+        IF (TYPEOF(outObj.x) == "number") { SET outObj.x = cleanZero(TRUNC_INT(outObj.x) - kick); }
+        ELIF (TYPEOF(outObj.pos) == "number") { SET outObj.pos = cleanZero(TRUNC_INT(outObj.pos) - kick); }
+        ELIF (TYPEOF(outObj.load) == "number") { SET outObj.load = cleanZero(TRUNC_INT(outObj.load) - kick); }
+        RETURN outObj;
+      }
+      RETURN midSt;
+    }
+  }
+  > gradient duplexOrbitFbRev (params: ["c", "nextSt", "kick", "dcPair"], role: "diverge_view") {
+    = MESH {
+      LET fbFn = c.customFbRev;
+      IF (fbFn) { RETURN fbFn(nextSt, kick, dcPair); }
+      IF (TYPEOF(nextSt) == "number") { RETURN cleanZero(TRUNC_INT(nextSt) + kick); }
+      IF (IS_ARRAY(nextSt) && nextSt.length >= 2 && TYPEOF(nextSt[0]) == "number" && TYPEOF(nextSt[1]) == "number") {
+        LET copyArr = nextSt.slice();
+        SET copyArr[0] = cleanZero(TRUNC_INT(copyArr[0]) + kick);
+        RETURN copyArr;
+      }
+      IF (nextSt && TYPEOF(nextSt) == "object") {
+        LET outObj = kernShallowCloneObj(nextSt);
+        IF (TYPEOF(outObj.x) == "number") { SET outObj.x = cleanZero(TRUNC_INT(outObj.x) + kick); }
+        ELIF (TYPEOF(outObj.pos) == "number") { SET outObj.pos = cleanZero(TRUNC_INT(outObj.pos) + kick); }
+        ELIF (TYPEOF(outObj.load) == "number") { SET outObj.load = cleanZero(TRUNC_INT(outObj.load) + kick); }
+        RETURN outObj;
+      }
+      RETURN nextSt;
+    }
+  }
+  > gradient duplexOrbitAmpProject (params: ["plantSt", "maxAmp"], role: "diverge_view") {
+    = MESH {
+      LET raw = 0;
+      IF (TYPEOF(plantSt) == "number") { SET raw = plantSt; }
+      ELIF (IS_ARRAY(plantSt) && plantSt.length > 0) { SET raw = NUM_VAL(plantSt[0]) || 0; }
+      ELIF (plantSt && TYPEOF(plantSt) == "object") {
+        SET raw = NUM_VAL(plantSt.amp !== undefined ? plantSt.amp : (plantSt.load !== undefined ? plantSt.load : (plantSt.x !== undefined ? plantSt.x : 0))) || 0;
+      }
+      RETURN CLAMP_INT(raw, -maxAmp, maxAmp);
+    }
+  }
+  > gradient duplexOrbitDatumCtx (params: ["c"], role: "diverge_view") {
+    = MESH {
+      LET pDatum = c.plantDatumFn;
+      RETURN { plantState: pDatum(), dc: [0, 0], amp: 0 };
+    }
+  }
+  > gradient duplexOrbitFwdCtx (params: ["c", "frameIn"], role: "diverge_view") {
+    = MESH {
+      CALL assertOrbitalPort(c.id, frameIn, "DUPLEX_ORBIT_IN", c.inSchema);
+      LET dc0 = [cleanZero(frameIn.dc[0]), cleanZero(frameIn.dc[1])];
+      LET pFwd = c.plantFwdFn;
+      LET pOut = pFwd(frameIn.plantState);
+      LET plantMode = 0;
+      LET midPlant = pOut;
+      LET plantReceipt = null;
+      IF (pOut && TYPEOF(pOut) == "object" && pOut.state !== undefined && pOut.receipt !== undefined) {
+        SET plantMode = 1;
+        SET midPlant = pOut.state;
+        SET plantReceipt = pOut.receipt;
+      }
+      LET ampFn = c.customAmpFn;
+      LET ampVal = frameIn.amp !== undefined
+        ? cleanZero(frameIn.amp)
+        : (ampFn ? CLAMP_INT(ampFn(midPlant, frameIn.plantState) || 0, -c.maxAmp, c.maxAmp) : duplexOrbitAmpProject(midPlant, c.maxAmp));
+      LET dOut = c.damperPort.stepFwd({ dc: dc0, amp: ampVal });
+      LET nextDc = (dOut && IS_ARRAY(dOut.dc))
+        ? [cleanZero(TRUNC_INT(dOut.dc[0])), cleanZero(TRUNC_INT(dOut.dc[1]))]
+        : [0, 0];
+      LET pilotKick = duplexOrbitPilotKick(nextDc, c.feedbackDiv, c.feedbackCap);
+      LET nextPlant = duplexOrbitFbFwd(c, midPlant, pilotKick, nextDc);
+      LET loadBps = MIN_INT(10000, TRUNC_DIV(ABS_INT(nextDc[0]) * 4142, c.satCapA));
+      LET band = loadBps < 2426 ? 0 : (loadBps < 3431 ? 1 : (loadBps < 4142 ? 2 : 3));
+      RETURN {
+        state: {
+          plantState: nextPlant,
+          dc: nextDc,
+          pilotKick: pilotKick,
+          band: band,
+          loadBps: cleanZero(loadBps),
+          autoFresh: band >= 3 ? 1 : 0
+        },
+        receipt: {
+          plantMode: plantMode,
+          plantReceipt: plantReceipt,
+          amp: cleanZero(ampVal)
+        }
+      };
+    }
+  }
+  > gradient duplexOrbitRevCtx (params: ["c", "bundleIn"], role: "diverge_view") {
+    = MESH {
+      IF (!bundleIn || TYPEOF(bundleIn) != "object") {
+        RAISE_TYPE("DQF.duplexOrbit('" + c.id + "').stepRev expects { state, receipt } bundle.");
+      }
+      LET st = bundleIn.state || bundleIn;
+      LET rc = bundleIn.receipt || { plantMode: 0, plantReceipt: null, amp: 0 };
+      IF (!IS_ARRAY(st.dc) || st.dc.length != 2 || !IS_SAFE_INT(rc.amp) || rc.amp < -c.maxAmp || rc.amp > c.maxAmp) {
+        RAISE_RANGE("DQF.duplexOrbit('" + c.id + "').stepRev invalid dc or amp domain (CLASS-39).");
+      }
+      LET dc1 = [cleanZero(TRUNC_INT(st.dc[0])), cleanZero(TRUNC_INT(st.dc[1]))];
+      LET pilotKick = duplexOrbitPilotKick(dc1, c.feedbackDiv, c.feedbackCap);
+      LET midPlant = duplexOrbitFbRev(c, st.plantState, pilotKick, dc1);
+      LET prevD = c.damperPort.stepRev({ dc: dc1, amp: rc.amp });
+      LET prevDc = (prevD && IS_ARRAY(prevD.dc))
+        ? [cleanZero(TRUNC_INT(prevD.dc[0])), cleanZero(TRUNC_INT(prevD.dc[1]))]
+        : [0, 0];
+      LET pRev = c.plantRevFn;
+      LET prevPlant = rc.plantMode == 1
+        ? pRev({ state: midPlant, receipt: rc.plantReceipt })
+        : pRev(midPlant);
+      RETURN {
+        plantState: prevPlant,
+        dc: prevDc,
+        amp: cleanZero(rc.amp)
+      };
+    }
+  }
+  > gradient duplexOrbitDatumBound (params: [], role: "diverge_view") {
+    = MESH { RETURN duplexOrbitDatumCtx(SELF_CTX()); }
+  }
+  > gradient duplexOrbitFwdBound (params: ["frameIn"], role: "diverge_view") {
+    = MESH { RETURN duplexOrbitFwdCtx(SELF_CTX(), frameIn); }
+  }
+  > gradient duplexOrbitRevBound (params: ["bundleIn"], role: "diverge_view") {
+    = MESH { RETURN duplexOrbitRevCtx(SELF_CTX(), bundleIn); }
+  }
+  > gradient duplexOrbitVerifyBound (params: [], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      IF (!c.plantPort.verify() || !c.damperPort.verify()) { RETURN false; }
+      LET d0 = duplexOrbitDatumCtx(c);
+      LET pFwd = c.plantFwdFn;
+      LET pRev = c.plantRevFn;
+      LET fw0 = pFwd(d0.plantState);
+      LET pCanon = pRev(fw0);
+      LET sample = { plantState: pCanon, dc: [320, -180], amp: 11 };
+      LET fwd = duplexOrbitFwdCtx(c, sample);
+      IF (!fwd || !fwd.receipt || fwd.receipt.dc !== undefined || fwd.receipt.plantState !== undefined) { RETURN false; }
+      LET rev = duplexOrbitRevCtx(c, fwd);
+      RETURN deepEq(rev, sample);
+    }
+  }
+
+  > gradient duplexOrbit (params: ["orbitId", "specIn"], dqfProp: "duplexOrbit", role: "diverge_view") {
+    = MESH {
+      LET id = STR_VAL(orbitId || "loop.duplex_orbit");
+      LET cfg = specIn || {};
+      LET rawPlant = cfg.plant !== undefined ? cfg.plant : cfg.plantPortId;
+      LET rawDamper = cfg.damper !== undefined ? cfg.damper : cfg.damperPortId;
+      LET plantId = TYPEOF(rawPlant) == "string" ? rawPlant : (rawPlant && rawPlant.id);
+      LET damperId = TYPEOF(rawDamper) == "string" ? rawDamper : ((rawDamper && rawDamper.id) || "dqf.s20_damper");
+      LET plantPort = TYPEOF(rawPlant) == "string" ? bindPort(id, rawPlant, false) : makeFrozenPortFacade(assertSisoBrick(rawPlant));
+      LET damperPort = TYPEOF(rawDamper) == "string"
+        ? bindPort(id, rawDamper, false)
+        : (rawDamper ? makeFrozenPortFacade(assertSisoBrick(rawDamper)) : bindPort(id, damperId, false));
+      LET plantFwdFn = TYPEOF(plantPort.stepFwd) == "function" ? plantPort.stepFwd : (TYPEOF(plantPort.encode) == "function" ? plantPort.encode : null);
+      LET plantRevFn = TYPEOF(plantPort.stepRev) == "function" ? plantPort.stepRev : (TYPEOF(plantPort.decode) == "function" ? plantPort.decode : null);
+      IF (!plantFwdFn || !plantRevFn) {
+        RAISE_ERR("DQF.duplexOrbit('" + id + "'): plant '" + STR_VAL(plantId || "inline") + "' must expose stepFwd/stepRev or encode/decode.");
+      }
+      IF (TYPEOF(damperPort.stepFwd) != "function" || TYPEOF(damperPort.stepRev) != "function") {
+        RAISE_ERR("DQF.duplexOrbit('" + id + "'): damper '" + STR_VAL(damperId || "inline") + "' must expose stepFwd and stepRev.");
+      }
+      LET maxAmp = CLAMP_INT(cfg.maxAmp || 20, 1, 20);
+      LET satCapA = MAX_INT(1, TRUNC_INT(cfg.satCapA || 4497540));
+      LET feedbackDiv = MAX_INT(1, TRUNC_INT(cfg.feedbackDiv || 64));
+      LET feedbackCap = MAX_INT(1, TRUNC_INT(cfg.feedbackCap || 4142));
+      LET customAmpFn = TYPEOF(cfg.ampFromState) == "function" ? cfg.ampFromState : null;
+      LET customFbFwd = TYPEOF(cfg.feedbackFwd) == "function" ? cfg.feedbackFwd : null;
+      LET customFbRev = TYPEOF(cfg.feedbackRev) == "function" ? cfg.feedbackRev : null;
+      IF ((customFbFwd && !customFbRev) || (!customFbFwd && customFbRev)) {
+        RAISE_ERR("DQF.duplexOrbit('" + id + "'): feedbackFwd and feedbackRev must both be supplied as an invertible pair.");
+      }
+      LET inSchema = {
+        plantState: { kind: "any", required: true },
+        dc: { kind: "intVec", minLen: 2, maxLen: 2, required: true },
+        amp: { kind: "int", min: -maxAmp, max: maxAmp }
+      };
+      LET oCtx = {
+        id: id,
+        plantPort: plantPort,
+        damperPort: damperPort,
+        plantFwdFn: plantFwdFn,
+        plantRevFn: plantRevFn,
+        plantDatumFn: TYPEOF(plantPort.datum) == "function" ? plantPort.datum : defaultPairDatum,
+        maxAmp: maxAmp,
+        satCapA: satCapA,
+        feedbackDiv: feedbackDiv,
+        feedbackCap: feedbackCap,
+        customAmpFn: customAmpFn,
+        customFbFwd: customFbFwd,
+        customFbRev: customFbRev,
+        inSchema: inSchema
+      };
+      LET reqList = [];
+      IF (plantId) { CALL reqList.push(plantId); }
+      IF (damperId && reqList.indexOf(damperId) < 0) { CALL reqList.push(damperId); }
+      LET orbitBrick = {
+        id: id,
+        requires: reqList,
+        pins: kernFreezeShallow({ "in": "duplex_orbit_frame", "out": "duplex_orbit_frame" }),
+        doc: {
+          summary: "Closed-feedback CLK_alpha/CLK_beta reversible S20/L12 orbital loop (" + STR_VAL(plantId || "plant") + " <-> " + STR_VAL(damperId || "damper") + ").",
+          "in": "{ plantState, dc: [a, b], amp? }",
+          "out": "{ state: { plantState, dc, pilotKick, band, loadBps, autoFresh }, receipt: { plantMode, plantReceipt, amp } }",
+          rosettaRef: ["KERNEL", "L01", "L12_EXT_4BAND", "S20", "S38"],
+          guards: [
+            "Feed [KERNEL] (3,-2)% (1716 bps) S20 pilot return directly back into plantState on CLK_beta while preserving 0-LSB stepRev(stepFwd(x)) === x with 0 state snapshots (CLASS-21 / CLASS-41).",
+            "Reject out-of-domain amp, floats, NaN, or -0 at ingress via DQF.assertOrbitalPort (CLASS-39)."
+          ]
+        },
+        datum: duplexOrbitDatumBound.bind(oCtx),
+        stepFwd: duplexOrbitFwdBound.bind(oCtx),
+        stepRev: duplexOrbitRevBound.bind(oCtx),
+        verify: duplexOrbitVerifyBound.bind(oCtx)
+      };
+      IF (cfg.register) { RETURN registerBrick(orbitBrick, undefined, undefined); }
+      RETURN assertSisoBrick(orbitBrick);
+    }
+  }
+
+  -- Universal Table-Driven XX1 Cartridge Codec Factory (DQF.createXx1Codec)
+  > gradient xx1Crc16 (params: ["word16In", "xorMask16"], role: "diverge_view") {
+    = MESH {
+      LET w = word16In & 65535;
+      LET crc = 65535;
+      LET b0 = SHR_U32(w, 8) & 255;
+      LET b1 = w & 255;
+      FOR bi IN 0 ..< 2 {
+        SET crc = crc ^ SHL_I32(bi == 0 ? b0 : b1, 8);
+        FOR bit IN 0 ..< 8 {
+          SET crc = (crc & 32768) != 0 ? ((SHL_I32(crc, 1) ^ 4129) & 65535) : (SHL_I32(crc, 1) & 65535);
+        }
+      }
+      RETURN TO_U32((crc ^ xorMask16) & 65535);
+    }
+  }
+  > gradient xx1HexByte2 (params: ["v"], role: "diverge_view") {
+    = MESH {
+      LET h = INT_TO_STR(v & 255, 16).toUpperCase();
+      RETURN h.length < 2 ? ("0" + h) : h;
+    }
+  }
+  > gradient xx1Word16ToCodeCtx (params: ["c", "w16"], role: "diverge_view") {
+    = MESH {
+      LET cand = c.highBase ? (c.base + (w16 & 65535)) : (w16 & 65535);
+      RETURN (cand >= c.base && cand < c.base + c.span) ? cand : -1;
+    }
+  }
+  > gradient xx1EncodeCtx (params: ["c", "input"], role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(input) == "number") {
+        IF (!IS_SAFE_INT(input) || input < c.base || input >= c.base + c.span) {
+          RAISE_RANGE(
+            c.prefix + ".encode: integer code " + (IS_NEG_ZERO(input) ? "-0" : STR_VAL(input)) +
+            " outside keyway [" + STR_VAL(c.base) + ".." + STR_VAL(c.base + c.span - 1) + "] or non-integer (CLASS-35/39)."
+          );
+        }
+        RETURN cleanZero(input);
+      }
+      LET obj = (input && TYPEOF(input) == "object") ? input : c.defaults;
+      IF (TYPEOF(obj.code) == "number" && MAP_KEYS(obj).length == 1) {
+        IF (!IS_SAFE_INT(obj.code) || obj.code < c.base || obj.code >= c.base + c.span) {
+          RAISE_RANGE(
+            c.prefix + ".encode: obj.code " + (IS_NEG_ZERO(obj.code) ? "-0" : STR_VAL(obj.code)) +
+            " outside keyway [" + STR_VAL(c.base) + ".." + STR_VAL(c.base + c.span - 1) + "] (CLASS-35/39)."
+          );
+        }
+        RETURN cleanZero(obj.code);
+      }
+      LET rel = 0;
+      FOR i IN 0 ..< c.fields.length {
+        LET fd = c.fields[i];
+        LET rawV = obj[fd.name] !== undefined ? obj[fd.name] : (c.defaults[fd.name] !== undefined ? c.defaults[fd.name] : 0);
+        LET cl = CLAMP_INT(rawV || 0, 0, fd.mask);
+        SET rel = rel | SHL_I32(cl, fd.shift);
+      }
+      SET rel = TO_U32(rel);
+      IF (rel >= c.span) { SET rel = rel % c.span; }
+      RETURN cleanZero(c.base + rel);
+    }
+  }
+  > gradient xx1DecodeIntCtx (params: ["c", "codeIn"], role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(codeIn) != "number" || !IS_SAFE_INT(codeIn) || codeIn < c.base || codeIn >= c.base + c.span) {
+        RAISE_RANGE(
+          c.prefix + ".decode: integer code " + (IS_NEG_ZERO(codeIn) ? "-0" : STR_VAL(codeIn)) +
+          " outside keyway [" + STR_VAL(c.base) + ".." + STR_VAL(c.base + c.span - 1) + "] or non-integer (CLASS-35/39)."
+        );
+      }
+      LET codeVal = cleanZero(codeIn);
+      LET rel = TO_U32(codeVal - c.base);
+      LET out = { code: cleanZero(codeVal) };
+      FOR i IN 0 ..< c.fields.length {
+        LET fd = c.fields[i];
+        SET out[fd.name] = cleanZero(SHR_U32(rel, fd.shift) & fd.mask);
+      }
+      RETURN out;
+    }
+  }
+  > gradient xx1PackHexCtx (params: ["c", "specOrCode"], role: "diverge_view") {
+    = MESH {
+      LET codeVal = xx1EncodeCtx(c, specOrCode);
+      LET w16 = c.highBase ? ((codeVal - c.base) & 65535) : (codeVal & 65535);
+      LET tag = xx1Crc16(w16, c.xorMask16);
+      RETURN (
+        c.prefix +
+        xx1HexByte2(SHR_U32(w16, 8) & 255) +
+        xx1HexByte2(w16 & 255) +
+        xx1HexByte2(SHR_U32(tag, 8) & 255) +
+        xx1HexByte2(tag & 255)
+      );
+    }
+  }
+  > gradient xx1UnpackHealCtx (params: ["c", "hexIn"], role: "diverge_view") {
+    = MESH {
+      LET raw = stripNonAlnumUpper(hexIn);
+      IF (raw.slice(0, c.prefix.length) == c.prefix) { SET raw = raw.slice(c.prefix.length); }
+      IF (!isUpperHex8(raw)) {
+        RAISE_ERR("Invalid " + c.prefix + " patch hex (expected " + c.prefix + " + 8 hex digits).");
+      }
+      LET bytes = NEW_U8(4);
+      FOR i IN 0 ..< 4 { SET bytes[i] = PARSE_INT16(raw.slice(i * 2, i * 2 + 2)); }
+      LET w0 = (SHL_I32(bytes[0], 8) | bytes[1]) & 65535;
+      LET t0 = (SHL_I32(bytes[2], 8) | bytes[3]) & 65535;
+      LET c0 = xx1Word16ToCodeCtx(c, w0);
+      IF (c0 >= 0 && xx1Crc16(w0, c.xorMask16) == t0) {
+        LET dec0 = xx1DecodeIntCtx(c, c0);
+        RETURN { ok: true, valid: 1, healed: false, healedBit: -1, flippedBit: -1, code: c0, spec: dec0, decoded: dec0, hex: xx1PackHexCtx(c, c0) };
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = FROM_U8(bytes);
+        LET bIdx = SHR_U32(bit, 3);
+        SET mut[bIdx] = mut[bIdx] ^ SHL_I32(1, 7 - (bit & 7));
+        LET wm = (SHL_I32(mut[0], 8) | mut[1]) & 65535;
+        LET tm = (SHL_I32(mut[2], 8) | mut[3]) & 65535;
+        LET cm = xx1Word16ToCodeCtx(c, wm);
+        IF (cm >= 0 && xx1Crc16(wm, c.xorMask16) == tm) {
+          LET decM = xx1DecodeIntCtx(c, cm);
+          RETURN { ok: true, valid: 1, healed: true, healedBit: bit, flippedBit: bit, code: cm, spec: decM, decoded: decM, hex: xx1PackHexCtx(c, cm) };
+        }
+      }
+      RAISE_ERR("Unrecoverable multi-bit corruption in " + c.prefix + " patch.");
+    }
+  }
+  > gradient xx1EncodeBound (params: ["input"], role: "diverge_view") {
+    = MESH { RETURN xx1EncodeCtx(SELF_CTX(), input); }
+  }
+  > gradient xx1DecodeBound (params: ["codeOrHex"], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      IF (TYPEOF(codeOrHex) == "string") { RETURN xx1UnpackHealCtx(c, codeOrHex).spec; }
+      RETURN xx1DecodeIntCtx(c, codeOrHex);
+    }
+  }
+  > gradient xx1PackHexBound (params: ["specOrCode"], role: "diverge_view") {
+    = MESH { RETURN xx1PackHexCtx(SELF_CTX(), specOrCode); }
+  }
+  > gradient xx1UnpackHealBound (params: ["hexIn"], role: "diverge_view") {
+    = MESH { RETURN xx1UnpackHealCtx(SELF_CTX(), hexIn); }
+  }
+  > gradient xx1GetPresetBound (params: ["id"], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      FOR i IN 0 ..< c.presets.length {
+        IF (c.presets[i] && c.presets[i].id == id) { RETURN c.presets[i]; }
+      }
+      RETURN c.presets.length > 0 ? c.presets[0] : null;
+    }
+  }
+  > gradient xx1VerifyKeyspaceBound (params: [], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      LET step = c.span <= 8192 ? 1 : MAX_INT(1, TRUNC_DIV(c.span, 4096));
+      LET codeCur = c.base;
+      WHILE_BOUNDED (codeCur < c.base + c.span, 16384) {
+        LET dec = xx1DecodeIntCtx(c, codeCur);
+        IF (dec.code != codeCur || xx1EncodeCtx(c, dec) != codeCur) { RETURN false; }
+        SET codeCur = codeCur + step;
+      }
+      LET lastC = c.base + c.span - 1;
+      IF (xx1EncodeCtx(c, xx1DecodeIntCtx(c, lastC)) != lastC) { RETURN false; }
+      LET rejectedLow = false;
+      TRY { CALL xx1DecodeIntCtx(c, c.base - 1); } CATCH (_eL) { SET rejectedLow = true; }
+      IF (!rejectedLow) { RETURN false; }
+      LET rejectedHigh = false;
+      TRY { CALL xx1DecodeIntCtx(c, c.base + c.span); } CATCH (_eH) { SET rejectedHigh = true; }
+      IF (!rejectedHigh) { RETURN false; }
+      LET sampleCode = (c.presets.length > 0 && c.presets[0].spec) ? xx1EncodeCtx(c, c.presets[0].spec) : c.base;
+      LET cleanHex = xx1PackHexCtx(c, sampleCode);
+      LET pLen = c.prefix.length;
+      LET rawB = NEW_U8(4);
+      FOR bi IN 0 ..< 4 { SET rawB[bi] = PARSE_INT16(cleanHex.slice(pLen + bi * 2, pLen + 2 + bi * 2)); }
+      FOR bit IN 0 ..< 32 {
+        LET mut = FROM_U8(rawB);
+        LET bIdx = SHR_U32(bit, 3);
+        SET mut[bIdx] = mut[bIdx] ^ SHL_I32(1, 7 - (bit & 7));
+        LET bad = c.prefix + xx1HexByte2(mut[0]) + xx1HexByte2(mut[1]) + xx1HexByte2(mut[2]) + xx1HexByte2(mut[3]);
+        LET h = xx1UnpackHealCtx(c, bad);
+        IF (!h.ok || !h.healed || h.healedBit != bit || h.code != sampleCode || h.hex != cleanHex) { RETURN false; }
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient createXx1Codec (params: ["specIn"], dqfProp: "createXx1Codec", role: "diverge_view") {
+    = MESH {
+      LET s = specIn || {};
+      LET prefix = STR_VAL(s.prefix || "XX1").trim().toUpperCase();
+      LET base = TRUNC_INT(s.base || 0);
+      LET span = MAX_INT(1, TRUNC_INT(s.span || 4096));
+      LET xorMask16 = (s.xorMask16 !== undefined ? TRUNC_INT(s.xorMask16) : 27961) & 65535;
+      LET rawFields = IS_ARRAY(s.fields) ? s.fields : [];
+      LET fields = [];
+      LET bitOffset = 0;
+      FOR fi IN 0 ..< rawFields.length {
+        LET rf = rawFields[fi];
+        LET fname = STR_VAL(rf[0] || ("f" + STR_VAL(fi)));
+        LET fbits = CLAMP_INT(rf[1] || 1, 1, 24);
+        LET fmax = SHL_I32(1, fbits) - 1;
+        CALL fields.push({ name: fname, bits: fbits, shift: bitOffset, mask: fmax });
+        SET bitOffset = bitOffset + fbits;
+      }
+      LET defaults = (s.defaults && TYPEOF(s.defaults) == "object") ? s.defaults : EMPTY_MAP();
+      LET presets = IS_ARRAY(s.presets) ? s.presets.slice() : [];
+      LET xCtx = {
+        prefix: prefix,
+        base: base,
+        span: span,
+        xorMask16: xorMask16,
+        fields: fields,
+        defaults: defaults,
+        presets: presets,
+        highBase: (base + span) > 65536
+      };
+      RETURN {
+        prefix: prefix,
+        base: base,
+        span: span,
+        xorMask16: xorMask16,
+        fields: fields,
+        presets: presets,
+        encode: xx1EncodeBound.bind(xCtx),
+        decode: xx1DecodeBound.bind(xCtx),
+        packPatchHex: xx1PackHexBound.bind(xCtx),
+        unpackAndHealPatchHex: xx1UnpackHealBound.bind(xCtx),
+        getPresetById: xx1GetPresetBound.bind(xCtx),
+        verifyKeyspace: xx1VerifyKeyspaceBound.bind(xCtx)
+      };
+    }
+  }
+
+  -- Verification, Worker Source Compiler & Data / Native Pack Registries
+  > gradient hasBrick (params: ["id"], dqfProp: "hasBrick", role: "diverge_view") {
+    = MESH { RETURN BOOL_VAL(id && bricks[id]); }
+  }
+
+  > gradient isVerifyPass (params: ["res"], dqfProp: "isVerifyPass", role: "diverge_view") {
+    = MESH {
+      IF (res === true) { RETURN true; }
+      IF (res && TYPEOF(res) == "object") { RETURN res.ok === true; }
+      RETURN false;
+    }
+  }
+
+  > gradient verifyBrick (params: ["id"], dqfProp: "verifyBrick", role: "diverge_view") {
+    = MESH {
+      LET b = id ? bricks[id] : null;
+      IF (!b || TYPEOF(b.verify) != "function") { RETURN false; }
+      RETURN isVerifyPass(b.verify());
+    }
+  }
+
+  > gradient verifyAll (params: [], dqfProp: "verifyAll", role: "diverge_view") {
+    = MESH {
+      LET t0 = kernNowMs();
+      LET results = [];
+      LET allOk = true;
+      FOR i IN 0 ..< brickOrder.length {
+        LET id = brickOrder[i];
+        LET b = bricks[id];
+        LET ok = false;
+        LET errMsg = "";
+        LET bt0 = kernNowMs();
+        TRY {
+          LET vRes = b.verify();
+          SET ok = isVerifyPass(vRes);
+          IF (!ok && vRes && TYPEOF(vRes) == "object" && vRes.reason) {
+            SET errMsg = STR_VAL(vRes.reason);
+          }
+        } CATCH (err) {
+          SET ok = false;
+          SET errMsg = (err && err.message) ? err.message : STR_VAL(err);
+        }
+        LET bElapsed = kernNowMs() - bt0;
+        IF (!ok) { SET allOk = false; }
+        CALL results.push({ id: id, ok: ok, elapsedMs: bElapsed, error: errMsg });
+      }
+      RETURN { allOk: allOk, elapsedMs: kernNowMs() - t0, count: results.length, results: results };
+    }
+  }
+
+  > gradient buildWorkerSource (params: ["optInstallerList", "workerMainFn"], dqfProp: "buildWorkerSource", role: "diverge_view") {
+    = MESH {
+      LET list = optInstallerList || installers;
+      LET chunks = ["\"use strict\";", "var DQF = {}; if (typeof self !== \"undefined\" && self) self.DQF = DQF;"];
+      FOR i IN 0 ..< list.length {
+        CALL chunks.push("(" + list[i].toString() + ")(DQF);");
+      }
+      IF (TYPEOF(workerMainFn) == "function") {
+        CALL chunks.push("(" + workerMainFn.toString() + ")(self, DQF);");
+      }
+      RETURN chunks.join("\n");
+    }
+  }
+
+  > gradient minWorkerVisitDfs (params: ["pid", "st"], role: "diverge_view") {
+    = MESH {
+      IF (st.visited[pid]) { RETURN; }
+      SET st.visited[pid] = 1;
+      LET node = portGraph[pid];
+      IF (!node || !node.explicit) {
+        SET st.hitLegacyOpaque = true;
+        RETURN;
+      }
+      LET inst = portInstallers[pid];
+      LET coBricks = [pid];
+      IF (TYPEOF(inst) == "function") {
+        FOR b IN 0 ..< brickOrder.length {
+          LET sib = brickOrder[b];
+          IF (sib != pid && portInstallers[sib] == inst) {
+            SET st.visited[sib] = 1;
+            CALL coBricks.push(sib);
+          }
+        }
+      }
+      FOR c1 IN 0 ..< coBricks.length {
+        LET n1 = portGraph[coBricks[c1]];
+        IF (!n1 || !n1.explicit) {
+          SET st.hitLegacyOpaque = true;
+          RETURN;
+        }
+        FOR i IN 0 ..< n1.hard.length {
+          CALL minWorkerVisitDfs(n1.hard[i], st);
+        }
+      }
+      IF (TYPEOF(inst) == "function" && st.ordered.indexOf(inst) < 0) {
+        CALL st.ordered.push(inst);
+      }
+      FOR c2 IN 0 ..< coBricks.length {
+        LET n2 = portGraph[coBricks[c2]];
+        FOR j IN 0 ..< n2.opt.length {
+          IF (bricks[n2.opt[j]]) {
+            CALL minWorkerVisitDfs(n2.opt[j], st);
+          }
+        }
+      }
+    }
+  }
+
+  > gradient buildMinimalWorkerSource (params: ["rootPortIds", "workerMainFn"], dqfProp: "buildMinimalWorkerSource", role: "diverge_view") {
+    = MESH {
+      LET st = { visited: EMPTY_MAP(), hitLegacyOpaque: false, ordered: [install_siso_bus] };
+      LET roots = IS_ARRAY(rootPortIds) ? rootPortIds : [rootPortIds];
+      FOR r IN 0 ..< roots.length {
+        CALL minWorkerVisitDfs(roots[r], st);
+      }
+      RETURN buildWorkerSource(st.hitLegacyOpaque ? installers : st.ordered, workerMainFn);
+    }
+  }
+
+  > gradient wiringGraph (params: [], dqfProp: "wiringGraph", role: "diverge_view") {
+    = MESH {
+      LET snap = EMPTY_MAP();
+      LET keys = MAP_KEYS(portGraph);
+      FOR i IN 0 ..< keys.length {
+        LET k = keys[i];
+        SET snap[k] = {
+          hard: portGraph[k].hard.slice(),
+          opt: portGraph[k].opt.slice(),
+          explicit: portGraph[k].explicit
+        };
+      }
+      RETURN snap;
+    }
+  }
+
+  > gradient registerData (params: ["spec"], dqfProp: "registerData", role: "diverge_view") {
+    = MESH {
+      IF (!spec || TYPEOF(spec.id) != "string" || !spec.id) {
+        RAISE_ERR("DQF.registerData requires a non-empty string 'id'.");
+      }
+      LET val = spec.value;
+      LET tag16 = spec.tag16 !== undefined ? (spec.tag16 & 65535) : 0;
+      LET rawB = 0;
+      LET packB = 0;
+      IF (spec.bundle !== undefined && spec.bundle !== null) {
+        LET bPort = bricks["wire.lz62_bundle"];
+        LET unpacker = (bPort && bPort.ops && TYPEOF(bPort.ops.unpack) == "function")
+          ? bPort.ops.unpack
+          : kernGetLegacyBundleUnpacker();
+        IF (!unpacker) {
+          RAISE_ERR("DQF.registerData('" + spec.id + "') bundle unpacking requires @dqf/lz62-bundle.");
+        }
+        LET unpacked = unpacker(spec.bundle);
+        SET val = unpacked.value;
+        SET tag16 = unpacked.tag16 & 65535;
+        SET rawB = unpacked.rawB || 0;
+        SET packB = unpacked.packB || 0;
+        IF (spec.tag16 !== undefined && (spec.tag16 & 65535) != tag16) {
+          RAISE_ERR("DQF.registerData('" + spec.id + "') Chiral16 mismatch: expected " + STR_VAL(spec.tag16 & 65535) + ", got " + STR_VAL(tag16));
+        }
+      }
+      LET rec = { id: spec.id, tag16: tag16, value: val, rawB: rawB, packB: packB };
+      IF (!dataPacks[spec.id]) { CALL dataOrder.push(spec.id); }
+      SET dataPacks[spec.id] = rec;
+      RETURN rec;
+    }
+  }
+
+  > gradient getData (params: ["id"], dqfProp: "getData", role: "diverge_view") {
+    = MESH { RETURN dataPacks[id] ? dataPacks[id].value : undefined; }
+  }
+
+  > gradient computePackTag16 (params: ["packId", "requiresPacks", "providesBricks"], dqfProp: "computePackTag16", role: "diverge_view") {
+    = MESH {
+      LET reqs = IS_ARRAY(requiresPacks) ? requiresPacks.slice() : [];
+      LET provs = IS_ARRAY(providesBricks) ? providesBricks.slice() : [];
+      LET sig = "DQFPACK1|" + STR_VAL(packId || "") + "|req:" + reqs.join(",") + "|out:" + provs.join(",");
+      LET crc = 32897;
+      LET r65537 = 0;
+      LET r257 = 0;
+      FOR i IN 0 ..< sig.length {
+        LET bv = sig.charCodeAt(i) & 255;
+        SET crc = crc ^ SHL_I32(bv, 8);
+        FOR bit IN 0 ..< 8 {
+          IF ((crc & 32768) != 0) { SET crc = (SHL_I32(crc, 1) ^ 4129) & 65535; }
+          ELSE { SET crc = SHL_I32(crc, 1) & 65535; }
+        }
+        SET r65537 = (r65537 * 131 + bv) % 65537;
+        SET r257 = (r257 * 131 + bv) % 257;
+      }
+      LET fk = ((r65537 & 65535) ^ SHL_I32(r257 & 255, 8)) & 65535;
+      RETURN cleanZero((crc ^ fk) & 65535);
+    }
+  }
+
+  > gradient registerPack (params: ["spec"], dqfProp: "registerPack", role: "diverge_view") {
+    = MESH {
+      IF (!spec || TYPEOF(spec.id) != "string" || !spec.id) {
+        RAISE_ERR("DQF.registerPack requires a non-empty string 'id'.");
+      }
+      LET normDoc = normalizeDoc(spec.doc, undefined);
+      IF (!normDoc.summary || !normDoc.in || !normDoc.out) {
+        RAISE_ERR("SISO Pack Doc Fault: '" + spec.id + "' must embed self-documenting doc { summary, in, out }.");
+      }
+      LET reqPacks = IS_ARRAY(spec.requiresPacks) ? spec.requiresPacks.slice() : [];
+      FOR r IN 0 ..< reqPacks.length {
+        IF (!nativePacks[reqPacks[r]]) {
+          RAISE_ERR("SISO Pack Interface Fault: '" + spec.id + "' missing required upstream pack '" + reqPacks[r] + "'.");
+        }
+      }
+      IF (TYPEOF(spec.install) == "function") {
+        CALL useInstaller(spec.install);
+      }
+      LET provBricks = IS_ARRAY(spec.providesBricks) ? spec.providesBricks.slice() : [];
+      IF (provBricks.length == 0) {
+        RAISE_ERR("SISO Pack Interface Fault: '" + spec.id + "' must declare >= 1 exported brick in providesBricks.");
+      }
+      FOR p IN 0 ..< provBricks.length {
+        IF (!bricks[provBricks[p]]) {
+          RAISE_ERR("SISO Pack Interface Fault: '" + spec.id + "' did not mount declared brick '" + provBricks[p] + "'.");
+        }
+      }
+      LET expectedTag16 = computePackTag16(spec.id, reqPacks, provBricks);
+      IF (spec.tag16 !== undefined && ((spec.tag16 & 65535) != expectedTag16)) {
+        RAISE_ERR("SISO Pack Chiral16 Fault: '" + spec.id + "' expected tag16 " + STR_VAL(expectedTag16) + ", got " + STR_VAL(spec.tag16 & 65535) + ".");
+      }
+      LET rec = kernFreezeShallow({
+        id: spec.id,
+        tag16: expectedTag16,
+        requiresPacks: kernFreezeShallow(reqPacks),
+        providesBricks: kernFreezeShallow(provBricks),
+        doc: normDoc
+      });
+      IF (!nativePacks[spec.id]) { CALL packOrder.push(spec.id); }
+      SET nativePacks[spec.id] = rec;
+      RETURN rec;
+    }
+  }
+
+  > gradient verifyPacks (params: [], dqfProp: "verifyPacks", role: "diverge_view") {
+    = MESH {
+      LET results = [];
+      LET allOk = true;
+      FOR i IN 0 ..< packOrder.length {
+        LET pid = packOrder[i];
+        LET pk = nativePacks[pid];
+        LET ok = true;
+        LET errMsg = "";
+        IF (!pk || !pk.doc || !pk.doc.summary || !pk.doc.in || !pk.doc.out) {
+          SET ok = false;
+          SET errMsg = "missing self-documenting doc";
+        }
+        IF (ok) {
+          FOR r IN 0 ..< pk.requiresPacks.length {
+            IF (!nativePacks[pk.requiresPacks[r]]) {
+              SET ok = false;
+              SET errMsg = "missing upstream pack " + pk.requiresPacks[r];
+              BREAK;
+            }
+          }
+        }
+        IF (ok) {
+          FOR b IN 0 ..< pk.providesBricks.length {
+            IF (!bricks[pk.providesBricks[b]]) {
+              SET ok = false;
+              SET errMsg = "unmounted brick " + pk.providesBricks[b];
+              BREAK;
+            }
+          }
+        }
+        IF (ok && pk.tag16 != computePackTag16(pk.id, pk.requiresPacks, pk.providesBricks)) {
+          SET ok = false;
+          SET errMsg = "Chiral16 tag16 drift";
+        }
+        IF (!ok) { SET allOk = false; }
+        CALL results.push({ id: pid, ok: ok, tag16: pk ? pk.tag16 : 0, error: errMsg });
+      }
+      RETURN { allOk: allOk, count: results.length, results: results };
+    }
+  }
+
+  -- Application Shell Registry & Deck Mounter (DQF.registerApp / DQF.mountApp)
+  > gradient appResetDatumBound (params: [], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      SET c.app.state = c.spec.datum();
+      IF (TYPEOF(c.spec.onDatumReset) == "function") {
+        CALL c.spec.onDatumReset(c.app.state, c.app);
+      }
+      RETURN c.app.state;
+    }
+  }
+  > gradient appPinMapBound (params: [], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      IF (TYPEOF(c.spec.pinMap) == "function") { RETURN c.spec.pinMap(c.app); }
+      LET uiObj = kernGetDqfProp("ui");
+      IF (uiObj && TYPEOF(uiObj.pinMap) == "function") { RETURN uiObj.pinMap(); }
+      RETURN [];
+    }
+  }
+  > gradient appVerifyBound (params: [], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      LET base = verifyAll();
+      LET appOk = true;
+      LET appErr = "";
+      TRY {
+        LET dProbe = c.spec.datum();
+        IF (!dProbe || TYPEOF(dProbe) != "object") { SET appOk = false; }
+        ELIF (TYPEOF(c.spec.verify) == "function") { SET appOk = BOOL_VAL(c.spec.verify(c.app)); }
+      } CATCH (err) {
+        SET appOk = false;
+        SET appErr = (err && err.message) ? err.message : STR_VAL(err);
+      }
+      LET results = base.results.slice();
+      CALL results.push({ id: c.spec.id, ok: appOk, error: appErr });
+      RETURN {
+        allOk: BOOL_VAL(base.allOk && appOk),
+        appId: c.spec.id,
+        appOk: appOk,
+        elapsedMs: base.elapsedMs,
+        count: results.length,
+        results: results
+      };
+    }
+  }
+
+  > gradient registerApp (params: ["spec"], dqfProp: "registerApp", role: "diverge_view") {
+    = MESH {
+      IF (!spec || TYPEOF(spec.id) != "string" || !spec.id) {
+        RAISE_ERR("DQF.registerApp requires a non-empty string 'id'.");
+      }
+      IF (TYPEOF(spec.datum) != "function") {
+        RAISE_ERR("DQF.registerApp('" + spec.id + "') requires a datum() #@(0,0) ground-state factory.");
+      }
+      LET aCtx = { spec: spec, app: null };
+      LET app = {
+        id: spec.id,
+        title: STR_VAL(spec.title || spec.id),
+        doc: normalizeDoc(spec.doc, spec.id),
+        state: spec.datum(),
+        actions: spec.actions || EMPTY_MAP(),
+        datum: spec.datum,
+        initFn: TYPEOF(spec.init) == "function" ? spec.init : null,
+        destroy: TYPEOF(spec.destroy) == "function" ? spec.destroy : null,
+        mount: TYPEOF(spec.mount) == "function" ? spec.mount : null,
+        resetDatum: appResetDatumBound.bind(aCtx),
+        pinMap: appPinMapBound.bind(aCtx),
+        verify: appVerifyBound.bind(aCtx)
+      };
+      SET aCtx.app = app;
+      IF (!apps[spec.id]) { CALL appOrder.push(spec.id); }
+      SET apps[spec.id] = app;
+      IF (!kernGetDqfProp("deckMode")) {
+        CALL kernSetDqfProp("activeApp", app);
+        LET uiObj = kernGetDqfProp("ui");
+        IF (uiObj && TYPEOF(uiObj.registerHeadlessVerify) == "function") {
+          CALL uiObj.registerHeadlessVerify(app.verify);
+        }
+        IF (spec.autoInit !== false && app.initFn) {
+          LET iFn = app.initFn;
+          LET td = iFn(app, kernGetDocOrNull());
+          IF (TYPEOF(td) == "function") { SET mountedCleanup = td; }
+        }
+      }
+      RETURN app;
+    }
+  }
+
+  > gradient runMountedCleanupBound (params: [], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      LET scFn = c.scopeCleanup;
+      LET tdFn = c.teardown;
+      IF (TYPEOF(scFn) == "function") { CALL scFn(); }
+      IF (TYPEOF(tdFn) == "function") { CALL tdFn(); }
+      ELIF (TYPEOF(c.app.destroy) == "function") { CALL c.app.destroy(c.app); }
+    }
+  }
+
+  > gradient mountApp (params: ["appId", "stageEl"], dqfProp: "mountApp", role: "diverge_view") {
+    = MESH {
+      LET app = apps[appId];
+      IF (!app) { RAISE_ERR("DQF.mountApp: unknown cartridge '" + appId + "'."); }
+      IF (TYPEOF(mountedCleanup) == "function") {
+        LET prevClean = mountedCleanup;
+        SET mountedCleanup = null;
+        CALL prevClean();
+      }
+      CALL kernCloneAppTemplateIntoStage(appId, stageEl);
+      SET app.state = app.datum();
+      CALL kernSetDqfProp("activeApp", app);
+      LET uiObj = kernGetDqfProp("ui");
+      IF (uiObj && TYPEOF(uiObj.registerHeadlessVerify) == "function") {
+        CALL uiObj.registerHeadlessVerify(app.verify);
+      }
+      LET scope = (uiObj && TYPEOF(uiObj.beginMountScope) == "function") ? uiObj.beginMountScope() : null;
+      LET teardown = null;
+      LET hadErr = false;
+      LET caughtErr = null;
+      TRY {
+        IF (TYPEOF(app.mount) == "function") {
+          LET mFn = app.mount;
+          SET teardown = mFn(stageEl, app);
+        } ELIF (TYPEOF(app.initFn) == "function") {
+          LET iFn = app.initFn;
+          SET teardown = iFn(app, stageEl || kernGetDocOrNull());
+        }
+      } CATCH (errM) {
+        SET hadErr = true;
+        SET caughtErr = errM;
+      }
+      LET scopeCleanup = scope ? scope.end() : null;
+      IF (hadErr) {
+        RAISE_ERR((caughtErr && caughtErr.message) ? caughtErr.message : STR_VAL(caughtErr));
+      }
+      SET mountedCleanup = runMountedCleanupBound.bind({ scopeCleanup: scopeCleanup, teardown: teardown, app: app });
+      RETURN app;
+    }
+  }
+
+  -- Catalog, Describe, Agent Brief & Gate 3W Signal-Wiring Auditor
+  > gradient describe (params: ["id"], dqfProp: "describe", role: "diverge_view") {
+    = MESH {
+      IF (bricks[id]) {
+        LET fac = makeFrozenPortFacade(bricks[id]);
+        LET node = portGraph[id] || { hard: [], opt: [] };
+        RETURN kernFreezeShallow({
+          id: id,
+          type: "brick",
+          kind: fac.kind,
+          pins: fac.pins,
+          requires: kernFreezeShallow(node.hard.slice()),
+          optional: kernFreezeShallow(node.opt.slice()),
+          ops: kernFreezeShallow(MAP_KEYS(fac.ops)),
+          doc: fac.doc,
+          uiSpec: fac.uiSpec
+        });
+      }
+      IF (apps[id]) {
+        LET a = apps[id];
+        RETURN kernFreezeShallow({
+          id: id,
+          type: "app",
+          title: a.title,
+          actions: kernFreezeShallow(MAP_KEYS(a.actions || EMPTY_MAP())),
+          doc: a.doc || normalizeDoc(null, undefined)
+        });
+      }
+      IF (dataPacks[id]) {
+        LET dp = dataPacks[id];
+        RETURN kernFreezeShallow({
+          id: id,
+          type: "data",
+          tag16: dp.tag16,
+          rawB: dp.rawB,
+          packB: dp.packB
+        });
+      }
+      IF (nativePacks[id]) {
+        LET np = nativePacks[id];
+        RETURN kernFreezeShallow({
+          id: id,
+          type: "pack",
+          tag16: np.tag16,
+          requiresPacks: np.requiresPacks,
+          providesBricks: np.providesBricks,
+          doc: np.doc
+        });
+      }
+      RETURN null;
+    }
+  }
+
+  > gradient getBrickDoc (params: ["id"], dqfProp: "getBrickDoc", role: "diverge_view") {
+    = MESH { RETURN bricks[id] ? makeFrozenPortFacade(bricks[id]).doc : null; }
+  }
+
+  > gradient catalog (params: [], dqfProp: "catalog", role: "diverge_view") {
+    = MESH {
+      LET bList = [];
+      LET aList = [];
+      LET dList = [];
+      LET pList = [];
+      FOR i IN 0 ..< brickOrder.length { CALL bList.push(describe(brickOrder[i])); }
+      FOR j IN 0 ..< appOrder.length { CALL aList.push(describe(appOrder[j])); }
+      FOR k IN 0 ..< dataOrder.length { CALL dList.push(describe(dataOrder[k])); }
+      FOR m IN 0 ..< packOrder.length { CALL pList.push(describe(packOrder[m])); }
+      RETURN { bricks: bList, apps: aList, data: dList, packs: pList };
+    }
+  }
+
+  > gradient exportAgentBrief (params: ["optAppId"], dqfProp: "exportAgentBrief", role: "diverge_view") {
+    = MESH {
+      LET actApp = kernGetDqfProp("activeApp");
+      LET targetId = optAppId || (actApp ? actApp.id : (appOrder.length > 0 ? appOrder[0] : ""));
+      LET appMeta = (targetId && apps[targetId]) ? describe(targetId) : null;
+      LET vRes = verifyAll();
+      LET pRes = verifyPacks();
+      LET cat = catalog();
+      RETURN {
+        schema: "DQF-AGENT-BRIEF-V1",
+        invariants: {
+          nativeBigInt: 0,
+          ContinuousMath: 0,
+          FloatLiteral: 0,
+          ExternalDeps: 0,
+          ThirdPartyDeps: 0,
+          NativePacksSealed: pRes.allOk ? 1 : 0,
+          Closures: 0,
+          SISOSeams: 0
+        },
+        ceilings53: {
+          sq53: 94906265,
+          bNorm53: 67108863,
+          uniformMul53: 54794158,
+          maxSafeInt: 9007199254740991
+        },
+        activeApp: appMeta,
+        verifyAllOk: (vRes.allOk && pRes.allOk) ? 1 : 0,
+        verifiedBrickCount: vRes.count,
+        verifiedPackCount: pRes.count,
+        bricks: cat.bricks,
+        packs: cat.packs
+      };
+    }
+  }
+
+  > gradient auditWiringCheckPortRef (params: ["eid", "strictPorts", "faults", "portId", "isOptional", "ctxLabel", "chainId"], role: "diverge_view") {
+    = MESH {
+      IF (!portId || !strictPorts) { RETURN; }
+      IF (!bricks[portId] && !isOptional) {
+        CALL faults.push({
+          entityId: eid,
+          chainId: chainId || "",
+          code: "UNKNOWN_WIRING_PORT",
+          detail: ctxLabel + " references unmounted SISO brick '" + portId + "'"
+        });
+      }
+    }
+  }
+
+  > gradient auditWiringSpec (params: ["entityId", "rawSpec", "optStrictPorts"], dqfProp: "auditWiringSpec", role: "diverge_view") {
+    = MESH {
+      LET w = normalizeWiringSpec(rawSpec);
+      LET strictPorts = optStrictPorts !== false;
+      LET faults = [];
+      LET eid = STR_VAL(entityId || "anonymous");
+      IF (!w) {
+        RETURN {
+          entityId: eid,
+          ok: false,
+          busCount: 0,
+          chainCount: 0,
+          stageCount: 0,
+          stateOwnerCount: 0,
+          patchPortCount: 0,
+          faultCount: 1,
+          faults: [{ entityId: eid, chainId: "", code: "MISSING_WIRING_SPEC", detail: "No doc.wiring spec provided" }]
+        };
+      }
+      LET seenBusCh = EMPTY_MAP();
+      FOR b IN 0 ..< w.buses.length {
+        LET bus = w.buses[b];
+        IF (seenBusCh[bus.ch]) {
+          CALL faults.push({
+            entityId: eid,
+            chainId: "bus:" + bus.id,
+            code: "DUPLICATE_BUS_CHANNEL",
+            detail: "Duplicate bus channel number " + STR_VAL(bus.ch) + " on '" + bus.id + "'"
+          });
+        }
+        SET seenBusCh[bus.ch] = 1;
+        FOR bp IN 0 ..< bus.ports.length {
+          CALL auditWiringCheckPortRef(eid, strictPorts, faults, bus.ports[bp], true, "Bus Ch " + STR_VAL(bus.ch) + " (" + bus.id + ")", "bus:" + bus.id);
+        }
+      }
+      LET totalStages = 0;
+      FOR c IN 0 ..< w.chains.length {
+        LET ch = w.chains[c];
+        LET forbidSet = EMPTY_MAP();
+        FOR fr IN 0 ..< ch.forbidRoles.length { SET forbidSet[ch.forbidRoles[fr]] = 1; }
+        LET exclSeen = EMPTY_MAP();
+        LET roleSeen = EMPTY_MAP();
+        LET preClipUnattenBp = 0;
+        LET clipSeen = 0;
+        IF (ch.stages.length == 0) {
+          CALL faults.push({ entityId: eid, chainId: ch.id, code: "EMPTY_SIGNAL_CHAIN", detail: "Chain '" + ch.id + "' declares 0 stages" });
+        }
+        FOR s IN 0 ..< ch.stages.length {
+          LET st = ch.stages[s];
+          SET totalStages = totalStages + 1;
+          CALL auditWiringCheckPortRef(eid, strictPorts, faults, st.port, st.optionalPort == 1, "Stage '" + st.id + "'", ch.id);
+          IF (forbidSet[st.role]) {
+            CALL faults.push({
+              entityId: eid,
+              chainId: ch.id,
+              code: "FORBIDDEN_STAGE_ROLE",
+              detail: "Chain '" + ch.id + "' forbids role '" + st.role + "' at stage '" + st.id + "' (CLASS-31)"
+            });
+          }
+          IF (exclSeen[st.role] && exclSeen[st.role] != st.id) {
+            CALL faults.push({
+              entityId: eid,
+              chainId: ch.id,
+              code: "DUPLICATE_EXCLUSIVE_STAGE",
+              detail: "Exclusive/owned stage role '" + st.role + "' duplicated in chain '" + ch.id + "' ('" + exclSeen[st.role] + "' vs '" + st.id + "', CLASS-31)"
+            });
+          } ELIF (st.exclusive == 1) {
+            IF (roleSeen[st.role] && roleSeen[st.role] != st.id) {
+              CALL faults.push({
+                entityId: eid,
+                chainId: ch.id,
+                code: "DUPLICATE_EXCLUSIVE_STAGE",
+                detail: "Exclusive stage role '" + st.role + "' duplicated in chain '" + ch.id + "' ('" + roleSeen[st.role] + "' vs '" + st.id + "', CLASS-31)"
+              });
+            }
+            SET exclSeen[st.role] = st.id;
+          }
+          IF (IS_ARRAY(st.ownsRoles)) {
+            FOR owIdx IN 0 ..< st.ownsRoles.length {
+              LET ownedR = st.ownsRoles[owIdx];
+              IF (forbidSet[ownedR]) {
+                CALL faults.push({
+                  entityId: eid,
+                  chainId: ch.id,
+                  code: "FORBIDDEN_STAGE_ROLE",
+                  detail: "Chain '" + ch.id + "' forbids owned role '" + ownedR + "' inside composite stage '" + st.id + "' (CLASS-31)"
+                });
+              }
+              LET priorOwner = exclSeen[ownedR] || roleSeen[ownedR];
+              IF (priorOwner && priorOwner != st.id) {
+                CALL faults.push({
+                  entityId: eid,
+                  chainId: ch.id,
+                  code: "DUPLICATE_EXCLUSIVE_STAGE",
+                  detail: "Composite stage '" + st.id + "' already owns role '" + ownedR + "' internally; collides with '" + priorOwner + "' in chain '" + ch.id + "' (CLASS-31)"
+                });
+              } ELSE {
+                SET exclSeen[ownedR] = st.id;
+              }
+            }
+          }
+          IF (!roleSeen[st.role]) { SET roleSeen[st.role] = st.id; }
+          IF (s > 0 && ch.stages[s - 1].outPin && st.inPin && ch.stages[s - 1].outPin != st.inPin) {
+            CALL faults.push({
+              entityId: eid,
+              chainId: ch.id,
+              code: "STAGE_PIN_KEYWAY_MISMATCH",
+              detail: "Stage '" + ch.stages[s - 1].id + "' emits [" + ch.stages[s - 1].outPin + "] into '" + st.id + "' expecting [" + st.inPin + "] (CLASS-35)"
+            });
+          }
+          IF (st.role == "narrow_bp" && st.attenuated == 0 && clipSeen == 0) {
+            SET preClipUnattenBp = preClipUnattenBp + 1;
+          }
+          IF (st.role == "high_gain_clip") {
+            SET clipSeen = 1;
+            IF (preClipUnattenBp >= 3) {
+              CALL faults.push({
+                entityId: eid,
+                chainId: ch.id,
+                code: "RESONATOR_STACK_OVERFLOW",
+                detail: "Chain '" + ch.id + "' stacks " + STR_VAL(preClipUnattenBp) + " un-attenuated narrow_bp resonators before '" + st.id + "' (max 2, CLASS-31)"
+              });
+            }
+          }
+        }
+      }
+      FOR o IN 0 ..< w.stateOwners.length {
+        LET ow = w.stateOwners[o];
+        LET validOwner = ow.owner == "worker" || ow.owner == "main" || ow.owner == "host_edge";
+        IF (!ow.key || !validOwner || !ow.syncSeam) {
+          CALL faults.push({
+            entityId: eid,
+            chainId: "state:" + ow.key,
+            code: "INVALID_STATE_OWNER",
+            detail: "State owner '" + ow.key + "' must specify owner in {worker,main,host_edge} and non-empty syncSeam"
+          });
+        }
+        CALL auditWiringCheckPortRef(eid, strictPorts, faults, ow.port, ow.optionalPort == 1, "StateOwner '" + ow.key + "'", "state:" + ow.key);
+      }
+      LET seenPatchPfx = EMPTY_MAP();
+      FOR p IN 0 ..< w.patchPorts.length {
+        LET pp = w.patchPorts[p];
+        IF (!pp.prefix || seenPatchPfx[pp.prefix]) {
+          CALL faults.push({
+            entityId: eid,
+            chainId: "patch:" + pp.prefix,
+            code: "DUPLICATE_OR_EMPTY_PATCH_PREFIX",
+            detail: "Duplicate or empty patchPorts prefix '" + pp.prefix + "'"
+          });
+        }
+        SET seenPatchPfx[pp.prefix] = 1;
+        CALL auditWiringCheckPortRef(eid, strictPorts, faults, pp.port, pp.optionalPort == 1, "PatchPort '" + pp.prefix + "'", "patch:" + pp.prefix);
+      }
+      RETURN {
+        entityId: eid,
+        ok: faults.length == 0,
+        busCount: w.buses.length,
+        chainCount: w.chains.length,
+        stageCount: totalStages,
+        stateOwnerCount: w.stateOwners.length,
+        patchPortCount: w.patchPorts.length,
+        faultCount: faults.length,
+        faults: faults
+      };
+    }
+  }
+
+  > gradient auditSignalWiring (params: ["optTargetId", "optStrictPorts"], dqfProp: "auditSignalWiring", role: "diverge_view") {
+    = MESH {
+      LET strictPorts = optStrictPorts !== false;
+      LET targets = [];
+      IF (TYPEOF(optTargetId) == "string" && optTargetId) {
+        LET dSingle = describe(optTargetId);
+        IF (dSingle && dSingle.doc && dSingle.doc.wiring) {
+          CALL targets.push({ id: dSingle.id, wiring: dSingle.doc.wiring });
+        }
+      } ELSE {
+        FOR i IN 0 ..< brickOrder.length {
+          LET bd = describe(brickOrder[i]);
+          IF (bd && bd.doc && bd.doc.wiring) { CALL targets.push({ id: bd.id, wiring: bd.doc.wiring }); }
+        }
+        FOR j IN 0 ..< appOrder.length {
+          LET ad = describe(appOrder[j]);
+          IF (ad && ad.doc && ad.doc.wiring) { CALL targets.push({ id: ad.id, wiring: ad.doc.wiring }); }
+        }
+      }
+      LET reports = [];
+      LET allFaults = [];
+      LET chainSum = 0;
+      LET busSum = 0;
+      LET ownerSum = 0;
+      LET patchSum = 0;
+      FOR t IN 0 ..< targets.length {
+        LET rep = auditWiringSpec(targets[t].id, targets[t].wiring, strictPorts);
+        CALL reports.push(rep);
+        SET chainSum = chainSum + rep.chainCount;
+        SET busSum = busSum + rep.busCount;
+        SET ownerSum = ownerSum + rep.stateOwnerCount;
+        SET patchSum = patchSum + rep.patchPortCount;
+        FOR f IN 0 ..< rep.faults.length { CALL allFaults.push(rep.faults[f]); }
+      }
+      RETURN {
+        ok: allFaults.length == 0,
+        entityCount: reports.length,
+        busCount: busSum,
+        chainCount: chainSum,
+        stateOwnerCount: ownerSum,
+        patchPortCount: patchSum,
+        faultCount: allFaults.length,
+        faults: allFaults,
+        reports: reports
+      };
+    }
+  }
+
+  > gradient formatWiringMapAscii (params: ["targetId"], dqfProp: "formatWiringMapAscii", role: "diverge_view") {
+    = MESH {
+      LET descObj = describe(targetId);
+      IF (!descObj || !descObj.doc || !descObj.doc.wiring) { RETURN ""; }
+      LET w = descObj.doc.wiring;
+      LET aud = auditWiringSpec(descObj.id, w, true);
+      LET lines = [
+        "[DQF SIGNAL-CHAIN & STATE-OWNER WIRING MAP :: " + descObj.id + "]",
+        "Gate 3W Audit : " + (aud.ok ? "PASS" : ("FAIL (" + STR_VAL(aud.faultCount) + " fault(s))")) +
+          " | Buses=" + STR_VAL(aud.busCount) + " | Chains=" + STR_VAL(aud.chainCount) +
+          " | StateOwners=" + STR_VAL(aud.stateOwnerCount) + " | PatchPorts=" + STR_VAL(aud.patchPortCount)
+      ];
+      IF (w.buses.length > 0) {
+        CALL lines.push("Signal Buses  :");
+        FOR b IN 0 ..< w.buses.length {
+          LET bus = w.buses[b];
+          CALL lines.push(
+            "  [Ch " + STR_VAL(bus.ch) + " | bit " + STR_VAL(bus.bit) + "] " + bus.label +
+            (bus.ports.length > 0 ? (" <- " + bus.ports.join(" + ")) : "") +
+            (bus.role ? (" (" + bus.role + ")") : "")
+          );
+        }
+      }
+      IF (w.chains.length > 0) {
+        CALL lines.push("Stage Chains  :");
+        FOR c IN 0 ..< w.chains.length {
+          LET ch = w.chains[c];
+          LET arrows = [];
+          FOR s IN 0 ..< ch.stages.length {
+            LET st = ch.stages[s];
+            LET flags = [];
+            IF (st.exclusive) { CALL flags.push("1x"); }
+            IF (st.attenuated) { CALL flags.push("atten"); }
+            CALL arrows.push(st.id + "[" + st.role + (flags.length > 0 ? (":" + flags.join(",")) : "") + "]");
+          }
+          CALL lines.push(
+            "  * " + ch.label + " (" + ch.domain + ")" +
+            (ch.forbidRoles.length > 0 ? (" [forbid: " + ch.forbidRoles.join(",") + "]") : "") + ":"
+          );
+          CALL lines.push("      " + arrows.join(" -> "));
+        }
+      }
+      IF (w.stateOwners.length > 0) {
+        CALL lines.push("State Owners  :");
+        FOR o IN 0 ..< w.stateOwners.length {
+          LET ow = w.stateOwners[o];
+          CALL lines.push("  * " + ow.key + " [" + ow.owner.toUpperCase() + (ow.port ? (" @ " + ow.port) : "") + "] <-> " + ow.syncSeam);
+        }
+      }
+      IF (w.patchPorts.length > 0) {
+        LET pTags = [];
+        FOR p IN 0 ..< w.patchPorts.length {
+          LET pp = w.patchPorts[p];
+          CALL pTags.push(pp.prefix + "->" + pp.port);
+        }
+        CALL lines.push("Patch Wires   : " + pTags.join(", "));
+      }
+      IF (!aud.ok) {
+        FOR f IN 0 ..< aud.faults.length {
+          LET fl = aud.faults[f];
+          CALL lines.push("  ! FAULT [" + fl.code + "] " + fl.chainId + ": " + fl.detail);
+        }
+      }
+      RETURN lines.join("\n");
+    }
+  }
+
+  -- Zero-Closure Modular Worker Bootstrap & DQFCore Bridge (root.DQFCore)
+  > gradient getCoreInstallers (params: [], role: "diverge_view") {
+    = MESH {
+      IF (installers.length > 0) {
+        LET out = [];
+        FOR i IN 0 ..< installers.length {
+          LET fn = installers[i];
+          IF (fn && fn.name != "install_ui_studio" && fn._dqfInstallId != "install_ui_studio") {
+            CALL out.push(fn);
+          }
+        }
+        IF (out.length > 0) { RETURN out; }
+      }
+      RETURN [install_siso_bus];
+    }
+  }
+
+  > gradient buildCoreKernelSource (params: ["targetGlobalExpr"], rootCoreProp: "buildKernelSource", role: "diverge_view") {
+    = MESH {
+      LET tgt = targetGlobalExpr || "self";
+      LET list = getCoreInstallers();
+      LET lines = ["var __dqfObj = " + tgt + ".DQF || {}; " + tgt + ".DQF = __dqfObj;"];
+      FOR i IN 0 ..< list.length {
+        CALL lines.push("(" + list[i].toString() + ")(__dqfObj);");
+      }
+      RETURN lines.join("\n");
+    }
+  }
+
+  > gradient installCoreKernel (params: ["env"], rootCoreProp: "installKernel", role: "diverge_view") {
+    = MESH {
+      LET target = kernResolveEnvOrGlobal(env);
+      LET dObj = target.DQF || EMPTY_MAP();
+      SET target.DQF = dObj;
+      LET list = getCoreInstallers();
+      FOR i IN 0 ..< list.length {
+        LET fn = list[i];
+        CALL fn(dObj);
+      }
+      RETURN dObj;
+    }
+  }
+
+  > gradient fmtScaled2IntCore (params: ["num", "den"], role: "diverge_view") {
+    = MESH {
+      LET d = MAX_INT(1, den);
+      LET scaled = TRUNC_DIV(num * 100 + TRUNC_DIV(d, 2), d);
+      RETURN STR_VAL(TRUNC_DIV(scaled, 100)) + "." + STR_VAL(scaled % 100).padStart(2, "0");
+    }
+  }
+
+  > gradient fmtScaled1IntCore (params: ["num", "den"], role: "diverge_view") {
+    = MESH {
+      LET d = MAX_INT(1, den);
+      LET scaled = TRUNC_DIV(num * 10 + TRUNC_DIV(d, 2), d);
+      RETURN STR_VAL(TRUNC_DIV(scaled, 10)) + "." + STR_VAL(scaled % 10);
+    }
+  }
+
+  > gradient buildCoreWorkerSource (params: ["expInstallerFn"], rootCoreProp: "buildWorkerSource", role: "diverge_view") {
+    = MESH {
+      LET expPart = expInstallerFn ? ("(" + expInstallerFn.toString() + ")(self.DQF);\n") : "";
+      LET body = [
+        "\"use strict\";",
+        buildCoreKernelSource("self"),
+        expPart + "(function(){",
+        "  var D = self.DQF;",
+        "  self.onmessage = function(e){",
+        "    var d = e.data || {}, taskId = d.taskId;",
+        "    try {",
+        "      if (d.cmd === \"ping\") { self.postMessage({ type: \"done\", taskId: taskId, result: { ok: true } }); return; }",
+        "      if (d.cmd === \"build_sieve\") {",
+        "        var t0 = Date.now(), pk = D.getCyc24RootPack(d.limit);",
+        "        self.postMessage({ type: \"done\", taskId: taskId, result: { limit: pk.limit, count: pk.count, ms: Date.now() - t0, pack: pk.data.slice(0, pk.count * 5) } });",
+        "        return;",
+        "      }",
+        "      if (d.cmd === \"inject_sieve\") { D.injectSharedCyc24Pack(d.limit, d.pack); self.postMessage({ type: \"done\", taskId: taskId, result: { ok: true } }); return; }",
+        "      if (d.cmd === \"call\") {",
+        "        var lastP = Date.now();",
+        "        D.setWorkerHook(function(step, mrs, sec, ringMasks){",
+        "          var now = Date.now();",
+        "          if (now - lastP >= 38) { lastP = now; self.postMessage({ type: \"prog\", taskId: taskId, step: step, mrs: mrs, sec: sec, ringMasks: ringMasks || null }); }",
+        "        });",
+        "        var res = D[d.fn].apply(D, d.args || []);",
+        "        D.setWorkerHook(null);",
+        "        self.postMessage({ type: \"done\", taskId: taskId, result: res });",
+        "        return;",
+        "      }",
+        "      if (d.cmd === \"upgrade_bpsw\") {",
+        "        var tu = Date.now(), okU = D.certifyPrime(D.zFromDec(d.primeStr), false);",
+        "        self.postMessage({ type: \"done\", taskId: taskId, result: { ok: okU, ms: Date.now() - tu } });",
+        "        return;",
+        "      }",
+        "      if (d.cmd === \"decode_wire\") {",
+        "        var rawW = D.hexToBytes(d.hex);",
+        "        if (rawW[0] === 0x03 && rawW[rawW.length - 1] === 0x9E) {",
+        "          var m3 = D.decodeMersenneMode3(rawW);",
+        "          var ratio10 = Math.trunc((m3.exponent * 10) / Math.max(1, m3.payloadBits));",
+        "          self.postMessage({ type: \"done\", taskId: taskId, result: { text: \"[MODE-3 MERSENNE VERIFIED \u2713]\\nExponent P : \" + m3.exponent.toLocaleString() + \" (~\" + m3.approxDigits.toLocaleString() + \" digits)\\nPayload    : \" + m3.payloadBits + \" bits (\" + Math.trunc(ratio10 / 10) + \".\" + (ratio10 % 10) + \":1)\" } });",
+        "          return;",
+        "        }",
+        "        var dec = null, lErr = null;",
+        "        for (var s = 0; s < 16; s++) { try { dec = D.decodeDescriptor(rawW, s); break; } catch (ex) { if (s === 0) lErr = ex; } }",
+        "        if (!dec) throw (lErr || new Error(\"Chiral16 Mismatch\"));",
+        "        var cOk = D.certifyPrime(dec.prime, dec.targetBits >= 4096);",
+        "        self.postMessage({ type: \"done\", taskId: taskId, result: { text: \"[STATELESS WIRE & CHIRAL16 VERIFIED \u2713]\\nFrame   : \" + dec.frameType + \"\\nSize    : \" + dec.targetBits + \" bits | Step t = \" + dec.tStep + \"\\nTag16   : 0x\" + dec.tag16.toString(16).padStart(4, \"0\").toUpperCase() + \" | Certified Prime: \" + cOk + \"\\nPrime p : \" + dec.prime.toString(10) } });",
+        "        return;",
+        "      }",
+        "      if (d.cmd === \"heal_wire\") {",
+        "        var h = D.healSisoWireBlob(new Uint8Array(d.bytes));",
+        "        self.postMessage({ type: \"done\", taskId: taskId, result: { healedHex: D.bytesToHex(h.healedBytes), flippedByte: h.flippedByte, flippedBit: h.flippedBit } });",
+        "        return;",
+        "      }",
+        "      throw new Error(\"Unknown cmd: \" + d.cmd);",
+        "    } catch (err) {",
+        "      D.setWorkerHook(null);",
+        "      self.postMessage({ type: \"err\", taskId: taskId, error: err && err.message ? err.message : String(err) });",
+        "    }",
+        "  };",
+        "})();",
+        ""
+      ];
+      RETURN body.join("\n");
+    }
+  }
+
+  -- Zero-Closure Prime Vault Manager (root.DQFCore.createVaultManager)
+  > gradient vaultSyncCtx (params: ["c"], role: "diverge_view") {
+    = MESH {
+      IF (c.storePort && c.storePort.ops) {
+        LET savedList = c.storePort.ops.get("dqf_prime_vault_v72", null);
+        IF (IS_ARRAY(savedList)) {
+          SET c.vault = savedList;
+          IF (c.vault.length > c.seq) { SET c.seq = c.vault.length; }
+        }
+        LET sm = c.storePort.ops.get("dqf_vault_log_mode_v72", "");
+        IF (sm == "all_runs" || sm == "best_bump" || sm == "strict") { SET c.logMode = sm; }
+      }
+      RETURN c.vault;
+    }
+  }
+  > gradient vaultSaveCtx (params: ["c"], role: "diverge_view") {
+    = MESH {
+      IF (c.storePort && c.storePort.ops) {
+        CALL c.storePort.ops.set("dqf_prime_vault_v72", c.vault);
+      }
+    }
+  }
+  > gradient vaultFormatMs (params: ["ms"], role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(ms) != "number" || !IS_FINITE_NUM(ms) || ms < 0) { RETURN "\u2014"; }
+      LET msInt = kernRoundNum(ms);
+      IF (msInt == 0) { RETURN "0 ms"; }
+      RETURN msInt >= 1000 ? (fmtScaled2IntCore(msInt, 1000) + " s") : (STR_VAL(msInt) + " ms");
+    }
+  }
+  > gradient vaultFormatKbps (params: ["bps"], role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(bps) != "number" || !IS_FINITE_NUM(bps) || bps <= 0) { RETURN "\u2014"; }
+      LET bInt = kernRoundNum(bps);
+      RETURN bInt >= 1000 ? (fmtScaled1IntCore(bInt, 1000) + " kb/s") : (STR_VAL(bInt) + " b/s");
+    }
+  }
+  > gradient vaultTelemetry (params: ["res"], role: "diverge_view") {
+    = MESH {
+      LET zFromDecFn = kernGetDqfProp("zFromDec");
+      LET bits = NUM_VAL(res.bits) || ((res.primeStr && isDigitsOnlyStr(res.primeStr) && TYPEOF(zFromDecFn) == "function") ? zFromDecFn(res.primeStr).bitLength() : 0);
+      LET digits = NUM_VAL(res.digits) || (res.primeStr ? STR_VAL(res.primeStr).length : 0);
+      LET wBits = NUM_VAL(res.wireBits) || (res.wireHex ? (SHR_U32(strip0xPrefix(res.wireHex).length, 1) * 8) : 48) || 48;
+      LET hasT = TYPEOF(res.wallMs) == "number" && IS_FINITE_NUM(res.wallMs) && res.wallMs >= 0;
+      LET wallMs = hasT ? MAX_INT(1, kernRoundNum(res.wallMs)) : null;
+      LET mrCalls = (TYPEOF(res.mrCalls) == "number" && res.mrCalls > 0) ? kernRoundNum(res.mrCalls) : null;
+      LET msPerMr = (wallMs !== null && mrCalls !== null) ? MAX_INT(1, TRUNC_DIV(wallMs * 2 + mrCalls, mrCalls * 2)) : null;
+      LET bitsPerSec = (wallMs !== null && bits > 0) ? TRUNC_DIV(bits * 1000, wallMs) : null;
+      LET digitsPerSec = (wallMs !== null && digits > 0) ? TRUNC_DIV(digits * 1000, wallMs) : null;
+      LET wireRatio = (bits > 0 && wBits > 0) ? TRUNC_DIV(bits, wBits) : null;
+      RETURN {
+        bits: bits,
+        digits: digits,
+        wireBits: wBits,
+        wallMs: wallMs,
+        mrCalls: mrCalls,
+        msPerMr: msPerMr,
+        bitsPerSec: bitsPerSec,
+        digitsPerSec: digitsPerSec,
+        wireRatio: wireRatio
+      };
+    }
+  }
+  > gradient vaultLogRunCtx (params: ["c", "res", "opts"], role: "diverge_view") {
+    = MESH {
+      IF (!res || !res.primeStr) { RETURN; }
+      LET o = opts || {};
+      IF (o.skipVault) { RETURN; }
+      IF (!o._batchSyncDone) { CALL vaultSyncCtx(c); }
+      LET cleanHex = strip0xPrefix(res.wireHex || "");
+      LET tm = vaultTelemetry(res);
+      LET mode = o.forceMode || c.logMode;
+      LET nowStr = (res.time && o.keepTime) ? res.time : kernNowTimeStr();
+      LET exIdx = -1;
+      FOR i IN 0 ..< c.vault.length {
+        IF (c.vault[i].primeStr == res.primeStr) { SET exIdx = i; BREAK; }
+      }
+      IF (mode == "all_runs" && !o.isImportDedup) {
+        LET ph = 0;
+        FOR j IN 0 ..< c.vault.length {
+          IF (c.vault[j].primeStr == res.primeStr) { SET ph = ph + 1; }
+        }
+        SET c.seq = c.seq + 1;
+        CALL c.vault.unshift({
+          runId: c.seq, hits: ph + 1, time: nowStr, bits: tm.bits, digits: tm.digits,
+          wallMs: tm.wallMs, mrCalls: tm.mrCalls, msPerMr: tm.msPerMr, bitsPerSec: tm.bitsPerSec, digitsPerSec: tm.digitsPerSec,
+          wireRatio: tm.wireRatio, sector: res.sector, phase: res.phase, wireHex: cleanHex, wireBits: tm.wireBits,
+          tag16: res.tag16 || 0, tStep: res.tStep || 0, is2D: BOOL_VAL(res.is2D), isProven: BOOL_VAL(res.isProven),
+          fastCert: BOOL_VAL(res.fastCert), coordsStr: res.coordsStr || [], freeSqrt2Str: res.freeSqrt2Str || null,
+          ringMasks: res.ringMasks || null, gateEdgeStr: res.gateEdgeStr || null,
+          primeStr: res.primeStr, primePreview: res.primeStr.slice(0, 26)
+        });
+        IF (c.vault.length > 500) { CALL c.vault.pop(); }
+        CALL vaultSaveCtx(c);
+        RETURN;
+      }
+      IF (exIdx < 0) {
+        SET c.seq = c.seq + 1;
+        CALL c.vault.unshift({
+          runId: c.seq, hits: res.hits || 1, time: nowStr, bits: tm.bits, digits: tm.digits,
+          wallMs: tm.wallMs, mrCalls: tm.mrCalls, msPerMr: tm.msPerMr, bitsPerSec: tm.bitsPerSec, digitsPerSec: tm.digitsPerSec,
+          wireRatio: tm.wireRatio, sector: res.sector, phase: res.phase, wireHex: cleanHex, wireBits: tm.wireBits,
+          tag16: res.tag16 || 0, tStep: res.tStep || 0, is2D: BOOL_VAL(res.is2D), isProven: BOOL_VAL(res.isProven),
+          fastCert: BOOL_VAL(res.fastCert), coordsStr: res.coordsStr || [], freeSqrt2Str: res.freeSqrt2Str || null,
+          ringMasks: res.ringMasks || null, gateEdgeStr: res.gateEdgeStr || null,
+          primeStr: res.primeStr, primePreview: res.primeStr.slice(0, 26)
+        });
+        IF (c.vault.length > 500) { CALL c.vault.pop(); }
+      } ELSE {
+        LET ex = c.vault[exIdx];
+        SET ex.hits = (ex.hits || 1) + 1;
+        IF (tm.wallMs !== null && (!ex.wallMs || (mode == "best_bump" && tm.wallMs < ex.wallMs) || o.isCertUpgrade)) {
+          SET ex.wallMs = tm.wallMs;
+          SET ex.mrCalls = tm.mrCalls;
+          SET ex.msPerMr = tm.msPerMr;
+          SET ex.bitsPerSec = tm.bitsPerSec;
+        }
+        IF (ex.fastCert && res.fastCert === false) { SET ex.fastCert = false; }
+        IF (!ex.isProven && res.isProven) { SET ex.isProven = true; }
+        IF (mode == "best_bump" && exIdx > 0) {
+          SET ex.time = nowStr;
+          CALL c.vault.splice(exIdx, 1);
+          CALL c.vault.unshift(ex);
+        }
+      }
+      CALL vaultSaveCtx(c);
+    }
+  }
+  > gradient vaultMethodGetList (params: [], role: "diverge_view") { = MESH { RETURN SELF_CTX().vault; } }
+  > gradient vaultMethodGetMode (params: [], role: "diverge_view") { = MESH { RETURN SELF_CTX().logMode; } }
+  > gradient vaultMethodSetMode (params: ["m"], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      SET c.logMode = m;
+      IF (c.storePort && c.storePort.ops) { CALL c.storePort.ops.set("dqf_vault_log_mode_v72", m); }
+    }
+  }
+  > gradient vaultMethodClear (params: [], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      SET c.vault = [];
+      CALL vaultSaveCtx(c);
+    }
+  }
+  > gradient vaultMethodSync (params: [], role: "diverge_view") { = MESH { RETURN vaultSyncCtx(SELF_CTX()); } }
+  > gradient vaultMethodLogRun (params: ["res", "opts"], role: "diverge_view") { = MESH { CALL vaultLogRunCtx(SELF_CTX(), res, opts); } }
+  > gradient vaultMethodDeduplicate (params: [], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      CALL vaultSyncCtx(c);
+      LET before = c.vault.length;
+      LET uniq = [];
+      LET seen = EMPTY_MAP();
+      FOR i IN 0 ..< c.vault.length {
+        LET v = c.vault[i];
+        IF (!v || !v.primeStr) { CONTINUE; }
+        IF (seen[v.primeStr] === undefined) {
+          SET v.hits = v.hits || 1;
+          SET seen[v.primeStr] = uniq.length;
+          CALL uniq.push(v);
+        } ELSE {
+          LET ex = uniq[seen[v.primeStr]];
+          SET ex.hits = (ex.hits || 1) + (v.hits || 1);
+          IF (v.wallMs && (!ex.wallMs || v.wallMs < ex.wallMs)) {
+            SET ex.wallMs = v.wallMs;
+            SET ex.mrCalls = v.mrCalls;
+            SET ex.msPerMr = v.msPerMr;
+            SET ex.bitsPerSec = v.bitsPerSec;
+          }
+          IF (!ex.isProven && v.isProven) { SET ex.isProven = true; }
+        }
+      }
+      SET c.vault = uniq;
+      CALL vaultSaveCtx(c);
+      RETURN before - uniq.length;
+    }
+  }
+  > gradient vaultMethodExportTxt (params: [], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      LET hdr = "=========================================================================\nDQF-V12_48 ZERO-BIGINT MODULAR SISO PRIME VAULT & SIEVE-GATE LEDGER\nExported : " + kernNowDateTimeStr() + "\nCaptured : " + STR_VAL(c.vault.length) + " Primes\n=========================================================================\n\n";
+      LET rows = [];
+      FOR idx IN 0 ..< c.vault.length {
+        LET v = c.vault[idx];
+        LET tm = vaultTelemetry(v);
+        LET cert = v.isProven ? "100% PROVEN" : (v.fastCert ? "SPP-2" : "SL2(Z) BPSW");
+        LET stL = tm.wallMs !== null
+          ? ("Harvest: " + vaultFormatMs(tm.wallMs) + " (" + STR_VAL(kernRoundNum(tm.wallMs)) + " ms) | Speed: " + vaultFormatKbps(tm.bitsPerSec) + (tm.mrCalls ? (" | Tests: " + STR_VAL(tm.mrCalls) + " MR (" + STR_VAL(tm.msPerMr) + " ms/MR)") : ""))
+          : "Harvest: untimed";
+        CALL rows.push(
+          "#" + STR_VAL(idx + 1) + " [" + STR_VAL(tm.bits) + "b (" + STR_VAL(tm.digits) + "d) | Sector " + STR_VAL(v.sector) + " mod 8 | " + cert + " | Logged " + STR_VAL(v.time || "") + "]\n" +
+          "Phase : " + STR_VAL(v.phase || "") + " | Wire: 0x" + STR_VAL(v.wireHex || "") + " (" + STR_VAL(tm.wireBits) + "b, " + STR_VAL(tm.wireRatio || "\u2014") + ":1)\n" +
+          stL + "\n" + STR_VAL(v.primeStr) + "\n"
+        );
+      }
+      RETURN hdr + rows.join("\n");
+    }
+  }
+  > gradient vaultMethodExportCsv (params: [], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      LET hdr = "time,bits,digits,harvest_ms,mr_calls,ms_per_mr,bits_per_sec,wire_bits,wire_ratio,sector,cert,phase,t_step,gate_edge,wireHex,prime\n";
+      LET rows = [];
+      FOR i IN 0 ..< c.vault.length {
+        LET v = c.vault[i];
+        LET tm = vaultTelemetry(v);
+        LET cert = v.isProven ? "100%_PROVEN" : (v.fastCert ? "SPP-2" : "SL2(Z)_BPSW");
+        CALL rows.push([
+          "\"" + STR_VAL(v.time || "") + "\"",
+          tm.bits, tm.digits, tm.wallMs || "", tm.mrCalls || "", tm.msPerMr || "", tm.bitsPerSec || "",
+          tm.wireBits, tm.wireRatio || "", v.sector, cert,
+          "\"" + STR_VAL(v.phase || "") + "\"", v.tStep || 0, "\"" + STR_VAL(v.gateEdgeStr || "") + "\"",
+          "0x" + STR_VAL(v.wireHex || ""), v.primeStr
+        ].join(","));
+      }
+      RETURN hdr + rows.join("\n");
+    }
+  }
+  > gradient vaultMethodImportRaw (params: ["rawText"], role: "diverge_view") {
+    = MESH {
+      LET c = SELF_CTX();
+      LET tr = STR_VAL(rawText || "").trim();
+      LET arr = [];
+      IF (tr.charAt(0) == "[") {
+        SET arr = JSON_DECODE(tr);
+      } ELSE {
+        LET lines = tr.split("\n");
+        LET i = 0;
+        WHILE_BOUNDED (i < lines.length, lines.length + 1) {
+          LET ln = lines[i].trim();
+          IF (ln.charAt(0) == "#" && ln.indexOf(" | Sector ") > 0) {
+            LET lb = ln.indexOf("[");
+            LET rb = ln.lastIndexOf("]");
+            LET pLn = STR_VAL(lines[i + 1] || "").trim();
+            LET dLn = STR_VAL(lines[i + 3] || "").trim();
+            IF (lb > 0 && rb > lb && pLn.indexOf("Phase") == 0 && dLn.length > 5) {
+              LET rawPts = ln.slice(lb + 1, rb).split("|");
+              LET pts = [];
+              FOR pi IN 0 ..< rawPts.length { CALL pts.push(rawPts[pi].trim()); }
+              LET pPts = pLn.split("|");
+              LET wRaw = STR_VAL(pPts[1] || "").trim();
+              LET ox = wRaw.indexOf("0x");
+              LET sp = wRaw.indexOf(" ", ox + 2);
+              LET wh = ox >= 0 ? wRaw.slice(ox + 2, sp > 0 ? sp : wRaw.length).trim().toLowerCase() : "";
+              LET secParsed = PARSE_INT10(STR_VAL(pts[1] || "").replace("Sector", "").trim());
+              LET bitsParsed = PARSE_INT10(pts[0] || "");
+              CALL arr.push({
+                bits: IS_NAN(bitsParsed) ? 0 : bitsParsed,
+                digits: dLn.length,
+                sector: IS_NAN(secParsed) ? 1 : secParsed,
+                isProven: STR_VAL(pts[2] || "").indexOf("PROVEN") >= 0,
+                fastCert: STR_VAL(pts[2] || "").indexOf("SPP-2") >= 0,
+                time: STR_VAL(pts[3] || "").replace("Logged", "").trim(),
+                phase: STR_VAL(pPts[0] || "").replace("Phase", "").replace(":", "").trim(),
+                wireHex: wh,
+                primeStr: dLn
+              });
+              SET i = i + 4;
+              CONTINUE;
+            }
+          }
+          SET i = i + 1;
+        }
+      }
+      IF (arr.length == 0) { RAISE_ERR("No valid prime entries found"); }
+      CALL vaultSyncCtx(c);
+      LET added = 0;
+      LET ded = c.logMode != "all_runs";
+      FOR k DOWN arr.length - 1 ..= 0 {
+        LET b = c.vault.length;
+        CALL vaultLogRunCtx(c, arr[k], { keepTime: true, isImportDedup: ded, _batchSyncDone: true });
+        IF (c.vault.length > b) { SET added = added + 1; }
+      }
+      RETURN added;
+    }
+  }
+
+  > gradient createCoreVaultManager (params: [], rootCoreProp: "createVaultManager", role: "diverge_view") {
+    = MESH {
+      LET storePort = bindPort("dqf.prime_vault", "host.storage", true);
+      LET vCtx = { storePort: storePort, vault: [], logMode: "all_runs", seq: 0 };
+      CALL vaultSyncCtx(vCtx);
+      RETURN {
+        getList: vaultMethodGetList.bind(vCtx),
+        getMode: vaultMethodGetMode.bind(vCtx),
+        setMode: vaultMethodSetMode.bind(vCtx),
+        clear: vaultMethodClear.bind(vCtx),
+        syncFromStorage: vaultMethodSync.bind(vCtx),
+        formatMs: vaultFormatMs,
+        formatKbps: vaultFormatKbps,
+        telemetry: vaultTelemetry,
+        logRun: vaultMethodLogRun.bind(vCtx),
+        deduplicate: vaultMethodDeduplicate.bind(vCtx),
+        exportTxt: vaultMethodExportTxt.bind(vCtx),
+        exportCsv: vaultMethodExportCsv.bind(vCtx),
+        importRaw: vaultMethodImportRaw.bind(vCtx)
+      };
+    }
+  }
+
+  post_init {
+    CALL kernSealBricksOnDqf(
+      bricks,
+      getBricksReadOnlyView,
+      throwSealedBrickSet,
+      throwSealedBrickDelete,
+      throwSealedBrickDefine,
+      throwSealedBrickOverwrite
+    );
+    CALL kernMountInitialTables(
+      brickOrder,
+      dataPacks,
+      dataOrder,
+      nativePacks,
+      packOrder,
+      apps,
+      appOrder,
+      installers
+    );
+  }
+
+  ! breaker siso_bus_kernel_proofs {
+    runtime_checks {
+      IF (cleanZero(NEG_ZERO_PROBE()) != 0 || IS_NEG_ZERO(cleanZero(NEG_ZERO_PROBE()))) { RETURN false; }
+      LET caughtPortRange = false;
+      TRY {
+        CALL assertOrbitalPort("dqf.kernel_probe", { k: 99 }, "K_FRAME", { k: { kind: "int", min: 0, max: 7, required: true } });
+      } CATCH (e1) {
+        SET caughtPortRange = e1 INSTANCEOF RangeError;
+      }
+      IF (!caughtPortRange) { RETURN false; }
+      LET caughtUnity = false;
+      TRY {
+        CALL assertOrbitalPort("dqf.kernel_probe", { u: [5858, 2426, 1005, 710] }, "U_FRAME", { u: { kind: "unity4", required: true } });
+      } CATCH (e2) {
+        SET caughtUnity = e2 INSTANCEOF RangeError;
+      }
+      IF (!caughtUnity) { RETURN false; }
+      LET xx1Probe = createXx1Codec({
+        prefix: "KP1",
+        base: 4096,
+        span: 64,
+        xorMask16: 27961,
+        fields: [["a", 3], ["b", 3]],
+        defaults: { a: 3, b: 5 },
+        presets: [{ id: "def", spec: { a: 3, b: 5 } }]
+      });
+      IF (!xx1Probe.verifyKeyspace()) { RETURN false; }
+      IF (computePackTag16("@dqf/probe-pack", [], ["dqf.probe"]) <= 0) { RETURN false; }
+      RETURN true;
+    }
+  }
+
+  SEAL LEN:145188 | BLK:256 | CRC16:0xFC59 | F257:35 | F65537:34442 | ECC62:DWN1gA8CDDlc4AaCf85S2BQF07z84v9wXFauCMdDTEENgEznAtb6qdFpA8wiCEF9lWFEv9OF9nm67pCUA6G86Nq2Xl0S99UD3SODvR8WZ78L8C55CDDFt0WTDE420d2sH6Lm8RsEOg45EAgr4EFFXL6hUGTB0J715B5uf4DO0ar9kR7VW1TX0oa7Hb53j67U7SgE1v8F0C0cB3n5C893KE1NBTP1Rw4STFyVCgl3eI6Gp7yv7BD5ahFpREReAbx0bc9V99etD655xKC6vA4aBeu9A9D0o1wxF6bCBDGCZ2jmGmF1OOAHa6dt4fAEj6FrY2gA3TWFSF88jFl4DzY2dv7QyEUD3aY8bS5na3rvAgS4cJ05L8Aa97Y56RA9mBwu4vDAog0CdAW48H87S7GjV4H55EdDRR7F24533XWE1d7bX1A17wyCMnAgPH1aCq9Bxx00iCMIFMB5kL4kb7kN60E0jp18D2TRCwdEFO9Bn17i6Ln3ms7ba8o1CYeEbi3Q52E5FN71h9AH70HT23fBaeBmv5dyDaf8N9AqI3rC9BA4IM1n00IT1nOEQb10B2YCC5nBEp5U0BLP4LSEtdEh2Fcw9Cw9BR8PCAKrC1E2gv7K85KX0AiApEBmL58S8i2GHgEq7G6Q9Hy1PaGuCD6M7tQ1a9G5E3GH5S97CdF8fGC64jMEbKFlt6M96Dw8431qW8Ae9061SeF7IAk42wwFy4EpC594EZp82o2agDLwGieEdoG2E0wY8zW8aP1KN3qB5S46DD1g67Pk4Qm8OAE5u6yr7qD25HCzT9ZeGmnB9Z1wr8Dk9TuCMk8GuC8G8iaBjVDQd4WG4fN3ouETc3NCCVe7Dr4ZJ6rmEsT5BO1ot9ch6JPB9s0Rp8k20bMCHxD5oG3wEiKEYP6uDAw645M8kO0dK97U9gdARx3l9Eac3ra9zV5hm2gs91B4u90uH1vLAc61ih9s83gaG9u5feF7F83TEEMBFO16iBHa9gO3LW4G45Da7r0DwmFyX6aT5sr8Pk4855G8Bl232fB1K5lZ2CPEpI4rfEbG6w30JT0WJ2jfFTq2QNDYB3c04AL3aQ7sX6EaDVN2Gr7er3LDEjd0ENFakD6j1Tr3EqC9zCSyG2ICXaCYWGb00Lh4faChB0MNE4o0HE3pnGqlC8KGFF4rdFwo0m55bLDFaERt3f37vZ286DtgCCC8pN7eoGzU6QNErMAyIGlZ6rD34fB7SEY22DO7qi9Jm85z0VI0Qe0ER4TJ8vnFcd2Al6czFWpEdC5NhEnk1a7C740AY10i6ybAGI6V1GNpFEH7P82YV1QvBl35ysC8t35A4lt2oFCi1F8i5GH0HWEx506bAleEY64sw6qc4GD9D37sV508Fm01Ur0274oe2U58vD59t1p05fAF654gvDqD59b2yD8bG3Be6Ml9xfFJkF3KD4bD4dGGa0S60844vk8oA73m55X4c4AFiGYzCxb1N94PQGv013ZFc726yDqBG4d51t49v41DC3eDHM33E9yG5Bh6Vz7PjDdK2YF9ff28J4NT6Rt5fl7MKAaN4F13DoBzYAco3rz2Ou2oU4z36YoGSU6hfDqY7uN2y48sCCWa8ti4cqFmM68U2mC3A6Di2Eg8F0K0rHDCi6ajCO64yM3jcAw6GDy8nr39u7YHCiG5Ps6zv4AKFt16TY8OE7oqGlV8dyAay3pl
+}

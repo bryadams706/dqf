@@ -1,18 +1,2148 @@
 -- ============================================================================
--- src/dqf/edges/zint_wasm.edge.dqf — Tier-0 Byte-Assembled Wasm Multi-Limb ALU Lock
+-- src/dqf/edges/zint_wasm.edge.dqf — Tier-0 Compiled Byte-Assembled 12-Fn i64
+-- WebAssembly Multi-Limb ALU (WasmALU), 3-Prime 0x40 Proth-NTT (< 94,906,265),
+-- Knuth Algorithm D Division, Zero-Closure ZInt Algebra & Signed ULEB128 Codec
+-- Output: src/zint_wasm.js (BigInt == 0, Closures == 0, RAW_BLOCK == 0)
 -- ============================================================================
 
 EDGE zint_wasm (
-  target: "src/zint_wasm.js",
-  sha256: "0cf0bc1ad08a4cdb22a21bec14a0af6c02e67a836c47232b1198d892905c593b",
+  out: "src/zint_wasm.js",
+  installer: "install_zint_wasm",
   role: "inline_wasm_alu_microcode",
   wasmParity: true,
-  rosetta: ["KERNEL", "L02", "L05", "S09", "S10", "S23", "S38"]
+  rosetta: ["KERNEL", "L02", "L04", "L05", "S09", "S10", "S23", "S38"]
 ) {
   doc {
     summary: "Byte-assembled inline WebAssembly i64 + pure-JS fallback arbitrary-precision Uint32Array limb ALU and ULEB128 wire codec."
   }
-  PROVIDES_BRICKS ["zint.uleb128"]
-  CAPABILITIES ["WebAssembly_i64_Limb_ALU", "JS_Uint32Array_Parity_Fallback"]
-  SEAL LEN:762 | BLK:256 | CRC16:0xDB56 | F257:13 | F65537:10730 | ECC62:H1BAv4CDR
+  PROVIDES_BRICKS ["zint.uleb128"];
+  CAPABILITIES ["WebAssembly"];
+
+  EXTERN_HOST hasHostWebAssembly (params: []) ALLOW ["WebAssembly"] {{{
+    return typeof WebAssembly !== "undefined";
+  }}}
+
+  EXTERN_HOST instantiateWasmAluBytes (params: ["bytes"]) ALLOW ["WebAssembly"] {{{
+    if (typeof WebAssembly === "undefined") return null;
+    try {
+      var mod = new WebAssembly.Module(bytes);
+      var inst = new WebAssembly.Instance(mod).exports;
+      return { exports: inst, u32: new Uint32Array(inst.mem.buffer), byteLength: bytes.length };
+    } catch (_e) {
+      return null;
+    }
+  }}}
+
+  CARTRIDGE zint.uleb128 (
+    layer: 0,
+    kind: "codec",
+    inPin: "zint_val",
+    outPin: "uleb128_wire",
+    legacyOpsAlias: "zint",
+    legacySelfProp: "ulebBrick",
+    brickExtraOps: {
+      decodeAt: "decodeUlebZIntAt"
+    },
+    extraOps: {
+      ZInt: "ZInt",
+      Z0: "Z0",
+      Z1: "Z1",
+      Z2: "Z2",
+      Z_M1: "Z_M1",
+      SMALL_Z: "SMALL_Z",
+      wasmAlu: "WASM",
+      hasWasm: "hasWasmFlag",
+      prothNtt: "prothNttObj"
+    },
+    rosetta: ["KERNEL", "L04", "S23"]
+  ) {
+    doc {
+      summary: "Signed Uint32Array multi-limb ZInt <-> ULEB128 codec with inline i64 WasmALU & 3-prime ProthNTT.",
+      in: "ZInt multi-limb signed integer",
+      out: "Uint8Array signed ULEB128 byte stream",
+      guards: [
+        "Zero native JS BigInt (BigInt == 0); represent all >53-bit limbs via Uint32Array + inline byte-assembled i64 WebAssembly."
+      ]
+    }
+
+    @ anchor datum #@(0, 0) [0, 0]
+
+    / wedge z2Opt = bind("z2.p0_quadrature", optional: true);
+
+    ^ incline TWO16 : int [65536..65536] = 65536;
+    ^ incline TWO32 : int [4294967296..4294967296] = 4294967296;
+    ^ incline NTT_P0 : int [26214401..26214401] = 26214401;
+    ^ incline NTT_G0 : int [3..3] = 3;
+    ^ incline NTT_P1 : int [28311553..28311553] = 28311553;
+    ^ incline NTT_G1 : int [5..5] = 5;
+    ^ incline NTT_P2 : int [70254593..70254593] = 70254593;
+    ^ incline NTT_G2 : int [3..3] = 3;
+
+    > gradient ulebWasm (params: ["vIn"], role: "diverge_view", export: false) {
+      = MESH {
+        LET o = [];
+        LET v = TO_U32(vIn);
+        LET more = 1;
+        WHILE_BOUNDED (more == 1, 16) {
+          LET b = v & 127;
+          SET v = SHR_U32(v, 7);
+          IF (v != 0) {
+            SET b = b | 128;
+          } ELSE {
+            SET more = 0;
+          }
+          CALL o.push(b);
+        }
+        RETURN o;
+      }
+    }
+
+    > gradient secWasm (params: ["secId", "body"], role: "diverge_view", export: false) {
+      = MESH {
+        RETURN [secId].concat(ulebWasm(body.length), body);
+      }
+    }
+
+    > gradient strBytesWasm (params: ["s"], role: "diverge_view", export: false) {
+      = MESH {
+        LET a = [s.length];
+        FOR i IN 0 ..< s.length {
+          CALL a.push(s.charCodeAt(i));
+        }
+        RETURN a;
+      }
+    }
+
+    > gradient encFnWasm (params: ["localDecls", "codeArr"], role: "diverge_view", export: false) {
+      = MESH {
+        LET b = [localDecls.length];
+        FOR i IN 0 ..< localDecls.length {
+          LET pair = localDecls[i];
+          SET b = b.concat(ulebWasm(pair[0]), [pair[1]]);
+        }
+        SET b = b.concat(codeArr, [11]);
+        RETURN ulebWasm(b.length).concat(b);
+      }
+    }
+
+    > gradient buildWasmALU (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        IF (!hasHostWebAssembly()) {
+          RETURN null;
+        }
+        LET I32 = 127;
+        LET I64 = 126;
+        LET VOID_BLK = 64;
+        LET FUNC_TAG = 96;
+        LET OP_block = 2;
+        LET OP_loop = 3;
+        LET OP_if = 4;
+        LET OP_else = 5;
+        LET OP_end = 11;
+        LET OP_br = 12;
+        LET OP_br_if = 13;
+        LET OP_ret = 15;
+        LET OP_call = 16;
+        LET OP_get = 32;
+        LET OP_set = 33;
+        LET OP_tee = 34;
+        LET OP_i32_load = 40;
+        LET OP_i64_load = 41;
+        LET OP_i64_load32_s = 52;
+        LET OP_i64_load32_u = 53;
+        LET OP_i32_store = 54;
+        LET OP_i64_store = 55;
+        LET OP_i64_store32 = 62;
+        LET OP_i32_const = 65;
+        LET OP_i64_const = 66;
+        LET OP_i32_eqz = 69;
+        LET OP_i32_eq = 70;
+        LET OP_i32_ne = 71;
+        LET OP_i32_lt_s = 72;
+        LET OP_i32_le_u = 77;
+        LET OP_i32_ge_u = 79;
+        LET OP_i64_eqz = 80;
+        LET OP_i32_add = 106;
+        LET OP_i32_sub = 107;
+        LET OP_i32_mul = 108;
+        LET OP_i32_and = 113;
+        LET OP_i32_or = 114;
+        LET OP_i32_shl = 116;
+        LET OP_i32_shr_u = 118;
+        LET OP_i64_add = 124;
+        LET OP_i64_sub = 125;
+        LET OP_i64_mul = 126;
+        LET OP_i64_shl = 134;
+        LET OP_i64_shr_s = 135;
+        LET OP_i64_shr_u = 136;
+        LET OP_i32_wrap_i64 = 167;
+        LET OP_i64_extend_i32_u = 173;
+
+        LET types = secWasm(1, [
+          6,
+          FUNC_TAG, 5, I32, I32, I32, I32, I32, 0,
+          FUNC_TAG, 3, I32, I32, I32, 0,
+          FUNC_TAG, 6, I32, I32, I32, I32, I32, I32, 0,
+          FUNC_TAG, 8, I32, I32, I32, I32, I32, I32, I32, I32, 0,
+          FUNC_TAG, 10, I32, I32, I32, I32, I32, I32, I32, I32, I32, I32, 0,
+          FUNC_TAG, 11, I32, I32, I32, I32, I32, I32, I32, I32, I32, I32, I32, 0
+        ]);
+        LET funcs = secWasm(3, [12, 0, 1, 0, 0, 2, 2, 3, 0, 0, 4, 3, 5]);
+        LET mems = secWasm(5, [1, 0, 8]);
+        LET exps = secWasm(7, [13].concat(
+          strBytesWasm("mem"), [2, 0],
+          strBytesWasm("mulBase"), [0, 0],
+          strBytesWasm("sqrBase"), [0, 1],
+          strBytesWasm("karSqr"), [0, 2],
+          strBytesWasm("karMul"), [0, 3],
+          strBytesWasm("montRedc"), [0, 4],
+          strBytesWasm("montSqr"), [0, 5],
+          strBytesWasm("montMul"), [0, 6],
+          strBytesWasm("modAdd"), [0, 7],
+          strBytesWasm("modSub"), [0, 8],
+          strBytesWasm("montPow"), [0, 9],
+          strBytesWasm("montSqrChain"), [0, 10],
+          strBytesWasm("sl2LucasChain"), [0, 11]
+        ));
+
+        -- Func 0: mulBase(aP, aL, bP, bL, outP)
+        LET f0 = [
+          OP_get, 1, OP_get, 3, OP_i32_add, OP_set, 7, OP_i32_const, 0, OP_set, 5,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 5, OP_get, 7, OP_i32_ge_u, OP_br_if, 1,
+            OP_get, 4, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_const, 0, OP_i32_store, 2, 0,
+            OP_get, 5, OP_i32_const, 1, OP_i32_add, OP_set, 5, OP_br, 0,
+          OP_end, OP_end,
+          OP_i32_const, 0, OP_set, 5,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 5, OP_get, 1, OP_i32_ge_u, OP_br_if, 1,
+            OP_get, 0, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_tee, 9,
+            OP_i64_eqz, OP_if, VOID_BLK, OP_else,
+              OP_i64_const, 0, OP_set, 10, OP_i32_const, 0, OP_set, 6,
+              OP_block, VOID_BLK, OP_loop, VOID_BLK,
+                OP_get, 6, OP_get, 3, OP_i32_ge_u, OP_br_if, 1,
+                OP_get, 4, OP_get, 5, OP_get, 6, OP_i32_add, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_set, 8,
+                OP_get, 8, OP_i64_load32_u, 2, 0,
+                OP_get, 9, OP_get, 2, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_mul,
+                OP_i64_add, OP_get, 10, OP_i64_add, OP_set, 10,
+                OP_get, 8, OP_get, 10, OP_i64_store32, 2, 0,
+                OP_get, 10, OP_i64_const, 32, OP_i64_shr_u, OP_set, 10,
+                OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6, OP_br, 0,
+              OP_end, OP_end,
+              OP_get, 4, OP_get, 5, OP_get, 3, OP_i32_add, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_get, 10, OP_i64_store32, 2, 0,
+            OP_end,
+            OP_get, 5, OP_i32_const, 1, OP_i32_add, OP_set, 5, OP_br, 0,
+          OP_end, OP_end
+        ];
+
+        -- Func 1: sqrBase(aP, L, outP)
+        LET f1 = [
+          OP_get, 1, OP_i32_const, 1, OP_i32_shl, OP_set, 5, OP_i32_const, 0, OP_set, 3,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 3, OP_get, 5, OP_i32_ge_u, OP_br_if, 1,
+            OP_get, 2, OP_get, 3, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_const, 0, OP_i32_store, 2, 0,
+            OP_get, 3, OP_i32_const, 1, OP_i32_add, OP_set, 3, OP_br, 0,
+          OP_end, OP_end,
+          OP_i32_const, 0, OP_set, 3,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 3, OP_get, 1, OP_i32_ge_u, OP_br_if, 1,
+            OP_get, 0, OP_get, 3, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_tee, 7,
+            OP_i64_eqz, OP_if, VOID_BLK, OP_else,
+              OP_i64_const, 0, OP_set, 8, OP_get, 3, OP_i32_const, 1, OP_i32_add, OP_set, 4,
+              OP_block, VOID_BLK, OP_loop, VOID_BLK,
+                OP_get, 4, OP_get, 1, OP_i32_ge_u, OP_br_if, 1,
+                OP_get, 2, OP_get, 3, OP_get, 4, OP_i32_add, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_set, 6,
+                OP_get, 6, OP_i64_load32_u, 2, 0,
+                OP_get, 7, OP_get, 0, OP_get, 4, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_mul,
+                OP_i64_add, OP_get, 8, OP_i64_add, OP_set, 8,
+                OP_get, 6, OP_get, 8, OP_i64_store32, 2, 0,
+                OP_get, 8, OP_i64_const, 32, OP_i64_shr_u, OP_set, 8,
+                OP_get, 4, OP_i32_const, 1, OP_i32_add, OP_set, 4, OP_br, 0,
+              OP_end, OP_end,
+              OP_get, 2, OP_get, 3, OP_get, 1, OP_i32_add, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_get, 8, OP_i64_store32, 2, 0,
+            OP_end,
+            OP_get, 3, OP_i32_const, 1, OP_i32_add, OP_set, 3, OP_br, 0,
+          OP_end, OP_end,
+          OP_i64_const, 0, OP_set, 8, OP_i32_const, 0, OP_set, 3,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 3, OP_get, 1, OP_i32_ge_u, OP_br_if, 1,
+            OP_get, 0, OP_get, 3, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_set, 7,
+            OP_get, 2, OP_get, 3, OP_i32_const, 3, OP_i32_shl, OP_i32_add, OP_set, 6,
+            OP_get, 7, OP_get, 7, OP_i64_mul, OP_set, 9,
+            OP_get, 6, OP_i64_load32_u, 2, 0, OP_i64_const, 1, OP_i64_shl,
+            OP_get, 9, OP_i32_wrap_i64, OP_i64_extend_i32_u, OP_i64_add, OP_get, 8, OP_i64_add, OP_set, 8,
+            OP_get, 6, OP_get, 8, OP_i64_store32, 2, 0,
+            OP_get, 8, OP_i64_const, 32, OP_i64_shr_u, OP_set, 8,
+            OP_get, 6, OP_i64_load32_u, 2, 4, OP_i64_const, 1, OP_i64_shl,
+            OP_get, 9, OP_i64_const, 32, OP_i64_shr_u, OP_i64_add, OP_get, 8, OP_i64_add, OP_set, 8,
+            OP_get, 6, OP_get, 8, OP_i64_store32, 2, 4,
+            OP_get, 8, OP_i64_const, 32, OP_i64_shr_u, OP_set, 8,
+            OP_get, 3, OP_i32_const, 1, OP_i32_add, OP_set, 3, OP_br, 0,
+          OP_end, OP_end
+        ];
+
+        -- Func 2: karSqr(aP, outP, L, scrP, _d)
+        LET f2 = [
+          OP_get, 2, OP_i32_const, 24, OP_i32_le_u,
+          OP_get, 2, OP_i32_const, 1, OP_i32_and, OP_i32_or,
+          OP_if, VOID_BLK, OP_get, 0, OP_get, 2, OP_get, 1, OP_call, 1, OP_ret, OP_end,
+          OP_get, 2, OP_i32_const, 1, OP_i32_shr_u, OP_set, 5,
+          OP_get, 3, OP_set, 8,
+          OP_get, 3, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_set, 9,
+          OP_get, 3, OP_get, 5, OP_i32_const, 12, OP_i32_mul, OP_i32_add, OP_set, 10,
+          OP_get, 0, OP_get, 1, OP_get, 5, OP_get, 10, OP_i32_const, 0, OP_call, 2,
+          OP_get, 0, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add,
+          OP_get, 1, OP_get, 5, OP_i32_const, 3, OP_i32_shl, OP_i32_add,
+          OP_get, 5, OP_get, 10, OP_i32_const, 0, OP_call, 2,
+          OP_i32_const, 1, OP_set, 7, OP_get, 5, OP_set, 6,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 6, OP_i32_eqz, OP_br_if, 1,
+            OP_get, 6, OP_i32_const, 1, OP_i32_sub, OP_set, 6,
+            OP_get, 0, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0, OP_set, 11,
+            OP_get, 0, OP_get, 6, OP_get, 5, OP_i32_add, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0, OP_set, 12,
+            OP_get, 11, OP_get, 12, OP_i32_ne, OP_if, VOID_BLK, OP_get, 11, OP_get, 12, OP_i32_ge_u, OP_set, 7, OP_br, 2, OP_end, OP_br, 0,
+          OP_end, OP_end,
+          OP_get, 7, OP_if, VOID_BLK, OP_get, 0, OP_set, 11, OP_get, 0, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_set, 12,
+          OP_else, OP_get, 0, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_set, 11, OP_get, 0, OP_set, 12, OP_end,
+          OP_i64_const, 0, OP_set, 14, OP_i32_const, 0, OP_set, 6,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 6, OP_get, 5, OP_i32_ge_u, OP_br_if, 1,
+            OP_get, 11, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0,
+            OP_get, 12, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_sub,
+            OP_get, 14, OP_i64_add, OP_set, 13,
+            OP_get, 8, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_get, 13, OP_i64_store32, 2, 0,
+            OP_get, 13, OP_i64_const, 32, OP_i64_shr_s, OP_set, 14,
+            OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6, OP_br, 0,
+          OP_end, OP_end,
+          OP_get, 8, OP_get, 9, OP_get, 5, OP_get, 10, OP_i32_const, 0, OP_call, 2,
+          OP_i64_const, 0, OP_set, 14, OP_i32_const, 0, OP_set, 6,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 6, OP_get, 2, OP_i32_ge_u, OP_br_if, 1,
+            OP_get, 1, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0,
+            OP_get, 1, OP_get, 6, OP_get, 2, OP_i32_add, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_add,
+            OP_get, 9, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_sub,
+            OP_get, 14, OP_i64_add, OP_set, 13,
+            OP_get, 9, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_get, 13, OP_i64_store32, 2, 0,
+            OP_get, 13, OP_i64_const, 32, OP_i64_shr_s, OP_set, 14,
+            OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6, OP_br, 0,
+          OP_end, OP_end,
+          OP_i64_const, 0, OP_set, 13, OP_i32_const, 0, OP_set, 6,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 6, OP_get, 2, OP_i32_ge_u, OP_br_if, 1,
+            OP_get, 1, OP_get, 6, OP_get, 5, OP_i32_add, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_set, 11,
+            OP_get, 11, OP_i64_load32_u, 2, 0,
+            OP_get, 9, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_add,
+            OP_get, 13, OP_i64_add, OP_set, 13,
+            OP_get, 11, OP_get, 13, OP_i64_store32, 2, 0,
+            OP_get, 13, OP_i64_const, 32, OP_i64_shr_u, OP_set, 13,
+            OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6, OP_br, 0,
+          OP_end, OP_end,
+          OP_get, 13, OP_get, 14, OP_i64_add, OP_set, 13,
+          OP_get, 5, OP_get, 2, OP_i32_add, OP_set, 6,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 13, OP_i64_eqz, OP_br_if, 1,
+            OP_get, 6, OP_get, 2, OP_i32_const, 1, OP_i32_shl, OP_i32_ge_u, OP_br_if, 1,
+            OP_get, 1, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_set, 11,
+            OP_get, 11, OP_i64_load32_u, 2, 0, OP_get, 13, OP_i64_add, OP_set, 13,
+            OP_get, 11, OP_get, 13, OP_i64_store32, 2, 0,
+            OP_get, 13, OP_i64_const, 32, OP_i64_shr_u, OP_set, 13,
+            OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6, OP_br, 0,
+          OP_end, OP_end
+        ];
+
+        -- Func 3: karMul(aP, bP, outP, L, scrP)
+        LET f3 = [
+          OP_get, 3, OP_i32_const, 24, OP_i32_le_u,
+          OP_get, 3, OP_i32_const, 1, OP_i32_and, OP_i32_or,
+          OP_if, VOID_BLK, OP_get, 0, OP_get, 3, OP_get, 1, OP_get, 3, OP_get, 2, OP_call, 0, OP_ret, OP_end,
+          OP_get, 3, OP_i32_const, 1, OP_i32_shr_u, OP_set, 5,
+          OP_get, 4, OP_set, 9,
+          OP_get, 4, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_set, 10,
+          OP_get, 4, OP_get, 5, OP_i32_const, 3, OP_i32_shl, OP_i32_add, OP_set, 11,
+          OP_get, 4, OP_get, 5, OP_i32_const, 4, OP_i32_shl, OP_i32_add, OP_set, 12,
+          OP_get, 0, OP_get, 1, OP_get, 2, OP_get, 5, OP_get, 12, OP_call, 3,
+          OP_get, 0, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add,
+          OP_get, 1, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add,
+          OP_get, 2, OP_get, 5, OP_i32_const, 3, OP_i32_shl, OP_i32_add,
+          OP_get, 5, OP_get, 12, OP_call, 3,
+          OP_i32_const, 1, OP_set, 7, OP_get, 5, OP_set, 6,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 6, OP_i32_eqz, OP_br_if, 1,
+            OP_get, 6, OP_i32_const, 1, OP_i32_sub, OP_set, 6,
+            OP_get, 0, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0, OP_set, 13,
+            OP_get, 0, OP_get, 6, OP_get, 5, OP_i32_add, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0, OP_set, 14,
+            OP_get, 13, OP_get, 14, OP_i32_ne, OP_if, VOID_BLK, OP_get, 13, OP_get, 14, OP_i32_ge_u, OP_set, 7, OP_br, 2, OP_end, OP_br, 0,
+          OP_end, OP_end,
+          OP_get, 7, OP_if, VOID_BLK, OP_get, 0, OP_set, 13, OP_get, 0, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_set, 14,
+          OP_else, OP_get, 0, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_set, 13, OP_get, 0, OP_set, 14, OP_end,
+          OP_i64_const, 0, OP_set, 16, OP_i32_const, 0, OP_set, 6,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 6, OP_get, 5, OP_i32_ge_u, OP_br_if, 1,
+            OP_get, 13, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0,
+            OP_get, 14, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_sub, OP_get, 16, OP_i64_add, OP_set, 15,
+            OP_get, 9, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_get, 15, OP_i64_store32, 2, 0,
+            OP_get, 15, OP_i64_const, 32, OP_i64_shr_s, OP_set, 16,
+            OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6, OP_br, 0,
+          OP_end, OP_end,
+          OP_i32_const, 1, OP_set, 8, OP_get, 5, OP_set, 6,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 6, OP_i32_eqz, OP_br_if, 1,
+            OP_get, 6, OP_i32_const, 1, OP_i32_sub, OP_set, 6,
+            OP_get, 1, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0, OP_set, 13,
+            OP_get, 1, OP_get, 6, OP_get, 5, OP_i32_add, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0, OP_set, 14,
+            OP_get, 13, OP_get, 14, OP_i32_ne, OP_if, VOID_BLK, OP_get, 13, OP_get, 14, OP_i32_ge_u, OP_set, 8, OP_br, 2, OP_end, OP_br, 0,
+          OP_end, OP_end,
+          OP_get, 8, OP_if, VOID_BLK, OP_get, 1, OP_set, 13, OP_get, 1, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_set, 14,
+          OP_else, OP_get, 1, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_set, 13, OP_get, 1, OP_set, 14, OP_end,
+          OP_i64_const, 0, OP_set, 16, OP_i32_const, 0, OP_set, 6,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 6, OP_get, 5, OP_i32_ge_u, OP_br_if, 1,
+            OP_get, 13, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0,
+            OP_get, 14, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_sub, OP_get, 16, OP_i64_add, OP_set, 15,
+            OP_get, 10, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_get, 15, OP_i64_store32, 2, 0,
+            OP_get, 15, OP_i64_const, 32, OP_i64_shr_s, OP_set, 16,
+            OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6, OP_br, 0,
+          OP_end, OP_end,
+          OP_get, 9, OP_get, 10, OP_get, 11, OP_get, 5, OP_get, 12, OP_call, 3,
+          OP_i64_const, 0, OP_set, 16, OP_i32_const, 0, OP_set, 6,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 6, OP_get, 3, OP_i32_ge_u, OP_br_if, 1,
+            OP_get, 2, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0,
+            OP_get, 2, OP_get, 6, OP_get, 3, OP_i32_add, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_add, OP_set, 15,
+            OP_get, 7, OP_get, 8, OP_i32_eq, OP_if, I64,
+              OP_get, 15, OP_get, 11, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_sub,
+            OP_else,
+              OP_get, 15, OP_get, 11, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_add,
+            OP_end,
+            OP_get, 16, OP_i64_add, OP_set, 15,
+            OP_get, 11, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_get, 15, OP_i64_store32, 2, 0,
+            OP_get, 15, OP_i64_const, 32, OP_i64_shr_s, OP_set, 16,
+            OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6, OP_br, 0,
+          OP_end, OP_end,
+          OP_i64_const, 0, OP_set, 15, OP_i32_const, 0, OP_set, 6,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 6, OP_get, 3, OP_i32_ge_u, OP_br_if, 1,
+            OP_get, 2, OP_get, 6, OP_get, 5, OP_i32_add, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_set, 13,
+            OP_get, 13, OP_i64_load32_u, 2, 0, OP_get, 11, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_add,
+            OP_get, 15, OP_i64_add, OP_set, 15,
+            OP_get, 13, OP_get, 15, OP_i64_store32, 2, 0,
+            OP_get, 15, OP_i64_const, 32, OP_i64_shr_u, OP_set, 15,
+            OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6, OP_br, 0,
+          OP_end, OP_end,
+          OP_get, 15, OP_get, 16, OP_i64_add, OP_set, 15,
+          OP_get, 5, OP_get, 3, OP_i32_add, OP_set, 6,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 15, OP_i64_eqz, OP_br_if, 1,
+            OP_get, 6, OP_get, 3, OP_i32_const, 1, OP_i32_shl, OP_i32_ge_u, OP_br_if, 1,
+            OP_get, 2, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_set, 13,
+            OP_get, 13, OP_i64_load32_u, 2, 0, OP_get, 15, OP_i64_add, OP_set, 15,
+            OP_get, 13, OP_get, 15, OP_i64_store32, 2, 0,
+            OP_get, 15, OP_i64_const, 32, OP_i64_shr_u, OP_set, 15,
+            OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6, OP_br, 0,
+          OP_end, OP_end
+        ];
+
+        -- Func 4: montRedc(0:tP, 1:nP, 2:outP, 3:L, 4:np0, 5:accP)
+        LET f4 = [
+          OP_get, 4, OP_i64_extend_i32_u, OP_set, 14,
+          OP_get, 0, OP_get, 3, OP_i32_const, 3, OP_i32_shl, OP_i32_add, OP_i64_const, 0, OP_i64_store, 2, 0,
+          OP_get, 1, OP_get, 3, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_tee, 11,
+          OP_i32_load, 2, 0, OP_tee, 10,
+          OP_i32_const, 0, OP_i32_ne,
+          OP_get, 5, OP_i32_const, 0, OP_i32_ne, OP_i32_and,
+          OP_if, VOID_BLK,
+            OP_get, 11, OP_i32_const, 4, OP_i32_add, OP_set, 11,
+            OP_get, 3, OP_i32_const, 1, OP_i32_shl, OP_set, 9,
+            OP_i32_const, 0, OP_set, 6,
+            OP_block, VOID_BLK, OP_loop, VOID_BLK,
+              OP_get, 6, OP_get, 9, OP_i32_ge_u, OP_br_if, 1,
+              OP_get, 5, OP_get, 6, OP_i32_const, 3, OP_i32_shl, OP_i32_add,
+              OP_get, 0, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0,
+              OP_i64_store, 2, 0,
+              OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6, OP_br, 0,
+            OP_end, OP_end,
+            OP_get, 5, OP_get, 9, OP_i32_const, 3, OP_i32_shl, OP_i32_add, OP_i64_const, 0, OP_i64_store, 2, 0,
+            OP_get, 5, OP_get, 9, OP_i32_const, 3, OP_i32_shl, OP_i32_add, OP_i64_const, 0, OP_i64_store, 2, 8,
+            OP_i64_const, 0, OP_set, 13,
+            OP_i32_const, 0, OP_set, 6,
+            OP_block, VOID_BLK, OP_loop, VOID_BLK,
+              OP_get, 6, OP_get, 3, OP_i32_ge_u, OP_br_if, 1,
+              OP_get, 5, OP_get, 6, OP_i32_const, 3, OP_i32_shl, OP_i32_add, OP_i64_load, 2, 0,
+              OP_get, 13, OP_i64_add, OP_set, 15,
+              OP_get, 15, OP_i64_const, 32, OP_i64_shr_s, OP_set, 13,
+              OP_get, 15, OP_i32_wrap_i64, OP_i64_extend_i32_u, OP_set, 15,
+              OP_get, 15, OP_get, 14, OP_i64_mul, OP_i32_wrap_i64, OP_i64_extend_i32_u, OP_tee, 12,
+              OP_i64_eqz, OP_if, VOID_BLK, OP_else,
+                OP_get, 13,
+                OP_get, 15, OP_get, 12, OP_get, 11, OP_i64_load32_s, 2, 4, OP_i64_mul, OP_i64_add,
+                OP_i64_const, 32, OP_i64_shr_s, OP_i64_add, OP_set, 13,
+                OP_i32_const, 1, OP_set, 7,
+                OP_block, VOID_BLK, OP_loop, VOID_BLK,
+                  OP_get, 7, OP_get, 10, OP_i32_ge_u, OP_br_if, 1,
+                  OP_get, 11, OP_get, 7, OP_i32_const, 3, OP_i32_shl, OP_i32_add, OP_set, 8,
+                  OP_get, 12, OP_get, 8, OP_i64_load32_s, 2, 4, OP_i64_mul, OP_set, 15,
+                  OP_get, 5, OP_get, 6, OP_get, 8, OP_i32_load, 2, 0, OP_i32_add, OP_i32_const, 3, OP_i32_shl, OP_i32_add, OP_set, 8,
+                  OP_get, 8, OP_get, 8, OP_i64_load, 2, 0, OP_get, 15, OP_i32_wrap_i64, OP_i64_extend_i32_u, OP_i64_add, OP_i64_store, 2, 0,
+                  OP_get, 8, OP_get, 8, OP_i64_load, 2, 8, OP_get, 15, OP_i64_const, 32, OP_i64_shr_s, OP_i64_add, OP_i64_store, 2, 8,
+                  OP_get, 7, OP_i32_const, 1, OP_i32_add, OP_set, 7, OP_br, 0,
+                OP_end, OP_end,
+              OP_end,
+              OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6, OP_br, 0,
+            OP_end, OP_end,
+            OP_get, 3, OP_set, 6,
+            OP_get, 9, OP_i32_const, 1, OP_i32_add, OP_set, 9,
+            OP_block, VOID_BLK, OP_loop, VOID_BLK,
+              OP_get, 6, OP_get, 9, OP_i32_ge_u, OP_br_if, 1,
+              OP_get, 5, OP_get, 6, OP_i32_const, 3, OP_i32_shl, OP_i32_add, OP_i64_load, 2, 0,
+              OP_get, 13, OP_i64_add, OP_set, 15,
+              OP_get, 0, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_get, 15, OP_i64_store32, 2, 0,
+              OP_get, 15, OP_i64_const, 32, OP_i64_shr_s, OP_set, 13,
+              OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6, OP_br, 0,
+            OP_end, OP_end,
+          OP_else,
+            OP_i32_const, 0, OP_set, 6,
+            OP_block, VOID_BLK, OP_loop, VOID_BLK,
+              OP_get, 6, OP_get, 3, OP_i32_ge_u, OP_br_if, 1,
+              OP_get, 0, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0,
+              OP_get, 14, OP_i64_mul, OP_i32_wrap_i64, OP_i64_extend_i32_u, OP_set, 12,
+              OP_i64_const, 0, OP_set, 13, OP_i32_const, 0, OP_set, 7,
+              OP_block, VOID_BLK, OP_loop, VOID_BLK,
+                OP_get, 7, OP_get, 3, OP_i32_ge_u, OP_br_if, 1,
+                OP_get, 0, OP_get, 6, OP_get, 7, OP_i32_add, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_set, 8,
+                OP_get, 8, OP_i64_load32_u, 2, 0,
+                OP_get, 12, OP_get, 1, OP_get, 7, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_mul,
+                OP_i64_add, OP_get, 13, OP_i64_add, OP_set, 13,
+                OP_get, 8, OP_get, 13, OP_i64_store32, 2, 0,
+                OP_get, 13, OP_i64_const, 32, OP_i64_shr_u, OP_set, 13,
+                OP_get, 7, OP_i32_const, 1, OP_i32_add, OP_set, 7, OP_br, 0,
+              OP_end, OP_end,
+              OP_get, 6, OP_get, 3, OP_i32_add, OP_set, 7,
+              OP_block, VOID_BLK, OP_loop, VOID_BLK,
+                OP_get, 13, OP_i64_eqz, OP_br_if, 1,
+                OP_get, 0, OP_get, 7, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_set, 8,
+                OP_get, 8, OP_i64_load32_u, 2, 0, OP_get, 13, OP_i64_add, OP_set, 13,
+                OP_get, 8, OP_get, 13, OP_i64_store32, 2, 0,
+                OP_get, 13, OP_i64_const, 32, OP_i64_shr_u, OP_set, 13,
+                OP_get, 7, OP_i32_const, 1, OP_i32_add, OP_set, 7, OP_br, 0,
+              OP_end, OP_end,
+              OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6, OP_br, 0,
+            OP_end, OP_end,
+          OP_end,
+          OP_get, 0, OP_get, 3, OP_i32_const, 3, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0, OP_i32_const, 0, OP_i32_ne, OP_set, 9,
+          OP_get, 9, OP_i32_eqz, OP_if, VOID_BLK,
+            OP_i32_const, 1, OP_set, 9, OP_get, 3, OP_set, 6,
+            OP_block, VOID_BLK, OP_loop, VOID_BLK,
+              OP_get, 6, OP_i32_eqz, OP_br_if, 1,
+              OP_get, 6, OP_i32_const, 1, OP_i32_sub, OP_set, 6,
+              OP_get, 0, OP_get, 6, OP_get, 3, OP_i32_add, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0, OP_set, 7,
+              OP_get, 1, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0, OP_set, 8,
+              OP_get, 7, OP_get, 8, OP_i32_ne, OP_if, VOID_BLK, OP_get, 7, OP_get, 8, OP_i32_ge_u, OP_set, 9, OP_br, 2, OP_end, OP_br, 0,
+            OP_end, OP_end,
+          OP_end,
+          OP_get, 9, OP_if, VOID_BLK,
+            OP_i64_const, 0, OP_set, 13, OP_i32_const, 0, OP_set, 6,
+            OP_block, VOID_BLK, OP_loop, VOID_BLK,
+              OP_get, 6, OP_get, 3, OP_i32_ge_u, OP_br_if, 1,
+              OP_get, 0, OP_get, 6, OP_get, 3, OP_i32_add, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0,
+              OP_get, 1, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_sub,
+              OP_get, 13, OP_i64_add, OP_set, 13,
+              OP_get, 2, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_get, 13, OP_i64_store32, 2, 0,
+              OP_get, 13, OP_i64_const, 32, OP_i64_shr_s, OP_set, 13,
+              OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6, OP_br, 0,
+            OP_end, OP_end,
+          OP_else,
+            OP_i32_const, 0, OP_set, 6,
+            OP_block, VOID_BLK, OP_loop, VOID_BLK,
+              OP_get, 6, OP_get, 3, OP_i32_ge_u, OP_br_if, 1,
+              OP_get, 2, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add,
+              OP_get, 0, OP_get, 6, OP_get, 3, OP_i32_add, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0,
+              OP_i32_store, 2, 0,
+              OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6, OP_br, 0,
+            OP_end, OP_end,
+          OP_end
+        ];
+
+        -- Func 5: montSqr(aP, nP, outP, L, np0, scrP)
+        LET f5 = [
+          OP_get, 5, OP_get, 3, OP_i32_const, 3, OP_i32_shl, OP_i32_add, OP_i32_const, 32, OP_i32_add, OP_set, 6,
+          OP_get, 0, OP_get, 5, OP_get, 3, OP_get, 6, OP_i32_const, 0, OP_call, 2,
+          OP_get, 5, OP_get, 1, OP_get, 2, OP_get, 3, OP_get, 4, OP_get, 6, OP_call, 4
+        ];
+
+        -- Func 6: montMul(aP, bP, nP, outP, L, np0, scrP, _d)
+        LET f6 = [
+          OP_get, 6, OP_get, 4, OP_i32_const, 3, OP_i32_shl, OP_i32_add, OP_i32_const, 32, OP_i32_add, OP_set, 8,
+          OP_get, 0, OP_get, 1, OP_get, 6, OP_get, 4, OP_get, 8, OP_call, 3,
+          OP_get, 6, OP_get, 2, OP_get, 3, OP_get, 4, OP_get, 5, OP_get, 8, OP_call, 4
+        ];
+
+        -- Func 7: modAdd(aP, bP, nP, outP, L)
+        LET f7 = [
+          OP_i64_const, 0, OP_set, 7, OP_i32_const, 0, OP_set, 5,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 5, OP_get, 4, OP_i32_ge_u, OP_br_if, 1,
+            OP_get, 0, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0,
+            OP_get, 1, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_add,
+            OP_get, 7, OP_i64_add, OP_set, 7,
+            OP_get, 3, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_get, 7, OP_i64_store32, 2, 0,
+            OP_get, 7, OP_i64_const, 32, OP_i64_shr_u, OP_set, 7,
+            OP_get, 5, OP_i32_const, 1, OP_i32_add, OP_set, 5, OP_br, 0,
+          OP_end, OP_end,
+          OP_get, 7, OP_i32_wrap_i64, OP_set, 6,
+          OP_get, 6, OP_i32_eqz, OP_if, VOID_BLK,
+            OP_i32_const, 1, OP_set, 6, OP_get, 4, OP_set, 5,
+            OP_block, VOID_BLK, OP_loop, VOID_BLK,
+              OP_get, 5, OP_i32_eqz, OP_br_if, 1,
+              OP_get, 5, OP_i32_const, 1, OP_i32_sub, OP_set, 5,
+              OP_get, 3, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0,
+              OP_get, 2, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0,
+              OP_i32_ne, OP_if, VOID_BLK,
+                OP_get, 3, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0,
+                OP_get, 2, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0,
+                OP_i32_ge_u, OP_set, 6, OP_br, 2,
+              OP_end, OP_br, 0,
+            OP_end, OP_end,
+          OP_end,
+          OP_get, 6, OP_if, VOID_BLK,
+            OP_i64_const, 0, OP_set, 7, OP_i32_const, 0, OP_set, 5,
+            OP_block, VOID_BLK, OP_loop, VOID_BLK,
+              OP_get, 5, OP_get, 4, OP_i32_ge_u, OP_br_if, 1,
+              OP_get, 3, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0,
+              OP_get, 2, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_sub,
+              OP_get, 7, OP_i64_add, OP_set, 7,
+              OP_get, 3, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_get, 7, OP_i64_store32, 2, 0,
+              OP_get, 7, OP_i64_const, 32, OP_i64_shr_s, OP_set, 7,
+              OP_get, 5, OP_i32_const, 1, OP_i32_add, OP_set, 5, OP_br, 0,
+            OP_end, OP_end,
+          OP_end
+        ];
+
+        -- Func 8: modSub(aP, bP, nP, outP, L)
+        LET f8 = [
+          OP_i64_const, 0, OP_set, 6, OP_i32_const, 0, OP_set, 5,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 5, OP_get, 4, OP_i32_ge_u, OP_br_if, 1,
+            OP_get, 0, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0,
+            OP_get, 1, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_sub,
+            OP_get, 6, OP_i64_add, OP_set, 6,
+            OP_get, 3, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_get, 6, OP_i64_store32, 2, 0,
+            OP_get, 6, OP_i64_const, 32, OP_i64_shr_s, OP_set, 6,
+            OP_get, 5, OP_i32_const, 1, OP_i32_add, OP_set, 5, OP_br, 0,
+          OP_end, OP_end,
+          OP_get, 6, OP_i32_wrap_i64, OP_i32_const, 0, OP_i32_lt_s, OP_if, VOID_BLK,
+            OP_i64_const, 0, OP_set, 6, OP_i32_const, 0, OP_set, 5,
+            OP_block, VOID_BLK, OP_loop, VOID_BLK,
+              OP_get, 5, OP_get, 4, OP_i32_ge_u, OP_br_if, 1,
+              OP_get, 3, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0,
+              OP_get, 2, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_u, 2, 0, OP_i64_add,
+              OP_get, 6, OP_i64_add, OP_set, 6,
+              OP_get, 3, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_get, 6, OP_i64_store32, 2, 0,
+              OP_get, 6, OP_i64_const, 32, OP_i64_shr_u, OP_set, 6,
+              OP_get, 5, OP_i32_const, 1, OP_i32_add, OP_set, 5, OP_br, 0,
+            OP_end, OP_end,
+          OP_end
+        ];
+
+        -- Func 9: montPow(0:baseP, 1:expP, 2:startBit, 3:bitCount, 4:nP, 5:outP, 6:L, 7:np0, 8:scrP, 9:_d)
+        LET f9 = [
+          OP_get, 2, OP_set, 10,
+          OP_get, 3, OP_set, 11,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 11, OP_i32_const, 0, OP_i32_le_u, OP_br_if, 1,
+            OP_get, 5, OP_get, 4, OP_get, 5, OP_get, 6, OP_get, 7, OP_get, 8, OP_call, 5,
+            OP_get, 1, OP_get, 10, OP_i32_const, 5, OP_i32_shr_u, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0,
+            OP_get, 10, OP_i32_const, 31, OP_i32_and, OP_i32_shr_u, OP_i32_const, 1, OP_i32_and,
+            OP_if, VOID_BLK,
+              OP_get, 0, OP_i32_eqz, OP_if, VOID_BLK,
+                OP_get, 5, OP_get, 5, OP_get, 4, OP_get, 5, OP_get, 6, OP_call, 7,
+              OP_else,
+                OP_get, 5, OP_get, 0, OP_get, 4, OP_get, 5, OP_get, 6, OP_get, 7, OP_get, 8, OP_i32_const, 0, OP_call, 6,
+              OP_end,
+            OP_end,
+            OP_get, 10, OP_i32_const, 1, OP_i32_sub, OP_set, 10,
+            OP_get, 11, OP_i32_const, 1, OP_i32_sub, OP_set, 11,
+            OP_br, 0,
+          OP_end, OP_end
+        ];
+
+        -- Func 10: montSqrChain(0:xP, 1:prev1P, 2:prev2P, 3:iters, 4:nP, 5:L, 6:np0, 7:scrP)
+        LET f10 = [
+          OP_i32_const, 0, OP_set, 8,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 8, OP_get, 3, OP_i32_ge_u, OP_br_if, 1,
+            OP_get, 1, OP_i32_const, 0, OP_i32_ne, OP_if, VOID_BLK,
+              OP_get, 8, OP_i32_const, 2, OP_i32_add, OP_get, 3, OP_i32_ge_u, OP_if, VOID_BLK,
+                OP_i32_const, 0, OP_set, 9,
+                OP_block, VOID_BLK, OP_loop, VOID_BLK,
+                  OP_get, 9, OP_get, 5, OP_i32_ge_u, OP_br_if, 1,
+                  OP_get, 2, OP_get, 9, OP_i32_const, 2, OP_i32_shl, OP_i32_add,
+                  OP_get, 1, OP_get, 9, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0,
+                  OP_i32_store, 2, 0,
+                  OP_get, 1, OP_get, 9, OP_i32_const, 2, OP_i32_shl, OP_i32_add,
+                  OP_get, 0, OP_get, 9, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0,
+                  OP_i32_store, 2, 0,
+                  OP_get, 9, OP_i32_const, 1, OP_i32_add, OP_set, 9, OP_br, 0,
+                OP_end, OP_end,
+              OP_end,
+            OP_end,
+            OP_get, 0, OP_get, 4, OP_get, 0, OP_get, 5, OP_get, 6, OP_get, 7, OP_call, 5,
+            OP_get, 8, OP_i32_const, 1, OP_i32_add, OP_set, 8, OP_br, 0,
+          OP_end, OP_end
+        ];
+
+        -- Func 11: sl2LucasChain(0:vkP, 1:vk1P, 2:pMontP, 3:twoMontP, 4:expP, 5:startBit, 6:bitCount, 7:nP, 8:L, 9:np0, 10:scrP)
+        LET f11 = [
+          OP_get, 10, OP_set, 13,
+          OP_get, 10, OP_get, 8, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_const, 16, OP_i32_add, OP_set, 14,
+          OP_get, 5, OP_set, 11,
+          OP_get, 6, OP_set, 12,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 12, OP_i32_const, 0, OP_i32_le_u, OP_br_if, 1,
+            OP_get, 0, OP_get, 1, OP_get, 7, OP_get, 13, OP_get, 8, OP_get, 9, OP_get, 14, OP_i32_const, 0, OP_call, 6,
+            OP_get, 13, OP_get, 2, OP_get, 7, OP_get, 13, OP_get, 8, OP_call, 8,
+            OP_get, 4, OP_get, 11, OP_i32_const, 5, OP_i32_shr_u, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0,
+            OP_get, 11, OP_i32_const, 31, OP_i32_and, OP_i32_shr_u, OP_i32_const, 1, OP_i32_and,
+            OP_if, VOID_BLK,
+              OP_get, 1, OP_get, 7, OP_get, 1, OP_get, 8, OP_get, 9, OP_get, 14, OP_call, 5,
+              OP_get, 1, OP_get, 3, OP_get, 7, OP_get, 1, OP_get, 8, OP_call, 8,
+              OP_i32_const, 0, OP_set, 15,
+              OP_block, VOID_BLK, OP_loop, VOID_BLK,
+                OP_get, 15, OP_get, 8, OP_i32_ge_u, OP_br_if, 1,
+                OP_get, 0, OP_get, 15, OP_i32_const, 2, OP_i32_shl, OP_i32_add,
+                OP_get, 13, OP_get, 15, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0,
+                OP_i32_store, 2, 0,
+                OP_get, 15, OP_i32_const, 1, OP_i32_add, OP_set, 15, OP_br, 0,
+              OP_end, OP_end,
+            OP_else,
+              OP_get, 0, OP_get, 7, OP_get, 0, OP_get, 8, OP_get, 9, OP_get, 14, OP_call, 5,
+              OP_get, 0, OP_get, 3, OP_get, 7, OP_get, 0, OP_get, 8, OP_call, 8,
+              OP_i32_const, 0, OP_set, 15,
+              OP_block, VOID_BLK, OP_loop, VOID_BLK,
+                OP_get, 15, OP_get, 8, OP_i32_ge_u, OP_br_if, 1,
+                OP_get, 1, OP_get, 15, OP_i32_const, 2, OP_i32_shl, OP_i32_add,
+                OP_get, 13, OP_get, 15, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0,
+                OP_i32_store, 2, 0,
+                OP_get, 15, OP_i32_const, 1, OP_i32_add, OP_set, 15, OP_br, 0,
+              OP_end, OP_end,
+            OP_end,
+            OP_get, 11, OP_i32_const, 1, OP_i32_sub, OP_set, 11,
+            OP_get, 12, OP_i32_const, 1, OP_i32_sub, OP_set, 12,
+            OP_br, 0,
+          OP_end, OP_end
+        ];
+
+        LET code = secWasm(10, [12].concat(
+          encFnWasm([[4, I32], [2, I64]], f0),
+          encFnWasm([[4, I32], [3, I64]], f1),
+          encFnWasm([[8, I32], [2, I64]], f2),
+          encFnWasm([[10, I32], [2, I64]], f3),
+          encFnWasm([[6, I32], [4, I64]], f4),
+          encFnWasm([[1, I32]], f5),
+          encFnWasm([[1, I32]], f6),
+          encFnWasm([[2, I32], [1, I64]], f7),
+          encFnWasm([[1, I32], [1, I64]], f8),
+          encFnWasm([[2, I32]], f9),
+          encFnWasm([[2, I32]], f10),
+          encFnWasm([[5, I32]], f11)
+        ));
+        LET bytes = FROM_U8([0, 97, 115, 109, 1, 0, 0, 0].concat(types, funcs, mems, exps, code));
+        RETURN instantiateWasmAluBytes(bytes);
+      }
+    }
+
+    -- ========================================================================
+    -- 2. Tier-2B: Self-Seeded 0x40 Proth-NTT (< 94,906,265, L04_EXT_PROTH_Z2)
+    -- ========================================================================
+
+    > gradient modPowSafe53 (params: ["base", "exp", "mod"], role: "diverge_view") {
+      = MESH {
+        LET res = 1;
+        LET b = EUCLID_MOD(base, mod);
+        LET e = exp;
+        WHILE_BOUNDED (e > 0, 64) {
+          IF ((e & 1) != 0) {
+            SET res = EUCLID_MOD(res * b, mod);
+          }
+          SET e = TRUNC_DIV(e, 2);
+          IF (e > 0) {
+            SET b = EUCLID_MOD(b * b, mod);
+          }
+        }
+        RETURN res;
+      }
+    }
+
+    > gradient modInvNum (params: ["a", "m"], role: "diverge_view") {
+      = MESH {
+        LET t = 0;
+        LET nt = 1;
+        LET r = m;
+        LET nr = EUCLID_MOD(a, m);
+        WHILE_BOUNDED (nr != 0, 128) {
+          LET q = TRUNC_DIV(r, nr);
+          LET tt = t - q * nt;
+          SET t = nt;
+          SET nt = tt;
+          LET tr = r - q * nr;
+          SET r = nr;
+          SET nr = tr;
+        }
+        IF (r > 1) {
+          RAISE_ERR("Non-invertible");
+        }
+        RETURN t < 0 ? (t + m) : t;
+      }
+    }
+
+    > gradient nttTransform (params: ["a", "n", "mod", "gPrim", "invert"], role: "diverge_view", export: false) {
+      = MESH {
+        LET j = 0;
+        FOR i IN 1 ..< n {
+          LET bit = SHR_U32(n, 1);
+          WHILE_BOUNDED ((j & bit) != 0, 32) {
+            SET j = j ^ bit;
+            SET bit = SHR_U32(bit, 1);
+          }
+          SET j = j ^ bit;
+          IF (i < j) {
+            LET t = a[i];
+            SET a[i] = a[j];
+            SET a[j] = t;
+          }
+        }
+        LET rootOrder = mod - 1;
+        LET len = 2;
+        WHILE_BOUNDED (len <= n, 32) {
+          LET wlen = modPowSafe53(gPrim, TRUNC_DIV(rootOrder, len), mod);
+          IF (invert) {
+            SET wlen = modInvNum(wlen, mod);
+          }
+          LET half = SHR_U32(len, 1);
+          FOR i2 IN 0 ..< n STEP len {
+            LET w = 1;
+            FOR j2 IN 0 ..< half {
+              LET u = a[i2 + j2];
+              LET v = (a[i2 + j2 + half] * w) % mod;
+              LET s = u + v;
+              IF (s >= mod) {
+                SET s = s - mod;
+              }
+              LET d = u - v;
+              IF (d < 0) {
+                SET d = d + mod;
+              }
+              SET a[i2 + j2] = s;
+              SET a[i2 + j2 + half] = d;
+              SET w = (w * wlen) % mod;
+            }
+          }
+          SET len = len * 2;
+        }
+        IF (invert) {
+          LET nInv = modInvNum(n, mod);
+          FOR k IN 0 ..< n {
+            SET a[k] = (a[k] * nInv) % mod;
+          }
+        }
+      }
+    }
+
+    > gradient prothNttMulU32 (params: ["a32", "b32"], role: "diverge_view", export: false) {
+      = MESH {
+        LET isSqr = (a32 == b32);
+        LET la16 = a32.length * 2;
+        LET lb16 = b32.length * 2;
+        LET tot16 = la16 + lb16;
+        LET n = 1;
+        WHILE_BOUNDED (n < tot16, 32) {
+          SET n = n * 2;
+        }
+        LET A0 = NEW_U32(n);
+        LET A1 = NEW_U32(n);
+        LET A2 = NEW_U32(n);
+        FOR i IN 0 ..< a32.length {
+          LET w = TO_U32(a32[i]);
+          LET lo = w & 65535;
+          LET hi = SHR_U32(w, 16);
+          SET A0[2 * i] = lo;
+          SET A0[2 * i + 1] = hi;
+          SET A1[2 * i] = lo;
+          SET A1[2 * i + 1] = hi;
+          SET A2[2 * i] = lo;
+          SET A2[2 * i + 1] = hi;
+        }
+        CALL nttTransform(A0, n, NTT_P0, NTT_G0, false);
+        CALL nttTransform(A1, n, NTT_P1, NTT_G1, false);
+        CALL nttTransform(A2, n, NTT_P2, NTT_G2, false);
+        IF (isSqr) {
+          FOR k IN 0 ..< n {
+            SET A0[k] = (A0[k] * A0[k]) % NTT_P0;
+            SET A1[k] = (A1[k] * A1[k]) % NTT_P1;
+            SET A2[k] = (A2[k] * A2[k]) % NTT_P2;
+          }
+        } ELSE {
+          LET B0 = NEW_U32(n);
+          LET B1 = NEW_U32(n);
+          LET B2 = NEW_U32(n);
+          FOR j IN 0 ..< b32.length {
+            LET wb = TO_U32(b32[j]);
+            LET lob = wb & 65535;
+            LET hib = SHR_U32(wb, 16);
+            SET B0[2 * j] = lob;
+            SET B0[2 * j + 1] = hib;
+            SET B1[2 * j] = lob;
+            SET B1[2 * j + 1] = hib;
+            SET B2[2 * j] = lob;
+            SET B2[2 * j + 1] = hib;
+          }
+          CALL nttTransform(B0, n, NTT_P0, NTT_G0, false);
+          CALL nttTransform(B1, n, NTT_P1, NTT_G1, false);
+          CALL nttTransform(B2, n, NTT_P2, NTT_G2, false);
+          FOR m IN 0 ..< n {
+            SET A0[m] = (A0[m] * B0[m]) % NTT_P0;
+            SET A1[m] = (A1[m] * B1[m]) % NTT_P1;
+            SET A2[m] = (A2[m] * B2[m]) % NTT_P2;
+          }
+        }
+        CALL nttTransform(A0, n, NTT_P0, NTT_G0, true);
+        CALL nttTransform(A1, n, NTT_P1, NTT_G1, true);
+        CALL nttTransform(A2, n, NTT_P2, NTT_G2, true);
+        LET out16 = NEW_U16(tot16 + 4);
+        LET c0 = 0;
+        LET c1 = 0;
+        LET c2 = 0;
+        FOR p IN 0 ..< tot16 {
+          LET r0 = A0[p];
+          LET r1 = A1[p];
+          LET r2 = A2[p];
+          LET x1 = (((r1 - r0 + NTT_P1) % NTT_P1) * NTT_INV01) % NTT_P1;
+          LET v01 = r0 + x1 * NTT_P0;
+          LET v01Mod2 = v01 % NTT_P2;
+          LET x2 = (((r2 - v01Mod2 + NTT_P2) % NTT_P2) * NTT_INV01_2) % NTT_P2;
+          LET vLo = v01 & 65535;
+          LET vMid = TRUNC_DIV(v01, 65536) & 65535;
+          LET vHi = TRUNC_DIV(v01, 4294967296);
+          LET s0 = vLo + x2 * NTT_P01_LO + c0;
+          SET out16[p] = s0 & 65535;
+          LET s1 = vMid + x2 * NTT_P01_MID + c1 + TRUNC_DIV(s0, 65536);
+          SET c0 = s1 & 65535;
+          LET s2 = vHi + x2 * NTT_P01_HI + c2 + TRUNC_DIV(s1, 65536);
+          SET c1 = s2 & 65535;
+          SET c2 = TRUNC_DIV(s2, 65536);
+        }
+        LET n32 = SHR_U32(tot16 + 1, 1);
+        LET res32 = NEW_U32(n32);
+        FOR u IN 0 ..< n32 {
+          SET res32[u] = TO_U32(SHL_I32(out16[2 * u + 1], 16) | out16[2 * u]);
+        }
+        LET rl = res32.length;
+        WHILE_BOUNDED (rl > 0 && res32[rl - 1] == 0, rl + 1) {
+          SET rl = rl - 1;
+        }
+        RETURN rl == res32.length ? res32 : res32.slice(0, rl);
+      }
+    }
+
+    -- ========================================================================
+    -- 3. Multi-Word Uint32Array Magnitude Kernels & Zero-Closure ZInt Methods
+    -- ========================================================================
+
+    > gradient trimU32 (params: ["a"], role: "diverge_view", export: false) {
+      = MESH {
+        LET n = a.length;
+        WHILE_BOUNDED (n > 0 && a[n - 1] == 0, n + 1) {
+          SET n = n - 1;
+        }
+        RETURN n == 0 ? EMPTY_U32 : (n == a.length ? a : a.slice(0, n));
+      }
+    }
+
+    > gradient ZInt (params: ["sign", "limbs"], role: "diverge_view", export: false) {
+      = MESH {
+        LET d = trimU32(limbs);
+        LET me = SELF_CTX();
+        SET me.s = d.length == 0 ? 0 : (sign < 0 ? -1 : 1);
+        SET me.d = d;
+      }
+    }
+
+    > gradient fromNum (params: ["n"], role: "diverge_view") {
+      = MESH {
+        LET raw = TRUNC_INT(NUM_VAL(n) || 0);
+        IF (raw == 0) {
+          RETURN Z0;
+        }
+        LET sg = raw < 0 ? -1 : 1;
+        LET v = sg < 0 ? -raw : raw;
+        IF (sg == 1 && v <= 128 && TO_I32(v) == v) {
+          RETURN SMALL_Z[v];
+        }
+        LET lo = TO_U32(v % TWO32);
+        LET hi = TO_U32(TRUNC_DIV(v, TWO32));
+        IF (hi == 0) {
+          LET d1 = NEW_U32(1);
+          SET d1[0] = lo;
+          RETURN NEW_INSTANCE(ZInt, [sg, d1]);
+        }
+        LET d2 = NEW_U32(2);
+        SET d2[0] = lo;
+        SET d2[1] = hi;
+        RETURN NEW_INSTANCE(ZInt, [sg, d2]);
+      }
+    }
+
+    > gradient cmpMag (params: ["a", "b"], role: "diverge_view", export: false) {
+      = MESH {
+        LET la = a.length;
+        LET lb = b.length;
+        IF (la != lb) {
+          RETURN la < lb ? -1 : 1;
+        }
+        FOR i DOWN la - 1 ..= 0 {
+          IF (a[i] != b[i]) {
+            RETURN TO_U32(a[i]) < TO_U32(b[i]) ? -1 : 1;
+          }
+        }
+        RETURN 0;
+      }
+    }
+
+    > gradient addMag (params: ["aIn", "bIn"], role: "diverge_view", export: false) {
+      = MESH {
+        LET a = aIn;
+        LET b = bIn;
+        IF (a.length < b.length) {
+          LET t = a;
+          SET a = b;
+          SET b = t;
+        }
+        LET la = a.length;
+        LET lb = b.length;
+        IF (lb == 0) {
+          RETURN a;
+        }
+        LET out = NEW_U32(la + 1);
+        LET c = 0;
+        FOR i IN 0 ..< lb {
+          LET s = TO_U32(a[i]) + TO_U32(b[i]) + c;
+          SET out[i] = TO_U32(s);
+          SET c = s >= TWO32 ? 1 : 0;
+        }
+        FOR i2 IN lb ..< la {
+          LET s2 = TO_U32(a[i2]) + c;
+          SET out[i2] = TO_U32(s2);
+          SET c = s2 >= TWO32 ? 1 : 0;
+        }
+        SET out[la] = c;
+        RETURN trimU32(out);
+      }
+    }
+
+    > gradient subMag (params: ["a", "b"], role: "diverge_view", export: false) {
+      = MESH {
+        LET la = a.length;
+        LET lb = b.length;
+        LET out = NEW_U32(la);
+        LET bor = 0;
+        FOR i IN 0 ..< lb {
+          LET d = TO_U32(a[i]) - TO_U32(b[i]) - bor;
+          IF (d < 0) {
+            SET d = d + TWO32;
+            SET bor = 1;
+          } ELSE {
+            SET bor = 0;
+          }
+          SET out[i] = TO_U32(d);
+        }
+        FOR i2 IN lb ..< la {
+          LET d2 = TO_U32(a[i2]) - bor;
+          IF (d2 < 0) {
+            SET d2 = d2 + TWO32;
+            SET bor = 1;
+          } ELSE {
+            SET bor = 0;
+          }
+          SET out[i2] = TO_U32(d2);
+        }
+        RETURN trimU32(out);
+      }
+    }
+
+    > gradient mulMagSmall (params: ["a", "mIn"], role: "diverge_view", export: false) {
+      = MESH {
+        LET m = TO_U32(mIn);
+        IF (m == 0 || a.length == 0) {
+          RETURN EMPTY_U32;
+        }
+        IF (m == 1) {
+          RETURN a;
+        }
+        LET mLo = m & 65535;
+        LET mHi = SHR_U32(m, 16);
+        LET out = NEW_U32(a.length + 1);
+        LET carry = 0;
+        FOR i IN 0 ..< a.length {
+          LET w = TO_U32(a[i]);
+          LET wLo = w & 65535;
+          LET wHi = SHR_U32(w, 16);
+          LET p0 = wLo * mLo;
+          LET p1 = wLo * mHi + wHi * mLo;
+          LET p2 = wHi * mHi;
+          LET lo = p0 + ((p1 % TWO16) * TWO16) + carry;
+          SET out[i] = TO_U32(lo);
+          SET carry = TRUNC_DIV(lo, TWO32) + p2 + TRUNC_DIV(p1, TWO16);
+        }
+        SET out[a.length] = TO_U32(carry);
+        RETURN trimU32(out);
+      }
+    }
+
+    > gradient karPadLen (params: ["rawL"], role: "diverge_view") {
+      = MESH {
+        IF (rawL <= 24) {
+          RETURN rawL;
+        }
+        LET align = 2;
+        LET cap = 48;
+        WHILE_BOUNDED (rawL > cap, 32) {
+          SET align = align * 2;
+          SET cap = cap * 2;
+        }
+        RETURN FLOOR_DIV(rawL + align - 1, align) * align;
+      }
+    }
+
+    > gradient mulMag (params: ["a", "b"], role: "diverge_view", export: false) {
+      = MESH {
+        LET la = a.length;
+        LET lb = b.length;
+        IF (la == 0 || lb == 0) {
+          RETURN EMPTY_U32;
+        }
+        IF (la == 1) {
+          RETURN mulMagSmall(b, a[0]);
+        }
+        IF (lb == 1) {
+          RETURN mulMagSmall(a, b[0]);
+        }
+        IF ((la + lb) > 2048) {
+          RETURN prothNttMulU32(a, b);
+        }
+        IF (WASM && (la + lb) <= 8192) {
+          LET u = WASM.u32;
+          LET ex = WASM.exports;
+          LET mx = la > lb ? la : lb;
+          LET mn = la < lb ? la : lb;
+          IF (mx > 24 && mn * 2 >= mx) {
+            LET L = karPadLen(mx);
+            CALL u.fill(0, 0, 2 * L);
+            CALL u.set(a, 0);
+            CALL u.set(b, L);
+            LET outOff = 2 * L;
+            LET scrOff = 4 * L + 16;
+            CALL ex.karMul(0, L * 4, outOff * 4, L, scrOff * 4);
+            RETURN trimU32(u.slice(outOff, outOff + la + lb));
+          }
+          CALL u.set(a, 0);
+          CALL u.set(b, la);
+          LET outO = la + lb;
+          CALL ex.mulBase(0, la, la * 4, lb, outO * 4);
+          RETURN trimU32(u.slice(outO, outO + la + lb));
+        }
+        LET out = NEW_U32(la + lb);
+        FOR i IN 0 ..< la {
+          LET ai = TO_U32(a[i]);
+          LET aLo = ai & 65535;
+          LET aHi = SHR_U32(ai, 16);
+          LET c = 0;
+          FOR j IN 0 ..< lb {
+            LET bj = TO_U32(b[j]);
+            LET bLo = bj & 65535;
+            LET bHi = SHR_U32(bj, 16);
+            LET p0 = aLo * bLo;
+            LET p1a = aLo * bHi;
+            LET p1b = aHi * bLo;
+            LET p2 = aHi * bHi;
+            LET ex0 = TO_U32(out[i + j]);
+            LET lo16 = (p0 & 65535) + (ex0 & 65535) + (c & 65535);
+            LET mid16 = SHR_U32(p0, 16) + (p1a & 65535) + (p1b & 65535) + SHR_U32(ex0, 16) + SHR_U32(c, 16) + SHR_U32(lo16, 16);
+            SET out[i + j] = TO_U32(SHL_I32(mid16 & 65535, 16) | (lo16 & 65535));
+            SET c = p2 + SHR_U32(p1a, 16) + SHR_U32(p1b, 16) + SHR_U32(mid16, 16);
+          }
+          SET out[i + lb] = TO_U32(c);
+        }
+        RETURN trimU32(out);
+      }
+    }
+
+    > gradient sqrMag (params: ["a"], role: "diverge_view", export: false) {
+      = MESH {
+        LET la = a.length;
+        IF (la == 0) {
+          RETURN EMPTY_U32;
+        }
+        IF (la == 1) {
+          RETURN mulMagSmall(a, a[0]);
+        }
+        IF (la > 1024) {
+          RETURN prothNttMulU32(a, a);
+        }
+        IF (WASM && la <= 4096) {
+          LET u = WASM.u32;
+          LET ex = WASM.exports;
+          LET L = karPadLen(la);
+          IF (L > la) {
+            CALL u.fill(0, la, L);
+          }
+          CALL u.set(a, 0);
+          LET outOff = L + 4;
+          LET scrOff = 3 * L + 16;
+          CALL ex.karSqr(0, outOff * 4, L, scrOff * 4, 0);
+          RETURN trimU32(u.slice(outOff, outOff + 2 * la));
+        }
+        RETURN mulMag(a, a);
+      }
+    }
+
+    > gradient shlMag (params: ["a", "bits"], role: "diverge_view", export: false) {
+      = MESH {
+        IF (a.length == 0 || bits <= 0) {
+          RETURN a;
+        }
+        LET w = SHR_U32(bits, 5);
+        LET r = bits & 31;
+        LET la = a.length;
+        LET out = NEW_U32(la + w + (r != 0 ? 1 : 0));
+        IF (r == 0) {
+          CALL out.set(a, w);
+          RETURN trimU32(out);
+        }
+        LET c = 0;
+        FOR i IN 0 ..< la {
+          LET v = TO_U32(a[i]);
+          SET out[i + w] = TO_U32(SHL_I32(v, r) | c);
+          SET c = SHR_U32(v, 32 - r);
+        }
+        SET out[la + w] = TO_U32(c);
+        RETURN trimU32(out);
+      }
+    }
+
+    > gradient shrMag (params: ["a", "bits"], role: "diverge_view", export: false) {
+      = MESH {
+        IF (a.length == 0 || bits <= 0) {
+          RETURN a;
+        }
+        LET w = SHR_U32(bits, 5);
+        LET r = bits & 31;
+        LET la = a.length;
+        IF (w >= la) {
+          RETURN EMPTY_U32;
+        }
+        LET nl = la - w;
+        LET out = NEW_U32(nl);
+        IF (r == 0) {
+          FOR k IN 0 ..< nl {
+            SET out[k] = a[k + w];
+          }
+          RETURN trimU32(out);
+        }
+        FOR i IN 0 ..< nl {
+          LET lo = SHR_U32(a[i + w], r);
+          LET hi = (i + w + 1 < la) ? TO_U32(SHL_I32(a[i + w + 1], 32 - r)) : 0;
+          SET out[i] = TO_U32(lo | hi);
+        }
+        RETURN trimU32(out);
+      }
+    }
+
+    > gradient divmodMagSmall (params: ["a", "dSmall"], role: "diverge_view", export: false) {
+      = MESH {
+        LET dv = TO_U32(dSmall);
+        LET la = a.length;
+        IF (dv == 0) {
+          RAISE_ERR("Division by zero");
+        }
+        IF (la == 0) {
+          RETURN [EMPTY_U32, 0];
+        }
+        LET q = NEW_U32(la);
+        LET rem = 0;
+        IF (dv <= 2097151) {
+          FOR i DOWN la - 1 ..= 0 {
+            LET cur = rem * TWO32 + TO_U32(a[i]);
+            LET qi = TRUNC_DIV(cur, dv);
+            SET q[i] = TO_U32(qi);
+            SET rem = cur - qi * dv;
+          }
+          RETURN [trimU32(q), rem];
+        }
+        FOR j DOWN la - 1 ..= 0 {
+          LET w = TO_U32(a[j]);
+          LET c1 = rem * TWO16 + SHR_U32(w, 16);
+          LET q1 = TRUNC_DIV(c1, dv);
+          SET rem = c1 - q1 * dv;
+          LET c0 = rem * TWO16 + (w & 65535);
+          LET q0 = TRUNC_DIV(c0, dv);
+          SET rem = c0 - q0 * dv;
+          SET q[j] = TO_U32(SHL_I32(q1, 16) | q0);
+        }
+        RETURN [trimU32(q), rem];
+      }
+    }
+
+    > gradient modMagSmall (params: ["a", "dv"], role: "diverge_view", export: false) {
+      = MESH {
+        LET la = a.length;
+        LET rem = 0;
+        IF (dv <= 2097151) {
+          FOR i DOWN la - 1 ..= 0 {
+            SET rem = (rem * TWO32 + TO_U32(a[i])) % dv;
+          }
+          RETURN rem;
+        }
+        FOR j DOWN la - 1 ..= 0 {
+          LET w = TO_U32(a[j]);
+          SET rem = (rem * TWO16 + SHR_U32(w, 16)) % dv;
+          SET rem = (rem * TWO16 + (w & 65535)) % dv;
+        }
+        RETURN rem;
+      }
+    }
+
+    > gradient toU16 (params: ["a32"], role: "diverge_view", export: false) {
+      = MESH {
+        LET n = a32.length * 2;
+        LET u = NEW_U16(n);
+        FOR i IN 0 ..< a32.length {
+          LET w = TO_U32(a32[i]);
+          SET u[2 * i] = w & 65535;
+          SET u[2 * i + 1] = SHR_U32(w, 16);
+        }
+        WHILE_BOUNDED (n > 0 && u[n - 1] == 0, n + 1) {
+          SET n = n - 1;
+        }
+        RETURN u.subarray(0, n);
+      }
+    }
+
+    > gradient fromU16 (params: ["u16"], role: "diverge_view", export: false) {
+      = MESH {
+        LET n16 = u16.length;
+        WHILE_BOUNDED (n16 > 0 && u16[n16 - 1] == 0, n16 + 1) {
+          SET n16 = n16 - 1;
+        }
+        IF (n16 == 0) {
+          RETURN EMPTY_U32;
+        }
+        LET n32 = SHR_U32(n16 + 1, 1);
+        LET out = NEW_U32(n32);
+        FOR i IN 0 ..< n32 {
+          LET lo = u16[2 * i];
+          LET hi = (2 * i + 1 < n16) ? u16[2 * i + 1] : 0;
+          SET out[i] = TO_U32(SHL_I32(hi, 16) | lo);
+        }
+        RETURN trimU32(out);
+      }
+    }
+
+    > gradient divmodMag (params: ["a32", "b32"], role: "diverge_view", export: false) {
+      = MESH {
+        IF (b32.length == 0) {
+          RAISE_ERR("Division by zero");
+        }
+        LET c = cmpMag(a32, b32);
+        IF (c < 0) {
+          RETURN [EMPTY_U32, a32];
+        }
+        IF (c == 0) {
+          RETURN [Z1.d, EMPTY_U32];
+        }
+        IF (b32.length == 1) {
+          LET ds = divmodMagSmall(a32, b32[0]);
+          IF (ds[1] == 0) {
+            RETURN [ds[0], EMPTY_U32];
+          }
+          LET rem1 = NEW_U32(1);
+          SET rem1[0] = TO_U32(ds[1]);
+          RETURN [ds[0], rem1];
+        }
+        LET u0 = toU16(a32);
+        LET v0 = toU16(b32);
+        LET n = v0.length;
+        LET m = u0.length - n;
+        LET sh = CLZ32(v0[n - 1]) - 16;
+        LET v = NEW_U16(n);
+        LET u = NEW_U16(u0.length + 1);
+        IF (sh > 0) {
+          LET cv = 0;
+          FOR i IN 0 ..< n {
+            LET wi = SHL_I32(v0[i], sh) | cv;
+            SET v[i] = wi & 65535;
+            SET cv = SHR_U32(wi, 16);
+          }
+          LET cu = 0;
+          FOR j IN 0 ..< u0.length {
+            LET wj = SHL_I32(u0[j], sh) | cu;
+            SET u[j] = wj & 65535;
+            SET cu = SHR_U32(wj, 16);
+          }
+          SET u[u0.length] = cu;
+        } ELSE {
+          CALL v.set(v0);
+          CALL u.set(u0);
+        }
+        LET q = NEW_U16(m + 1);
+        LET vn1 = v[n - 1];
+        LET vn2 = v[n - 2];
+        FOR k DOWN m ..= 0 {
+          LET u2 = u[k + n] * TWO16 + u[k + n - 1];
+          LET qhat = TRUNC_DIV(u2, vn1);
+          LET rhat = u2 - qhat * vn1;
+          IF (qhat >= TWO16) {
+            SET qhat = 65535;
+            SET rhat = u2 - 65535 * vn1;
+          }
+          WHILE_BOUNDED (rhat < TWO16 && qhat * vn2 > rhat * TWO16 + u[k + n - 2], 4) {
+            SET qhat = qhat - 1;
+            SET rhat = rhat + vn1;
+          }
+          LET bor = 0;
+          FOR p IN 0 ..< n {
+            LET prod = qhat * v[p];
+            LET sub = u[k + p] - (prod & 65535) - bor;
+            SET u[k + p] = sub & 65535;
+            SET bor = SHR_U32(prod, 16) - SAR_I32(sub, 16);
+          }
+          LET topSub = u[k + n] - bor;
+          IF (topSub < 0) {
+            SET qhat = qhat - 1;
+            LET car = 0;
+            FOR p2 IN 0 ..< n {
+              LET s2 = u[k + p2] + v[p2] + car;
+              SET u[k + p2] = s2 & 65535;
+              SET car = SHR_U32(s2, 16);
+            }
+            SET u[k + n] = (topSub + car) & 65535;
+          } ELSE {
+            SET u[k + n] = topSub & 65535;
+          }
+          SET q[k] = qhat;
+        }
+        IF (sh > 0) {
+          FOR r IN 0 ..< n {
+            LET loR = SHR_U32(u[r], sh);
+            LET hiR = (r + 1 < n) ? (SHL_I32(u[r + 1], 16 - sh) & 65535) : 0;
+            SET u[r] = loR | hiR;
+          }
+        }
+        RETURN [fromU16(q), fromU16(u.subarray(0, n))];
+      }
+    }
+
+    -- Zero-Closure ZInt.prototype Methods (receiver read via SELF_CTX())
+    > gradient zintProtoIsZero (params: [], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX().s == 0; }
+    }
+    > gradient zintProtoIsNeg (params: [], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX().s < 0; }
+    }
+    > gradient zintProtoIsPos (params: [], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX().s > 0; }
+    }
+    > gradient zintProtoIsOdd (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        RETURN me.s != 0 && ((me.d[0] & 1) == 1);
+      }
+    }
+    > gradient zintProtoLow32 (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        RETURN me.s == 0 ? 0 : TO_U32(me.d[0]);
+      }
+    }
+    > gradient zintProtoMod8 (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        IF (me.s == 0) { RETURN 0; }
+        LET r = me.d[0] & 7;
+        RETURN me.s > 0 ? r : ((8 - r) & 7);
+      }
+    }
+    > gradient zintProtoMod4 (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        IF (me.s == 0) { RETURN 0; }
+        LET r = me.d[0] & 3;
+        RETURN me.s > 0 ? r : ((4 - r) & 3);
+      }
+    }
+    > gradient zintProtoNeg (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        RETURN me.s == 0 ? Z0 : NEW_INSTANCE(ZInt, [-me.s, me.d]);
+      }
+    }
+    > gradient zintProtoAbs (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        RETURN me.s < 0 ? NEW_INSTANCE(ZInt, [1, me.d]) : me;
+      }
+    }
+    > gradient zintProtoBitLength (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        IF (me.s == 0) { RETURN 0; }
+        LET n = me.d.length;
+        RETURN (n - 1) * 32 + (32 - CLZ32(me.d[n - 1]));
+      }
+    }
+    > gradient zintProtoCtz (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        IF (me.s == 0) { RETURN 0; }
+        FOR i IN 0 ..< me.d.length {
+          LET w = TO_I32(me.d[i]);
+          IF (w != 0) {
+            RETURN i * 32 + 31 - CLZ32(w & (-w));
+          }
+        }
+        RETURN 0;
+      }
+    }
+    > gradient zintProtoBit (params: ["k"], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        IF (me.s == 0 || k < 0) { RETURN 0; }
+        LET w = SHR_U32(k, 5);
+        RETURN w >= me.d.length ? 0 : (SHR_U32(me.d[w], k & 31) & 1);
+      }
+    }
+    > gradient zintProtoCmp (params: ["bIn"], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        LET b = from(bIn);
+        IF (me.s != b.s) {
+          RETURN me.s < b.s ? -1 : 1;
+        }
+        IF (me.s == 0) {
+          RETURN 0;
+        }
+        LET cm = cmpMag(me.d, b.d);
+        RETURN me.s > 0 ? cm : CLEAN_ZERO(-cm);
+      }
+    }
+    > gradient zintProtoEq (params: ["b"], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX().cmp(b) == 0; }
+    }
+    > gradient zintProtoLt (params: ["b"], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX().cmp(b) < 0; }
+    }
+    > gradient zintProtoLe (params: ["b"], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX().cmp(b) <= 0; }
+    }
+    > gradient zintProtoGt (params: ["b"], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX().cmp(b) > 0; }
+    }
+    > gradient zintProtoGe (params: ["b"], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX().cmp(b) >= 0; }
+    }
+    > gradient zintProtoAdd (params: ["bIn"], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        LET b = from(bIn);
+        IF (me.s == 0) { RETURN b; }
+        IF (b.s == 0) { RETURN me; }
+        IF (me.s == b.s) {
+          RETURN NEW_INSTANCE(ZInt, [me.s, addMag(me.d, b.d)]);
+        }
+        LET c = cmpMag(me.d, b.d);
+        IF (c == 0) { RETURN Z0; }
+        RETURN c > 0 ? NEW_INSTANCE(ZInt, [me.s, subMag(me.d, b.d)]) : NEW_INSTANCE(ZInt, [b.s, subMag(b.d, me.d)]);
+      }
+    }
+    > gradient zintProtoSub (params: ["bIn"], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX().add(from(bIn).neg()); }
+    }
+    > gradient zintProtoMul (params: ["bIn"], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        LET b = from(bIn);
+        IF (me.s == 0 || b.s == 0) { RETURN Z0; }
+        RETURN NEW_INSTANCE(ZInt, [me.s * b.s, mulMag(me.d, b.d)]);
+      }
+    }
+    > gradient zintProtoMulSmall (params: ["mIn"], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        LET m = TRUNC_INT(mIn);
+        IF (me.s == 0 || m == 0) { RETURN Z0; }
+        LET sg = m < 0 ? -me.s : me.s;
+        LET u = m < 0 ? -m : m;
+        IF (u <= 4294967295) {
+          RETURN NEW_INSTANCE(ZInt, [sg, mulMagSmall(me.d, u)]);
+        }
+        RETURN me.mul(fromNum(m));
+      }
+    }
+    > gradient zintProtoSqr (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        RETURN me.s == 0 ? Z0 : NEW_INSTANCE(ZInt, [1, sqrMag(me.d)]);
+      }
+    }
+    > gradient zintProtoShl (params: ["bits"], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        IF (me.s == 0 || bits == 0) { RETURN me; }
+        IF (bits < 0) { RETURN me.shr(-bits); }
+        RETURN NEW_INSTANCE(ZInt, [me.s, shlMag(me.d, bits)]);
+      }
+    }
+    > gradient zintProtoShr (params: ["bits"], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        IF (me.s == 0 || bits == 0) { RETURN me; }
+        IF (bits < 0) { RETURN me.shl(-bits); }
+        LET q = shrMag(me.d, bits);
+        IF (me.s > 0) {
+          RETURN q.length == 0 ? Z0 : NEW_INSTANCE(ZInt, [1, q]);
+        }
+        LET w = SHR_U32(bits, 5);
+        LET r = bits & 31;
+        LET hasRem = false;
+        LET scanLim = MIN_INT(w, me.d.length);
+        FOR i IN 0 ..< scanLim {
+          IF (me.d[i] != 0) {
+            SET hasRem = true;
+            BREAK;
+          }
+        }
+        IF (!hasRem && r > 0 && w < me.d.length && ((TO_U32(me.d[w]) & SHR_U32(4294967295, 32 - r)) != 0)) {
+          SET hasRem = true;
+        }
+        IF (!hasRem) {
+          RETURN q.length == 0 ? Z0 : NEW_INSTANCE(ZInt, [-1, q]);
+        }
+        RETURN NEW_INSTANCE(ZInt, [-1, addMag(q, Z1.d)]);
+      }
+    }
+    > gradient zintProtoAndMask (params: ["bits"], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        IF (bits <= 0 || me.s == 0) { RETURN Z0; }
+        LET w = SHR_U32(bits, 5);
+        LET r = bits & 31;
+        LET need = w + (r != 0 ? 1 : 0);
+        IF (me.s > 0) {
+          IF (me.d.length < need || (me.d.length == need && r > 0 && SHR_U32(me.d[w], r) == 0)) {
+            RETURN me;
+          }
+          LET outLen = MIN_INT(me.d.length, need);
+          LET out = NEW_U32(outLen);
+          FOR i IN 0 ..< outLen {
+            SET out[i] = me.d[i];
+          }
+          IF (r > 0 && w < out.length) {
+            SET out[w] = TO_U32(out[w] & SHR_U32(4294967295, 32 - r));
+          }
+          RETURN NEW_INSTANCE(ZInt, [1, out]);
+        }
+        LET lowPos = NEW_INSTANCE(ZInt, [1, me.d]).andMask(bits);
+        IF (lowPos.s == 0) { RETURN Z0; }
+        RETURN shl1(bits).sub(lowPos);
+      }
+    }
+    > gradient zintProtoDivmod (params: ["bIn"], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        LET b = from(bIn);
+        IF (b.s == 0) { RAISE_ERR("Division by zero"); }
+        IF (me.s == 0) { RETURN [Z0, Z0]; }
+        LET qr = divmodMag(me.d, b.d);
+        LET q = qr[0].length == 0 ? Z0 : NEW_INSTANCE(ZInt, [me.s * b.s, qr[0]]);
+        LET r = qr[1].length == 0 ? Z0 : NEW_INSTANCE(ZInt, [me.s, qr[1]]);
+        RETURN [q, r];
+      }
+    }
+    > gradient zintProtoDiv (params: ["b"], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX().divmod(b)[0]; }
+    }
+    > gradient zintProtoMod (params: ["b"], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX().divmod(b)[1]; }
+    }
+    > gradient zintProtoPyMod (params: ["mIn"], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        LET m = from(mIn);
+        LET r = me.divmod(m)[1];
+        RETURN r.s < 0 ? r.add(m) : r;
+      }
+    }
+    > gradient zintProtoModSmall (params: ["qNum"], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        IF (me.s == 0) { RETURN 0; }
+        LET r = modMagSmall(me.d, qNum);
+        RETURN me.s > 0 ? r : (r == 0 ? 0 : (qNum - r));
+      }
+    }
+    > gradient zintProtoToNumber (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        IF (me.s == 0) { RETURN 0; }
+        LET v = 0;
+        FOR i DOWN me.d.length - 1 ..= 0 {
+          SET v = v * TWO32 + TO_U32(me.d[i]);
+        }
+        RETURN CLEAN_ZERO(me.s < 0 ? -v : v);
+      }
+    }
+    > gradient zintProtoToString (params: ["radix"], role: "diverge_view", export: false) {
+      = MESH {
+        LET me = SELF_CTX();
+        LET rad = radix || 10;
+        IF (me.s == 0) { RETURN "0"; }
+        LET signStr = me.s < 0 ? "-" : "";
+        IF (rad == 16) {
+          LET n = me.d.length;
+          LET s16 = INT_TO_STR(TO_U32(me.d[n - 1]), 16);
+          IF (n >= 2) {
+            FOR i DOWN n - 2 ..= 0 {
+              SET s16 = s16 + INT_TO_STR(TO_U32(me.d[i]), 16).padStart(8, "0");
+            }
+          }
+          RETURN signStr + s16;
+        }
+        IF (rad == 2) {
+          LET n2 = me.d.length;
+          LET s2 = INT_TO_STR(TO_U32(me.d[n2 - 1]), 2);
+          IF (n2 >= 2) {
+            FOR j DOWN n2 - 2 ..= 0 {
+              SET s2 = s2 + INT_TO_STR(TO_U32(me.d[j]), 2).padStart(32, "0");
+            }
+          }
+          RETURN signStr + s2;
+        }
+        LET nL = me.d.length;
+        LET cap = TRUNC_DIV(nL * 32 * 30103, 600000) + 4;
+        LET dec = NEW_U32(cap);
+        LET dLen = 1;
+        FOR k DOWN nL - 1 ..= 0 {
+          LET carry = TO_U32(me.d[k]);
+          FOR m IN 0 ..< dLen {
+            LET cur = dec[m] * TWO32 + carry;
+            LET qd = TRUNC_DIV(cur, 1000000);
+            SET dec[m] = cur - qd * 1000000;
+            SET carry = qd;
+          }
+          WHILE_BOUNDED (carry > 0, 8) {
+            SET dec[dLen] = carry % 1000000;
+            SET dLen = dLen + 1;
+            SET carry = TRUNC_DIV(carry, 1000000);
+          }
+        }
+        WHILE_BOUNDED (dLen > 1 && dec[dLen - 1] == 0, dLen + 1) {
+          SET dLen = dLen - 1;
+        }
+        LET out = STR_VAL(dec[dLen - 1]);
+        IF (dLen >= 2) {
+          FOR p DOWN dLen - 2 ..= 0 {
+            SET out = out + STR_VAL(dec[p]).padStart(6, "0");
+          }
+        }
+        RETURN signStr + out;
+      }
+    }
+
+    -- Top-Level ZInt Factories, GCD, Z[sqrt(2)] Multi-Limb Helpers & ZigZag ULEB128 Codec
+    > gradient shl1 (params: ["bits"], role: "diverge_view") {
+      = MESH {
+        LET w = SHR_U32(bits, 5);
+        LET r = bits & 31;
+        LET out = NEW_U32(w + 1);
+        SET out[w] = TO_U32(SHL_I32(1, r));
+        RETURN NEW_INSTANCE(ZInt, [1, out]);
+      }
+    }
+
+    > gradient isHexDigitCode (params: ["cc"], role: "diverge_view", export: false) {
+      = MESH {
+        RETURN (cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 70) || (cc >= 97 && cc <= 102);
+      }
+    }
+
+    > gradient fromHex (params: ["hexStr"], role: "diverge_view") {
+      = MESH {
+        LET rawS = STR_VAL(hexStr === undefined || hexStr === null ? "" : hexStr).trim();
+        LET sg = 1;
+        IF (rawS.length > 0 && rawS.charCodeAt(0) == 45) {
+          SET sg = -1;
+          SET rawS = rawS.slice(1).trim();
+        }
+        IF (rawS.length >= 2 && rawS.charCodeAt(0) == 48 && (rawS.charCodeAt(1) == 120 || rawS.charCodeAt(1) == 88)) {
+          SET rawS = rawS.slice(2);
+        }
+        LET cleanParts = [];
+        FOR ci IN 0 ..< rawS.length {
+          LET cc = rawS.charCodeAt(ci);
+          IF (cc == 95) {
+            CONTINUE;
+          }
+          IF (!isHexDigitCode(cc)) {
+            RAISE_ERR("Invalid hex integer: " + STR_VAL(hexStr));
+          }
+          CALL cleanParts.push(CHAR_FROM_CODE(cc));
+        }
+        LET s = cleanParts.join("");
+        IF (s.length == 0) {
+          RETURN Z0;
+        }
+        LET n = TRUNC_DIV(s.length + 7, 8);
+        LET out = NEW_U32(n);
+        LET wp = 0;
+        FOR endPos DOWN s.length ..= 1 STEP 8 {
+          LET st = MAX_INT(0, endPos - 8);
+          SET out[wp] = TO_U32(PARSE_INT16(s.slice(st, endPos)));
+          SET wp = wp + 1;
+        }
+        RETURN NEW_INSTANCE(ZInt, [sg, out]);
+      }
+    }
+
+    > gradient fromDec (params: ["decStr"], role: "diverge_view") {
+      = MESH {
+        LET rawIn = STR_VAL(decStr === undefined || decStr === null ? "" : decStr).trim();
+        LET parts = [];
+        FOR ci IN 0 ..< rawIn.length {
+          LET cc = rawIn.charCodeAt(ci);
+          IF (cc != 44 && cc != 95) {
+            CALL parts.push(CHAR_FROM_CODE(cc));
+          }
+        }
+        LET s = parts.join("");
+        IF (s.length == 0) {
+          RETURN Z0;
+        }
+        LET sg = 1;
+        IF (s.charCodeAt(0) == 45) {
+          SET sg = -1;
+          SET s = s.slice(1).trim();
+        } ELIF (s.charCodeAt(0) == 43) {
+          SET s = s.slice(1).trim();
+        }
+        IF (s.length >= 2 && s.charCodeAt(0) == 48 && (s.charCodeAt(1) == 120 || s.charCodeAt(1) == 88)) {
+          LET zh = fromHex(s);
+          RETURN sg < 0 ? zh.neg() : zh;
+        }
+        IF (s.length == 0) {
+          RAISE_ERR("Invalid integer literal: " + STR_VAL(decStr));
+        }
+        FOR di IN 0 ..< s.length {
+          LET dc = s.charCodeAt(di);
+          IF (dc < 48 || dc > 57) {
+            RAISE_ERR("Invalid integer literal: " + STR_VAL(decStr));
+          }
+        }
+        LET len = s.length;
+        LET i = 0;
+        WHILE_BOUNDED (i < len && s.charCodeAt(i) == 48, len + 1) {
+          SET i = i + 1;
+        }
+        IF (i >= len) {
+          RETURN Z0;
+        }
+        LET acc = EMPTY_U32;
+        LET maxChunks = TRUNC_DIV(len, 9) + 2;
+        WHILE_BOUNDED (i < len, maxChunks) {
+          LET chunkLen = MIN_INT(9, len - i);
+          LET val = PARSE_INT10(s.slice(i, i + chunkLen));
+          LET mult = 1;
+          FOR k IN 0 ..< chunkLen {
+            SET mult = mult * 10;
+          }
+          SET acc = mulMagSmall(acc, mult);
+          IF (val > 0) {
+            LET vArr = NEW_U32(1);
+            SET vArr[0] = TO_U32(val);
+            SET acc = addMag(acc, vArr);
+          }
+          SET i = i + chunkLen;
+        }
+        RETURN NEW_INSTANCE(ZInt, [sg, acc]);
+      }
+    }
+
+    > gradient from (params: ["x"], role: "diverge_view") {
+      = MESH {
+        IF (x INSTANCEOF ZInt) {
+          RETURN x;
+        }
+        IF (TYPEOF(x) == "number") {
+          RETURN fromNum(x);
+        }
+        IF (TYPEOF(x) == "string") {
+          RETURN fromDec(x);
+        }
+        RAISE_ERR("Unsupported ZInt input");
+      }
+    }
+
+    > gradient gcd (params: ["aIn", "bIn"], role: "diverge_view") {
+      = MESH {
+        LET a = from(aIn).abs();
+        LET b = from(bIn).abs();
+        IF (a.isZero()) { RETURN b; }
+        IF (b.isZero()) { RETURN a; }
+        IF (a.lt(b)) {
+          LET sw0 = a;
+          SET a = b;
+          SET b = sw0;
+        }
+        IF (b.d.length == 1) {
+          LET bv = TO_U32(b.d[0]);
+          LET rem = a.modSmall(bv);
+          LET u0 = bv;
+          LET v0 = rem;
+          WHILE_BOUNDED (v0 != 0, 128) {
+            LET t0 = u0 % v0;
+            SET u0 = v0;
+            SET v0 = t0;
+          }
+          RETURN fromNum(u0);
+        }
+        IF (a.d.length > b.d.length) {
+          SET a = a.mod(b);
+          IF (a.isZero()) { RETURN b; }
+          LET sw1 = a;
+          SET a = b;
+          SET b = sw1;
+          IF (b.d.length == 1) {
+            LET bv1 = TO_U32(b.d[0]);
+            LET r1 = a.modSmall(bv1);
+            LET u1 = bv1;
+            LET v1 = r1;
+            WHILE_BOUNDED (v1 != 0, 128) {
+              LET t1 = u1 % v1;
+              SET u1 = v1;
+              SET v1 = t1;
+            }
+            RETURN fromNum(u1);
+          }
+        }
+        LET sh = MIN_INT(a.ctz(), b.ctz());
+        IF (sh > 0) {
+          SET a = a.shr(sh);
+          SET b = b.shr(sh);
+        }
+        LET ta = a.ctz();
+        IF (ta > 0) {
+          SET a = a.shr(ta);
+        }
+        LET maxGcdIters = (a.bitLength() + b.bitLength()) * 2 + 64;
+        WHILE_BOUNDED (!b.isZero(), maxGcdIters) {
+          IF (b.d.length == 1) {
+            LET bv2 = TO_U32(b.d[0]);
+            LET r2 = a.modSmall(bv2);
+            LET u2 = bv2;
+            LET v2 = r2;
+            WHILE_BOUNDED (v2 != 0, 128) {
+              LET t2 = u2 % v2;
+              SET u2 = v2;
+              SET v2 = t2;
+            }
+            RETURN fromNum(u2).shl(sh);
+          }
+          LET tb = b.ctz();
+          IF (tb > 0) {
+            SET b = b.shr(tb);
+          }
+          IF (a.gt(b)) {
+            LET sw = a;
+            SET a = b;
+            SET b = sw;
+          }
+          IF (b.d.length > a.d.length + 1) {
+            SET b = b.mod(a);
+            CONTINUE;
+          }
+          SET b = b.sub(a);
+        }
+        RETURN sh > 0 ? a.shl(sh) : a;
+      }
+    }
+
+    > gradient mulZ2 (params: ["p", "q"], role: "diverge_view") {
+      = MESH {
+        LET a = from(p[0]);
+        LET b = from(p[1]);
+        LET c = from(q[0]);
+        LET d = from(q[1]);
+        RETURN [a.mul(c).add(b.mul(d).shl(1)), a.mul(d).add(b.mul(c))];
+      }
+    }
+
+    > gradient normZ2 (params: ["p"], role: "diverge_view") {
+      = MESH {
+        LET a = from(p[0]);
+        LET b = from(p[1]);
+        RETURN a.sqr().sub(b.sqr().shl(1));
+      }
+    }
+
+    > gradient encodeUlebZInt (params: ["zIn"], role: "bijective_codec", primary: "encode", export: false) {
+      = MESH {
+        LET z = from(zIn);
+        LET v = z.isNeg() ? z.neg().shl(1).add(Z1) : z.shl(1);
+        LET out = [];
+        LET maxBytes = TRUNC_DIV(v.bitLength(), 7) + 4;
+        LET more = 1;
+        WHILE_BOUNDED (more == 1, maxBytes) {
+          LET low = v.low32() & 127;
+          SET v = v.shr(7);
+          IF (!v.isZero()) {
+            SET low = low | 128;
+          } ELSE {
+            SET more = 0;
+          }
+          CALL out.push(low);
+        }
+        RETURN FROM_U8(out);
+      }
+    }
+
+    > gradient decodeUlebZIntAt (params: ["bytes", "startOff"], role: "bijective_codec", export: false) {
+      = MESH {
+        LET acc = Z0;
+        LET shift = 0;
+        LET idx = startOff || 0;
+        LET bLen = bytes ? bytes.length : 0;
+        WHILE_BOUNDED (idx < bLen, bLen + 1) {
+          LET b = bytes[idx];
+          SET idx = idx + 1;
+          SET acc = acc.add(fromNum(b & 127).shl(shift));
+          IF ((b & 128) == 0) {
+            LET isNeg = acc.isOdd();
+            LET mag = acc.shr(1);
+            RETURN { val: isNeg ? mag.neg() : mag, next: idx };
+          }
+          SET shift = shift + 7;
+          IF (shift > 32768) {
+            RAISE_ERR("ULEB128 ZInt overflow");
+          }
+        }
+        RAISE_ERR("Truncated ULEB128 ZInt field");
+      }
+    }
+
+    > gradient decodeUlebZInt (params: ["bytes"], role: "bijective_codec", primary: "decode", export: false) {
+      = MESH {
+        RETURN decodeUlebZIntAt(bytes, 0).val;
+      }
+    }
+
+    init {
+      LET EMPTY_U32 = NEW_U32(0);
+      LET WASM = buildWasmALU();
+      LET hasWasmFlag = BOOL_VAL(WASM);
+      LET NTT_INV01 = modInvNum(NTT_P0, NTT_P1);
+      LET NTT_INV01_2 = modInvNum((NTT_P0 * NTT_P1) % NTT_P2, NTT_P2);
+      LET NTT_P01_LO = (NTT_P0 * NTT_P1) & 65535;
+      LET NTT_P01_MID = TRUNC_DIV(NTT_P0 * NTT_P1, 65536) & 65535;
+      LET NTT_P01_HI = TRUNC_DIV(NTT_P0 * NTT_P1, 4294967296);
+
+      SET ZInt.prototype.isZero = zintProtoIsZero;
+      SET ZInt.prototype.isNeg = zintProtoIsNeg;
+      SET ZInt.prototype.isPos = zintProtoIsPos;
+      SET ZInt.prototype.isOdd = zintProtoIsOdd;
+      SET ZInt.prototype.low32 = zintProtoLow32;
+      SET ZInt.prototype.mod8 = zintProtoMod8;
+      SET ZInt.prototype.mod4 = zintProtoMod4;
+      SET ZInt.prototype.neg = zintProtoNeg;
+      SET ZInt.prototype.abs = zintProtoAbs;
+      SET ZInt.prototype.bitLength = zintProtoBitLength;
+      SET ZInt.prototype.ctz = zintProtoCtz;
+      SET ZInt.prototype.bit = zintProtoBit;
+      SET ZInt.prototype.cmp = zintProtoCmp;
+      SET ZInt.prototype.eq = zintProtoEq;
+      SET ZInt.prototype.lt = zintProtoLt;
+      SET ZInt.prototype.le = zintProtoLe;
+      SET ZInt.prototype.gt = zintProtoGt;
+      SET ZInt.prototype.ge = zintProtoGe;
+      SET ZInt.prototype.add = zintProtoAdd;
+      SET ZInt.prototype.sub = zintProtoSub;
+      SET ZInt.prototype.mul = zintProtoMul;
+      SET ZInt.prototype.mulSmall = zintProtoMulSmall;
+      SET ZInt.prototype.sqr = zintProtoSqr;
+      SET ZInt.prototype.shl = zintProtoShl;
+      SET ZInt.prototype.shr = zintProtoShr;
+      SET ZInt.prototype.andMask = zintProtoAndMask;
+      SET ZInt.prototype.divmod = zintProtoDivmod;
+      SET ZInt.prototype.div = zintProtoDiv;
+      SET ZInt.prototype.mod = zintProtoMod;
+      SET ZInt.prototype.pyMod = zintProtoPyMod;
+      SET ZInt.prototype.modSmall = zintProtoModSmall;
+      SET ZInt.prototype.toNumber = zintProtoToNumber;
+      SET ZInt.prototype.toString = zintProtoToString;
+
+      LET Z0 = NEW_INSTANCE(ZInt, [0, EMPTY_U32]);
+      LET limbOne = NEW_U32(1);
+      SET limbOne[0] = 1;
+      LET limbTwo = NEW_U32(1);
+      SET limbTwo[0] = 2;
+      LET Z1 = NEW_INSTANCE(ZInt, [1, limbOne]);
+      LET Z2 = NEW_INSTANCE(ZInt, [1, limbTwo]);
+      LET Z_M1 = NEW_INSTANCE(ZInt, [-1, limbOne]);
+      SET ZInt.ZERO = Z0;
+      SET ZInt.ONE = Z1;
+      LET SMALL_Z = NEW_ARRAY(129);
+      SET SMALL_Z[0] = Z0;
+      SET SMALL_Z[1] = Z1;
+      SET SMALL_Z[2] = Z2;
+      FOR smI IN 3 ..= 128 {
+        LET smArr = NEW_U32(1);
+        SET smArr[0] = smI;
+        SET SMALL_Z[smI] = NEW_INSTANCE(ZInt, [1, smArr]);
+      }
+      LET prothNttObj = {
+        mulU32: prothNttMulU32,
+        P0: NTT_P0,
+        P1: NTT_P1,
+        P2: NTT_P2
+      };
+    }
+
+    ! breaker zint_wasm_proofs {
+      runtime_checks {
+        IF (hasHostWebAssembly() && !WASM) {
+          RETURN false;
+        }
+        LET hi = shl1(1024).sub(41);
+        LET decRound = fromDec(hi.toString(10));
+        IF (!decRound.eq(hi)) {
+          RETURN false;
+        }
+        LET sq = hi.sqr();
+        LET qr = sq.divmod(hi);
+        IF (!qr[0].eq(hi) || !qr[1].isZero()) {
+          RETURN false;
+        }
+        -- Verify Wasm vs pure-JS Karatsuba + 3-Prime ProthNTT (>2048 limbs) parity
+        LET bigA = shl1(34000).sub(9973);
+        LET bigB = shl1(33900).add(7919);
+        LET nttProd = bigA.mul(bigB);
+        LET nttQr = nttProd.divmod(bigA);
+        IF (!nttQr[0].eq(bigB) || !nttQr[1].isZero()) {
+          RETURN false;
+        }
+        LET neg = hi.neg();
+        LET uBytes = encodeUlebZInt(neg);
+        LET uRec = decodeUlebZIntAt(uBytes, 0).val;
+        RETURN uRec.eq(neg);
+      }
+    }
+  }
+
+  SEAL LEN:85636 | BLK:256 | CRC16:0x048F | F257:51 | F65537:48873 | ECC62:FnyDOO1EXCJ40Lb0bJBX8B4e5n59UuDZn2ZxBhUAKV6XW1zXFDkD5J3KjBiZ8gvDQc31B3X8AOgBJSCOM0VzGZTD6nDQEAmU1lH2JeGoJ8iIEPI4dW8DW290CHG5uGDxxAiJCuE10i04PBUM6vWAqKBpvGRM3Z81wG4UNAkL21zBWrDTDG2vEElA399xWEB66YuBDX6Du6aa2Gx4Rj0ld9gbCtKA3lA3rGJwFCy7ME6GV98zG2IBpeBjK2A21CL6jl2nj6SRDcJGrpA301pBEXCGzREIi7Hu8hFDKh86W6Gz6JM4n1ArECZn873DHfFfxEnt7Bu0Qh3y11inB4VAxB53bAmz9vFGN35Vw8VG4Sz5sjEwvFWrBHNCpyC5T9IB9qBE668Si2Zy6OT0Rx6WQAmD7fzDBEGFf2a48BKBWu8HjAfw68g5TkFUE4q3GgkD5BDvp7NL2Nr8EHGFn4DC5hWFZl7Xa8052zl6fL0VRCg88kM74a1JBCBo6N3Axm6oP3xaBiF4NqEjv0Y33YMDaqEwW4raBdRG33GU04Bg6ZcBftB6vBmC2SC3IH5Po3s32xpAYe7GBGwX6aeGOJA3ZFoM95A8St4RHDwV3nl8oH1TT7JbFNL0LhFKR1Tq8OA3nI3O52fa5dDCpiD6E6OGFkvH1q2wDCaF0QM0f265W626GlfDVm4MQ120DAc2a7Agi7PgGs455x2DZGHMDmADzM2XuEyTAcA6gP8kPGhgE3s5NX12W8Rm2ynAwz0aO8Eh5g98L5DrPBIsB6eA7R3sFChfGcHEqzBhpDPKF2O3jND6AGe4D9L4rS8fhAyEDJJ2ZaGl85UdDFE9LKDgE22xBUXBlC4298pbDsv2T90P17jVAU42xp0ClEaS5YTFAgAQyDNwG8x4nBDyD1jwCet5AP6w28Ir7c02qB6ydDenDDFFCJ6L5DqA7DY7PBEuI4y3DFsDGPEku0LoD2y1kJBSrDt36q67eB3tm2hu4hE5ib5w1
 }

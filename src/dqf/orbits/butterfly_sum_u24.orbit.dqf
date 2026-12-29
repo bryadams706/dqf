@@ -1,0 +1,17 @@
+# Atom 18: Lossless 24-Bit PCM Stereo Galois Sum/Difference Butterfly (a, b) <-> (a + b, a - b)
+ORBIT dqf.orbit.butterfly_sum_u24
+  RAIL        u24_pcm_rail
+  POLARITY    +1
+  ROSETTA     L12 S38
+  DATUM       (8388607, 8388607)
+
+  CLAMP_IN    | Wa: u24, Wb: u24 | GROUND R
+  CLAMP_OUT   | Wc: u24, Wd: u24 | GROUND R
+
+  GUARD_FWD   IN_RAIL((Wa + Wb) - R) && IN_RAIL((Wa + R) - Wb) ELSE BREAKER FUSE
+  OP_FWD      Wc = (Wa + Wb) - R ; Wd = (Wa + R) - Wb
+
+  GUARD_REV   (PARITY_DELTA(Wc, R) == PARITY_DELTA(Wd, R)) && ((Wc + SHL1(R)) >= Wd) ELSE BREAKER FUSE
+  OP_REV      Wa = SHR1_EXACT(Wc + Wd) ; Wb = SHR1_EXACT((Wc + SHL1(R)) - Wd)
+  SEAL LEN:640 | BLK:256 | CRC16:0xE4B1 | F257:149 | F65537:38736 | ECC62:DHc7jSEtg
+END

@@ -1,18 +1,649 @@
 -- ============================================================================
--- src/dqf/edges/wasm_dsp_int24.edge.dqf — Tier-0 Byte-Assembled Wasm i64 DSP Lock
+-- src/dqf/edges/wasm_dsp_int24.edge.dqf — Tier-0 Compiled Byte-Assembled i64
+-- WebAssembly Audio DSP Kernel (128-tap Q14 FIR, 53-bit [lo32, hi21] AMDF,
+-- 4x4 Hadamard FDN) with Bit-Exact Pure-JS Fallback -> src/wasm_dsp_int24.js
 -- ============================================================================
 
 EDGE wasm_dsp_int24 (
-  target: "src/wasm_dsp_int24.js",
-  sha256: "141e16ad42b7c339d1d99872a53e711109f9db8e9543e370116acafb7c7e7195",
+  out: "src/wasm_dsp_int24.js",
+  installer: "install_wasm_dsp_int24",
   role: "inline_wasm_dsp_microcode",
   wasmParity: true,
-  rosetta: ["KERNEL", "L01", "L12_EXT_4BAND", "S20", "S26", "S27", "S36", "S38"]
+  rosetta: ["KERNEL", "L01", "S20"]
 ) {
   doc {
-    summary: "Byte-assembled inline WebAssembly i64 128-tap FIR convolver, 53-bit [lo32, hi21] AMDF pitch period detector, and JS fallback."
+    summary: "Byte-assembled inline WebAssembly i64 128-tap FIR convolver, 53-bit [lo32, hi21] AMDF pitch period detector, 4x4 Hadamard FDN, and 0-LSB pure-JS fallback."
   }
-  PROVIDES_BRICKS ["dqf.wasm_dsp_int24"]
-  CAPABILITIES ["WebAssembly_i64_FIR128_AMDF", "JS_Int32_Parity_Fallback"]
-  SEAL LEN:794 | BLK:256 | CRC16:0xAB81 | F257:170 | F65537:51047 | ECC62:CPkEvQ1ax4Km
+  PROVIDES_BRICKS ["dqf.wasm_dsp_int24"];
+  CAPABILITIES ["WebAssembly"];
+
+  EXTERN_HOST hasHostWebAssembly (params: []) ALLOW ["WebAssembly"] {{{
+    return typeof WebAssembly !== "undefined";
+  }}}
+
+  EXTERN_HOST instantiateWasmDspBytes (params: ["binBytes"]) ALLOW ["WebAssembly"] {{{
+    if (typeof WebAssembly === "undefined") return null;
+    try {
+      var mod = new WebAssembly.Module(binBytes);
+      var inst = new WebAssembly.Instance(mod);
+      return { exports: inst.exports, i32: new Int32Array(inst.exports.mem.buffer) };
+    } catch (_e) {
+      return null;
+    }
+  }}}
+
+  CARTRIDGE dqf.wasm_dsp_int24 (
+    layer: 0,
+    kind: "codec",
+    inPin: "fir128_spec",
+    outPin: "pcm_int24_48k",
+    rosetta: ["KERNEL", "L01", "S20"]
+  ) {
+    doc {
+      summary: "Zero-dependency byte-assembled inline i64 WebAssembly 48 kHz int24 DSP accelerator (128-tap Q14 FIR, integer AMDF pitch period, 4x4 Hadamard FDN) with bit-exact pure-JS fallback.",
+      in: "{ samples: Int32Array, taps128: Int16Array|Int32Array, normDiv } or AMDF / Hadamard block",
+      out: "Int32Array signed int24 [-8388607..+8388607] convolved PCM buffer (0-LSB identical between Wasm i64 and pure JS)",
+      guards: [
+        "Keep all JS<->Wasm exports strictly i32 pointer/count typed so V8 never materializes native JS BigInt (BigInt == 0).",
+        "Enforce 0-LSB bit-for-bit parity between Wasm i64 MAC accumulators and pure-JS fallback across full-scale +-8,388,607 int24 inputs (CLASS-01)."
+      ]
+    }
+
+    ^ incline INT24_MAX : int [1..8388607] = 8388607;
+
+    > gradient ulebWasm (params: ["v"], role: "diverge_view", export: false) {
+      = MESH {
+        LET o = [];
+        LET x = TO_U32(v);
+        LET more = 1;
+        WHILE_BOUNDED (more == 1, 16) {
+          LET b = x & 127;
+          SET x = SHR_U32(x, 7);
+          IF (x != 0) {
+            SET b = b | 128;
+          } ELSE {
+            SET more = 0;
+          }
+          CALL o.push(b);
+        }
+        RETURN o;
+      }
+    }
+
+    > gradient slebWasm (params: ["vIn"], role: "diverge_view", export: false) {
+      = MESH {
+        LET v = TO_I32(vIn);
+        LET o = [];
+        LET more = 1;
+        WHILE_BOUNDED (more == 1, 16) {
+          LET b = v & 127;
+          SET v = SAR_I32(v, 7);
+          IF ((v == 0 && (b & 64) == 0) || (v == -1 && (b & 64) != 0)) {
+            SET more = 0;
+          } ELSE {
+            SET b = b | 128;
+          }
+          CALL o.push(b);
+        }
+        RETURN o;
+      }
+    }
+
+    > gradient secWasm (params: ["secId", "body"], role: "diverge_view", export: false) {
+      = MESH {
+        RETURN [secId].concat(ulebWasm(body.length), body);
+      }
+    }
+
+    > gradient strBytesWasm (params: ["s"], role: "diverge_view", export: false) {
+      = MESH {
+        LET a = [s.length];
+        FOR i IN 0 ..< s.length {
+          CALL a.push(s.charCodeAt(i));
+        }
+        RETURN a;
+      }
+    }
+
+    > gradient encFnWasm (params: ["localDecls", "codeArr"], role: "diverge_view", export: false) {
+      = MESH {
+        LET b = [localDecls.length];
+        FOR i IN 0 ..< localDecls.length {
+          LET pair = localDecls[i];
+          SET b = b.concat(ulebWasm(pair[0]), [pair[1]]);
+        }
+        SET b = b.concat(codeArr, [11]);
+        RETURN ulebWasm(b.length).concat(b);
+      }
+    }
+
+    > gradient buildWasmDspKernel (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        IF (!hasHostWebAssembly()) {
+          RETURN null;
+        }
+        LET I32 = 127;
+        LET I64 = 126;
+        LET VOID_BLK = 64;
+        LET FUNC_TAG = 96;
+        LET OP_block = 2;
+        LET OP_loop = 3;
+        LET OP_if = 4;
+        LET OP_else = 5;
+        LET OP_end = 11;
+        LET OP_br = 12;
+        LET OP_br_if = 13;
+        LET OP_get = 32;
+        LET OP_set = 33;
+        LET OP_tee = 34;
+        LET OP_i32_load = 40;
+        LET OP_i64_load32_s = 52;
+        LET OP_i32_store = 54;
+        LET OP_i32_const = 65;
+        LET OP_i64_const = 66;
+        LET OP_i32_lt_s = 72;
+        LET OP_i32_gt_s = 74;
+        LET OP_i32_ge_s = 78;
+        LET OP_i64_lt_s = 83;
+        LET OP_i32_add = 106;
+        LET OP_i32_sub = 107;
+        LET OP_i32_shl = 116;
+        LET OP_i64_add = 124;
+        LET OP_i64_mul = 126;
+        LET OP_i64_div_s = 127;
+        LET OP_i64_shr_u = 136;
+        LET OP_i32_wrap_i64 = 167;
+        LET OP_i64_extend_i32_s = 172;
+
+        LET types = secWasm(1, [
+          3,
+          FUNC_TAG, 5, I32, I32, I32, I32, I32, 1, I32,
+          FUNC_TAG, 6, I32, I32, I32, I32, I32, I32, 1, I32,
+          FUNC_TAG, 6, I32, I32, I32, I32, I32, I32, 0
+        ]);
+        LET funcs = secWasm(3, [3, 0, 1, 2]);
+        LET mems = secWasm(5, [1, 0, 16]);
+        LET exps = secWasm(7, [4].concat(
+          strBytesWasm("mem"), [2, 0],
+          strBytesWasm("fir128I64"), [0, 0],
+          strBytesWasm("amdfI64"), [0, 1],
+          strBytesWasm("hadamard4"), [0, 2]
+        ));
+
+        -- Func 0: fir128I64(inP:0, tapsP:1, outP:2, count:3, normDiv:4) -> peak:i32
+        LET f0 = [
+          OP_i32_const, 0, OP_set, 5,
+          OP_i32_const, 0, OP_set, 7,
+          OP_get, 4, OP_i64_extend_i32_s, OP_set, 12,
+          OP_block, VOID_BLK, OP_loop, VOID_BLK,
+            OP_get, 5, OP_get, 3, OP_i32_ge_s, OP_br_if, 1,
+            OP_i64_const, 0, OP_set, 11,
+            OP_i32_const, 0, OP_set, 6,
+            OP_get, 5, OP_i32_const
+        ].concat(
+          slebWasm(127),
+          [
+            OP_i32_add, OP_set, 10,
+            OP_block, VOID_BLK, OP_loop, VOID_BLK,
+              OP_get, 6, OP_i32_const
+          ],
+          slebWasm(128),
+          [
+              OP_i32_ge_s, OP_br_if, 1,
+              OP_get, 11,
+              OP_get, 0, OP_get, 10, OP_get, 6, OP_i32_sub, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_s, 2, 0,
+              OP_get, 1, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i64_load32_s, 2, 0,
+              OP_i64_mul,
+              OP_i64_add, OP_set, 11,
+              OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6,
+              OP_br, 0,
+            OP_end, OP_end,
+            OP_get, 11, OP_get, 12, OP_i64_div_s, OP_i32_wrap_i64, OP_set, 8,
+            OP_get, 8, OP_i32_const
+          ],
+          slebWasm(INT24_MAX),
+          [
+            OP_i32_gt_s, OP_if, VOID_BLK,
+              OP_i32_const
+          ],
+          slebWasm(INT24_MAX),
+          [
+              OP_set, 8,
+            OP_else,
+              OP_get, 8, OP_i32_const
+          ],
+          slebWasm(-INT24_MAX),
+          [
+              OP_i32_lt_s, OP_if, VOID_BLK,
+                OP_i32_const
+          ],
+          slebWasm(-INT24_MAX),
+          [
+                OP_set, 8,
+              OP_end,
+            OP_end,
+            OP_get, 2, OP_get, 5, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_get, 8, OP_i32_store, 2, 0,
+            OP_get, 8, OP_i32_const, 0, OP_i32_lt_s, OP_if, I32,
+              OP_i32_const, 0, OP_get, 8, OP_i32_sub,
+            OP_else,
+              OP_get, 8,
+            OP_end,
+            OP_tee, 9, OP_get, 7, OP_i32_gt_s, OP_if, VOID_BLK,
+              OP_get, 9, OP_set, 7,
+            OP_end,
+            OP_get, 5, OP_i32_const, 1, OP_i32_add, OP_set, 5,
+            OP_br, 0,
+          OP_end, OP_end,
+          OP_get, 7
+          ]
+        );
+
+        -- Func 1: amdfI64(smpP:0, winLen:1, minLag:2, maxLag:3, stride:4, outP:5) -> bestLag:i32 (53-bit [lo32, hi21] @ outP[1..2])
+        LET f1 = [
+          OP_get, 2, OP_set, 6,
+          OP_get, 2, OP_set, 8,
+          OP_i64_const
+        ].concat(
+          slebWasm(1073741824),
+          [OP_i64_const],
+          slebWasm(1073741824),
+          [
+            OP_i64_mul, OP_set, 11,
+            OP_block, VOID_BLK, OP_loop, VOID_BLK,
+              OP_get, 6, OP_get, 3, OP_i32_gt_s, OP_br_if, 1,
+              OP_i64_const, 0, OP_set, 10,
+              OP_i32_const, 0, OP_set, 7,
+              OP_block, VOID_BLK, OP_loop, VOID_BLK,
+                OP_get, 7, OP_get, 1, OP_i32_ge_s, OP_br_if, 1,
+                OP_get, 0, OP_get, 7, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0,
+                OP_get, 0, OP_get, 7, OP_get, 6, OP_i32_add, OP_i32_const, 2, OP_i32_shl, OP_i32_add, OP_i32_load, 2, 0,
+                OP_i32_sub, OP_tee, 9,
+                OP_i32_const, 0, OP_i32_lt_s, OP_if, I32,
+                  OP_i32_const, 0, OP_get, 9, OP_i32_sub,
+                OP_else,
+                  OP_get, 9,
+                OP_end,
+                OP_i64_extend_i32_s, OP_get, 10, OP_i64_add, OP_set, 10,
+                OP_get, 7, OP_get, 4, OP_i32_add, OP_set, 7,
+                OP_br, 0,
+              OP_end, OP_end,
+              OP_get, 10, OP_get, 11, OP_i64_lt_s, OP_if, VOID_BLK,
+                OP_get, 10, OP_set, 11,
+                OP_get, 6, OP_set, 8,
+              OP_end,
+              OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6,
+              OP_br, 0,
+            OP_end, OP_end,
+            OP_get, 5, OP_get, 8, OP_i32_store, 2, 0,
+            OP_get, 5, OP_i32_const, 4, OP_i32_add, OP_get, 11, OP_i32_wrap_i64, OP_i32_store, 2, 0,
+            OP_get, 5, OP_i32_const, 8, OP_i32_add, OP_get, 11, OP_i64_const, 32, OP_i64_shr_u, OP_i32_wrap_i64, OP_i32_store, 2, 0,
+            OP_get, 8
+          ]
+        );
+
+        -- Func 2: hadamard4(c0P:0, c1P:1, c2P:2, c3P:3, count:4, gainQ10:5) -> ()
+        LET f2 = [
+          OP_i32_const, 0, OP_set, 6,
+          OP_get, 5, OP_i64_extend_i32_s, OP_set, 16,
+          OP_i64_const
+        ].concat(
+          slebWasm(2048),
+          [
+            OP_set, 17,
+            OP_block, VOID_BLK, OP_loop, VOID_BLK,
+              OP_get, 6, OP_get, 4, OP_i32_ge_s, OP_br_if, 1,
+              OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_set, 15,
+              OP_get, 0, OP_get, 15, OP_i32_add, OP_i32_load, 2, 0, OP_set, 7,
+              OP_get, 1, OP_get, 15, OP_i32_add, OP_i32_load, 2, 0, OP_set, 8,
+              OP_get, 2, OP_get, 15, OP_i32_add, OP_i32_load, 2, 0, OP_set, 9,
+              OP_get, 3, OP_get, 15, OP_i32_add, OP_i32_load, 2, 0, OP_set, 10,
+              OP_get, 7, OP_get, 8, OP_i32_add, OP_set, 11,
+              OP_get, 7, OP_get, 8, OP_i32_sub, OP_set, 12,
+              OP_get, 9, OP_get, 10, OP_i32_add, OP_set, 13,
+              OP_get, 9, OP_get, 10, OP_i32_sub, OP_set, 14,
+              OP_get, 0, OP_get, 15, OP_i32_add,
+                OP_get, 11, OP_get, 13, OP_i32_add, OP_i64_extend_i32_s, OP_get, 16, OP_i64_mul, OP_get, 17, OP_i64_div_s, OP_i32_wrap_i64,
+                OP_i32_store, 2, 0,
+              OP_get, 1, OP_get, 15, OP_i32_add,
+                OP_get, 12, OP_get, 14, OP_i32_add, OP_i64_extend_i32_s, OP_get, 16, OP_i64_mul, OP_get, 17, OP_i64_div_s, OP_i32_wrap_i64,
+                OP_i32_store, 2, 0,
+              OP_get, 2, OP_get, 15, OP_i32_add,
+                OP_get, 11, OP_get, 13, OP_i32_sub, OP_i64_extend_i32_s, OP_get, 16, OP_i64_mul, OP_get, 17, OP_i64_div_s, OP_i32_wrap_i64,
+                OP_i32_store, 2, 0,
+              OP_get, 3, OP_get, 15, OP_i32_add,
+                OP_get, 12, OP_get, 14, OP_i32_sub, OP_i64_extend_i32_s, OP_get, 16, OP_i64_mul, OP_get, 17, OP_i64_div_s, OP_i32_wrap_i64,
+                OP_i32_store, 2, 0,
+              OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6,
+              OP_br, 0,
+            OP_end, OP_end
+          ]
+        );
+
+        LET codeSec = secWasm(10, [3].concat(
+          encFnWasm([[6, I32], [2, I64]], f0),
+          encFnWasm([[4, I32], [2, I64]], f1),
+          encFnWasm([[10, I32], [2, I64]], f2)
+        ));
+        LET bin = FROM_U8([0, 97, 115, 109, 1, 0, 0, 0].concat(types, funcs, mems, exps, codeSec));
+        RETURN instantiateWasmDspBytes(bin);
+      }
+    }
+
+    init {
+      LET wasmState = buildWasmDspKernel();
+    }
+
+    > gradient hasWasm (params: [], role: "diverge_view") {
+      = MESH {
+        RETURN BOOL_VAL(wasmState);
+      }
+    }
+
+    > gradient convolveFir128Js (params: ["inSamples", "taps128", "outSamples", "optNormDiv", "optHist127"], role: "diverge_view") {
+      = MESH {
+        LET inLen = inSamples ? inSamples.length : 0;
+        LET outLen = outSamples ? outSamples.length : 0;
+        LET n = MIN_INT(inLen, outLen);
+        IF (n <= 0 || !taps128 || taps128.length < 128) {
+          RETURN 0;
+        }
+        LET normDiv = MAX_INT(1, TRUNC_INT(optNormDiv || 10752));
+        LET hist = (optHist127 && optHist127.length >= 127) ? optHist127 : null;
+        LET peak = 0;
+        FOR i IN 0 ..< n {
+          LET acc = 0;
+          FOR k IN 0 ..< 128 {
+            LET idx = i - k;
+            LET sVal = idx >= 0 ? inSamples[idx] : (hist ? hist[127 + idx] : 0);
+            SET acc = acc + (sVal * taps128[k]);
+          }
+          LET y = CLAMP_INT(TRUNC_DIV(acc, normDiv), -INT24_MAX, INT24_MAX);
+          SET outSamples[i] = y;
+          LET ay = ABS_INT(y);
+          IF (ay > peak) {
+            SET peak = ay;
+          }
+        }
+        RETURN CLEAN_ZERO(peak);
+      }
+    }
+
+    > gradient convolveFir128I64 (params: ["inSamples", "taps128", "outSamples", "optNormDiv", "optHist127", "optForceJs"], role: "diverge_view") {
+      = MESH {
+        LET inLen = inSamples ? inSamples.length : 0;
+        LET outLen = outSamples ? outSamples.length : 0;
+        LET n = MIN_INT(inLen, outLen);
+        IF (n <= 0 || !taps128 || taps128.length < 128) {
+          RETURN 0;
+        }
+        IF (optForceJs || !wasmState) {
+          RETURN convolveFir128Js(inSamples, taps128, outSamples, optNormDiv, optHist127);
+        }
+        LET normDiv = MAX_INT(1, TRUNC_INT(optNormDiv || 10752));
+        LET mem32 = wasmState.i32;
+        FOR t IN 0 ..< 128 {
+          SET mem32[t] = TRUNC_INT(taps128[t] || 0);
+        }
+        LET hist = (optHist127 && optHist127.length >= 127) ? optHist127 : null;
+        FOR h IN 0 ..< 127 {
+          SET mem32[256 + h] = hist ? TRUNC_INT(hist[h] || 0) : 0;
+        }
+        LET CHUNK = 32768;
+        LET offset = 0;
+        LET peak = 0;
+        LET maxChunks = FLOOR_DIV(n, CHUNK) + 2;
+        WHILE_BOUNDED (offset < n, maxChunks) {
+          LET blk = MIN_INT(CHUNK, n - offset);
+          FOR i IN 0 ..< blk {
+            SET mem32[256 + 127 + i] = TRUNC_INT(inSamples[offset + i] || 0);
+          }
+          LET blkPeak = TO_I32(wasmState.exports.fir128I64(1024, 0, 133120, blk, normDiv));
+          IF (blkPeak > peak) {
+            SET peak = blkPeak;
+          }
+          FOR j IN 0 ..< blk {
+            SET outSamples[offset + j] = mem32[33280 + j];
+          }
+          IF (offset + blk < n) {
+            FOR c IN 0 ..< 127 {
+              LET srcIdx = offset + blk - 127 + c;
+              SET mem32[256 + c] = srcIdx >= 0 ? TRUNC_INT(inSamples[srcIdx] || 0) : (hist ? TRUNC_INT(hist[127 + srcIdx] || 0) : 0);
+            }
+          }
+          SET offset = offset + blk;
+        }
+        RETURN CLEAN_ZERO(peak);
+      }
+    }
+
+    > gradient amdfPitchPeriodJs (params: ["samples", "winLenIn", "minLagIn", "maxLagIn", "optStride"], role: "diverge_view") {
+      = MESH {
+        LET len = samples ? samples.length : 0;
+        LET minLag = MAX_INT(8, TRUNC_INT(minLagIn || 48));
+        LET maxLag = MAX_INT(minLag, TRUNC_INT(maxLagIn || 800));
+        LET winCap = MIN_INT(TRUNC_INT(winLenIn || 2048), len - maxLag - 1);
+        LET winLen = MAX_INT(16, winCap);
+        LET stride = MAX_INT(1, TRUNC_INT(optStride || 4));
+        IF (winCap < 16) {
+          RETURN { bestLag: minLag, minDiff: 0 };
+        }
+        LET bestLag = minLag;
+        LET bestDiff = 9007199254740991;
+        FOR lag IN minLag ..= maxLag {
+          LET diff = 0;
+          LET i = 0;
+          WHILE_BOUNDED (i < winLen, winLen + 1) {
+            SET diff = diff + ABS_INT(TO_I32(samples[i]) - TO_I32(samples[i + lag]));
+            SET i = i + stride;
+          }
+          IF (diff < bestDiff) {
+            SET bestDiff = diff;
+            SET bestLag = lag;
+          }
+        }
+        RETURN { bestLag: bestLag, minDiff: CLEAN_ZERO(bestDiff) };
+      }
+    }
+
+    > gradient amdfPitchPeriodI64 (params: ["samples", "winLenIn", "minLagIn", "maxLagIn", "optStride", "optForceJs"], role: "diverge_view") {
+      = MESH {
+        LET len = samples ? samples.length : 0;
+        LET minLag = MAX_INT(8, TRUNC_INT(minLagIn || 48));
+        LET maxLag = MAX_INT(minLag, TRUNC_INT(maxLagIn || 800));
+        LET winCap = MIN_INT(TRUNC_INT(winLenIn || 2048), len - maxLag - 1);
+        LET winLen = MAX_INT(16, winCap);
+        LET stride = MAX_INT(1, TRUNC_INT(optStride || 4));
+        IF (winCap < 16) {
+          RETURN { bestLag: minLag, minDiff: 0 };
+        }
+        LET copyLen = winLen + maxLag + 1;
+        IF (optForceJs || !wasmState || copyLen > 64000) {
+          RETURN amdfPitchPeriodJs(samples, winLen, minLag, maxLag, stride);
+        }
+        LET mem32 = wasmState.i32;
+        FOR i IN 0 ..< copyLen {
+          SET mem32[256 + i] = TO_I32(samples[i]);
+        }
+        LET bestLag = TO_I32(wasmState.exports.amdfI64(1024, winLen, minLag, maxLag, stride, 0));
+        LET loU32 = TO_U32(mem32[1]);
+        LET hi21 = mem32[2] & 2097151;
+        RETURN { bestLag: bestLag, minDiff: CLEAN_ZERO(hi21 * 4294967296 + loU32) };
+      }
+    }
+
+    > gradient hadamardFdn4BlockJs (params: ["c0", "c1", "c2", "c3", "countIn", "gainQ10In"], role: "diverge_view") {
+      = MESH {
+        LET n01 = MIN_INT(TRUNC_INT(countIn || 0), c0.length);
+        LET n23 = MIN_INT(c1.length, MIN_INT(c2.length, c3.length));
+        LET n = MIN_INT(n01, n23);
+        LET g = TRUNC_INT(gainQ10In === undefined ? 1024 : gainQ10In);
+        FOR i IN 0 ..< n {
+          LET x0 = TO_I32(c0[i]);
+          LET x1 = TO_I32(c1[i]);
+          LET x2 = TO_I32(c2[i]);
+          LET x3 = TO_I32(c3[i]);
+          LET s01 = x0 + x1;
+          LET d01 = x0 - x1;
+          LET s23 = x2 + x3;
+          LET d23 = x2 - x3;
+          SET c0[i] = TRUNC_DIV((s01 + s23) * g, 2048);
+          SET c1[i] = TRUNC_DIV((d01 + d23) * g, 2048);
+          SET c2[i] = TRUNC_DIV((s01 - s23) * g, 2048);
+          SET c3[i] = TRUNC_DIV((d01 - d23) * g, 2048);
+        }
+      }
+    }
+
+    > gradient hadamardFdn4BlockI64 (params: ["c0", "c1", "c2", "c3", "countIn", "gainQ10In", "optForceJs"], role: "diverge_view") {
+      = MESH {
+        LET n01 = MIN_INT(TRUNC_INT(countIn || 0), c0.length);
+        LET n23 = MIN_INT(c1.length, MIN_INT(c2.length, c3.length));
+        LET n = MIN_INT(n01, n23);
+        IF (n <= 0) {
+          RETURN;
+        }
+        LET g = TRUNC_INT(gainQ10In === undefined ? 1024 : gainQ10In);
+        IF (optForceJs || !wasmState || n > 16384) {
+          CALL hadamardFdn4BlockJs(c0, c1, c2, c3, n, g);
+          RETURN;
+        }
+        LET mem32 = wasmState.i32;
+        LET p0 = 256;
+        LET p1 = 256 + 16384;
+        LET p2 = 256 + 32768;
+        LET p3 = 256 + 49152;
+        FOR i IN 0 ..< n {
+          SET mem32[p0 + i] = TO_I32(c0[i]);
+          SET mem32[p1 + i] = TO_I32(c1[i]);
+          SET mem32[p2 + i] = TO_I32(c2[i]);
+          SET mem32[p3 + i] = TO_I32(c3[i]);
+        }
+        CALL wasmState.exports.hadamard4(p0 * 4, p1 * 4, p2 * 4, p3 * 4, n, g);
+        FOR j IN 0 ..< n {
+          SET c0[j] = CLEAN_ZERO(mem32[p0 + j]);
+          SET c1[j] = CLEAN_ZERO(mem32[p1 + j]);
+          SET c2[j] = CLEAN_ZERO(mem32[p2 + j]);
+          SET c3[j] = CLEAN_ZERO(mem32[p3 + j]);
+        }
+      }
+    }
+
+    > gradient makeFir128Datum (params: [], role: "diverge_view", primary: "datum", export: false) {
+      = MESH {
+        LET taps = [];
+        FOR i IN 0 ..< 128 {
+          CALL taps.push(i == 0 ? 10752 : 0);
+        }
+        RETURN { samples: [0, 1000000, -1000000, 0], taps128: taps, normDiv: 10752 };
+      }
+    }
+
+    > gradient encodeFir128Spec (params: ["specIn"], role: "bijective_codec", primary: "encode", export: false) {
+      = MESH {
+        LET s = specIn || {};
+        LET src = null;
+        IF (s.samples INSTANCEOF Int32Array) {
+          SET src = s.samples;
+        } ELIF (IS_ARRAY(s.samples)) {
+          SET src = FROM_I32(s.samples);
+        } ELSE {
+          SET src = FROM_I32([0]);
+        }
+        LET taps = (s.taps128 && s.taps128.length >= 128) ? s.taps128 : NEW_I32(128);
+        IF (!s.taps128) {
+          SET taps[0] = 10752;
+        }
+        LET out = NEW_I32(src.length);
+        LET pk = convolveFir128I64(src, taps, out, s.normDiv || 10752, null, false);
+        RETURN { pcm: out, peak: pk, wasmReady: wasmState ? 1 : 0 };
+      }
+    }
+
+    > gradient decodeFir128Res (params: ["resIn"], role: "bijective_codec", primary: "decode", export: false) {
+      = MESH {
+        LET r = resIn || {};
+        LET arr = [];
+        IF (r.pcm) {
+          FOR i IN 0 ..< r.pcm.length {
+            CALL arr.push(TRUNC_INT(r.pcm[i] || 0));
+          }
+        }
+        RETURN { samples: arr, peak: TRUNC_INT(r.peak || 0) };
+      }
+    }
+
+    ! breaker wasm_dsp_int24_proofs {
+      runtime_checks {
+        IF (hasHostWebAssembly() && !wasmState) {
+          RETURN false;
+        }
+        LET N = 512;
+        LET inp = NEW_I32(N);
+        LET taps = NEW_I16(128);
+        LET seed = 2654435769;
+        FOR k IN 0 ..< 128 {
+          SET seed = TO_U32(seed + 2654435769);
+          SET taps[k] = (SHR_U32(seed, 19) & 1023) - 512;
+        }
+        SET taps[0] = 8192;
+        FOR i IN 0 ..< N {
+          SET seed = TO_U32(seed + 2654435769);
+          SET inp[i] = i == 17 ? INT24_MAX : (i == 18 ? -INT24_MAX : ((SHR_U32(seed, 9) & 8388607) - 4194303));
+        }
+        LET outWasm = NEW_I32(N);
+        LET outJs = NEW_I32(N);
+        LET pkW = convolveFir128I64(inp, taps, outWasm, 10752, null, false);
+        LET pkJ = convolveFir128Js(inp, taps, outJs, 10752, null);
+        IF (pkW != pkJ || pkW <= 0 || pkW > INT24_MAX) {
+          RETURN false;
+        }
+        FOR m IN 0 ..< N {
+          IF (outWasm[m] != outJs[m]) {
+            RETURN false;
+          }
+        }
+        -- Verify AMDF 0-LSB Wasm vs JS parity on period-326 (147.2 Hz @ 48 kHz) synthetic integer wave
+        LET pWave = NEW_I32(1800);
+        FOR p IN 0 ..< 1800 {
+          LET ph = EUCLID_MOD(p, 326);
+          SET pWave[p] = ph < 163 ? (ph * 120 - 9780) : ((326 - ph) * 120 - 9780);
+        }
+        LET amW = amdfPitchPeriodI64(pWave, 900, 60, 500, 3, false);
+        LET amJ = amdfPitchPeriodJs(pWave, 900, 60, 500, 3);
+        IF (amW.bestLag != 326 || amW.bestLag != amJ.bestLag || amW.minDiff != amJ.minDiff) {
+          RETURN false;
+        }
+        -- Verify >31-bit full-scale int24 AMDF accumulator parity (minDiff > 2^31 - 1, CLASS-01/10)
+        LET fullWave = NEW_I32(1024);
+        LET rngFull = 2654435769;
+        FOR fi IN 0 ..< 1024 {
+          SET rngFull = TO_U32(IMUL32(rngFull, 1664525) + 1013904223);
+          SET fullWave[fi] = (rngFull & 16777215) - 8388608;
+        }
+        LET fwW = amdfPitchPeriodI64(fullWave, 512, 40, 140, 1, false);
+        LET fwJ = amdfPitchPeriodJs(fullWave, 512, 40, 140, 1);
+        IF (fwW.bestLag != fwJ.bestLag || fwW.minDiff != fwJ.minDiff || fwW.minDiff <= 2147483647) {
+          RETURN false;
+        }
+        -- Verify 4x4 Hadamard FDN Wasm vs JS parity & self-inverse property (H4 * H4 == I at gainQ10=1024)
+        LET h0W = FROM_I32([4000, -1200]);
+        LET h1W = FROM_I32([2000, 3600]);
+        LET h2W = FROM_I32([-800, 400]);
+        LET h3W = FROM_I32([1200, -2000]);
+        LET h0J = FROM_I32([4000, -1200]);
+        LET h1J = FROM_I32([2000, 3600]);
+        LET h2J = FROM_I32([-800, 400]);
+        LET h3J = FROM_I32([1200, -2000]);
+        CALL hadamardFdn4BlockI64(h0W, h1W, h2W, h3W, 2, 1024, false);
+        CALL hadamardFdn4BlockJs(h0J, h1J, h2J, h3J, 2, 1024);
+        IF (h0W[0] != h0J[0] || h1W[1] != h1J[1] || h2W[0] != h2J[0] || h3W[1] != h3J[1]) {
+          RETURN false;
+        }
+        CALL hadamardFdn4BlockI64(h0W, h1W, h2W, h3W, 2, 1024, false);
+        RETURN h0W[0] == 4000 && h1W[0] == 2000 && h2W[0] == -800 && h3W[0] == 1200;
+      }
+    }
+  }
+
+  SEAL LEN:24715 | BLK:256 | CRC16:0x5A6F | F257:183 | F65537:7531 | ECC62:9Sb7CIG2jGnq3HZ8l32ZFFFR5Cn03eFRF3s88mBB4A8hVBU62EFEmzAVjEOXC2iAJL6jwAJS2Yx04T3nE8C01SrEVQBhv85P9sT51t0nM1fR0G9GgmG0z7EP49E9X22zp2pyFPd05QFRDBiiCgn49C1wh9HKGHY43sDv2732Dse1Qy55L3lPBmaCrU1wM4zC7Zh2f1Fer0WO79dGo97Vf5pF9pe5ymAFn6heBHg23p0gMBISGX67O2BNMBvF06u9Bo0QsGuuEnlDXy78584aEnFBh1Alv1I47x2
 }

@@ -1,18 +1,2132 @@
 -- ============================================================================
--- src/dqf/edges/host_bridge.edge.dqf — Tier-0 Browser/Node Hardware Edge Lock
+-- src/dqf/edges/host_bridge.edge.dqf — Tier-0 Compiled Browser/Node Hardware
+-- Edge Quarantine (6 Bricks: host.storage, host.clipboard, host.file_io,
+-- host.pcm_int24, host.mic_int16, host.entropy) -> src/host_bridge.js
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0
 -- ============================================================================
 
 EDGE host_bridge (
-  target: "src/host_bridge.js",
-  sha256: "c9928cf428538c402879464728f0bd44485ee33ca04da4035943715fb97faa9e",
+  out: "src/host_bridge.js",
+  installer: "install_host_bridge",
   role: "hardware_io_quarantine",
   wasmParity: false,
-  rosetta: ["KERNEL", "L01", "S23"]
+  rosetta: ["KERNEL", "L01", "S17", "S20", "S23"]
 ) {
   doc {
     summary: "Quarantined host platform I/O edge ports (storage, clipboard, file_io, 24-bit 48 kHz PCM audio, 16-bit mic capture, and CSPRNG entropy) with headless Node fallbacks."
   }
-  PROVIDES_BRICKS ["host.storage", "host.clipboard", "host.file_io", "host.pcm_int24", "host.mic_int16", "host.entropy"]
-  CAPABILITIES ["localStorage", "navigator.clipboard", "Blob_URL", "AudioContext_Int24", "MediaDevices_Int16", "crypto.getRandomValues"]
-  SEAL LEN:919 | BLK:256 | CRC16:0x7BE8 | F257:215 | F65537:43648 | ECC62:FohBBM2bj6qB
+  PROVIDES_BRICKS ["host.storage", "host.clipboard", "host.file_io", "host.pcm_int24", "host.mic_int16", "host.entropy"];
+  CAPABILITIES ["window", "document", "navigator", "location", "Blob", "FileReader", "URL", "crypto", "Date", "setTimeout", "fetch", "globalThis"];
+
+  ^ incline INT24_MAX : int [8388607..8388607] = 8388607;
+  ^ incline DEFAULT_SR : int [48000..48000] = 48000;
+  ^ incline INT16_MAX : int [32767..32767] = 32767;
+  ^ incline INT16_MIN : int [-32768..-32768] = -32768;
+  ^ incline DEFAULT_SEED_U32 : int [2654435769..2654435769] = 2654435769;
+
+  -- Leaf-Only EXTERN_HOST Syscalls (<= 12 lines, 0 loops, 0 shifts, 0 closures)
+  EXTERN_HOST hostLocalStorageGet (params: ["k"]) ALLOW ["window"] {{{
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        return window.localStorage.getItem(k);
+      }
+    } catch (_e) {}
+    return null;
+  }}}
+
+  EXTERN_HOST hostLocalStorageSet (params: ["k", "v"]) ALLOW ["window"] {{{
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        window.localStorage.setItem(k, v);
+        return 1;
+      }
+    } catch (_e) {}
+    return 0;
+  }}}
+
+  EXTERN_HOST hostLocalStorageRemove (params: ["k"]) ALLOW ["window"] {{{
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        window.localStorage.removeItem(k);
+        return 1;
+      }
+    } catch (_e) {}
+    return 0;
+  }}}
+
+  EXTERN_HOST hostNowMs (params: []) ALLOW ["Date"] {{{
+    return Date.now();
+  }}}
+
+  EXTERN_HOST hostHistoryReplaceHash (params: ["nextHash"]) ALLOW ["window"] {{{
+    try {
+      if (typeof window !== "undefined" && window.history && typeof window.history.replaceState === "function") {
+        window.history.replaceState(null, "", nextHash);
+        return 1;
+      }
+    } catch (_e) {}
+    return 0;
+  }}}
+
+  EXTERN_HOST hostReadWindowHash (params: ["fallbackHash"]) ALLOW ["window"] {{{
+    if (typeof window !== "undefined" && window.location && typeof window.location.hash === "string" && window.location.hash.length > 1) {
+      return window.location.hash;
+    }
+    return fallbackHash;
+  }}}
+
+  EXTERN_HOST hostSetWindowHref (params: ["uri"]) ALLOW ["window"] {{{
+    try {
+      if (typeof window !== "undefined" && window.location) {
+        window.location.href = uri;
+        return 1;
+      }
+    } catch (_e) {}
+    return 0;
+  }}}
+
+  EXTERN_HOST hostHasDocument (params: []) ALLOW ["document"] {{{
+    return typeof document !== "undefined" && Boolean(document);
+  }}}
+
+  EXTERN_HOST hostGetDocumentScope (params: ["rootEl"]) ALLOW ["document"] {{{
+    if (typeof document === "undefined" || !document) return null;
+    return rootEl || document;
+  }}}
+
+  EXTERN_HOST hostSetBodyAttr (params: ["attrName", "attrVal"]) ALLOW ["document"] {{{
+    if (typeof document !== "undefined" && document && document.body && typeof document.body.setAttribute === "function") {
+      document.body.setAttribute(attrName, attrVal);
+    }
+  }}}
+
+  EXTERN_HOST hostCreateOptionEl (params: ["valStr", "lblStr"]) ALLOW ["document"] {{{
+    if (typeof document === "undefined" || !document) return null;
+    var opt = document.createElement("option");
+    opt.value = valStr;
+    opt.textContent = lblStr;
+    return opt;
+  }}}
+
+  EXTERN_HOST hostAddWindowKeyListener (params: ["fn"]) ALLOW ["window"] {{{
+    if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
+      window.addEventListener("keydown", fn);
+      return 1;
+    }
+    return 0;
+  }}}
+
+  EXTERN_HOST hostRemoveWindowKeyListener (params: ["fn"]) ALLOW ["window"] {{{
+    if (typeof window !== "undefined" && window && typeof window.removeEventListener === "function") {
+      window.removeEventListener("keydown", fn);
+      return 1;
+    }
+    return 0;
+  }}}
+
+  EXTERN_HOST hostWriteClipboard (params: ["txt", "noopFn"]) ALLOW ["navigator", "document"] {{{
+    if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try { var pr = navigator.clipboard.writeText(txt); if (pr && typeof pr.catch === "function") pr.catch(noopFn); return 1; } catch (_e) {}
+    }
+    if (typeof document !== "undefined" && document && document.body) {
+      try {
+        var ta = document.createElement("textarea"); ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta); return 1;
+      } catch (_e2) {}
+    }
+    return 0;
+  }}}
+
+  EXTERN_HOST hostCreateBlobUrl (params: ["contentOrBytes", "mime"]) ALLOW ["Blob", "URL"] {{{
+    if (typeof Blob === "undefined" || typeof URL === "undefined" || !URL.createObjectURL) return "";
+    var blob = new Blob([contentOrBytes], { type: mime || "application/octet-stream" });
+    return URL.createObjectURL(blob);
+  }}}
+
+  EXTERN_HOST hostRevokeBlobUrl (params: ["url"]) ALLOW ["URL"] {{{
+    if (!url || typeof URL === "undefined" || typeof URL.revokeObjectURL !== "function") return false;
+    try { URL.revokeObjectURL(url); return true; } catch (_e) { return false; }
+  }}}
+
+  EXTERN_HOST hostClickDownloadLink (params: ["url", "filename"]) ALLOW ["document"] {{{
+    if (typeof document === "undefined" || !document || !document.body) return false;
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    return true;
+  }}}
+
+  EXTERN_HOST hostSetTimeout (params: ["fn", "delayMs"]) ALLOW ["setTimeout"] {{{
+    if (typeof setTimeout === "function") {
+      setTimeout(fn, delayMs);
+      return 1;
+    }
+    return 0;
+  }}}
+
+  EXTERN_HOST hostNewFileReader (params: []) ALLOW ["FileReader"] {{{
+    if (typeof FileReader === "undefined") return null;
+    return new FileReader();
+  }}}
+
+  EXTERN_HOST hostTryNavigatorShare (params: ["titleStr", "textStr", "onFallbackFn"]) ALLOW ["navigator"] {{{
+    if (typeof navigator === "undefined" || !navigator || typeof navigator.share !== "function") return false;
+    try {
+      var pr = navigator.share({ title: titleStr, text: textStr });
+      if (pr && typeof pr.catch === "function") pr.catch(onFallbackFn);
+      return true;
+    } catch (_e) { return false; }
+  }}}
+
+  EXTERN_HOST hostCanFetchHttp (params: []) ALLOW ["location", "fetch"] {{{
+    if (typeof location === "undefined" || !location || !location.protocol || location.protocol === "file:") return false;
+    return typeof fetch === "function";
+  }}}
+
+  EXTERN_HOST hostFetchStart (params: ["urlStr", "onRespFn", "onErrFn"]) ALLOW ["fetch"] {{{
+    fetch(urlStr).then(onRespFn).catch(onErrFn);
+    return true;
+  }}}
+
+  EXTERN_HOST hostEnsureAudioCtx (params: ["curCtx"]) ALLOW ["globalThis"] {{{
+    var ctx = curCtx;
+    if (!ctx) {
+      var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
+      if (AC) { try { ctx = new AC(); } catch (_e) { ctx = null; } }
+    }
+    if (ctx && ctx.state === "suspended") { try { ctx.resume(); } catch (_e2) {} }
+    return ctx;
+  }}}
+
+  EXTERN_HOST hostHasAudioCtxCtor (params: []) ALLOW ["globalThis"] {{{
+    return Boolean(typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext));
+  }}}
+
+  EXTERN_HOST hostAudioAnchorBaseSec (params: ["nowSec", "curBaseSec", "anchored", "startFrame", "sr"]) ALLOW ["globalThis"] {{{
+    if (!anchored || (curBaseSec + (startFrame / sr)) < nowSec) {
+      return nowSec + (3600 / sr) - (startFrame / sr);
+    }
+    return curBaseSec;
+  }}}
+
+  EXTERN_HOST hostAudioStartAt (params: ["src", "baseTimeSec", "startFrame", "sr"]) ALLOW ["globalThis"] {{{
+    src.start(baseTimeSec + (startFrame / sr));
+  }}}
+
+  EXTERN_HOST hostAudioQueuedAheadMs (params: ["ctx", "baseTimeSec", "scheduledFrames", "sr"]) ALLOW ["globalThis"] {{{
+    var endSec = baseTimeSec + (scheduledFrames / sr);
+    var remMs = Math.trunc((endSec - ctx.currentTime) * 1000);
+    return remMs > 0 ? remMs : 0;
+  }}}
+
+  EXTERN_HOST hostAudioPlayedFrames (params: ["ctx", "baseTimeSec", "scheduledFrames", "sr"]) ALLOW ["globalThis"] {{{
+    var elapSec = ctx.currentTime - baseTimeSec;
+    if (elapSec <= 0) return 0;
+    var est = Math.trunc(elapSec * sr);
+    return est > scheduledFrames ? scheduledFrames : est;
+  }}}
+
+  EXTERN_HOST hostRequestUserMediaAudio (params: ["onStreamFn", "onErrFn"]) ALLOW ["globalThis"] {{{
+    var nav = (typeof globalThis !== "undefined" && globalThis.navigator) ? globalThis.navigator : null;
+    var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
+    if (!nav || !nav.mediaDevices || typeof nav.mediaDevices.getUserMedia !== "function" || !AC) return false;
+    nav.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(onStreamFn).catch(onErrFn);
+    return true;
+  }}}
+
+  EXTERN_HOST hostQuantizeAudioSample16 (params: ["ch0", "idx"]) ALLOW ["globalThis"] {{{
+    return Math.trunc(ch0[idx] * 32767);
+  }}}
+
+  EXTERN_HOST hostCryptoRandomU32 (params: []) ALLOW ["crypto"] {{{
+    if (typeof crypto !== "undefined" && crypto && typeof crypto.getRandomValues === "function") {
+      try { var buf = new Uint32Array(1); crypto.getRandomValues(buf); return buf[0]; } catch (_e) {}
+    }
+    return 0;
+  }}}
+
+  EXTERN_HOST hostSafeStopObj (params: ["obj"]) ALLOW ["globalThis"] {{{
+    if (obj && typeof obj.stop === "function") {
+      try { obj.stop(); return 1; } catch (_e) {}
+    }
+    return 0;
+  }}}
+
+  EXTERN_HOST hostSafeDisconnectObj (params: ["obj", "clearProc"]) ALLOW ["globalThis"] {{{
+    if (!obj) return 0;
+    try {
+      if (clearProc) obj.onaudioprocess = null;
+      if (typeof obj.disconnect === "function") obj.disconnect();
+      return 1;
+    } catch (_e) {}
+    return 0;
+  }}}
+
+  init {
+    LET memKv = EMPTY_MAP();
+    LET lastClipText = "";
+    LET sharedAudioCtx = null;
+    LET activePcmSources = [];
+    LET activePcmStreams = [];
+    LET pcmGeneration = 0;
+    LET pcmAudioBufCache = EMPTY_MAP();
+    LET pcmAudioBufKeys = [];
+    LET activeMicSessions = [];
+    LET fallbackEntropyCursor = 2654435769;
+  }
+
+  -- Shared Pure-Integer Host Bridge Utilities
+  > gradient hostNoop (params: [], role: "diverge_view") {
+    = MESH { RETURN 0; }
+  }
+
+  > gradient utf8Bytes (params: ["strIn"], role: "diverge_view") {
+    = MESH {
+      RETURN UTF8_ENCODE(STR_VAL(strIn || ""));
+    }
+  }
+
+  > gradient computeHostChiral16 (params: ["strIn"], role: "diverge_view") {
+    = MESH {
+      LET bytes = utf8Bytes(strIn);
+      LET crc = 32897;
+      LET r65537 = 0;
+      LET r257 = 0;
+      FOR i IN 0 ..< bytes.length {
+        LET bv = bytes[i] & 255;
+        SET crc = crc ^ SHL_I32(bv, 8);
+        FOR b IN 0 ..< 8 {
+          IF ((crc & 32768) != 0) {
+            SET crc = (SHL_I32(crc, 1) ^ 4129) & 65535;
+          } ELSE {
+            SET crc = SHL_I32(crc, 1) & 65535;
+          }
+        }
+        SET r65537 = (r65537 * 131 + bv) % 65537;
+        SET r257 = (r257 * 131 + bv) % 257;
+      }
+      LET fk = ((r65537 & 65535) ^ SHL_I32(r257 & 255, 8)) & 65535;
+      RETURN TO_U32((crc ^ fk) & 65535);
+    }
+  }
+
+  > gradient rawStorageWrite (params: ["key", "rawStr"], role: "diverge_view") {
+    = MESH {
+      LET k = STR_VAL(key || "");
+      SET memKv[k] = rawStr;
+      CALL hostLocalStorageSet(k, rawStr);
+    }
+  }
+
+  > gradient rawStorageRead (params: ["key"], role: "diverge_view") {
+    = MESH {
+      LET k = STR_VAL(key || "");
+      LET v = hostLocalStorageGet(k);
+      IF (v !== null && v !== undefined) {
+        RETURN v;
+      }
+      RETURN memKv[k] !== undefined ? memKv[k] : null;
+    }
+  }
+
+  > gradient rawStorageRemove (params: ["key"], role: "diverge_view") {
+    = MESH {
+      LET k = STR_VAL(key || "");
+      CALL DEL_KEY(memKv, k);
+      CALL hostLocalStorageRemove(k);
+    }
+  }
+
+  > gradient sanitizeParamName (params: ["rawName"], role: "diverge_view") {
+    = MESH {
+      LET s = STR_VAL(rawName || "dqf");
+      LET parts = [];
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF ((cc >= 65 && cc <= 90) || (cc >= 97 && cc <= 122) || (cc >= 48 && cc <= 57) || cc == 95 || cc == 45) {
+          CALL parts.push(CHAR_FROM_CODE(cc));
+        }
+      }
+      LET out = parts.join("");
+      RETURN out.length > 0 ? out : "dqf";
+    }
+  }
+
+  > gradient sanitizeMailAddr (params: ["rawTo"], role: "diverge_view") {
+    = MESH {
+      LET s = STR_VAL(rawTo || "");
+      LET parts = [];
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF (cc != 10 && cc != 13 && cc != 60 && cc != 62) {
+          CALL parts.push(CHAR_FROM_CODE(cc));
+        }
+      }
+      RETURN parts.join("").trim();
+    }
+  }
+
+  > gradient sanitizeMailSubj (params: ["rawSubj"], role: "diverge_view") {
+    = MESH {
+      LET s = STR_VAL(rawSubj || "[DQF-IX1-FEEDBACK] Studio Ratings");
+      LET parts = [];
+      LET prevNl = false;
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF (cc == 10 || cc == 13) {
+          IF (!prevNl) {
+            CALL parts.push(" ");
+            SET prevNl = true;
+          }
+        } ELSE {
+          CALL parts.push(CHAR_FROM_CODE(cc));
+          SET prevNl = false;
+        }
+      }
+      RETURN parts.join("").trim();
+    }
+  }
+
+  > gradient drawHardwareEntropyU32 (params: ["optDryRun"], role: "diverge_view") {
+    = MESH {
+      IF (!optDryRun) {
+        LET hw = TO_U32(hostCryptoRandomU32());
+        IF (hw != 0) {
+          RETURN hw;
+        }
+      }
+      LET x = TO_U32(fallbackEntropyCursor);
+      IF (x == 0) {
+        SET x = 2654435769;
+      }
+      SET x = TO_U32(x ^ SHL_I32(x, 13));
+      SET x = TO_U32(x ^ SHR_U32(x, 17));
+      SET x = TO_U32(x ^ SHL_I32(x, 5));
+      SET fallbackEntropyCursor = TO_U32(x);
+      RETURN fallbackEntropyCursor != 0 ? fallbackEntropyCursor : 2654435769;
+    }
+  }
+
+  > gradient clampInt24 (params: ["v"], role: "diverge_view") {
+    = MESH {
+      LET n = TRUNC_INT(v || 0);
+      IF (n > INT24_MAX) { RETURN INT24_MAX; }
+      IF (n < -INT24_MAX) { RETURN -INT24_MAX; }
+      RETURN CLEAN_ZERO(n);
+    }
+  }
+
+  > gradient encodeWav24StereoBytes (params: ["leftSamples", "rightSamples", "sampleRateIn"], role: "diverge_view") {
+    = MESH {
+      LET sr = MAX_INT(8000, TRUNC_INT(sampleRateIn || DEFAULT_SR));
+      LET nFrames = leftSamples ? leftSamples.length : 0;
+      LET rArr = (rightSamples && rightSamples.length == nFrames) ? rightSamples : leftSamples;
+      LET numCh = 2;
+      LET bytesPerSample = 3;
+      LET blockAlign = numCh * bytesPerSample;
+      LET byteRate = sr * blockAlign;
+      LET dataSize = nFrames * blockAlign;
+      LET buf = NEW_ARRAY_BUF(44 + dataSize);
+      LET view = NEW_DATA_VIEW(buf);
+      LET u8 = NEW_U8(buf);
+      LET riff = "RIFF____WAVEfmt ";
+      FOR c IN 0 ..< 16 {
+        SET u8[c] = riff.charCodeAt(c);
+      }
+      CALL view.setUint32(4, 36 + dataSize, true);
+      CALL view.setUint32(16, 16, true);
+      CALL view.setUint16(20, 1, true);
+      CALL view.setUint16(22, numCh, true);
+      CALL view.setUint32(24, sr, true);
+      CALL view.setUint32(28, byteRate, true);
+      CALL view.setUint16(32, blockAlign, true);
+      CALL view.setUint16(34, 24, true);
+      SET u8[36] = 100;
+      SET u8[37] = 97;
+      SET u8[38] = 116;
+      SET u8[39] = 97;
+      CALL view.setUint32(40, dataSize, true);
+
+      LET wp = 44;
+      LET peak = 0;
+      FOR i IN 0 ..< nFrames {
+        LET sL = clampInt24(leftSamples[i]);
+        LET sR = clampInt24(rArr[i]);
+        LET mag = MAX_INT(ABS_INT(sL), ABS_INT(sR));
+        IF (mag > peak) { SET peak = mag; }
+        IF (sL < 0) { SET sL = sL + 16777216; }
+        IF (sR < 0) { SET sR = sR + 16777216; }
+        SET u8[wp] = sL & 255;
+        SET u8[wp + 1] = SHR_U32(sL, 8) & 255;
+        SET u8[wp + 2] = SHR_U32(sL, 16) & 255;
+        SET u8[wp + 3] = sR & 255;
+        SET u8[wp + 4] = SHR_U32(sR, 8) & 255;
+        SET u8[wp + 5] = SHR_U32(sR, 16) & 255;
+        SET wp = wp + 6;
+      }
+      RETURN { wavBytes: u8, buffer: buf, peakInt24: peak, frames: nFrames, sampleRate: sr };
+    }
+  }
+
+  > gradient decodeWav24StereoBytes (params: ["u8In"], role: "diverge_view") {
+    = MESH {
+      LET u8 = u8In INSTANCEOF Uint8Array ? u8In : NEW_U8(u8In);
+      IF (u8.length < 44) {
+        RAISE_ERR("host.pcm_int24: WAV shorter than 44-byte header.");
+      }
+      LET sr = TO_U32(u8[24] | SHL_I32(u8[25], 8) | SHL_I32(u8[26], 16) | SHL_I32(u8[27], 24));
+      LET dataSize = TO_U32(u8[40] | SHL_I32(u8[41], 8) | SHL_I32(u8[42], 16) | SHL_I32(u8[43], 24));
+      LET nFrames = TRUNC_DIV(dataSize, 6);
+      LET left = NEW_I32(nFrames);
+      LET right = NEW_I32(nFrames);
+      LET rp = 44;
+      FOR i IN 0 ..< nFrames {
+        LET uL = TO_U32(u8[rp] | SHL_I32(u8[rp + 1], 8) | SHL_I32(u8[rp + 2], 16));
+        LET uR = TO_U32(u8[rp + 3] | SHL_I32(u8[rp + 4], 8) | SHL_I32(u8[rp + 5], 16));
+        SET left[i] = uL >= 8388608 ? (uL - 16777216) : uL;
+        SET right[i] = uR >= 8388608 ? (uR - 16777216) : uR;
+        SET rp = rp + 6;
+      }
+      RETURN { left: left, right: right, sampleRate: sr, frames: nFrames };
+    }
+  }
+
+  > gradient fingerprintPcmInt24 (params: ["lArr", "rArr", "srIn"], role: "diverge_view") {
+    = MESH {
+      LET sr = MAX_INT(8000, TRUNC_INT(srIn || DEFAULT_SR));
+      LET n = lArr ? lArr.length : 0;
+      LET r = (rArr && rArr.length == n) ? rArr : lArr;
+      LET r65 = (sr + n) % 65537;
+      LET r257 = (sr ^ n) % 257;
+      LET rawS = MAX_INT(1, TRUNC_DIV(n, 131));
+      LET stride = ((rawS & 1) == 0) ? (rawS + 1) : rawS;
+      LET i = 0;
+      WHILE_BOUNDED (i < n, n + 1) {
+        LET vL = TO_U32(clampInt24(lArr[i]) + 8388608);
+        LET vR = TO_U32(clampInt24(r[i]) + 8388608);
+        SET r65 = (r65 * 131 + (vL & 65535) + SHL_I32(vR & 255, 8)) % 65537;
+        SET r257 = (r257 * 131 + SHR_U32(vL, 16) + (vR & 255)) % 257;
+        SET i = i + stride;
+      }
+      IF (n > 1) {
+        LET fL = TO_U32(clampInt24(lArr[n - 1]) + 8388608);
+        LET fR = TO_U32(clampInt24(r[n - 1]) + 8388608);
+        SET r65 = (r65 * 131 + (fL & 65535) + SHL_I32(fR & 255, 8)) % 65537;
+        SET r257 = (r257 * 131 + SHR_U32(fL, 16) + (fR & 255)) % 257;
+      }
+      RETURN STR_VAL(sr) + ":" + STR_VAL(n) + ":" + STR_VAL(r65) + ":" + STR_VAL(r257);
+    }
+  }
+
+  > gradient clampInt16 (params: ["v"], role: "diverge_view") {
+    = MESH {
+      LET n = TRUNC_INT(v || 0);
+      IF (n > INT16_MAX) { RETURN INT16_MAX; }
+      IF (n < INT16_MIN) { RETURN INT16_MIN; }
+      RETURN CLEAN_ZERO(n);
+    }
+  }
+
+  > gradient packInt16MonoBytes (params: ["samplesIn", "sampleRateIn"], role: "diverge_view") {
+    = MESH {
+      LET sr = MAX_INT(8000, TRUNC_INT(sampleRateIn || DEFAULT_SR));
+      LET n = samplesIn ? samplesIn.length : 0;
+      LET u8 = NEW_U8(8 + n * 2);
+      LET dv = NEW_DATA_VIEW(u8.buffer);
+      CALL dv.setUint32(0, TO_U32(sr), true);
+      CALL dv.setUint32(4, TO_U32(n), true);
+      LET peak = 0;
+      LET wp = 8;
+      FOR i IN 0 ..< n {
+        LET s = clampInt16(samplesIn[i]);
+        LET av = ABS_INT(s);
+        IF (av > peak) { SET peak = av; }
+        LET u = s < 0 ? (s + 65536) : s;
+        SET u8[wp] = u & 255;
+        SET u8[wp + 1] = SHR_U32(u, 8) & 255;
+        SET wp = wp + 2;
+      }
+      RETURN { pcmBytes: u8, frames: n, sampleRate: sr, peakInt16: peak };
+    }
+  }
+
+  > gradient unpackInt16MonoBytes (params: ["bytesIn"], role: "diverge_view") {
+    = MESH {
+      LET u8 = bytesIn INSTANCEOF Uint8Array ? bytesIn : NEW_U8(bytesIn || 0);
+      IF (u8.length < 8) {
+        RETURN { samples: NEW_I16(0), sampleRate: DEFAULT_SR, frames: 0 };
+      }
+      LET sr = TO_U32(u8[0] | SHL_I32(u8[1], 8) | SHL_I32(u8[2], 16) | SHL_I32(u8[3], 24));
+      LET rawN = TO_U32(u8[4] | SHL_I32(u8[5], 8) | SHL_I32(u8[6], 16) | SHL_I32(u8[7], 24));
+      LET n = MIN_INT(rawN, TRUNC_DIV(u8.length - 8, 2));
+      LET out = NEW_I16(n);
+      LET rp = 8;
+      FOR i IN 0 ..< n {
+        LET u = (u8[rp] | SHL_I32(u8[rp + 1], 8)) & 65535;
+        SET out[i] = u >= 32768 ? (u - 65536) : u;
+        SET rp = rp + 2;
+      }
+      RETURN { samples: out, sampleRate: sr, frames: n };
+    }
+  }
+
+  > gradient fingerprintMicInt16 (params: ["samplesIn", "srIn"], role: "diverge_view") {
+    = MESH {
+      LET sr = MAX_INT(8000, TRUNC_INT(srIn || DEFAULT_SR));
+      LET n = samplesIn ? samplesIn.length : 0;
+      LET r65 = (sr + n) % 65537;
+      LET r257 = (sr ^ n) % 257;
+      LET rawS = MAX_INT(1, TRUNC_DIV(n, 131));
+      LET stride = ((rawS & 1) == 0) ? (rawS + 1) : rawS;
+      LET i = 0;
+      WHILE_BOUNDED (i < n, n + 1) {
+        LET v = TO_U32(clampInt16(samplesIn[i]) + 32768);
+        SET r65 = (r65 * 131 + v) % 65537;
+        SET r257 = (r257 * 131 + (v & 255) + SHR_U32(v, 8)) % 257;
+        SET i = i + stride;
+      }
+      IF (n > 1) {
+        LET fnVal = TO_U32(clampInt16(samplesIn[n - 1]) + 32768);
+        SET r65 = (r65 * 131 + fnVal) % 65537;
+        SET r257 = (r257 * 131 + (fnVal & 255)) % 257;
+      }
+      RETURN STR_VAL(sr) + ":" + STR_VAL(n) + ":" + STR_VAL(r65) + ":" + STR_VAL(r257);
+    }
+  }
+
+  -- ==========================================================================
+  -- 1. host.storage (Chiral16-Sealed KV Persistence, URL Hash & Skin DOM Edge)
+  -- ==========================================================================
+  CARTRIDGE host.storage (
+    layer: 3,
+    kind: "codec",
+    inPin: "host_kv_frame",
+    outPin: "host_kv_frame",
+    attachToAlias: ["host", "storage"],
+    extraOps: {
+      computeTag16: "computeHostChiral16",
+      remove: "rawStorageRemove",
+      drawEntropyU32: "drawHardwareEntropyU32"
+    },
+    rosetta: ["KERNEL", "L01", "S23"]
+  ) {
+    doc {
+      summary: "Chiral16-sealed key-value persistence edge (localStorage with file:// & Node Map fallback).",
+      in: "{ key, value } JSON-serializable record",
+      out: "Chiral16 envelope '#XXXX|<payload>' (decode(key) -> { ok, found, value })",
+      guards: [
+        "Route all localStorage persistence through host.storage (never raw localStorage in feature bricks); fall back cleanly on file:// or headless Node."
+      ]
+    }
+
+    @ anchor datum #@(0, 0) [0, 0]
+
+    / wedge bundleOpt = bind("wire.lz62_bundle", optional: true);
+    / wedge lzOpt = bind("wire.lz62", optional: true);
+
+    init {
+      LET memUrlHash = "";
+      LET lastHashWriteMs = 0;
+    }
+
+    > gradient encodeKv (params: ["spec"], role: "bijective_codec", primary: "encode", export: false) {
+      = MESH {
+        IF (!spec || TYPEOF(spec.key) != "string" || !spec.key) {
+          RAISE_ERR("host.storage.encode requires non-empty string 'key'.");
+        }
+        LET val = spec.value === undefined ? null : spec.value;
+        LET jsonVal = JSON_ENCODE(val);
+        LET tag16 = computeHostChiral16(jsonVal);
+        LET bp = bundleOpt.get();
+        LET packedPayload = (bp && TYPEOF(bp.encode) == "function") ? bp.encode(val) : null;
+        LET envelopeObj = {
+          v: 1,
+          key: spec.key,
+          tag16: tag16,
+          lz62: packedPayload !== null,
+          payload: packedPayload !== null ? packedPayload : val
+        };
+        LET rawEnvelope = JSON_ENCODE(envelopeObj);
+        CALL rawStorageWrite(spec.key, rawEnvelope);
+        RETURN { key: spec.key, tag16: tag16, raw: rawEnvelope };
+      }
+    }
+
+    > gradient decodeKv (params: ["keyOrPacket"], role: "ecc_healer", primary: "decode", export: false) {
+      = MESH {
+        LET key = "";
+        LET raw = null;
+        IF (TYPEOF(keyOrPacket) == "string") {
+          SET key = keyOrPacket;
+          SET raw = rawStorageRead(key);
+        } ELIF (keyOrPacket && TYPEOF(keyOrPacket) == "object") {
+          SET key = STR_VAL(keyOrPacket.key || "");
+          SET raw = TYPEOF(keyOrPacket.raw) == "string" ? keyOrPacket.raw : rawStorageRead(key);
+        }
+        IF (raw === null || raw === undefined) {
+          RETURN { key: key, value: null, tag16: 0, found: false };
+        }
+        LET env = null;
+        LET parseOk = true;
+        TRY {
+          SET env = JSON_DECODE(raw);
+        } CATCH (_e) {
+          SET parseOk = false;
+        }
+        IF (!parseOk) {
+          RETURN { key: key, value: raw, tag16: computeHostChiral16(JSON_ENCODE(raw)), legacy: true };
+        }
+        IF (!env || TYPEOF(env) != "object" || env.v != 1 || env.tag16 === undefined) {
+          RETURN { key: key, value: env, tag16: computeHostChiral16(JSON_ENCODE(env)), legacy: true };
+        }
+        LET bp = bundleOpt.get();
+        LET recovered = (env.lz62 && bp && TYPEOF(bp.decode) == "function") ? bp.decode(env.payload) : env.payload;
+        LET expTag = computeHostChiral16(JSON_ENCODE(recovered));
+        IF (TO_U32(env.tag16) != expTag) {
+          RAISE_ERR("host.storage: Chiral16 integrity mismatch on key '" + key + "'.");
+        }
+        RETURN { key: env.key || key, value: recovered };
+      }
+    }
+
+    > gradient setKv (params: ["key", "value"], role: "diverge_view", exportAs: "set") {
+      = MESH {
+        RETURN encodeKv({ key: key, value: value });
+      }
+    }
+
+    > gradient getKv (params: ["key", "fallbackVal"], role: "ecc_healer", exportAs: "get") {
+      = MESH {
+        TRY {
+          LET res = decodeKv(key);
+          IF (res && res.found === false) {
+            RETURN fallbackVal !== undefined ? fallbackVal : null;
+          }
+          RETURN res.value;
+        } CATCH (_e) {
+          RETURN fallbackVal !== undefined ? fallbackVal : null;
+        }
+      }
+    }
+
+    > gradient writeUrlHash (params: ["rigVal", "optParamName", "optDryRun"], role: "diverge_view") {
+      = MESH {
+        LET pName = sanitizeParamName(optParamName);
+        LET jsonStr = JSON_ENCODE(rigVal === undefined ? null : rigVal);
+        LET tag16 = computeHostChiral16(jsonStr);
+        LET tagHex = INT_TO_STR(tag16, 16).toUpperCase().padStart(4, "0");
+        LET lp = lzOpt.get();
+        LET isLz = BOOL_VAL(lp && TYPEOF(lp.encode) == "function");
+        LET bodyStr = isLz ? ("L:" + lp.encode(jsonStr)) : ("J:" + jsonStr);
+        LET token = tagHex + "|" + bodyStr;
+        LET nextHash = "#" + pName + "=" + ENCODE_URI(token);
+        IF (!optDryRun) {
+          SET memUrlHash = nextHash;
+          LET nowMs = hostNowMs();
+          IF (nowMs - lastHashWriteMs >= 80 || lastHashWriteMs == 0) {
+            SET lastHashWriteMs = nowMs;
+            CALL hostHistoryReplaceHash(nextHash);
+          }
+        }
+        RETURN { hash: nextHash, tag16: tag16, lz62: isLz };
+      }
+    }
+
+    > gradient readUrlHash (params: ["optParamName", "optRawHash"], role: "diverge_view") {
+      = MESH {
+        LET pName = sanitizeParamName(optParamName);
+        LET rawH = TYPEOF(optRawHash) == "string" ? optRawHash : hostReadWindowHash(memUrlHash);
+        IF (!rawH || rawH.length < 3) {
+          RETURN { found: false, value: null, tag16: 0 };
+        }
+        LET body = rawH.charAt(0) == "#" ? rawH.slice(1) : rawH;
+        LET parts = body.split("&");
+        LET prefix = pName + "=";
+        LET encodedTok = "";
+        FOR i IN 0 ..< parts.length {
+          IF (parts[i].indexOf(prefix) == 0) {
+            SET encodedTok = parts[i].slice(prefix.length);
+            BREAK;
+          }
+        }
+        IF (!encodedTok) {
+          RETURN { found: false, value: null, tag16: 0 };
+        }
+        LET tok = DECODE_URI(encodedTok);
+        LET barIdx = tok.indexOf("|");
+        IF (barIdx != 4) {
+          RAISE_ERR("host.storage.readUrlHash: malformed Chiral16 hash envelope.");
+        }
+        LET gotTag = TO_U32(PARSE_INT16(tok.slice(0, 4)));
+        LET paySpec = tok.slice(5);
+        LET jsonOut = "";
+        IF (paySpec.indexOf("L:") == 0) {
+          LET lp = lzOpt.get();
+          IF (!lp || TYPEOF(lp.decode) != "function") {
+            RAISE_ERR("host.storage.readUrlHash: wire.lz62 required to unpack L: hash.");
+          }
+          SET jsonOut = lp.decode(paySpec.slice(2));
+        } ELIF (paySpec.indexOf("J:") == 0) {
+          SET jsonOut = paySpec.slice(2);
+        } ELSE {
+          RAISE_ERR("host.storage.readUrlHash: unknown hash payload mode.");
+        }
+        IF (computeHostChiral16(jsonOut) != gotTag) {
+          RAISE_ERR("host.storage.readUrlHash: Chiral16 integrity mismatch on URL hash.");
+        }
+        RETURN { found: true, value: JSON_DECODE(jsonOut), tag16: gotTag };
+      }
+    }
+
+    -- Zero-Closure Skin DOM Adapter Methods
+    > gradient skinCurSkin (params: ["c"], role: "diverge_view", export: false) {
+      = MESH {
+        IF (c.ctrl && TYPEOF(c.ctrl.getSkin) == "function") {
+          RETURN c.ctrl.getSkin();
+        }
+        LET getFn = c.cfg.getSkin;
+        RETURN TYPEOF(getFn) == "function" ? getFn() : "rosetta";
+      }
+    }
+
+    > gradient skinApplyToDomCtx (params: ["c", "rootEl"], role: "diverge_view", export: false) {
+      = MESH {
+        LET activeSkin = skinCurSkin(c);
+        IF (!hostHasDocument()) {
+          RETURN activeSkin;
+        }
+        LET scope = hostGetDocumentScope(rootEl);
+        CALL hostSetBodyAttr("data-dqf-skin", activeSkin);
+        IF (scope && TYPEOF(scope.querySelectorAll) == "function") {
+          LET termNodes = scope.querySelectorAll("[data-dqf-term]");
+          LET resTermFn = c.cfg.resolveTerm;
+          FOR i IN 0 ..< termNodes.length {
+            LET tk = termNodes[i].getAttribute("data-dqf-term");
+            IF (tk && TYPEOF(resTermFn) == "function") {
+              LET tv = resTermFn(tk, activeSkin);
+              IF (tv !== null && tv !== undefined) {
+                SET termNodes[i].textContent = tv;
+              }
+            }
+          }
+          LET opNodes = scope.querySelectorAll("[data-dqf-op]");
+          LET resOpFn = c.cfg.resolveOp;
+          FOR j IN 0 ..< opNodes.length {
+            LET opAttr = TRUNC_INT(NUM_VAL(opNodes[j].getAttribute("data-dqf-op") || "0") || 0);
+            LET subAttr = opNodes[j].getAttribute("data-dqf-sub");
+            IF (opAttr >= 1 && opAttr <= 15 && TYPEOF(resOpFn) == "function") {
+              SET opNodes[j].textContent = resOpFn(opAttr, subAttr, activeSkin);
+            }
+          }
+        }
+        IF (c.cfg.selectEl && c.cfg.selectEl.value != activeSkin) {
+          SET c.cfg.selectEl.value = activeSkin;
+        }
+        LET shortFn = c.cfg.getShort;
+        IF (c.cfg.badgeEl && TYPEOF(shortFn) == "function") {
+          SET c.cfg.badgeEl.textContent = "Skin: " + shortFn(activeSkin);
+        }
+        RETURN activeSkin;
+      }
+    }
+
+    > gradient onSkinSelectChange (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET c = SELF_CTX();
+        LET selVal = c.cfg.selectEl ? c.cfg.selectEl.value : "rosetta";
+        IF (c.ctrl && TYPEOF(c.ctrl.setSkin) == "function") {
+          CALL c.ctrl.setSkin(selVal, false);
+        } ELIF (TYPEOF(c.cfg.onSelect) == "function") {
+          LET fn = c.cfg.onSelect;
+          CALL fn(selVal);
+        }
+      }
+    }
+
+    > gradient onSkinBadgeClick (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET c = SELF_CTX();
+        IF (c.ctrl && TYPEOF(c.ctrl.cycle) == "function") {
+          CALL c.ctrl.cycle();
+        } ELIF (TYPEOF(c.cfg.onCycle) == "function") {
+          LET fn = c.cfg.onCycle;
+          CALL fn();
+        }
+      }
+    }
+
+    > gradient onSkinWindowKey (params: ["e"], role: "diverge_view", export: false) {
+      = MESH {
+        LET c = SELF_CTX();
+        IF (!e.altKey || e.ctrlKey || e.metaKey) {
+          RETURN;
+        }
+        IF (STR_VAL(e.key || "").toLowerCase() == c.targetKey) {
+          CALL e.preventDefault();
+          IF (c.ctrl && TYPEOF(c.ctrl.cycle) == "function") {
+            CALL c.ctrl.cycle();
+          } ELIF (TYPEOF(c.cfg.onCycle) == "function") {
+            LET fn = c.cfg.onCycle;
+            CALL fn();
+          }
+        }
+      }
+    }
+
+    > gradient skinMethodApplyToDom (params: ["rootEl"], role: "diverge_view", export: false) {
+      = MESH {
+        RETURN skinApplyToDomCtx(SELF_CTX()._ctx, rootEl);
+      }
+    }
+
+    > gradient skinMethodUnbind (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET c = SELF_CTX()._ctx;
+        IF (c.keyHandler) {
+          CALL hostRemoveWindowKeyListener(c.keyHandler);
+          SET c.keyHandler = null;
+        }
+      }
+    }
+
+    > gradient mountSkinDomAdapter (params: ["specIn"], role: "diverge_view") {
+      = MESH {
+        LET cfg = specIn || {};
+        LET ctx = {
+          cfg: cfg,
+          ctrl: cfg.ctrl || null,
+          targetKey: STR_VAL(cfg.shortcutKey || "s").toLowerCase(),
+          keyHandler: null
+        };
+        IF (cfg.selectEl && TYPEOF(cfg.selectEl.addEventListener) == "function") {
+          IF (cfg.populateSelect !== false && hostHasDocument() && IS_ARRAY(cfg.options)) {
+            WHILE_BOUNDED (BOOL_VAL(cfg.selectEl.firstChild), 256) {
+              CALL cfg.selectEl.removeChild(cfg.selectEl.firstChild);
+            }
+            FOR si IN 0 ..< cfg.options.length {
+              LET oRec = cfg.options[si];
+              LET opt = hostCreateOptionEl(oRec.id, oRec.label);
+              IF (opt) {
+                CALL cfg.selectEl.appendChild(opt);
+              }
+            }
+            SET cfg.selectEl.value = skinCurSkin(ctx);
+          }
+          CALL cfg.selectEl.addEventListener("change", onSkinSelectChange.bind(ctx));
+        }
+        IF (cfg.badgeEl && TYPEOF(cfg.badgeEl.addEventListener) == "function") {
+          CALL cfg.badgeEl.addEventListener("click", onSkinBadgeClick.bind(ctx));
+        }
+        IF (cfg.shortcutKey !== false) {
+          LET kh = onSkinWindowKey.bind(ctx);
+          IF (hostAddWindowKeyListener(kh) == 1) {
+            SET ctx.keyHandler = kh;
+          }
+        }
+        RETURN {
+          _ctx: ctx,
+          applyToDom: skinMethodApplyToDom,
+          unbind: skinMethodUnbind
+        };
+      }
+    }
+
+    ! breaker host_storage_proofs {
+      runtime_checks {
+        LET k = "__dqf_host_storage_selfcheck__";
+        LET sample = { skin: "ece", taps: [5858, 2426, 1005, 711], pair: [24, 17] };
+        LET pkt = encodeKv({ key: k, value: sample });
+        LET dec = decodeKv(pkt);
+        LET tamperCaught = false;
+        TRY {
+          LET badObj = JSON_DECODE(pkt.raw);
+          SET badObj.tag16 = TO_U32(badObj.tag16 ^ 1);
+          CALL decodeKv({ key: k, raw: JSON_ENCODE(badObj) });
+        } CATCH (_e) {
+          SET tamperCaught = true;
+        }
+        CALL rawStorageRemove(k);
+        LET miss = decodeKv(k);
+        LET hPkt = writeUrlHash({ skin: "music", slots: ["AX1528028C0", "PG170489A4B"] }, "dqf", true);
+        LET hDec = readUrlHash("dqf", hPkt.hash);
+        LET hashTamperCaught = false;
+        TRY {
+          LET flipCh = hPkt.hash.indexOf("#dqf=0") == 0 ? ("#dqf=1" + hPkt.hash.slice(6)) : ("#dqf=0" + hPkt.hash.slice(6));
+          CALL readUrlHash("dqf", flipCh);
+        } CATCH (_e2) {
+          SET hashTamperCaught = true;
+        }
+        SET memUrlHash = "";
+        RETURN BOOL_VAL(
+          tamperCaught &&
+          hashTamperCaught &&
+          hDec.found === true &&
+          hDec.value &&
+          hDec.value.skin == "music" &&
+          miss.found === false &&
+          dec.key == k &&
+          JSON_ENCODE(dec.value) == JSON_ENCODE(sample)
+        );
+      }
+    }
+  }
+
+  -- ==========================================================================
+  -- 2. host.clipboard (Chiral16-Sealed Clipboard Codec)
+  -- ==========================================================================
+  CARTRIDGE host.clipboard (
+    layer: 3,
+    kind: "codec",
+    inPin: "utf8_text",
+    outPin: "utf8_text",
+    attachToAlias: ["host", "clipboard"],
+    rosetta: ["KERNEL"]
+  ) {
+    doc {
+      summary: "Platform clipboard edge adapter with headless dryRun support.",
+      in: "string text (or { text, dryRun })",
+      out: "{ ok, length, tag16 } receipt (decode() -> last copied string)",
+      guards: [
+        "Verify Chiral16 tag16 on decode and pass { dryRun: true } inside headless verify() tests."
+      ]
+    }
+
+    @ anchor datum #@(0, 0) [0, 0]
+
+    > gradient encodeClip (params: ["textIn", "opts"], role: "bijective_codec", primary: "encode", exportAs: "copy") {
+      = MESH {
+        LET txt = STR_VAL(textIn === undefined || textIn === null ? "" : textIn);
+        LET dryRun = BOOL_VAL(opts && opts.dryRun);
+        SET lastClipText = txt;
+        IF (!dryRun) {
+          CALL hostWriteClipboard(txt, hostNoop);
+        }
+        RETURN { text: txt, tag16: computeHostChiral16(txt), byteLen: utf8Bytes(txt).length };
+      }
+    }
+
+    > gradient decodeClip (params: ["packet"], role: "bijective_codec", primary: "decode", export: false) {
+      = MESH {
+        IF (!packet || TYPEOF(packet.text) != "string") {
+          RAISE_ERR("host.clipboard.decode requires sealed clipboard packet.");
+        }
+        IF (TO_U32(packet.tag16) != computeHostChiral16(packet.text)) {
+          RAISE_ERR("host.clipboard: Chiral16 mismatch.");
+        }
+        RETURN packet.text;
+      }
+    }
+
+    > gradient lastClip (params: [], role: "diverge_view", exportAs: "last") {
+      = MESH {
+        RETURN lastClipText;
+      }
+    }
+
+    ! breaker host_clipboard_proofs {
+      runtime_checks {
+        LET prev = lastClipText;
+        LET p = encodeClip("[ @ (1,0) -> # @ (0,0) . ]", { dryRun: true });
+        LET back = decodeClip(p);
+        SET lastClipText = prev;
+        RETURN back == "[ @ (1,0) -> # @ (0,0) . ]";
+      }
+    }
+  }
+
+  -- ==========================================================================
+  -- 3. host.file_io (Chiral16-Sealed Offline File Envelope & Browser Download)
+  -- ==========================================================================
+  CARTRIDGE host.file_io (
+    layer: 3,
+    kind: "codec",
+    inPin: "file_blob_spec",
+    outPin: "file_blob_spec",
+    attachToAlias: ["host", "fileIo"],
+    rosetta: ["KERNEL"]
+  ) {
+    doc {
+      summary: "Offline Blob download & byte-envelope file edge adapter.",
+      in: "{ filename, content, mimeType, dryRun }",
+      out: "{ ok, filename, byteLength, tag16 } file receipt",
+      guards: [
+        "Encapsulate Blob/URL.createObjectURL strictly inside host.file_io with headless dryRun verification."
+      ]
+    }
+
+    @ anchor datum #@(0, 0) [0, 0]
+
+    > gradient encodeFile (params: ["spec"], role: "bijective_codec", primary: "encode", export: false) {
+      = MESH {
+        IF (!spec || TYPEOF(spec.filename) != "string" || !spec.filename) {
+          RAISE_ERR("host.file_io.encode requires 'filename'.");
+        }
+        LET mime = STR_VAL(spec.mime || "text/plain;charset=utf-8");
+        LET content = STR_VAL(spec.content === undefined ? "" : spec.content);
+        RETURN {
+          filename: spec.filename,
+          mime: mime,
+          content: content,
+          tag16: computeHostChiral16(spec.filename + "\n" + content),
+          byteLen: utf8Bytes(content).length
+        };
+      }
+    }
+
+    > gradient decodeFile (params: ["pkt"], role: "bijective_codec", primary: "decode", export: false) {
+      = MESH {
+        IF (!pkt || TYPEOF(pkt.filename) != "string" || TYPEOF(pkt.content) != "string") {
+          RAISE_ERR("host.file_io.decode requires file envelope.");
+        }
+        LET exp = computeHostChiral16(pkt.filename + "\n" + pkt.content);
+        IF (TO_U32(pkt.tag16) != exp) {
+          RAISE_ERR("host.file_io: Chiral16 file integrity mismatch.");
+        }
+        RETURN { filename: pkt.filename, mime: pkt.mime, content: pkt.content };
+      }
+    }
+
+    > gradient onDelayedRevokeUrl (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        CALL hostRevokeBlobUrl(SELF_CTX().url);
+      }
+    }
+
+    > gradient triggerDownload (params: ["filename", "mime", "contentOrBytes"], role: "diverge_view", exportAs: "download") {
+      = MESH {
+        IF (!hostHasDocument()) {
+          RETURN false;
+        }
+        LET url = hostCreateBlobUrl(contentOrBytes, mime || "application/octet-stream");
+        IF (!url) {
+          RETURN false;
+        }
+        LET ok = hostClickDownloadLink(url, filename);
+        CALL hostSetTimeout(onDelayedRevokeUrl.bind({ url: url }), 250);
+        RETURN ok;
+      }
+    }
+
+    > gradient onFileReaderTextDone (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET job = SELF_CTX();
+        LET cbFn = job.cb;
+        IF (TYPEOF(cbFn) == "function") {
+          CALL cbFn(STR_VAL(job.rdr.result || ""), job.name);
+        }
+      }
+    }
+
+    > gradient onFileReaderBytesDone (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET job = SELF_CTX();
+        LET cbFn = job.cb;
+        IF (TYPEOF(cbFn) == "function") {
+          LET u8 = job.rdr.result ? NEW_U8(job.rdr.result) : NEW_U8(0);
+          CALL cbFn(u8, job.name);
+        }
+      }
+    }
+
+    > gradient readInputFile (params: ["fileObj", "cb"], role: "diverge_view") {
+      = MESH {
+        IF (!fileObj) { RETURN false; }
+        LET rdr = hostNewFileReader();
+        IF (!rdr) { RETURN false; }
+        SET rdr.onload = onFileReaderTextDone.bind({ rdr: rdr, cb: cb, name: fileObj.name || "file" });
+        CALL rdr.readAsText(fileObj);
+        RETURN true;
+      }
+    }
+
+    > gradient readInputBytes (params: ["fileObj", "cb"], role: "diverge_view") {
+      = MESH {
+        IF (!fileObj) { RETURN false; }
+        LET rdr = hostNewFileReader();
+        IF (!rdr) { RETURN false; }
+        SET rdr.onload = onFileReaderBytesDone.bind({ rdr: rdr, cb: cb, name: fileObj.name || "file.mid" });
+        CALL rdr.readAsArrayBuffer(fileObj);
+        RETURN true;
+      }
+    }
+
+    > gradient createWorkerUrl (params: ["jsSource"], role: "diverge_view") {
+      = MESH {
+        RETURN hostCreateBlobUrl(STR_VAL(jsSource || ""), "application/javascript");
+      }
+    }
+
+    > gradient revokeWorkerUrl (params: ["url"], role: "diverge_view") {
+      = MESH {
+        RETURN hostRevokeBlobUrl(url);
+      }
+    }
+
+    > gradient openMailto (params: ["specIn"], role: "diverge_view") {
+      = MESH {
+        LET sp = specIn || {};
+        LET toAddr = sanitizeMailAddr(sp.to);
+        LET subj = sanitizeMailSubj(sp.subject);
+        LET rawBody = STR_VAL(sp.body === undefined ? "" : sp.body);
+        LET maxChars = MAX_INT(240, TRUNC_INT(sp.maxBodyChars || 1750));
+        LET clipped = rawBody.length > maxChars
+          ? (rawBody.slice(0, maxChars) + "\n...[full packet copied to clipboard]")
+          : rawBody;
+        LET uri = "mailto:" + ENCODE_URI(toAddr) + "?subject=" + ENCODE_URI(subj) + "&body=" + ENCODE_URI(clipped);
+        LET dry = BOOL_VAL(sp.dryRun);
+        IF (!dry) {
+          CALL hostSetWindowHref(uri);
+        }
+        RETURN {
+          ok: true,
+          uriLength: uri.length,
+          truncated: rawBody.length > maxChars,
+          tag16: computeHostChiral16(subj + "\n" + rawBody)
+        };
+      }
+    }
+
+    > gradient onShareFallbackDownload (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET job = SELF_CTX();
+        CALL triggerDownload(job.fname, job.mime, job.text);
+      }
+    }
+
+    > gradient shareOrDownloadText (params: ["specIn"], role: "diverge_view") {
+      = MESH {
+        LET sp = specIn || {};
+        LET fname = STR_VAL(sp.filename || "dqf_feedback.txt");
+        LET title = STR_VAL(sp.title || fname);
+        LET text = STR_VAL(sp.text === undefined ? "" : sp.text);
+        LET mime = STR_VAL(sp.mime || "text/plain;charset=utf-8");
+        LET dry = BOOL_VAL(sp.dryRun);
+        LET tag = computeHostChiral16(fname + "\n" + text);
+        IF (dry) {
+          RETURN { ok: true, mode: "dry_run", filename: fname, byteLen: utf8Bytes(text).length, tag16: tag };
+        }
+        LET fbFn = onShareFallbackDownload.bind({ fname: fname, mime: mime, text: text });
+        IF (hostTryNavigatorShare(title, text, fbFn)) {
+          RETURN { ok: true, mode: "web_share", filename: fname, byteLen: utf8Bytes(text).length, tag16: tag };
+        }
+        LET dlOk = triggerDownload(fname, mime, text);
+        RETURN { ok: dlOk, mode: "download", filename: fname, byteLen: utf8Bytes(text).length, tag16: tag };
+      }
+    }
+
+    > gradient onFetchTextDone (params: ["txt"], role: "diverge_view", export: false) {
+      = MESH {
+        LET job = SELF_CTX();
+        LET okFn = job.onTextCb;
+        IF (TYPEOF(okFn) == "function") {
+          CALL okFn(STR_VAL(txt || ""), job.optCtx);
+        }
+      }
+    }
+
+    > gradient onFetchFailed (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET job = SELF_CTX();
+        LET failFn = job.onFailCb;
+        IF (TYPEOF(failFn) == "function") {
+          CALL failFn(job.optCtx);
+        }
+      }
+    }
+
+    > gradient onFetchResp (params: ["resp"], role: "diverge_view", export: false) {
+      = MESH {
+        LET job = SELF_CTX();
+        IF (!resp || !resp.ok) {
+          RAISE_ERR("HTTP " + STR_VAL(resp ? resp.status : 0));
+        }
+        CALL resp.text().then(onFetchTextDone.bind(job)).catch(onFetchFailed.bind(job));
+      }
+    }
+
+    > gradient fetchOfflineText (params: ["urlIn", "onTextCb", "onFailCb", "optCtx"], role: "diverge_view") {
+      = MESH {
+        IF (!urlIn || !hostCanFetchHttp()) {
+          RETURN false;
+        }
+        LET job = { onTextCb: onTextCb, onFailCb: onFailCb, optCtx: optCtx };
+        RETURN hostFetchStart(STR_VAL(urlIn), onFetchResp.bind(job), onFetchFailed.bind(job));
+      }
+    }
+
+    -- Zero-Closure CSV I/O DOM Adapter Methods
+    > gradient isCsvInputTarget (params: ["el"], role: "diverge_view", export: false) {
+      = MESH {
+        LET tag = (el && el.tagName) ? STR_VAL(el.tagName).toLowerCase() : "";
+        RETURN tag == "input" || tag == "textarea" || tag == "select";
+      }
+    }
+
+    > gradient csvRunApply (params: ["c", "txt", "srcName"], role: "diverge_view", export: false) {
+      = MESH {
+        IF (c.ctrl && TYPEOF(c.ctrl.loadText) == "function") {
+          CALL c.ctrl.loadText(txt, srcName);
+        } ELIF (TYPEOF(c.cfg.onApplyText) == "function") {
+          LET fn = c.cfg.onApplyText;
+          CALL fn(txt, srcName);
+        }
+      }
+    }
+
+    > gradient csvRunExport (params: ["c"], role: "diverge_view", export: false) {
+      = MESH {
+        IF (c.ctrl && TYPEOF(c.ctrl.exportCsv) == "function") {
+          CALL c.ctrl.exportCsv();
+        } ELIF (TYPEOF(c.cfg.onExportCsv) == "function") {
+          LET fn = c.cfg.onExportCsv;
+          CALL fn();
+        }
+      }
+    }
+
+    > gradient csvRunCopyTsv (params: ["c"], role: "diverge_view", export: false) {
+      = MESH {
+        IF (c.ctrl && TYPEOF(c.ctrl.copyTsv) == "function") {
+          CALL c.ctrl.copyTsv();
+        } ELIF (TYPEOF(c.cfg.onCopyTsv) == "function") {
+          LET fn = c.cfg.onCopyTsv;
+          CALL fn();
+        }
+      }
+    }
+
+    > gradient onCsvOpenClick (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET c = SELF_CTX();
+        IF (c.cfg.fileInputEl && TYPEOF(c.cfg.fileInputEl.click) == "function") {
+          CALL c.cfg.fileInputEl.click();
+        }
+      }
+    }
+
+    > gradient onCsvFileLoaded (params: ["txt", "name"], role: "diverge_view", export: false) {
+      = MESH {
+        LET job = SELF_CTX();
+        IF (job.inputEl) {
+          SET job.inputEl.value = "";
+        }
+        CALL csvRunApply(job.ctx, txt, name);
+      }
+    }
+
+    > gradient onCsvFileInputChange (params: ["ev"], role: "diverge_view", export: false) {
+      = MESH {
+        LET c = SELF_CTX();
+        LET f = (ev && ev.target && ev.target.files) ? ev.target.files[0] : null;
+        IF (!f) { RETURN; }
+        CALL readInputFile(f, onCsvFileLoaded.bind({ ctx: c, inputEl: ev.target }));
+      }
+    }
+
+    > gradient onCsvPasteClick (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET c = SELF_CTX();
+        CALL csvRunApply(c, c.cfg.pasteTextareaEl.value, "paste");
+      }
+    }
+
+    > gradient onCsvExportClick (params: [], role: "diverge_view", export: false) {
+      = MESH { CALL csvRunExport(SELF_CTX()); }
+    }
+
+    > gradient onCsvTsvClick (params: [], role: "diverge_view", export: false) {
+      = MESH { CALL csvRunCopyTsv(SELF_CTX()); }
+    }
+
+    > gradient onCsvWindowKey (params: ["e"], role: "diverge_view", export: false) {
+      = MESH {
+        LET c = SELF_CTX();
+        IF (!e.altKey || e.ctrlKey || e.metaKey || isCsvInputTarget(e.target)) {
+          RETURN;
+        }
+        LET k = STR_VAL(e.key || "").toLowerCase();
+        IF (k == "o") {
+          CALL e.preventDefault();
+          IF (c.cfg.fileInputEl && TYPEOF(c.cfg.fileInputEl.click) == "function") {
+            CALL c.cfg.fileInputEl.click();
+          }
+        } ELIF (k == "e") {
+          CALL e.preventDefault();
+          CALL csvRunExport(c);
+        } ELIF (k == "c") {
+          CALL e.preventDefault();
+          CALL csvRunCopyTsv(c);
+        }
+      }
+    }
+
+    > gradient csvMethodSetBadgeText (params: ["txt"], role: "diverge_view", export: false) {
+      = MESH {
+        LET c = SELF_CTX()._ctx;
+        IF (c.cfg.statusBadgeEl) {
+          SET c.cfg.statusBadgeEl.textContent = STR_VAL(txt || "");
+        }
+      }
+    }
+
+    > gradient csvMethodUnbind (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET c = SELF_CTX()._ctx;
+        IF (c.onKey) {
+          CALL hostRemoveWindowKeyListener(c.onKey);
+          SET c.onKey = null;
+        }
+      }
+    }
+
+    > gradient mountCsvIoDomAdapter (params: ["specIn"], role: "diverge_view") {
+      = MESH {
+        LET cfg = specIn || {};
+        LET ctx = {
+          cfg: cfg,
+          ctrl: cfg.ctrl || null,
+          onKey: null
+        };
+        IF (cfg.openButtonEl && cfg.openButtonEl.addEventListener) {
+          CALL cfg.openButtonEl.addEventListener("click", onCsvOpenClick.bind(ctx));
+        }
+        IF (cfg.fileInputEl && cfg.fileInputEl.addEventListener) {
+          CALL cfg.fileInputEl.addEventListener("change", onCsvFileInputChange.bind(ctx));
+        }
+        IF (cfg.pasteApplyBtnEl && cfg.pasteTextareaEl && cfg.pasteApplyBtnEl.addEventListener) {
+          CALL cfg.pasteApplyBtnEl.addEventListener("click", onCsvPasteClick.bind(ctx));
+        }
+        IF (cfg.exportButtonEl && cfg.exportButtonEl.addEventListener) {
+          CALL cfg.exportButtonEl.addEventListener("click", onCsvExportClick.bind(ctx));
+        }
+        IF (cfg.tsvButtonEl && cfg.tsvButtonEl.addEventListener) {
+          CALL cfg.tsvButtonEl.addEventListener("click", onCsvTsvClick.bind(ctx));
+        }
+        IF (cfg.enableShortcuts !== false) {
+          LET kh = onCsvWindowKey.bind(ctx);
+          IF (hostAddWindowKeyListener(kh) == 1) {
+            SET ctx.onKey = kh;
+          }
+        }
+        LET wrap = { _ctx: ctx };
+        RETURN {
+          _ctx: ctx,
+          setBadgeText: csvMethodSetBadgeText.bind(wrap),
+          unbind: csvMethodUnbind.bind(wrap)
+        };
+      }
+    }
+
+    ! breaker host_file_io_proofs {
+      runtime_checks {
+        LET env = encodeFile({ filename: "test.csv", mime: "text/csv", content: "A,B\n17,12" });
+        LET dec = decodeFile(env);
+        LET mRes = openMailto({ to: "bryadams706@gmail.com", subject: "[DQF-IX1-FEEDBACK] Test", body: "IX1FAAA0000", dryRun: true });
+        LET sRes = shareOrDownloadText({ filename: "ix1.txt", title: "IX1", text: "IX1FAAA0000", dryRun: true });
+        RETURN BOOL_VAL(dec.filename == "test.csv" && dec.content == "A,B\n17,12" && mRes.ok && mRes.uriLength > 24 && sRes.ok);
+      }
+    }
+  }
+
+  -- ==========================================================================
+  -- 4. host.pcm_int24 (Zero-Float 48 kHz Signed int24 RIFF/WAVE Audio Stepper)
+  -- ==========================================================================
+  CARTRIDGE host.pcm_int24 (
+    layer: 3,
+    kind: "stepper",
+    inPin: "pcm_int24_48k",
+    outPin: "pcm_int24_48k",
+    attachToAlias: ["host", "pcmInt24"],
+    extraOps: {
+      INT24_MAX: "INT24_MAX",
+      SAMPLE_RATE: "DEFAULT_SR",
+      clampInt24: "clampInt24",
+      encodeWav24Bytes: "encodeWav24StereoBytes",
+      decodeWav24Bytes: "decodeWav24StereoBytes",
+      fingerprintPcm: "fingerprintPcmInt24"
+    },
+    rosetta: ["KERNEL", "L01"]
+  ) {
+    doc {
+      summary: "Zero-float 48 kHz signed 24-bit stereo RIFF/WAVE audio hardware edge stepper.",
+      in: "{ cursor, sampleRate, pcmL: Int32Array, pcmR: Int32Array, play }",
+      out: "{ state, receipt: { wavBytes: Uint8Array, tag16 } } (stepRev stops playback & restores int24 PCM)",
+      guards: [
+        "Feed WebAudio via decodeAudioData on 48 kHz 24-bit RIFF/WAVE bytes (0 JS Float32Array buffers) and use odd coprime stride in fingerprintPcmInt24."
+      ]
+    }
+
+    @ anchor datum #@(0, 0) [0, 0]
+
+    > gradient stopAllInt24 (params: [], role: "diverge_view", exportAs: "stopAll") {
+      = MESH {
+        SET pcmGeneration = TO_U32(pcmGeneration + 1);
+        WHILE_BOUNDED (activePcmStreams.length > 0, 1024) {
+          LET strm = activePcmStreams.pop();
+          CALL hostSafeStopObj(strm);
+        }
+        WHILE_BOUNDED (activePcmSources.length > 0, 4096) {
+          LET node = activePcmSources.pop();
+          CALL hostSafeStopObj(node);
+        }
+        RETURN true;
+      }
+    }
+
+    -- Zero-Closure Stream Methods
+    > gradient onSlabSourceEnded (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET job = SELF_CTX();
+        LET st = job.st;
+        LET si = st.streamSources.indexOf(job.src);
+        IF (si >= 0) { CALL st.streamSources.splice(si, 1); }
+        LET gi = activePcmSources.indexOf(job.src);
+        IF (gi >= 0) { CALL activePcmSources.splice(gi, 1); }
+        IF (job.endFrame > st.completedFrames) {
+          SET st.completedFrames = job.endFrame;
+        }
+        LET endFn = job.onEndedFn;
+        IF (!st.closed && st.myGen == pcmGeneration && TYPEOF(endFn) == "function") {
+          CALL endFn(st.completedFrames);
+        }
+      }
+    }
+
+    > gradient onSlabBufferDecoded (params: ["audioBuf"], role: "diverge_view", export: false) {
+      = MESH {
+        LET job = SELF_CTX();
+        LET st = job.st;
+        IF (st.closed || st.myGen != pcmGeneration) {
+          RETURN;
+        }
+        LET nowSec = st.ctx.currentTime;
+        SET st.baseTimeSec = hostAudioAnchorBaseSec(nowSec, st.baseTimeSec, st.baseAnchored, job.startFrame, st.sr);
+        SET st.baseAnchored = true;
+        LET src = st.ctx.createBufferSource();
+        SET src.buffer = audioBuf;
+        CALL src.connect(st.ctx.destination);
+        CALL st.streamSources.push(src);
+        CALL activePcmSources.push(src);
+        SET src.onended = onSlabSourceEnded.bind({
+          st: st,
+          src: src,
+          endFrame: job.startFrame + job.nFrames,
+          onEndedFn: job.onEndedFn
+        });
+        CALL hostAudioStartAt(src, st.baseTimeSec, job.startFrame, st.sr);
+      }
+    }
+
+    > gradient streamMethodScheduledFrames (params: [], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX()._st.scheduledFrames; }
+    }
+    > gradient streamMethodCompletedFrames (params: [], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX()._st.completedFrames; }
+    }
+    > gradient streamMethodPushSlabInt24 (params: ["leftSamples", "rightSamples", "optOnEndedFn"], role: "diverge_view", export: false) {
+      = MESH {
+        LET st = SELF_CTX()._st;
+        IF (st.closed || st.myGen != pcmGeneration || !leftSamples || !leftSamples.length) {
+          RETURN false;
+        }
+        LET nFrames = leftSamples.length;
+        LET rArr = (rightSamples && rightSamples.length == nFrames) ? rightSamples : leftSamples;
+        LET packed = encodeWav24StereoBytes(leftSamples, rArr, st.sr);
+        LET myStartFrame = st.scheduledFrames;
+        SET st.scheduledFrames = st.scheduledFrames + nFrames;
+        IF (!st.ctx) {
+          SET st.completedFrames = st.scheduledFrames;
+          IF (TYPEOF(optOnEndedFn) == "function") {
+            CALL optOnEndedFn(st.completedFrames);
+          }
+          RETURN true;
+        }
+        CALL st.ctx.decodeAudioData(packed.buffer, onSlabBufferDecoded.bind({
+          st: st,
+          startFrame: myStartFrame,
+          nFrames: nFrames,
+          onEndedFn: optOnEndedFn
+        }));
+        RETURN true;
+      }
+    }
+    > gradient streamMethodQueuedAheadMs (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET st = SELF_CTX()._st;
+        IF (st.closed || st.scheduledFrames == 0) { RETURN 0; }
+        IF (!st.ctx || !st.baseAnchored) {
+          RETURN TRUNC_DIV((st.scheduledFrames - st.completedFrames) * 1000, st.sr);
+        }
+        RETURN hostAudioQueuedAheadMs(st.ctx, st.baseTimeSec, st.scheduledFrames, st.sr);
+      }
+    }
+    > gradient streamMethodPlayedFrames (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET st = SELF_CTX()._st;
+        IF (st.closed || !st.ctx || !st.baseAnchored) {
+          RETURN st.completedFrames;
+        }
+        RETURN hostAudioPlayedFrames(st.ctx, st.baseTimeSec, st.scheduledFrames, st.sr);
+      }
+    }
+    > gradient streamMethodStop (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET api = SELF_CTX();
+        LET st = api._st;
+        IF (st.closed) { RETURN false; }
+        SET st.closed = true;
+        LET idxMe = activePcmStreams.indexOf(api);
+        IF (idxMe >= 0) { CALL activePcmStreams.splice(idxMe, 1); }
+        WHILE_BOUNDED (st.streamSources.length > 0, 4096) {
+          LET s = st.streamSources.pop();
+          LET gi = activePcmSources.indexOf(s);
+          IF (gi >= 0) { CALL activePcmSources.splice(gi, 1); }
+          CALL hostSafeStopObj(s);
+        }
+        RETURN true;
+      }
+    }
+
+    > gradient createInt24HardwareStream (params: ["sampleRateIn"], role: "diverge_view", exportAs: "createInt24Stream") {
+      = MESH {
+        LET sr = MAX_INT(8000, TRUNC_INT(sampleRateIn || DEFAULT_SR));
+        SET sharedAudioCtx = hostEnsureAudioCtx(sharedAudioCtx);
+        LET ctx = sharedAudioCtx;
+        LET st = {
+          sr: sr,
+          ctx: ctx,
+          myGen: pcmGeneration,
+          baseTimeSec: 0,
+          baseAnchored: false,
+          scheduledFrames: 0,
+          completedFrames: 0,
+          streamSources: [],
+          closed: false
+        };
+        LET streamApi = {
+          _st: st,
+          isHeadless: !ctx,
+          scheduledFrames: null,
+          completedFrames: null,
+          pushSlabInt24: null,
+          queuedAheadMs: null,
+          playedFrames: null,
+          stop: null
+        };
+        SET streamApi.scheduledFrames = streamMethodScheduledFrames.bind(streamApi);
+        SET streamApi.completedFrames = streamMethodCompletedFrames.bind(streamApi);
+        SET streamApi.pushSlabInt24 = streamMethodPushSlabInt24.bind(streamApi);
+        SET streamApi.queuedAheadMs = streamMethodQueuedAheadMs.bind(streamApi);
+        SET streamApi.playedFrames = streamMethodPlayedFrames.bind(streamApi);
+        SET streamApi.stop = streamMethodStop.bind(streamApi);
+        CALL activePcmStreams.push(streamApi);
+        RETURN streamApi;
+      }
+    }
+
+    -- Zero-Closure One-Shot Playback Methods
+    > gradient playHandleStop (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET h = SELF_CTX();
+        SET h.stopped = true;
+        IF (h.src) {
+          LET sNode = h.src;
+          SET h.src = null;
+          LET sIdx = activePcmSources.indexOf(sNode);
+          IF (sIdx >= 0) { CALL activePcmSources.splice(sIdx, 1); }
+          CALL hostSafeStopObj(sNode);
+        }
+      }
+    }
+
+    > gradient onOneShotSourceEnded (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET job = SELF_CTX();
+        IF (job.handle.src == job.src) {
+          SET job.handle.src = null;
+        }
+        LET idx = activePcmSources.indexOf(job.src);
+        IF (idx >= 0) { CALL activePcmSources.splice(idx, 1); }
+      }
+    }
+
+    > gradient startOneShotDecodedBuffer (params: ["job", "audioBuf"], role: "diverge_view", export: false) {
+      = MESH {
+        IF (job.handle.stopped || !sharedAudioCtx) { RETURN; }
+        LET src = sharedAudioCtx.createBufferSource();
+        SET src.buffer = audioBuf;
+        IF (job.optLoop) { SET src.loop = true; }
+        CALL src.connect(sharedAudioCtx.destination);
+        SET job.handle.src = src;
+        CALL activePcmSources.push(src);
+        SET src.onended = onOneShotSourceEnded.bind({ handle: job.handle, src: src });
+        CALL src.start();
+        LET stFn = job.optOnStartFn;
+        IF (TYPEOF(stFn) == "function") {
+          CALL stFn(hostNowMs());
+        }
+      }
+    }
+
+    > gradient onOneShotDecoded (params: ["decoded"], role: "diverge_view", export: false) {
+      = MESH {
+        LET job = SELF_CTX();
+        IF (job.canCache && !pcmAudioBufCache[job.cacheKey]) {
+          IF (pcmAudioBufKeys.length >= 48) {
+            LET evicted = pcmAudioBufKeys.shift();
+            CALL DEL_KEY(pcmAudioBufCache, evicted);
+          }
+          CALL pcmAudioBufKeys.push(job.cacheKey);
+          SET pcmAudioBufCache[job.cacheKey] = decoded;
+        }
+        IF (job.myGen != pcmGeneration || job.handle.stopped) {
+          RETURN;
+        }
+        CALL startOneShotDecodedBuffer(job, decoded);
+      }
+    }
+
+    > gradient playInt24HardwareEdge (params: ["leftSamples", "rightSamples", "sampleRateIn", "optOnStartFn", "optLoop"], role: "diverge_view", exportAs: "playInt24") {
+      = MESH {
+        IF (!hostHasAudioCtxCtor() || !leftSamples || !leftSamples.length) {
+          RETURN false;
+        }
+        SET sharedAudioCtx = hostEnsureAudioCtx(sharedAudioCtx);
+        IF (!sharedAudioCtx) {
+          RETURN false;
+        }
+        LET sr = MAX_INT(8000, TRUNC_INT(sampleRateIn || DEFAULT_SR));
+        LET rArr = (rightSamples && rightSamples.length == leftSamples.length) ? rightSamples : leftSamples;
+        LET canCache = leftSamples.length <= 96000;
+        LET cacheKey = canCache ? fingerprintPcmInt24(leftSamples, rArr, sr) : "";
+        LET handle = {
+          ok: true,
+          stopped: false,
+          src: null,
+          stop: null
+        };
+        SET handle.stop = playHandleStop.bind(handle);
+        LET job = {
+          handle: handle,
+          optOnStartFn: optOnStartFn,
+          optLoop: BOOL_VAL(optLoop),
+          canCache: canCache,
+          cacheKey: cacheKey,
+          myGen: pcmGeneration
+        };
+        IF (canCache && pcmAudioBufCache[cacheKey]) {
+          CALL startOneShotDecodedBuffer(job, pcmAudioBufCache[cacheKey]);
+          RETURN handle;
+        }
+        LET packed = encodeWav24StereoBytes(leftSamples, rArr, sr);
+        CALL sharedAudioCtx.decodeAudioData(packed.buffer, onOneShotDecoded.bind(job));
+        RETURN handle;
+      }
+    }
+
+    > gradient stepPcmInt24Fwd (params: ["input"], role: "reversible_fwd", primary: "stepFwd", export: false) {
+      = MESH {
+        LET cur = TRUNC_INT((input && input.cursor) || 0);
+        LET sr = TRUNC_INT((input && input.sampleRate) || DEFAULT_SR);
+        LET lIn = (input && input.left) ? input.left : NEW_I32(0);
+        LET rIn = (input && input.right) ? input.right : lIn;
+        LET packed = encodeWav24StereoBytes(lIn, rIn, sr);
+        RETURN {
+          state: {
+            cursor: cur + packed.frames,
+            sampleRate: packed.sampleRate,
+            peakInt24: packed.peakInt24,
+            wavBytes: packed.wavBytes
+          },
+          receipt: {
+            prevCursor: cur,
+            sampleRate: packed.sampleRate,
+            wavBytes: packed.wavBytes
+          }
+        };
+      }
+    }
+
+    > gradient stepPcmInt24Rev (params: ["bundle"], role: "reversible_rev", primary: "stepRev", export: false) {
+      = MESH {
+        LET rc = bundle.receipt;
+        LET unpacked = decodeWav24StereoBytes(rc.wavBytes);
+        RETURN {
+          cursor: rc.prevCursor,
+          sampleRate: rc.sampleRate,
+          left: unpacked.left,
+          right: unpacked.right
+        };
+      }
+    }
+
+    ! breaker host_pcm_int24_proofs {
+      runtime_checks {
+        LET blkL = FROM_I32([0, 414200, -8388607, 8388607]);
+        LET blkR = FROM_I32([-171600, 0, 8388607, -8388607]);
+        LET fp1 = fingerprintPcmInt24(blkL, blkR, 48000);
+        LET fp2 = fingerprintPcmInt24(blkR, blkL, 48000);
+        IF (!fp1 || fp1 == fp2) { RETURN false; }
+        LET fwd = stepPcmInt24Fwd({ cursor: 128, sampleRate: 48000, left: blkL, right: blkR });
+        IF (fwd.state.cursor != 132 || fwd.state.peakInt24 != 8388607) { RETURN false; }
+        LET rev = stepPcmInt24Rev(fwd);
+        IF (rev.cursor != 128 || rev.left.length != 4) { RETURN false; }
+        FOR i IN 0 ..< 4 {
+          IF (rev.left[i] != blkL[i] || rev.right[i] != blkR[i]) { RETURN false; }
+        }
+        LET strm = createInt24HardwareStream(48000);
+        LET slabA = NEW_I32(2400);
+        LET slabB = NEW_I32(2400);
+        SET slabA[0] = 320000;
+        SET slabB[2399] = -320000;
+        IF (!strm.pushSlabInt24(slabA, slabB, null) || !strm.pushSlabInt24(slabB, slabA, null)) { RETURN false; }
+        IF (strm.scheduledFrames() != 4800) { RETURN false; }
+        CALL strm.stop();
+        RETURN true;
+      }
+    }
+  }
+
+  -- ==========================================================================
+  -- 5. host.mic_int16 (Zero-Float 48 kHz Signed Int16 Microphone Capture Edge)
+  -- ==========================================================================
+  CARTRIDGE host.mic_int16 (
+    layer: 3,
+    kind: "stepper",
+    inPin: "pcm_int16_48k",
+    outPin: "pcm_int16_48k",
+    attachToAlias: ["host", "micInt16"],
+    extraOps: {
+      INT16_MAX: "INT16_MAX",
+      SAMPLE_RATE: "DEFAULT_SR",
+      clampInt16: "clampInt16",
+      packInt16Bytes: "packInt16MonoBytes",
+      unpackInt16Bytes: "unpackInt16MonoBytes",
+      fingerprintMicInt16: "fingerprintMicInt16"
+    },
+    rosetta: ["KERNEL", "S20"]
+  ) {
+    doc {
+      summary: "Zero-float 48 kHz signed 16-bit mono microphone hardware capture edge stepper.",
+      in: "{ cursor, sampleRate, samples: Int16Array }",
+      out: "{ state, receipt: { pcmBytes: Uint8Array } } (stepRev restores exact Int16Array mic slab)",
+      guards: [
+        "Quantize WebAudio microphone input once at the host.mic_int16 boundary via Math.trunc(sample * 32767) into Int16Array so downstream SISO bricks see 0 floats."
+      ]
+    }
+
+    @ anchor datum #@(0, 0) [0, 0]
+
+    > gradient dryMicStopTrue (params: [], role: "diverge_view", export: false) {
+      = MESH { RETURN true; }
+    }
+    > gradient dryMicStopFalse (params: [], role: "diverge_view", export: false) {
+      = MESH { RETURN false; }
+    }
+
+    > gradient stopAllMicStreams (params: [], role: "diverge_view", exportAs: "stopAllMic") {
+      = MESH {
+        WHILE_BOUNDED (activeMicSessions.length > 0, 256) {
+          LET sess = activeMicSessions.pop();
+          CALL hostSafeStopObj(sess);
+        }
+        RETURN true;
+      }
+    }
+
+    > gradient micSessionIsActive (params: [], role: "diverge_view", export: false) {
+      = MESH { RETURN !SELF_CTX()._ms.closed; }
+    }
+
+    > gradient micSessionStop (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET handle = SELF_CTX();
+        LET ms = handle._ms;
+        IF (ms.closed) { RETURN false; }
+        SET ms.closed = true;
+        LET idx = activeMicSessions.indexOf(handle);
+        IF (idx >= 0) { CALL activeMicSessions.splice(idx, 1); }
+        IF (ms.procNode) {
+          CALL hostSafeDisconnectObj(ms.procNode, true);
+          SET ms.procNode = null;
+        }
+        IF (ms.srcNode) {
+          CALL hostSafeDisconnectObj(ms.srcNode, false);
+          SET ms.srcNode = null;
+        }
+        IF (ms.muteGain) {
+          CALL hostSafeDisconnectObj(ms.muteGain, false);
+          SET ms.muteGain = null;
+        }
+        IF (ms.mediaStream && TYPEOF(ms.mediaStream.getTracks) == "function") {
+          LET trks = ms.mediaStream.getTracks();
+          FOR t IN 0 ..< trks.length {
+            CALL hostSafeStopObj(trks[t]);
+          }
+        }
+        SET ms.mediaStream = null;
+        LET stFn = ms.onState;
+        IF (TYPEOF(stFn) == "function") {
+          CALL stFn({ ok: true, status: "stopped" });
+        }
+        RETURN true;
+      }
+    }
+
+    > gradient onMicAudioProcess (params: ["ev"], role: "diverge_view", export: false) {
+      = MESH {
+        LET ms = SELF_CTX();
+        LET slabFn = ms.onSlab;
+        IF (ms.closed || TYPEOF(slabFn) != "function") {
+          RETURN;
+        }
+        LET ch0 = ev.inputBuffer.getChannelData(0);
+        LET len = ch0.length;
+        LET slab16 = NEW_I16(len);
+        LET pk = 0;
+        LET sumA = 0;
+        FOR k IN 0 ..< len {
+          LET q = clampInt16(hostQuantizeAudioSample16(ch0, k));
+          SET slab16[k] = q;
+          LET aq = ABS_INT(q);
+          IF (aq > pk) { SET pk = aq; }
+          SET sumA = sumA + aq;
+        }
+        SET ms.frameCursor = ms.frameCursor + len;
+        CALL slabFn({
+          slab16: slab16,
+          sampleRate: ms.srActual,
+          frameCursor: ms.frameCursor,
+          peak16: pk,
+          meanAbs16: len > 0 ? TRUNC_DIV(sumA, len) : 0
+        });
+      }
+    }
+
+    > gradient onMicStreamReady (params: ["stream"], role: "diverge_view", export: false) {
+      = MESH {
+        LET ms = SELF_CTX();
+        IF (ms.closed) {
+          LET tEarly = stream.getTracks();
+          FOR e IN 0 ..< tEarly.length {
+            CALL hostSafeStopObj(tEarly[e]);
+          }
+          RETURN;
+        }
+        SET ms.mediaStream = stream;
+        SET sharedAudioCtx = hostEnsureAudioCtx(sharedAudioCtx);
+        LET ctx = sharedAudioCtx;
+        IF (!ctx) {
+          CALL ms.handle.stop();
+          RETURN;
+        }
+        SET ms.srActual = MAX_INT(8000, TRUNC_INT(ctx.sampleRate || DEFAULT_SR));
+        SET ms.srcNode = ctx.createMediaStreamSource(stream);
+        SET ms.procNode = ctx.createScriptProcessor(ms.slabFrames, 1, 1);
+        SET ms.muteGain = ctx.createGain();
+        SET ms.muteGain.gain.value = 0;
+        SET ms.procNode.onaudioprocess = onMicAudioProcess.bind(ms);
+        CALL ms.srcNode.connect(ms.procNode);
+        CALL ms.procNode.connect(ms.muteGain);
+        CALL ms.muteGain.connect(ctx.destination);
+        LET stFn = ms.onState;
+        IF (TYPEOF(stFn) == "function") {
+          CALL stFn({ ok: true, status: "listening", sampleRate: ms.srActual, slabFrames: ms.slabFrames });
+        }
+      }
+    }
+
+    > gradient onMicStreamDenied (params: ["err"], role: "diverge_view", export: false) {
+      = MESH {
+        LET ms = SELF_CTX();
+        SET ms.closed = true;
+        LET idxE = activeMicSessions.indexOf(ms.handle);
+        IF (idxE >= 0) { CALL activeMicSessions.splice(idxE, 1); }
+        LET stFn = ms.onState;
+        IF (TYPEOF(stFn) == "function") {
+          CALL stFn({ ok: false, status: "denied", reason: STR_VAL((err && err.message) || "Mic permission declined") });
+        }
+      }
+    }
+
+    > gradient openMicStreamHardwareEdge (params: ["optsIn"], role: "diverge_view", exportAs: "openMicStream") {
+      = MESH {
+        LET o = optsIn || {};
+        LET slabFrames = (o.slabFrames == 1024 || o.slabFrames == 2048 || o.slabFrames == 4096) ? o.slabFrames : 2048;
+        LET onSlab = TYPEOF(o.onSlab) == "function" ? o.onSlab : null;
+        LET onState = TYPEOF(o.onState) == "function" ? o.onState : null;
+        IF (o.dryRun) {
+          LET drySlab = NEW_I16(slabFrames);
+          SET drySlab[0] = 0;
+          SET drySlab[1] = 8192;
+          SET drySlab[2] = -8192;
+          IF (onSlab) {
+            CALL onSlab({ slab16: drySlab, sampleRate: DEFAULT_SR, frameCursor: slabFrames, peak16: 8192, meanAbs16: 8 });
+          }
+          RETURN { ok: true, dryRun: true, slabFrames: slabFrames, stop: dryMicStopTrue };
+        }
+        LET ms = {
+          closed: false,
+          slabFrames: slabFrames,
+          onSlab: onSlab,
+          onState: onState,
+          mediaStream: null,
+          srcNode: null,
+          procNode: null,
+          muteGain: null,
+          frameCursor: 0,
+          srActual: DEFAULT_SR,
+          handle: null
+        };
+        LET sessionHandle = {
+          _ms: ms,
+          ok: true,
+          isActive: null,
+          stop: null
+        };
+        SET sessionHandle.isActive = micSessionIsActive.bind(sessionHandle);
+        SET sessionHandle.stop = micSessionStop.bind(sessionHandle);
+        SET ms.handle = sessionHandle;
+        IF (!hostRequestUserMediaAudio(onMicStreamReady.bind(ms), onMicStreamDenied.bind(ms))) {
+          IF (onState) {
+            CALL onState({ ok: false, status: "unsupported", reason: "Microphone capture unavailable in this host; use Demo Voice Take." });
+          }
+          RETURN { ok: false, status: "unsupported", stop: dryMicStopFalse };
+        }
+        CALL activeMicSessions.push(sessionHandle);
+        RETURN sessionHandle;
+      }
+    }
+
+    > gradient stepMicInt16Fwd (params: ["input"], role: "reversible_fwd", primary: "stepFwd", export: false) {
+      = MESH {
+        LET cur = TRUNC_INT((input && input.cursor) || 0);
+        LET sr = TRUNC_INT((input && input.sampleRate) || DEFAULT_SR);
+        LET rawS = (input && input.samples) ? input.samples : NEW_I16(0);
+        LET sArr = rawS INSTANCEOF Int16Array ? rawS : FROM_I16(rawS);
+        LET packed = packInt16MonoBytes(sArr, sr);
+        RETURN {
+          state: {
+            cursor: cur + packed.frames,
+            sampleRate: packed.sampleRate,
+            peakInt16: packed.peakInt16,
+            pcmBytes: packed.pcmBytes
+          },
+          receipt: {
+            prevCursor: cur,
+            sampleRate: packed.sampleRate,
+            pcmBytes: packed.pcmBytes
+          }
+        };
+      }
+    }
+
+    > gradient stepMicInt16Rev (params: ["bundle"], role: "reversible_rev", primary: "stepRev", export: false) {
+      = MESH {
+        LET rc = bundle.receipt;
+        LET unpacked = unpackInt16MonoBytes(rc.pcmBytes);
+        RETURN {
+          cursor: rc.prevCursor,
+          sampleRate: rc.sampleRate,
+          samples: unpacked.samples
+        };
+      }
+    }
+
+    > gradient onVerifyDryMicSlab (params: ["sObj"], role: "diverge_view", export: false) {
+      = MESH {
+        LET box = SELF_CTX();
+        IF (sObj && sObj.slab16 && sObj.slab16.length == 2048) {
+          SET box.got = 1;
+        }
+      }
+    }
+
+    ! breaker host_mic_int16_proofs {
+      runtime_checks {
+        LET blk = FROM_I16([0, 14142, -32768, 32767]);
+        LET fp1 = fingerprintMicInt16(blk, 48000);
+        LET fp2 = fingerprintMicInt16(FROM_I16([32767, -32768, 14142, 0]), 48000);
+        IF (!fp1 || fp1 == fp2) { RETURN false; }
+        LET fwd = stepMicInt16Fwd({ cursor: 2048, sampleRate: 48000, samples: blk });
+        IF (fwd.state.cursor != 2052 || fwd.state.peakInt16 != 32768) { RETURN false; }
+        LET rev = stepMicInt16Rev(fwd);
+        IF (rev.cursor != 2048 || rev.samples.length != 4) { RETURN false; }
+        FOR i IN 0 ..< 4 {
+          IF (rev.samples[i] != blk[i]) { RETURN false; }
+        }
+        LET dryBox = { got: 0 };
+        LET dryHandle = openMicStreamHardwareEdge({
+          slabFrames: 2048,
+          dryRun: true,
+          onSlab: onVerifyDryMicSlab.bind(dryBox)
+        });
+        RETURN BOOL_VAL(dryHandle && dryHandle.ok && dryBox.got == 1);
+      }
+    }
+  }
+
+  -- ==========================================================================
+  -- 6. host.entropy (Hardware WebCrypto Uint32 Entropy Edge Adapter)
+  -- ==========================================================================
+  CARTRIDGE host.entropy (
+    layer: 3,
+    kind: "codec",
+    inPin: "u32_seed",
+    outPin: "u32_seed",
+    attachToAlias: ["host", "entropy"],
+    extraOps: {
+      DEFAULT_SEED_U32: "DEFAULT_SEED_U32",
+      drawU32: "drawHardwareEntropyU32"
+    },
+    rosetta: ["KERNEL", "S17"]
+  ) {
+    doc {
+      summary: "Hardware WebCrypto Uint32 entropy edge adapter with deterministic dryRun/headless fallback (CLASS-19).",
+      in: "optional fallback uint32 seed (or { dryRun })",
+      out: "non-zero uint32 seed in [1..4294967295]",
+      guards: [
+        "Isolate all crypto.getRandomValues hardware calls inside host.entropy so 0-deg math bricks remain pure deterministic functions of #@(0,0) / 2654435769 (CLASS-19 / PRNG-01)."
+      ]
+    }
+
+    > gradient makeEntropyDatum (params: [], role: "diverge_view", primary: "datum", export: false) {
+      = MESH { RETURN 2654435769; }
+    }
+
+    > gradient encodeEntropy (params: ["optIn"], role: "bijective_codec", primary: "encode", export: false) {
+      = MESH {
+        LET dry = BOOL_VAL(optIn && TYPEOF(optIn) == "object" && optIn.dryRun);
+        RETURN drawHardwareEntropyU32(dry);
+      }
+    }
+
+    > gradient decodeEntropy (params: ["u32In"], role: "bijective_codec", primary: "decode", export: false) {
+      = MESH {
+        LET v = TO_U32(TRUNC_INT(NUM_VAL(u32In) || 0));
+        RETURN v == 0 ? 2654435769 : v;
+      }
+    }
+
+    ! breaker host_entropy_proofs {
+      runtime_checks {
+        LET a = drawHardwareEntropyU32(true);
+        LET b = drawHardwareEntropyU32(true);
+        RETURN (
+          TYPEOF(a) == "number" &&
+          TYPEOF(b) == "number" &&
+          a > 0 && a <= 4294967295 &&
+          b > 0 && b <= 4294967295 &&
+          a != b &&
+          decodeEntropy(0) == 2654435769 &&
+          decodeEntropy(a) == a
+        );
+      }
+    }
+  }
+
+  SEAL LEN:78344 | BLK:256 | CRC16:0x8390 | F257:127 | F65537:48497 | ECC62:GB9CuG2GRGvRFqpEnwBZ3Fol59L9fGFQw5Qs0pM2pUE6SGhF7mm128Ggk5pmCHj2J08DXCfvC9oAXB1X4GYy4GVCsK9Ou0no8rq9IwCfC1sX1DaFYPAveCWa8QzAruAyW5p1Bzk3cF6V28qz65FD13ALB0fME04DCt2q28EeDE9CE2Fv8GOBCXaAreCXWAzh0i78CI4RzC9PBIP2pK5bkF7IEaF1MqBco66q8SC449H2IFq2CMPCz6BIh9mn2bY4suBgLCuT4Wq71BGrjDBe3JgBui2bP5G4FMy8weDTR4jQ1cW5gABJiDRW0Dn7XO1udCQpBSf36V0CUEKC20M5kkDKRGdg0uN8S3Ggq7VY9paDHF9QY3DK2uXA1z4wtGVxBu24Nk2T36KFFSXEGbE1LAcXEZW1gP8AUCw6FSHFl74Yl8Kw1eeBYID9tAbz7lOAYp7CG8p01QZ4pk5NOG2EGix2yr3yH8gQDus107GpsBVs6wpEWxFwt2MzDCM8lcCLBEqD38Z6ri5Da77l4YeDyN0JN4o34PT8Ml0bu731FlE2uB5Sd0AU7HZ9jR1wY0WkCcI4x15UE6Fu7dAFtv9P6BmdEKN9KK3rr01PDlq6c21QwE5CBzo96vEwG7Oo6U05by2hp0SR7MFA1VCk75tmFpjB8W6qu9dE0lj4sL6HmCJX4ir4960ZC4iLBS6GK1A6S1VA1ReFrK0NW4LUH2T5R59es7iz9fDA1iFLgDvU7bK2j790999F7Sy7Fl3pBFw1DZf0617eA2ih7Cj2zS1kd8etGQt7xf9KF69w1PDCtx7rV6Zy4UcDcnE9NA7E1q0E319ae9LEBgaAr4ECSFkU7o153LD4YC2v7J190O54vBTjGK9Cvz8nN0D5GTc51c7mGEit2HgEOIEMmBI44C78ZM1Qz
 }

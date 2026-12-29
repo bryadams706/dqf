@@ -66,11 +66,64 @@
     }
 
     function utf8EncodeV3(s) {
-      return new TextEncoder().encode(String(s === undefined || s === null ? "" : s));
+      var str = String(s === undefined || s === null ? "" : s);
+      if (typeof TextEncoder !== "undefined") { return new TextEncoder().encode(str); }
+      var bytes = [];
+      for (var i = 0; i < str.length; i++) {
+        var c = str.charCodeAt(i);
+        if (c < 128) { bytes.push(c); }
+        else if (c < 2048) { bytes.push(192 | (c >>> 6), 128 | (c & 63)); }
+        else if (c >= 55296 && c <= 56319 && i + 1 < str.length) {
+          var c2 = str.charCodeAt(i + 1);
+          if (c2 >= 56320 && c2 <= 57343) {
+            var cp = 65536 + ((c - 55296) << 10) + (c2 - 56320);
+            bytes.push(240 | (cp >>> 18), 128 | ((cp >>> 12) & 63), 128 | ((cp >>> 6) & 63), 128 | (cp & 63));
+            i++;
+          } else { bytes.push(239, 191, 189); }
+        } else if (c >= 56320 && c <= 57343) { bytes.push(239, 191, 189); }
+        else { bytes.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63)); }
+      }
+      return new Uint8Array(bytes);
     }
-
     function utf8DecodeV3(u8, strict) {
-      return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
+      if (typeof TextDecoder !== "undefined") {
+        return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
+      }
+      var out = "";
+      var len = u8 ? u8.length : 0;
+      var i = 0;
+      while (i < len) {
+        var b0 = u8[i] & 255;
+        if (b0 < 128) { out += String.fromCharCode(b0); i++; }
+        else if (b0 >= 194 && b0 <= 223) {
+          if (i + 1 >= len || (u8[i + 1] & 192) !== 128) {
+            if (strict) throw new TypeError("Invalid 2-byte UTF-8 sequence.");
+            out += "\uFFFD"; i++;
+          } else { out += String.fromCharCode(((b0 & 31) << 6) | (u8[i + 1] & 63)); i += 2; }
+        } else if (b0 >= 224 && b0 <= 239) {
+          var b1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
+          var b2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
+          if (i + 2 >= len || (b1 & 192) !== 128 || (b2 & 192) !== 128 || (b0 === 224 && b1 < 160) || (b0 === 237 && b1 >= 160)) {
+            if (strict) throw new TypeError("Invalid 3-byte UTF-8 sequence.");
+            out += "\uFFFD"; i++;
+          } else { out += String.fromCharCode(((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)); i += 3; }
+        } else if (b0 >= 240 && b0 <= 244) {
+          var q1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
+          var q2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
+          var q3 = i + 3 < len ? (u8[i + 3] & 255) : 0;
+          if (i + 3 >= len || (q1 & 192) !== 128 || (q2 & 192) !== 128 || (q3 & 192) !== 128 || (b0 === 240 && q1 < 144) || (b0 === 244 && q1 >= 144)) {
+            if (strict) throw new TypeError("Invalid 4-byte UTF-8 sequence.");
+            out += "\uFFFD"; i++;
+          } else {
+            var cp4 = (((b0 & 7) << 18) | ((q1 & 63) << 12) | ((q2 & 63) << 6) | (q3 & 63)) - 65536;
+            out += String.fromCharCode(55296 + (cp4 >>> 10), 56320 + (cp4 & 1023)); i += 4;
+          }
+        } else {
+          if (strict) throw new TypeError("Invalid UTF-8 lead byte.");
+          out += "\uFFFD"; i++;
+        }
+      }
+      return out;
     }
 
     (function registerCartridgeScope_0() {
@@ -85,13 +138,266 @@
           summary: "Pitch-locked 12-bit (77824..81919) dispersive modal steel-string electric guitar waveguide (3-tap symmetric linear-phase wooden bridge + 1st-order Thiran fractional delay, <= 25 cent-tenths pitch accuracy across 82..880 Hz, GW1 Chiral16 1-bit self-healing).",
           in: "12-bit GW1 guitar physics spec { stringGauge, pickMaterial, bridgeWoodDamp, pickupCoilVoicing, doubleTrackMode, sympatheticCoupling } or GW1 hex + [freqTenths] note array",
           out: "GW1 Chiral16 self-healing patch hex + 48 kHz Q10 dual-jack electric guitar string signal { jackL, jackR, tailEnv10, postPickQ10 }",
-          rosettaRef: ["KERNEL", "L01", "L02", "S23"],
+          rosettaRef: ["KERNEL", "L01", "L02", "L12", "S23", "S38"],
           patch: {"prefix": "GW1", "base": 77824, "span": 4096, "fields": [["stringGauge", 2], ["pickMaterial", 2], ["bridgeWoodDamp", 2], ["pickupCoilVoicing", 2], ["doubleTrackMode", 2], ["sympatheticCoupling", 2]]},
           guards: ["Exact linear-phase 3-tap symmetric wooden bridge FIR (b, 1024-2b, b) + 1st-order Thiran fractional delay preserves <= 25 cent-tenths fundamental pitch lock across 82..880 Hz across all bridgeWoodDamp 0..3 settings (CLASS-33).", "Bijective 4,096-state GW1 (77824..81919) codec returning .code on decode (CLASS-17), 32/32 1-bit Chiral16 self-healing, zero-echo Exclusion Fence (CLASS-18), and zero amplitude-to-pitch sag wobble."]
         },
         uiSpec: {"socketKind": "pcm_source_int24", "title": "GW1 Dispersive Steel-String Waveguide", "patchPrefix": "GW1", "controls": [{"key": "stringGauge", "label": "String Gauge", "kind": "select", "bits": 2, "min": 0, "max": 3, "def": 1, "options": [[0, "0: Light 9-42 Slinky"], [1, "1: Studio 10-46 Nickel"], [2, "2: Medium 11-49 Wound"], [3, "3: Heavy 12-54 Drop"]]}, {"key": "pickMaterial", "label": "Pick Material", "kind": "select", "bits": 2, "min": 0, "max": 3, "def": 2, "options": [[0, "0: Thumb & Felt"], [1, "1: Warm 60-mil Nylon"], [2, "2: Crisp 73-mil Tortex"], [3, "3: Heavy 114-mil Attack"]]}, {"key": "bridgeWoodDamp", "label": "Bridge Wood Damp", "kind": "select", "bits": 2, "min": 0, "max": 3, "def": 1, "options": [[0, "0: Bright Brass Saddle"], [1, "1: Balanced Alder Bridge"], [2, "2: Warm Mahogany Sustain"], [3, "3: Muted Hollowbody"]]}, {"key": "pickupCoilVoicing", "label": "Pickup Voicing", "kind": "select", "bits": 2, "min": 0, "max": 3, "def": 0, "options": [[0, "0: Bridge PAF Humbucker"], [1, "1: Neck Alnico Single"], [2, "2: Pos-4 Dual-Coil Quack"], [3, "3: Hot Ceramic Rock Wall"]]}, {"key": "doubleTrackMode", "label": "Double-Track Lock", "kind": "select", "bits": 2, "min": 0, "max": 3, "def": 1, "options": [[0, "0: Mono Direct Jack"], [1, "1: Tight Studio Double"], [2, "2: Wide Stereo Comb"], [3, "3: Quad Track Wall"]]}, {"key": "sympatheticCoupling", "label": "Bridge Resonance", "kind": "select", "bits": 2, "min": 0, "max": 3, "def": 1, "options": [[0, "0: Isolated Dry String"], [1, "1: Subtle Wood Coupling"], [2, "2: Open Sympathetic Halo"], [3, "3: Full Tailpiece Ring"]]}]},
         datum: function () { return {"stringGauge": 1, "pickMaterial": 2, "bridgeWoodDamp": 1, "pickupCoilVoicing": 0, "doubleTrackMode": 1, "sympatheticCoupling": 1}; },
         create: function (ports) {
+          // --- Enclosed `BASE` Chamber `dqf.base.gw1_jack_chamber` (alias: `jackChamber`, rail: `u24_pcm_rail`, R=8388607) ---
+          var CHAMBER_JACKCHAMBER_R = 8388607;
+          var CHAMBER_JACKCHAMBER_MAX = 16777214;
+          var CHAMBER_JACKCHAMBER_FUSE = 4294967295;
+          function orbFwd_jackChamber_0_bfly(bus, inOff, outOff) {
+            var R = 8388607, RAIL_MAX = 16777214, FUSE = 4294967295;
+            var Wa = bus[inOff + 0];
+            var Wb = bus[inOff + 1];
+            if (Wa === 4294967295 || Wa > 16777214 || Wb === 4294967295 || Wb > 16777214) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              return false;
+            }
+            if (!((((((Wa + Wb) - R) >= 0) && (((Wa + Wb) - R) <= 16777214)) && ((((Wa + R) - Wb) >= 0) && (((Wa + R) - Wb) <= 16777214))))) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              return false;
+            }
+            var _o0 = ((Wa + Wb) - R);
+            var _o1 = ((Wa + R) - Wb);
+            if (_o0 < 0 || _o0 > RAIL_MAX || _o1 < 0 || _o1 > RAIL_MAX) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              return false;
+            }
+            bus[outOff + 0] = _o0;
+            bus[outOff + 1] = _o1;
+            return true;
+          }
+          function orbRev_jackChamber_0_bfly(bus, outOff, inOff) {
+            var R = 8388607, RAIL_MAX = 16777214, FUSE = 4294967295;
+            var Wc = bus[outOff + 0];
+            var Wd = bus[outOff + 1];
+            if (Wc === 4294967295 || Wc > 16777214 || Wd === 4294967295 || Wd > 16777214) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            if (!(((((Wc & 1) ^ (R & 1)) === ((Wd & 1) ^ (R & 1))) && ((Wc + (R * 2)) >= Wd)))) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            var _i0 = cleanZero(((Wc + Wd)) >> 1);
+            var _i1 = cleanZero((((Wc + (R * 2)) - Wd)) >> 1);
+            if (_i0 < 0 || _i0 > RAIL_MAX || _i1 < 0 || _i1 > RAIL_MAX) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            bus[inOff + 0] = _i0;
+            bus[inOff + 1] = _i1;
+            return true;
+          }
+          function latchTailFuseFwd_jackChamber(ch, fromStage) {
+            var bus = ch.bus;
+            ch.tripped = 1;
+            if (fromStage <= 1) { for (var k = 0; k < 2; k++) bus[2 + k] = 4294967295; }
+          }
+      
+          function latchHeadFuseRev_jackChamber(ch, fromStage) {
+            var bus = ch.bus;
+            ch.tripped = 1;
+            if (fromStage >= 0) { for (var k = 0; k < 2; k++) bus[0 + k] = 4294967295; }
+          }
+      
+          function stepBusFwd_jackChamber(ch, unsignedIn) {
+            var bus = ch.bus;
+            if (!Array.isArray(unsignedIn) || unsignedIn.length !== 2) {
+              throw new RangeError("dqf.guitar_waveguide.jackChamber.stepBusFwd: expected 2-wire array on u24_pcm_rail.");
+            }
+            for (var i = 0; i < 2; i++) {
+              var v = assertSafeNonNegZeroInt(unsignedIn[i], "dqf.guitar_waveguide.jackChamber.in[" + i + "]");
+              if (v < 0 || v > 16777214) {
+                latchTailFuseFwd_jackChamber(ch, 1);
+                throw new RangeError("dqf.guitar_waveguide.jackChamber: BULKHEAD_IN clamp rejected wire " + v + " outside [0..16777214].");
+              }
+              bus[i] = v;
+            }
+            ch.tripped = 0;
+            if (!orbFwd_jackChamber_0_bfly(bus, 0, 2)) {
+              latchTailFuseFwd_jackChamber(ch, 1);
+              throw new RangeError("dqf.guitar_waveguide.jackChamber: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage bfly (OP_FWD).");
+            }
+            return [bus[2], bus[3]];
+          }
+      
+          function stepBusRev_jackChamber(ch, unsignedOut) {
+            var bus = ch.bus;
+            if (!Array.isArray(unsignedOut) || unsignedOut.length !== 2) {
+              throw new RangeError("dqf.guitar_waveguide.jackChamber.stepBusRev: expected 2-wire array on u24_pcm_rail.");
+            }
+            for (var i = 0; i < 2; i++) {
+              var v = assertSafeNonNegZeroInt(unsignedOut[i], "dqf.guitar_waveguide.jackChamber.out[" + i + "]");
+              if (v < 0 || v > 16777214) {
+                latchHeadFuseRev_jackChamber(ch, 0);
+                throw new RangeError("dqf.guitar_waveguide.jackChamber: BULKHEAD_OUT clamp rejected wire " + v + " outside [0..16777214].");
+              }
+              bus[2 + i] = v;
+            }
+            ch.tripped = 0;
+            if (!orbRev_jackChamber_0_bfly(bus, 2, 0)) {
+              latchHeadFuseRev_jackChamber(ch, 0);
+              throw new RangeError("dqf.guitar_waveguide.jackChamber: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage bfly (OP_REV).");
+            }
+            return [bus[0], bus[1]];
+          }
+      
+          function stepSignedFwd_jackChamber(ch, signedIn) {
+            if (!Array.isArray(signedIn) || signedIn.length !== 2) {
+              throw new RangeError("dqf.guitar_waveguide.jackChamber.stepSignedFwd: expected 2-element signed vector.");
+            }
+            var uIn = [];
+            for (var i = 0; i < 2; i++) {
+              var s = assertSafeNonNegZeroInt(signedIn[i], "dqf.guitar_waveguide.jackChamber.signedIn[" + i + "]");
+              if (s < -8388607 || s > 8388607) {
+                latchTailFuseFwd_jackChamber(ch, 1);
+                throw new RangeError("dqf.guitar_waveguide.jackChamber: signed input " + s + " exceeds u24_pcm_rail +-R (8388607).");
+              }
+              uIn.push(s + 8388607);
+            }
+            var uOut = stepBusFwd_jackChamber(ch, uIn);
+            var sOut = [];
+            for (var j = 0; j < 2; j++) sOut.push(cleanZero(uOut[j] - 8388607));
+            return sOut;
+          }
+      
+          function stepSignedRev_jackChamber(ch, signedOut) {
+            if (!Array.isArray(signedOut) || signedOut.length !== 2) {
+              throw new RangeError("dqf.guitar_waveguide.jackChamber.stepSignedRev: expected 2-element signed vector.");
+            }
+            var uOut = [];
+            for (var i = 0; i < 2; i++) {
+              var s = assertSafeNonNegZeroInt(signedOut[i], "dqf.guitar_waveguide.jackChamber.signedOut[" + i + "]");
+              if (s < -8388607 || s > 8388607) {
+                latchHeadFuseRev_jackChamber(ch, 0);
+                throw new RangeError("dqf.guitar_waveguide.jackChamber: signed output " + s + " exceeds u24_pcm_rail +-R (8388607).");
+              }
+              uOut.push(s + 8388607);
+            }
+            var uIn = stepBusRev_jackChamber(ch, uOut);
+            var sIn = [];
+            for (var j = 0; j < 2; j++) sIn.push(cleanZero(uIn[j] - 8388607));
+            return sIn;
+          }
+      
+          function stepBlockFwd_jackChamber(ch, inBuf, outBuf, nFrames) {
+            var bus = ch.bus;
+            var nf = assertSafeNonNegZeroInt(nFrames, "dqf.guitar_waveguide.jackChamber.stepBlockFwd.nFrames");
+            if (!(inBuf instanceof Int32Array) || !(outBuf instanceof Int32Array)) {
+              throw new TypeError("dqf.guitar_waveguide.jackChamber.stepBlockFwd: expected Int32Array inBuf and outBuf.");
+            }
+            if (nf < 0 || inBuf.length < nf * 2 || outBuf.length < nf * 2) {
+              throw new RangeError("dqf.guitar_waveguide.jackChamber.stepBlockFwd: buffer length underflow for " + nf + " frame(s).");
+            }
+            if (inBuf === outBuf && 2 !== 2 && nf > 1) {
+              throw new RangeError("dqf.guitar_waveguide.jackChamber.stepBlockFwd: in-place aliasing requires matching in/out arity (2 !== 2).");
+            }
+            var totIn = nf * 2;
+            for (var vi = 0; vi < totIn; vi++) {
+              var sv = inBuf[vi];
+              if (sv < -8388607 || sv > 8388607) {
+                latchTailFuseFwd_jackChamber(ch, 1);
+                throw new RangeError("dqf.guitar_waveguide.jackChamber.stepBlockFwd: signed sample " + sv + " exceeds u24_pcm_rail +-R (8388607).");
+              }
+            }
+            ch.tripped = 0;
+            for (var f = 0; f < nf; f++) {
+              var bIn = f * 2;
+              for (var i = 0; i < 2; i++) bus[i] = inBuf[bIn + i] + 8388607;
+              if (!orbFwd_jackChamber_0_bfly(bus, 0, 2)) {
+                latchTailFuseFwd_jackChamber(ch, 1);
+                throw new RangeError("dqf.guitar_waveguide.jackChamber.stepBlockFwd: [!] BREAKER fuse tripped at stage bfly (frame " + f + ").");
+              }
+              var bOut = f * 2;
+              for (var j = 0; j < 2; j++) outBuf[bOut + j] = cleanZero(bus[2 + j] - 8388607);
+            }
+            return nf;
+          }
+      
+          function stepBlockRev_jackChamber(ch, outBuf, inBuf, nFrames) {
+            var bus = ch.bus;
+            var nf = assertSafeNonNegZeroInt(nFrames, "dqf.guitar_waveguide.jackChamber.stepBlockRev.nFrames");
+            if (!(outBuf instanceof Int32Array) || !(inBuf instanceof Int32Array)) {
+              throw new TypeError("dqf.guitar_waveguide.jackChamber.stepBlockRev: expected Int32Array outBuf and inBuf.");
+            }
+            if (nf < 0 || outBuf.length < nf * 2 || inBuf.length < nf * 2) {
+              throw new RangeError("dqf.guitar_waveguide.jackChamber.stepBlockRev: buffer length underflow for " + nf + " frame(s).");
+            }
+            if (outBuf === inBuf && 2 !== 2 && nf > 1) {
+              throw new RangeError("dqf.guitar_waveguide.jackChamber.stepBlockRev: in-place aliasing requires matching in/out arity (2 !== 2).");
+            }
+            var totOut = nf * 2;
+            for (var vi = 0; vi < totOut; vi++) {
+              var sv = outBuf[vi];
+              if (sv < -8388607 || sv > 8388607) {
+                latchHeadFuseRev_jackChamber(ch, 0);
+                throw new RangeError("dqf.guitar_waveguide.jackChamber.stepBlockRev: signed sample " + sv + " exceeds u24_pcm_rail +-R (8388607).");
+              }
+            }
+            ch.tripped = 0;
+            for (var f = nf - 1; f >= 0; f--) {
+              var bOut = f * 2;
+              for (var i = 0; i < 2; i++) bus[2 + i] = outBuf[bOut + i] + 8388607;
+              if (!orbRev_jackChamber_0_bfly(bus, 2, 0)) {
+                latchHeadFuseRev_jackChamber(ch, 0);
+                throw new RangeError("dqf.guitar_waveguide.jackChamber.stepBlockRev: [!] BREAKER fuse tripped at stage bfly (frame " + f + ").");
+              }
+              var bIn = f * 2;
+              for (var j = 0; j < 2; j++) inBuf[bIn + j] = cleanZero(bus[j] - 8388607);
+            }
+            return nf;
+          }
+      
+          function inspectBus_jackChamber(ch) {
+            var bus = ch.bus;
+            return {
+              chamberId: "dqf.base.gw1_jack_chamber",
+              rail: "u24_pcm_rail",
+              railR: 8388607,
+              railMax: 16777214,
+              railFuse: 4294967295,
+              tripped: ch.tripped,
+              stages: [
+                  { stage: "IN", raw: [bus[0], bus[1]], delta: [(bus[0] === 4294967295 ? "BREAKER" : cleanZero(bus[0] - 8388607)), (bus[1] === 4294967295 ? "BREAKER" : cleanZero(bus[1] - 8388607))] },
+            { stage: "bfly", raw: [bus[2], bus[3]], delta: [(bus[2] === 4294967295 ? "BREAKER" : cleanZero(bus[2] - 8388607)), (bus[3] === 4294967295 ? "BREAKER" : cleanZero(bus[3] - 8388607))] }
+              ]
+            };
+          }
+      
+          function createChamber_jackChamber() {
+            var bus = new Uint32Array(4);
+            for (var bi = 0; bi < 4; bi++) bus[bi] = 8388607;
+            return {
+              bus: bus,
+              tripped: 0,
+              stepBusFwd: pubStepBusFwd_jackChamber,
+              stepBusRev: pubStepBusRev_jackChamber,
+              stepSignedFwd: pubStepSignedFwd_jackChamber,
+              stepSignedRev: pubStepSignedRev_jackChamber,
+              stepBlockFwd: pubStepBlockFwd_jackChamber,
+              stepBlockRev: pubStepBlockRev_jackChamber,
+              inspectBus: pubInspectBus_jackChamber
+            };
+          }
+          function pubStepBusFwd_jackChamber(uIn) { return stepBusFwd_jackChamber(chamber_jackChamber, uIn); }
+          function pubStepBusRev_jackChamber(uOut) { return stepBusRev_jackChamber(chamber_jackChamber, uOut); }
+          function pubStepSignedFwd_jackChamber(sIn) { return stepSignedFwd_jackChamber(chamber_jackChamber, sIn); }
+          function pubStepSignedRev_jackChamber(sOut) { return stepSignedRev_jackChamber(chamber_jackChamber, sOut); }
+          function pubStepBlockFwd_jackChamber(inB, outB, nf) { return stepBlockFwd_jackChamber(chamber_jackChamber, inB, outB, nf); }
+          function pubStepBlockRev_jackChamber(outB, inB, nf) { return stepBlockRev_jackChamber(chamber_jackChamber, outB, inB, nf); }
+          function pubInspectBus_jackChamber() { return inspectBus_jackChamber(chamber_jackChamber); }
+          var chamber_jackChamber = createChamber_jackChamber();
           var z2Port = ports["z2.p0_quadrature"];
           var prngPort = ports["dqf.prng_weyl"];
           var _optRef_corePort = null;
@@ -118,7 +424,7 @@
           var STEEL_MODAL_V256 = new Int32Array([0]);
           var STEEL_MODAL_H256 = new Int32Array([0]);
           function sin16384Q10Gw(ph14In) {
-            /* @dqf:L134 [= MESH] */
+            /* @dqf:L136 [= MESH] */
             var p = (ph14In & 16383);
             var quad = (((p) >>> 0) >>> (12));
             var rem = (p & 4095);
@@ -131,7 +437,7 @@
             return ((mag === 0) ? 0 : ((quad >= 2) ? (-mag) : mag));
           }
           function buildSteelModalTable256(isTakeR) {
-            /* @dqf:L149 [= MESH] */
+            /* @dqf:L151 [= MESH] */
             var tbl = new Int32Array(256);
             var ph12 = (isTakeR ? [0, 4096, 9871, 2315, 13421, 5912, 14890, 1123, 8432, 12109, 3765, 15102, 6821] : [0, 0, 6151, 12937, 3419, 10783, 1987, 14561, 7613, 4911, 11827, 2671, 9319]);
             var tapR = (isTakeR ? 184 : 150);
@@ -155,7 +461,7 @@
             return tbl;
           }
           function checkGwField2b(s, key, defVal) {
-            /* @dqf:L177 [= MESH] */
+            /* @dqf:L179 [= MESH] */
             if (((!Object.prototype.hasOwnProperty.call(s, key)) || (s[key] === undefined))) {
               return defVal;
             }
@@ -166,12 +472,12 @@
             return n;
           }
           function normalizeSpec(specIn) {
-            /* @dqf:L190 [= MESH] */
+            /* @dqf:L192 [= MESH] */
             var s = (specIn || {});
             return { "stringGauge": clampIntV3(((s.stringGauge !== undefined) ? cleanZero(Math.trunc(s.stringGauge)) : 1), 0, 3), "pickMaterial": clampIntV3(((s.pickMaterial !== undefined) ? cleanZero(Math.trunc(s.pickMaterial)) : 2), 0, 3), "bridgeWoodDamp": clampIntV3(((s.bridgeWoodDamp !== undefined) ? cleanZero(Math.trunc(s.bridgeWoodDamp)) : 1), 0, 3), "pickupCoilVoicing": clampIntV3(((s.pickupCoilVoicing !== undefined) ? cleanZero(Math.trunc(s.pickupCoilVoicing)) : 0), 0, 3), "doubleTrackMode": clampIntV3(((s.doubleTrackMode !== undefined) ? cleanZero(Math.trunc(s.doubleTrackMode)) : 1), 0, 3), "sympatheticCoupling": clampIntV3(((s.sympatheticCoupling !== undefined) ? cleanZero(Math.trunc(s.sympatheticCoupling)) : 1), 0, 3) };
           }
           function encodeGw12(specOrCode) {
-            /* @dqf:L204 [= MESH] */
+            /* @dqf:L206 [= MESH] */
             if (((typeof (specOrCode)) === "number")) {
               var c = assertSafeNonNegZeroInt(specOrCode, "GW1.encode");
               if (((c < GW1_BASE) || (c >= (GW1_BASE + GW1_SPAN)))) {
@@ -208,7 +514,7 @@
             return cleanZero((GW1_BASE + idx12));
           }
           function decodeGw12(codeIn) {
-            /* @dqf:L243 [= MESH] */
+            /* @dqf:L245 [= MESH] */
             var w = assertSafeNonNegZeroInt(codeIn, "GW1.decode");
             if (((w < GW1_BASE) || (w >= (GW1_BASE + GW1_SPAN)))) {
               throw new RangeError(("dqf.guitar_waveguide: expected 77824..81919, got " + w));
@@ -217,7 +523,7 @@
             return { "code": w, "stringGauge": (idx & 3), "pickMaterial": ((((idx) >>> 0) >>> (2)) & 3), "bridgeWoodDamp": ((((idx) >>> 0) >>> (4)) & 3), "pickupCoilVoicing": ((((idx) >>> 0) >>> (6)) & 3), "doubleTrackMode": ((((idx) >>> 0) >>> (8)) & 3), "sympatheticCoupling": ((((idx) >>> 0) >>> (10)) & 3) };
           }
           function crc16Gw1(word16) {
-            /* @dqf:L262 [= MESH] */
+            /* @dqf:L264 [= MESH] */
             var crc = 65535;
             var bytes = [((((word16) >>> 0) >>> (8)) & 255), (word16 & 255)];
             for (var i = 0; i < 2; i++) {
@@ -233,12 +539,12 @@
             return ((crc ^ 23155) & 65535);
           }
           function byteToHex2Gw(v) {
-            /* @dqf:L280 [= MESH] */
+            /* @dqf:L282 [= MESH] */
             var h = (v & 255).toString(16).toUpperCase();
             return ((h.length < 2) ? ("0" + h) : h);
           }
           function isHex8Gw(s) {
-            /* @dqf:L287 [= MESH] */
+            /* @dqf:L289 [= MESH] */
             if ((s.length !== 8)) {
               return false;
             }
@@ -252,7 +558,7 @@
             return true;
           }
           function packPatchHex(specOrCode) {
-            /* @dqf:L299 [= MESH] */
+            /* @dqf:L301 [= MESH] */
             var code = (((typeof (specOrCode)) === "number") ? encodeGw12(specOrCode) : encodeGw12((specOrCode || {})));
             var idx12 = ((code - GW1_BASE) & 4095);
             var word16 = (GW1_WIRE_TAG | idx12);
@@ -260,7 +566,7 @@
             return (((("GW1" + byteToHex2Gw(((((word16) >>> 0) >>> (8)) & 255))) + byteToHex2Gw((word16 & 255))) + byteToHex2Gw(((((tag16) >>> 0) >>> (8)) & 255))) + byteToHex2Gw((tag16 & 255)));
           }
           function unpackPatchHex(patchStr) {
-            /* @dqf:L313 [= MESH] */
+            /* @dqf:L315 [= MESH] */
             var s = String((patchStr || "")).trim().toUpperCase();
             if ((((s.length !== 11) || (s.slice(0, 3) !== "GW1")) || (!isHex8Gw(s.slice(3))))) {
               var fb = encodeGw12({});
@@ -292,7 +598,7 @@
             return { "valid": 0, "healed": 0, "flippedBit": (-1), "distance": (-1), "code": defC, "spec": decodeGw12(defC) };
           }
           function unpackAndHealPatchHex(rawStr) {
-            /* @dqf:L347 [= MESH] */
+            /* @dqf:L349 [= MESH] */
             if (((typeof (rawStr)) !== "string")) {
               throw new TypeError("GW1.unpackAndHealPatchHex: expected string wire (CLASS-39)");
             }
@@ -303,14 +609,14 @@
             return { "ok": true, "valid": 1, "code": r.code, "spec": r.spec, "decoded": r.spec, "healed": Boolean(r.healed), "healedBit": (r.healed ? r.flippedBit : (-1)), "flippedBit": (r.healed ? r.flippedBit : (-1)), "hex": packPatchHex(r.code) };
           }
           function decodeGwPrimary(codeOrHex) {
-            /* @dqf:L370 [= MESH] */
+            /* @dqf:L372 [= MESH] */
             if (((typeof (codeOrHex)) === "string")) {
               return unpackAndHealPatchHex(codeOrHex).spec;
             }
             return decodeGw12(codeOrHex);
           }
           function getPresetById(presetId) {
-            /* @dqf:L379 [= MESH] */
+            /* @dqf:L381 [= MESH] */
             var want = String((presetId || "")).trim().toLowerCase();
             for (var i = 0; i < GW_PRESETS_6.length; i++) {
               if ((GW_PRESETS_6[i].id === want)) {
@@ -320,7 +626,7 @@
             return GW_PRESETS_6[0];
           }
           function harvestToneDescriptor(rawSummary, optSeedU32) {
-            /* @dqf:L391 [= MESH] */
+            /* @dqf:L393 [= MESH] */
             var txt = String((rawSummary || "")).toLowerCase();
             var seed = ((cleanZero(Math.trunc((optSeedU32 || 2654435769)))) >>> 0);
             var stepped = prngPort.stepFwd(seed);
@@ -335,7 +641,7 @@
             return { "code": code, "patchHex": packPatchHex(code), "nextSeedU32": stepped, "l01UnityBps": [5858, 2426, 1005, 711] };
           }
           function stepSvfLocalQ10Gw(xIn, st, fQ10, qQ10) {
-            /* @dqf:L427 [? DAMPER] */
+            /* @dqf:L429 [? DAMPER] */
             var hp = ((xIn - st.lp) - floorDivPow2V3((qQ10 * st.bp), 1024));
             var bp = (st.bp + floorDivPow2V3((fQ10 * hp), 1024));
             var lp = (st.lp + floorDivPow2V3((fQ10 * bp), 1024));
@@ -345,7 +651,7 @@
             return st;
           }
           function renderGuitarJackQ10(freqTenthsArr, nSamplesIn, gwCodeOrSpec, optArtic) {
-            /* @dqf:L439 [? DAMPER] */
+            /* @dqf:L441 [? DAMPER] */
             var nSamples = Math.max(128, cleanZero(Math.trunc((nSamplesIn || 4800))));
             var jackL = new Int32Array(nSamples);
             var jackR = new Int32Array(nSamples);
@@ -756,10 +1062,41 @@
                 peakQ10 = mpk;
               }
             }
+            var jackBlk = new Int32Array((nSamples * 2));
+            for (var jbi = 0; jbi < nSamples; jbi++) {
+              jackBlk[(jbi * 2)] = jackL[jbi];
+              jackBlk[((jbi * 2) + 1)] = jackR[jbi];
+            }
+            stepBlockFwd_jackChamber(chamber_jackChamber, jackBlk, jackBlk, nSamples);
+            stepBlockRev_jackChamber(chamber_jackChamber, jackBlk, jackBlk, nSamples);
+            for (var jbo = 0; jbo < nSamples; jbo++) {
+              jackL[jbo] = jackBlk[(jbo * 2)];
+              jackR[jbo] = jackBlk[((jbo * 2) + 1)];
+            }
             return { "jackL": jackL, "jackR": jackR, "tailEnv10": tailEnv10, "postPickQ10": postPickQ10, "useDualTake": useDualTake, "peakQ10": cleanZero(peakQ10) };
           }
+          function encodeJackMidSideBlock(jackL, jackR) {
+            /* @dqf:L933 [+ TORQUE] */
+            var n = (jackL ? jackL.length : 0);
+            var blk = new Int32Array((n * 2));
+            for (var i = 0; i < n; i++) {
+              blk[(i * 2)] = jackL[i];
+              blk[((i * 2) + 1)] = jackR[i];
+            }
+            stepBlockFwd_jackChamber(chamber_jackChamber, blk, blk, n);
+            return blk;
+          }
+          function decodeJackMidSideBlock(msBlk, nFrames) {
+            /* @dqf:L946 [+ TORQUE] */
+            var out = new Int32Array((nFrames * 2));
+            for (var i = 0; i < (nFrames * 2); i++) {
+              out[i] = msBlk[i];
+            }
+            stepBlockRev_jackChamber(chamber_jackChamber, out, out, nFrames);
+            return out;
+          }
           function measureAutocorrCentsErrorTenths(pcmBuf, startSample, endSample, targetFreqTenths) {
-            /* @dqf:L919 [= MESH] */
+            /* @dqf:L957 [= MESH] */
             var s0 = Math.max(0, cleanZero(Math.trunc((startSample || 0))));
             var s1 = Math.min(pcmBuf.length, cleanZero(Math.trunc((endSample || pcmBuf.length))));
             var expLagQ10 = truncDivV3((((SAMPLE_RATE * 10) * 1024) + floorShr1(targetFreqTenths)), targetFreqTenths);
@@ -806,6 +1143,12 @@
           STEEL_MODAL_V256 = buildSteelModalTable256(false);
           STEEL_MODAL_H256 = buildSteelModalTable256(true);
           function verifyCompiledBrick() {
+            var dChamber_jackChamber = chamber_jackChamber.stepBusFwd([8388607, 8388607]);
+            var bChamber_jackChamber = chamber_jackChamber.stepBusRev(dChamber_jackChamber);
+            if (!DQF.deepEq(bChamber_jackChamber, [8388607, 8388607])) return false;
+            var threwFuse_jackChamber = false;
+            try { chamber_jackChamber.stepBusFwd([4294967295, 8388607]); } catch (ef) { threwFuse_jackChamber = ef instanceof RangeError; }
+            if (!threwFuse_jackChamber || chamber_jackChamber.inspectBus().tripped !== 1) return false;
             var testCodes = [GW1_BASE, (GW1_BASE + 1365), (GW1_BASE + 2730), ((GW1_BASE + GW1_SPAN) - 1)];
             for (var p = 0; p < GW_PRESETS_6.length; p++) {
               testCodes.push(encodeGw12(GW_PRESETS_6[p].spec));
@@ -875,6 +1218,11 @@
             return true;
           }
           var _opsObj = {
+            stepBusFwd: pubStepBusFwd_jackChamber,
+            stepBusRev: pubStepBusRev_jackChamber,
+            stepBlockFwd: pubStepBlockFwd_jackChamber,
+            stepBlockRev: pubStepBlockRev_jackChamber,
+            inspectBus: pubInspectBus_jackChamber,
             GW1_BASE: GW1_BASE,
             GW1_SPAN: GW1_SPAN,
             GW_PRESETS_6: GW_PRESETS_6,
@@ -889,6 +1237,8 @@
             getPresetById: getPresetById,
             harvestToneDescriptor: harvestToneDescriptor,
             renderGuitarJackQ10: renderGuitarJackQ10,
+            encodeJackMidSideBlock: encodeJackMidSideBlock,
+            decodeJackMidSideBlock: decodeJackMidSideBlock,
             measureAutocorrCentsErrorTenths: measureAutocorrCentsErrorTenths
           };
           _compiledOpsRef = _opsObj;

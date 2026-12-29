@@ -94,6 +94,7 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "music_orbital_song.js": ("orbital_song", "midi_ji", "guitar_tab", "vocal_coach", "tone_forge", "writers_room", "style_harvester"),
     "prime_kernel.js": ("prime",),
     "feedback_seal.js": ("feedback_seal", "ui_q64_trig"),
+    "ui_math_q64.js": ("ui_math_q64", "ui_q64_trig"),
     "ui_studio.js": ("ui_q64_trig", "domain_skin"),
     "ui_page_layout.js": ("page_cartridge",),
     "sieve_kitter.js": ("sieve_kitter",),

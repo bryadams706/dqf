@@ -1,0 +1,442 @@
+-- ============================================================================
+-- src/dqf/ui_math_q64.cart.dqf — Pure 0-deg Q64 Integer Trig, 3D Projection,
+-- Spring Physics, Fuzzy Command Scorer, 32-Harmonic DFT & RFC-4180 Table Codec
+-- Pre-split from src/ui_studio.js so all 0-deg UI math compiles with 0 EXTERN_HOST.
+-- ============================================================================
+
+CARTRIDGE dqf.ui_math_q64 (
+  layer: 1,
+  kind: "stepper",
+  out: "src/ui_math_q64.js",
+  installer: "install_ui_math_q64",
+  inPin: "angle_u8",
+  outPin: "angle_u8",
+  rosetta: ["KERNEL", "L01", "S25", "S27", "S36", "S38"]
+) {
+  doc {
+    summary: "Pure 0-deg 256-step quarter-wave integer sine/cosine rotor (HELIX_SIN_Q64), 3D orbit projector, discrete spring stepper, integer fuzzy scorer, 32-harmonic wave analyzer, and RFC-4180 CSV/TSV formatter.",
+    in: "0..255 discrete angle tick",
+    out: "90 deg stepped discrete angle ((ang +/- 64) & 255) & scale-1024 integer projection",
+    guards: [
+      "Keep 100% free of DOM, Canvas, window, and EXTERN_HOST syscalls so Web Workers, Node, and AN-01..03 load pure Q64 geometry with zero browser globals.",
+      "Keep HELIX_SIN_Q64 65-entry quarter-wave table 0-LSB identical to [S25]/[S36] Q1024 cardinal anchors.",
+      "Enforce strict RangeError port gates on stepFwd/stepRev outside [0..255] (CLASS-39)."
+    ]
+  }
+
+  / wedge fsOpt = bind("dqf.fourier_synth", optional: true);
+
+  ^ incline HELIX_SIN_Q64 : i32Table (export: true) = [
+       0,   25,   50,   75,  100,  125,  150,  175,
+     200,  224,  249,  273,  297,  321,  345,  369,
+     392,  415,  438,  460,  483,  505,  526,  548,
+     569,  590,  610,  630,  650,  669,  688,  706,
+     724,  742,  759,  775,  792,  807,  822,  837,
+     851,  865,  878,  891,  903,  915,  926,  936,
+     946,  955,  964,  972,  980,  987,  993,  999,
+    1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
+  ];
+
+  @ anchor datum_angle #@(0, 0) 0
+
+  > gradient stepAngleFwd (inParam: "ang", primary: "stepFwd", role: "reversible_fwd") {
+    + TORQUE {
+      LET a = ASSERT_SAFE_INT(ang, "dqf.ui_math_q64.stepFwd");
+      IF (a < 0 || a > 255) {
+        RAISE_RANGE("dqf.ui_math_q64.stepFwd: angle " + STR_VAL(a) + " outside [0..255] (CLASS-39).");
+      }
+      RETURN (a + 64) & 255;
+    }
+  }
+
+  > gradient stepAngleRev (inParam: "ang", primary: "stepRev", role: "reversible_rev") {
+    + TORQUE {
+      LET a = ASSERT_SAFE_INT(ang, "dqf.ui_math_q64.stepRev");
+      IF (a < 0 || a > 255) {
+        RAISE_RANGE("dqf.ui_math_q64.stepRev: angle " + STR_VAL(a) + " outside [0..255] (CLASS-39).");
+      }
+      RETURN (a - 64) & 255;
+    }
+  }
+
+  > gradient sin256 (inParam: "step", role: "diverge_view") {
+    = MESH {
+      LET idx = EUCLID_MOD(TRUNC_INT(step), 256);
+      LET q = SHR_U32(idx, 6);
+      LET r = idx & 63;
+      IF (q == 0) { RETURN HELIX_SIN_Q64[r]; }
+      IF (q == 1) { RETURN HELIX_SIN_Q64[64 - r]; }
+      IF (q == 2) { RETURN CLEAN_ZERO(-HELIX_SIN_Q64[r]); }
+      RETURN CLEAN_ZERO(-HELIX_SIN_Q64[64 - r]);
+    }
+  }
+
+  > gradient cos256 (inParam: "step", role: "diverge_view") {
+    = MESH {
+      RETURN sin256(TRUNC_INT(step) + 64);
+    }
+  }
+
+  > gradient project3D (params: ["xQ", "yQ", "zQ", "yaw256", "pitch256", "cx", "cy"], role: "diverge_view") {
+    = MESH {
+      LET cyaw = cos256(yaw256);
+      LET syaw = sin256(yaw256);
+      LET cp = cos256(pitch256);
+      LET sp = sin256(pitch256);
+      LET rx = TRUNC_DIV((xQ * cyaw) - (yQ * syaw), 1024);
+      LET ry = TRUNC_DIV((xQ * syaw) + (yQ * cyaw), 1024);
+      LET rz = TRUNC_DIV((ry * sp) + (zQ * cp), 1024);
+      LET depth = TRUNC_DIV((ry * cp) - (zQ * sp), 1024);
+      RETURN [CLEAN_ZERO(cx + rx), CLEAN_ZERO(cy - rz), depth];
+    }
+  }
+
+  > gradient stepSpringRecoil (params: ["posPx", "velPx"], role: "diverge_view") {
+    ? DAMPER {
+      IF (posPx <= 0) { RETURN [0, 0]; }
+      LET accel = -MAX_INT(2, TRUNC_DIV(posPx * 22, 100));
+      LET nextVel = TRUNC_DIV((velPx + accel) * 72, 100);
+      LET nextPos = posPx + nextVel;
+      IF (nextPos <= 1) { RETURN [0, 0]; }
+      RETURN [CLEAN_ZERO(nextPos), CLEAN_ZERO(nextVel)];
+    }
+  }
+
+  > gradient fmtPctFromBps (inParam: "bps", role: "diverge_view") {
+    - DIVERGE {
+      LET b = TRUNC_INT(bps);
+      LET whole = TRUNC_DIV(b, 100);
+      LET frac = ABS_INT(b % 100);
+      RETURN STR_VAL(whole) + "." + STR_VAL(frac).padStart(2, "0") + "%";
+    }
+  }
+
+  > gradient escapeCsvCell (inParam: "val", role: "diverge_view") {
+    = MESH {
+      LET s = (val == undefined || val == null) ? "" : STR_VAL(val);
+      IF (s.indexOf(",") != -1 || s.indexOf("\x22") != -1 || s.indexOf("\n") != -1 || s.indexOf("\r") != -1) {
+        RETURN "\x22" + s.split("\x22").join("\x22\x22") + "\x22";
+      }
+      RETURN s;
+    }
+  }
+
+  > gradient escapeTsvCell (inParam: "val", role: "diverge_view") {
+    = MESH {
+      LET s = (val == undefined || val == null) ? "" : STR_VAL(val);
+      RETURN s.replace(NEW_REGEX("[\\t\\r\\n]+", "g"), " ").trim();
+    }
+  }
+
+  > gradient formatDelimitedTable (params: ["headers", "rows", "sep"], role: "diverge_view") {
+    = MESH {
+      LET isTsv = (sep == "\t");
+      LET delim = isTsv ? "\t" : ",";
+      LET eol = isTsv ? "\n" : "\r\n";
+      LET lines = [];
+      IF (IS_ARRAY(headers) && headers.length > 0) {
+        LET hCells = [];
+        FOR h IN 0..<headers.length {
+          CALL hCells.push(isTsv ? escapeTsvCell(headers[h]) : escapeCsvCell(headers[h]));
+        }
+        CALL lines.push(hCells.join(delim));
+      }
+      LET list = IS_ARRAY(rows) ? rows : [];
+      FOR r IN 0..<list.length {
+        LET row = list[r] || [];
+        LET rCells = [];
+        FOR c IN 0..<row.length {
+          CALL rCells.push(isTsv ? escapeTsvCell(row[c]) : escapeCsvCell(row[c]));
+        }
+        CALL lines.push(rCells.join(delim));
+      }
+      RETURN lines.join(eol);
+    }
+  }
+
+  > gradient scoreFuzzyInt (params: ["queryRaw", "targetRaw"], role: "diverge_view") {
+    = MESH {
+      LET q = STR_VAL(queryRaw || "").trim().toLowerCase();
+      LET t = STR_VAL(targetRaw || "").trim().toLowerCase();
+      IF (!q) { RETURN 1; }
+      IF (!t) { RETURN 0; }
+      IF (t == q) { RETURN 1000; }
+      IF (t.indexOf(q) == 0) {
+        RETURN 700 - MIN_INT(120, t.length - q.length);
+      }
+      LET subIdx = t.indexOf(q);
+      IF (subIdx > 0) {
+        LET prevCh = t.charAt(subIdx - 1);
+        LET boundary = (prevCh == " " || prevCh == "#" || prevCh == ":" || prevCh == "/" || prevCh == "-" || prevCh == "_") ? 90 : 0;
+        RETURN 420 + boundary - MIN_INT(120, subIdx * 3);
+      }
+      LET qi = 0;
+      LET score = 80;
+      LET streak = 0;
+      LET firstHit = -1;
+      LET lastHit = -1;
+      FOR ti IN 0..<t.length {
+        IF (qi >= q.length) { BREAK; }
+        IF (t.charAt(ti) == q.charAt(qi)) {
+          IF (firstHit < 0) { SET firstHit = ti; }
+          IF (lastHit == ti - 1) {
+            SET streak += 1;
+            SET score += 18 * MIN_INT(4, streak);
+          } ELSE {
+            SET streak = 0;
+          }
+          IF (ti == 0) {
+            SET score += 24;
+          } ELSE {
+            LET pv = t.charAt(ti - 1);
+            IF (pv == " " || pv == "#" || pv == ":" || pv == "-" || pv == "_") {
+              SET score += 20;
+            }
+          }
+          SET lastHit = ti;
+          SET qi += 1;
+        }
+      }
+      IF (qi < q.length) { RETURN 0; }
+      LET span = lastHit - firstHit + 1;
+      RETURN MAX_INT(10, score - (MAX_INT(0, span - q.length) * 2));
+    }
+  }
+
+  > gradient padPin2 (inParam: "rawPin", role: "diverge_view") {
+    = MESH {
+      LET clean = STR_VAL(rawPin || "").trim();
+      IF (clean.indexOf("#") == 0) {
+        SET clean = clean.slice(1).trim();
+      }
+      LET num = PARSE_INT10(clean);
+      IF (IS_NAN(num) || num < 0) { RETURN ""; }
+      RETURN num < 10 ? ("0" + STR_VAL(num)) : STR_VAL(num);
+    }
+  }
+
+  > gradient pinZoneFromNum (inParam: "num", role: "diverge_view") {
+    = MESH {
+      IF (num < 20) { RETURN 0; }
+      IF (num < 40) { RETURN 1; }
+      IF (num < 60) { RETURN 2; }
+      RETURN 3;
+    }
+  }
+
+  > gradient sin16384UiQ10 (inParam: "ph14In", role: "diverge_view") {
+    = MESH {
+      LET p = ph14In & 16383;
+      LET quad = SHR_U32(p, 12);
+      LET rem = p & 4095;
+      LET idx = (quad == 1 || quad == 3) ? (4096 - rem) : rem;
+      LET i0 = SHR_U32(idx, 6);
+      LET frac = idx & 63;
+      LET v0 = HELIX_SIN_Q64[i0];
+      LET v1 = HELIX_SIN_Q64[i0 < 64 ? (i0 + 1) : 64];
+      LET mag = v0 + TRUNC_DIV((v1 - v0) * frac, 64);
+      RETURN mag == 0 ? 0 : (quad >= 2 ? CLEAN_ZERO(-mag) : CLEAN_ZERO(mag));
+    }
+  }
+
+  > gradient isqrt53Ui (inParam: "nIn", role: "diverge_view") {
+    = MESH {
+      LET n = TRUNC_INT(NUM_VAL(nIn) || 0);
+      IF (n <= 0) { RETURN 0; }
+      IF (n < 4) { RETURN 1; }
+      LET x = 1;
+      LET tmp = n;
+      WHILE_BOUNDED (tmp >= 4, 32) {
+        SET tmp = TRUNC_DIV(tmp, 4);
+        SET x = x * 2;
+      }
+      FOR iter IN 0..<12 {
+        LET nx = TRUNC_DIV(x + TRUNC_DIV(n, x), 2);
+        IF (nx >= x) {
+          IF ((x * x) > n) {
+            SET x -= 1;
+          } ELIF (((x + 1) * (x + 1)) <= n) {
+            SET x += 1;
+          }
+          RETURN CLEAN_ZERO(x);
+        }
+        SET x = nx;
+      }
+      RETURN CLEAN_ZERO(x);
+    }
+  }
+
+  > gradient analyzeWaveHarmonics32 (params: ["pcm", "optHintFreqTenths", "optSampleRate"], role: "diverge_view") {
+    = MESH {
+      LET sr = MAX_INT(8000, TRUNC_INT(optSampleRate || 48000));
+      IF (sr == 48000 && fsOpt.ops && TYPEOF(fsOpt.ops.analyzeSingleCycleAndHarmonics32) == "function") {
+        RETURN fsOpt.ops.analyzeSingleCycleAndHarmonics32(pcm, optHintFreqTenths);
+      }
+      LET n = pcm ? pcm.length : 0;
+      LET emptyHarm = NEW_I32(32);
+      IF (n < 256) {
+        RETURN {
+          periodSamples: 256,
+          estFreqHzTenths: TRUNC_DIV(sr * 10, 256),
+          zeroCrossIdx: 0,
+          twoCycleWave: NEW_I32(512),
+          harm32Permil: emptyHarm,
+          h2ToH1Permil: 0,
+          evenBps: 5000,
+          oddBps: 5000
+        };
+      }
+      LET winStart = MIN_INT(TRUNC_DIV(n, 4), 4800);
+      LET winEnd = MIN_INT(n - 512, winStart + 28000);
+      IF (winEnd <= winStart + 256) {
+        SET winStart = TRUNC_DIV(n, 8);
+        SET winEnd = MAX_INT(winStart + 128, n - 64);
+      }
+      LET hintT = optHintFreqTenths > 0 ? MAX_INT(320, MIN_INT(12000, TRUNC_INT(optHintFreqTenths))) : 0;
+      LET minLag = hintT > 0 ? MAX_INT(24, MIN_INT(1500, TRUNC_DIV(sr * 10 * 82, hintT * 100))) : 64;
+      LET maxLag = hintT > 0 ? MAX_INT(minLag + 8, MIN_INT(1600, TRUNC_DIV(sr * 10 * 122, hintT * 100))) : 920;
+      SET maxLag = MIN_INT(maxLag, MAX_INT(minLag + 4, TRUNC_DIV(n - winStart, 3)));
+
+      LET bestLag = hintT > 0 ? MAX_INT(32, MIN_INT(1400, TRUNC_DIV((sr * 10) + TRUNC_DIV(hintT, 2), hintT))) : 256;
+      LET bestDiff = 9007199254740991;
+      LET probeCount = 80;
+      LET probeSpan = MAX_INT(128, MIN_INT(4096, winEnd - winStart - maxLag));
+      LET probeStep = MAX_INT(1, TRUNC_DIV(probeSpan, probeCount));
+      FOR lag IN minLag..=maxLag {
+        LET diffAcc = 0;
+        FOR p IN 0..<probeCount {
+          LET sIdx = winStart + (p * probeStep);
+          IF (sIdx + lag >= n) { BREAK; }
+          LET dv = pcm[sIdx] - pcm[sIdx + lag];
+          SET diffAcc += (dv < 0 ? -dv : dv);
+        }
+        LET weighted = diffAcc + TRUNC_DIV(diffAcc * lag, 8192);
+        IF (weighted < bestDiff) {
+          SET bestDiff = weighted;
+          SET bestLag = lag;
+        }
+      }
+
+      LET zcIdx = winStart;
+      LET bestSlope = -1;
+      LET searchLim = MIN_INT(n - (bestLag * 2) - 4, winStart + (bestLag * 4));
+      FOR i IN MAX_INT(1, winStart)..<searchLim {
+        IF (pcm[i - 1] <= 0 && pcm[i] > 0) {
+          LET slope = pcm[i] - pcm[i - 1];
+          IF (slope > bestSlope) {
+            SET bestSlope = slope;
+            SET zcIdx = i;
+          }
+        }
+      }
+
+      LET twoLen = MIN_INT(n - zcIdx, bestLag * 2);
+      LET twoCycle = NEW_I32(MAX_INT(16, twoLen));
+      FOR c IN 0..<twoLen {
+        SET twoCycle[c] = pcm[zcIdx + c];
+      }
+
+      LET dftLen = MAX_INT(16, twoLen);
+      LET mags = NEW_I32(32);
+      LET h1Mag = 1;
+      LET evenEnergy = 0;
+      LET oddEnergy = 0;
+      FOR h IN 1..=32 {
+        LET kBin = h * 2;
+        LET re = 0;
+        LET im = 0;
+        FOR s IN 0..<dftLen {
+          LET ang14 = TRUNC_DIV(s * kBin * 16384, dftLen) & 16383;
+          LET sv = TRUNC_DIV(twoCycle[s], 256);
+          SET re += sv * sin16384UiQ10((ang14 + 4096) & 16383);
+          SET im += sv * sin16384UiQ10(ang14);
+        }
+        LET reS = TRUNC_DIV(re, dftLen);
+        LET imS = TRUNC_DIV(im, dftLen);
+        LET magSq = (reS * reS) + (imS * imS);
+        LET mag = isqrt53Ui(magSq);
+        SET mags[h - 1] = mag;
+        IF (h == 1) { SET h1Mag = MAX_INT(1, mag); }
+        LET eTerm = TRUNC_DIV(magSq, 64);
+        IF ((h & 1) == 0) {
+          SET evenEnergy += eTerm;
+        } ELSE {
+          SET oddEnergy += eTerm;
+        }
+      }
+      LET harmPermil = NEW_I32(32);
+      LET maxMag = 1;
+      FOR m IN 0..<32 {
+        IF (mags[m] > maxMag) { SET maxMag = mags[m]; }
+      }
+      FOR q IN 0..<32 {
+        SET harmPermil[q] = MIN_INT(1000, TRUNC_DIV((mags[q] * 1000) + TRUNC_DIV(maxMag, 2), maxMag));
+      }
+      LET totEO = MAX_INT(1, evenEnergy + oddEnergy);
+      LET evenBps = MIN_INT(10000, TRUNC_DIV((evenEnergy * 10000) + TRUNC_DIV(totEO, 2), totEO));
+      RETURN {
+        periodSamples: bestLag,
+        estFreqHzTenths: TRUNC_DIV((sr * 10) + TRUNC_DIV(bestLag, 2), bestLag),
+        zeroCrossIdx: zcIdx,
+        twoCycleWave: twoCycle,
+        harm32Permil: harmPermil,
+        h2ToH1Permil: TRUNC_DIV((mags[1] * 1000) + TRUNC_DIV(h1Mag, 2), h1Mag),
+        evenBps: evenBps,
+        oddBps: CLEAN_ZERO(10000 - evenBps)
+      };
+    }
+  }
+
+  ! breaker ui_math_q64_proofs {
+    runtime_checks {
+      FOR ang IN 0..<256 {
+        ASSERT (stepAngleRev(stepAngleFwd(ang)) == ang);
+      }
+      LET bad = 0;
+      TRY { CALL stepAngleFwd(-1); } CATCH (e1) { IF (e1 INSTANCEOF RangeError) { SET bad += 1; } }
+      TRY { CALL stepAngleRev(256); } CATCH (e2) { IF (e2 INSTANCEOF RangeError) { SET bad += 1; } }
+      TRY { CALL stepAngleFwd(NEG_ZERO_PROBE()); } CATCH (e3) { IF (e3 INSTANCEOF RangeError) { SET bad += 1; } }
+      TRY { CALL stepAngleRev(NaN); } CATCH (e4) { IF (e4 INSTANCEOF RangeError) { SET bad += 1; } }
+      ASSERT (bad == 4);
+
+      ASSERT (sin256(0) == 0 && sin256(64) == 1024 && sin256(128) == 0 && sin256(192) == -1024);
+      ASSERT (cos256(0) == 1024 && cos256(64) == 0 && cos256(128) == -1024);
+      ASSERT (sin16384UiQ10(0) == 0 && sin16384UiQ10(4096) == 1024 && sin16384UiQ10(8192) == 0 && sin16384UiQ10(12288) == -1024);
+
+      LET p3 = project3D(1024, 0, 0, 0, 0, 100, 50);
+      ASSERT (p3[0] == 1124 && p3[1] == 50 && p3[2] == 0);
+
+      LET pos = 180;
+      LET vel = 0;
+      LET guard = 0;
+      WHILE_BOUNDED (pos > 0 && guard < 40, 48) {
+        LET sp = stepSpringRecoil(pos, vel);
+        SET pos = sp[0];
+        SET vel = sp[1];
+        SET guard += 1;
+      }
+      ASSERT (pos == 0 && vel == 0);
+      ASSERT (fmtPctFromBps(4142) == "41.42%");
+
+      LET csv = formatDelimitedTable(["Id", "Expr"], [["R_A", "a, \x22b\x22"]], ",");
+      ASSERT (csv == "Id,Expr\r\nR_A,\x22a, \x22\x22b\x22\x22\x22");
+      LET tsv = formatDelimitedTable(["Id", "Note"], [["R_A", "line1\tline2\nline3"]], "\t");
+      ASSERT (tsv == "Id\tNote\nR_A\tline1 line2 line3");
+
+      ASSERT (scoreFuzzyInt("elec", "Skin: Electrical") > scoreFuzzyInt("elec", "Verify All Bricks"));
+      ASSERT (scoreFuzzyInt("#21", "#21 Source Text") >= 500 && scoreFuzzyInt("zzz", "Source Text") == 0);
+      ASSERT (padPin2("#7") == "07" && pinZoneFromNum(7) == 0 && pinZoneFromNum(22) == 1 && pinZoneFromNum(44) == 2 && pinZoneFromNum(64) == 3);
+      ASSERT (isqrt53Ui(1048576) == 1024 && isqrt53Ui(81) == 9);
+
+      LET wave = NEW_I32(4096);
+      FOR wi IN 0..<4096 {
+        LET ph1 = EUCLID_MOD(wi * 4, 256);
+        LET ph2 = EUCLID_MOD(wi * 8, 256);
+        SET wave[wi] = (sin256(ph1) * 1000) + (sin256(ph2) * 500);
+      }
+      LET ana = analyzeWaveHarmonics32(wave, 7500, 16000);
+      ASSERT (ana.periodSamples > 0 && ana.harm32Permil.length == 32 && (ana.evenBps + ana.oddBps) == 10000);
+    }
+  }
+  SEAL LEN:16334 | BLK:256 | CRC16:0xF34A | F257:145 | F65537:13875 | ECC62:COf7GY7zeFpmCquCB3C7Q8OQ23JEiNGVTGVIGsS7ex3AW1397Ui6IS6zVASGFsq7iKBOm9jb1GX2Z19yp9eGAxh5kE7zk7ES13CBmJ2CBFXJ8HA40S29Y5KsGTd5CtDS79Qu9ed5srEA92BhGzy74CA4r5098ZZEzZ2cf0soDbF8NQBiQ1jcFjM80rG7pC3L
+}

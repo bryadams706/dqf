@@ -1,10 +1,12 @@
 -- ============================================================================
--- src/dqf/edges/ui_lens.edge.dqf — Tier-0 Bidirectional Delta Undo Lens Lock
+-- src/dqf/edges/ui_lens.edge.dqf — Tier-0 Compiled Bidirectional UI State Lens
+-- Snapshot-Free (CLASS-21) stepFwd/stepRev Delta-Receipt Stepper, Headless
+-- S20-Style Undo/Redo Store & Leaf DOM Patch Applier -> src/ui_lens.js
 -- ============================================================================
 
 EDGE ui_lens (
-  target: "src/ui_lens.js",
-  sha256: "6d7395446ff06dd53cbe21abee8b3862dd7ad5e0f76b654055ea8d024432bfce",
+  out: "src/ui_lens.js",
+  installer: "install_ui_lens",
   role: "reversible_ui_state_lens",
   wasmParity: false,
   rosetta: ["KERNEL", "L01", "L02", "S20", "S38"]
@@ -12,7 +14,490 @@ EDGE ui_lens (
   doc {
     summary: "Snapshot-free (CLASS-21) bidirectional stepFwd/stepRev UI state lens & Ctrl+Z / Ctrl+Y minimal delta-receipt history."
   }
-  PROVIDES_BRICKS ["ui.lens"]
-  CAPABILITIES ["Zero_Snapshot_Delta_Receipts"]
-  SEAL LEN:698 | BLK:256 | CRC16:0xC92C | F257:215 | F65537:56752 | ECC62:AI9DgwGOB
+  PROVIDES_BRICKS ["ui.lens"];
+  CAPABILITIES ["document"];
+
+  EXTERN_HOST hasHostDocument (params: []) ALLOW ["document"] {{{
+    return typeof document !== "undefined" && Boolean(document);
+  }}}
+
+  EXTERN_HOST domFindByIdScoped (params: ["rootEl", "escId", "rawId"]) ALLOW ["document"] {{{
+    if (!rawId || typeof document === "undefined" || !document) return null;
+    if (rootEl && rootEl !== document && typeof rootEl.querySelector === "function") {
+      return rootEl.querySelector("#" + escId);
+    }
+    return typeof document.getElementById === "function" ? document.getElementById(rawId) : null;
+  }}}
+
+  EXTERN_HOST domSetText (params: ["el", "txt"]) ALLOW ["document"] {{{
+    if (!el) return 0;
+    el.textContent = String(txt);
+    return 1;
+  }}}
+
+  EXTERN_HOST domSetValue (params: ["el", "val"]) ALLOW ["document"] {{{
+    if (!el || !("value" in el)) return 0;
+    el.value = String(val);
+    return 1;
+  }}}
+
+  EXTERN_HOST domSetAttr (params: ["el", "attrName", "attrVal"]) ALLOW ["document"] {{{
+    if (!el || typeof el.setAttribute !== "function") return 0;
+    el.setAttribute(attrName, String(attrVal));
+    return 1;
+  }}}
+
+  EXTERN_HOST domToggleClass (params: ["el", "cls", "flag"]) ALLOW ["document"] {{{
+    if (!el || !el.classList || typeof el.classList.toggle !== "function") return 0;
+    el.classList.toggle(cls, Boolean(flag));
+    return 1;
+  }}}
+
+  CARTRIDGE ui.lens (
+    layer: 0,
+    kind: "stepper",
+    inPin: "lens_frame",
+    outPin: "lens_frame",
+    legacyAlias: "uiLens",
+    rosetta: ["KERNEL", "L01", "L02", "S20", "S38"]
+  ) {
+    doc {
+      summary: "Headless reversible UI view-state stepper & declarative DOM patch applier.",
+      in: "{ state, intent, reducer, project }",
+      out: "{ state, receipt, patch: { textById, valueById, attrById, classToggle } }",
+      guards: [
+        "Keep stepFwd/stepRev 100% pure & DOM-free so state transitions verify identically in headless Node (document === undefined)."
+      ]
+    }
+
+    @ anchor datum #@(0, 0) [0, 0]
+
+    > gradient cloneShallowMap (params: ["src"], role: "diverge_view", export: false) {
+      = MESH {
+        LET out = EMPTY_MAP();
+        IF (!src || TYPEOF(src) != "object") {
+          RETURN out;
+        }
+        LET keys = MAP_KEYS(src);
+        FOR i IN 0 ..< keys.length {
+          LET k = keys[i];
+          SET out[k] = src[k];
+        }
+        RETURN out;
+      }
+    }
+
+    > gradient createLensDatum (params: [], role: "diverge_view", exportAs: "createDatum") {
+      = MESH {
+        RETURN {
+          origin: [0, 0],
+          rev: 0,
+          tab: "main",
+          view: "studio",
+          fields: EMPTY_MAP(),
+          flags: EMPTY_MAP()
+        };
+      }
+    }
+
+    > gradient normalizeLensState (params: ["st"], role: "diverge_view", export: false) {
+      = MESH {
+        LET base = (st && TYPEOF(st) == "object") ? st : createLensDatum();
+        RETURN {
+          origin: [0, 0],
+          rev: TRUNC_INT(base.rev || 0),
+          tab: STR_VAL(base.tab || "main"),
+          view: STR_VAL(base.view || "studio"),
+          fields: cloneShallowMap(base.fields),
+          flags: cloneShallowMap(base.flags)
+        };
+      }
+    }
+
+    > gradient defaultProjectPatch (params: ["st"], role: "diverge_view", export: false) {
+      = MESH {
+        LET classToggle = EMPTY_MAP();
+        LET flagKeys = MAP_KEYS(st.flags);
+        FOR i IN 0 ..< flagKeys.length {
+          LET fk = flagKeys[i];
+          SET classToggle[fk] = BOOL_VAL(st.flags[fk]);
+        }
+        RETURN {
+          tab: st.tab,
+          view: st.view,
+          textById: EMPTY_MAP(),
+          valueById: cloneShallowMap(st.fields),
+          attrById: EMPTY_MAP(),
+          classToggle: classToggle
+        };
+      }
+    }
+
+    > gradient stepLensFwd (params: ["bundle"], role: "reversible_fwd", primary: "stepFwd", export: false) {
+      = MESH {
+        LET prev = normalizeLensState(bundle ? bundle.state : null);
+        LET intent = (bundle && bundle.intent) ? bundle.intent : { type: "NOOP" };
+        LET next = normalizeLensState(prev);
+        LET receipt = {
+          type: STR_VAL(intent.type || "NOOP"),
+          prevRev: prev.rev,
+          prevTab: null,
+          prevView: null,
+          fieldPrev: EMPTY_MAP(),
+          fieldExisted: EMPTY_MAP(),
+          flagPrev: EMPTY_MAP(),
+          flagExisted: EMPTY_MAP(),
+          fullPrev: null
+        };
+
+        LET tp = receipt.type;
+        IF (tp == "SET_TAB") {
+          SET receipt.prevTab = prev.tab;
+          SET next.tab = STR_VAL(intent.tab || prev.tab);
+          SET next.rev = prev.rev + 1;
+        } ELIF (tp == "SET_VIEW") {
+          SET receipt.prevView = prev.view;
+          SET next.view = STR_VAL(intent.view || prev.view);
+          SET next.rev = prev.rev + 1;
+        } ELIF (tp == "SET_FIELD") {
+          LET fk = STR_VAL(intent.key || "");
+          SET receipt.fieldExisted[fk] = HAS_KEY(prev.fields, fk);
+          SET receipt.fieldPrev[fk] = prev.fields[fk];
+          SET next.fields[fk] = intent.value;
+          SET next.rev = prev.rev + 1;
+        } ELIF (tp == "TOGGLE_FLAG") {
+          LET gk = STR_VAL(intent.key || "");
+          SET receipt.flagExisted[gk] = HAS_KEY(prev.flags, gk);
+          SET receipt.flagPrev[gk] = prev.flags[gk];
+          SET next.flags[gk] = intent.value !== undefined ? BOOL_VAL(intent.value) : !prev.flags[gk];
+          SET next.rev = prev.rev + 1;
+        } ELIF (tp == "BATCH") {
+          IF (intent.tab !== undefined) {
+            SET receipt.prevTab = prev.tab;
+            SET next.tab = STR_VAL(intent.tab);
+          }
+          IF (intent.view !== undefined) {
+            SET receipt.prevView = prev.view;
+            SET next.view = STR_VAL(intent.view);
+          }
+          IF (intent.fields && TYPEOF(intent.fields) == "object") {
+            LET bfk = MAP_KEYS(intent.fields);
+            FOR i IN 0 ..< bfk.length {
+              LET k1 = bfk[i];
+              SET receipt.fieldExisted[k1] = HAS_KEY(prev.fields, k1);
+              SET receipt.fieldPrev[k1] = prev.fields[k1];
+              SET next.fields[k1] = intent.fields[k1];
+            }
+          }
+          IF (intent.flags && TYPEOF(intent.flags) == "object") {
+            LET bgk = MAP_KEYS(intent.flags);
+            FOR j IN 0 ..< bgk.length {
+              LET k2 = bgk[j];
+              SET receipt.flagExisted[k2] = HAS_KEY(prev.flags, k2);
+              SET receipt.flagPrev[k2] = prev.flags[k2];
+              SET next.flags[k2] = BOOL_VAL(intent.flags[k2]);
+            }
+          }
+          SET next.rev = prev.rev + 1;
+        } ELIF (tp == "RESET_DATUM") {
+          SET receipt.fullPrev = prev;
+          SET next = createLensDatum();
+        }
+
+        LET projector = (bundle && TYPEOF(bundle.project) == "function") ? bundle.project : defaultProjectPatch;
+        RETURN {
+          state: next,
+          receipt: receipt,
+          patch: projector(next)
+        };
+      }
+    }
+
+    > gradient stepLensRev (params: ["bundle"], role: "reversible_rev", primary: "stepRev", export: false) {
+      = MESH {
+        LET cur = normalizeLensState(bundle ? bundle.state : null);
+        LET rc = bundle ? bundle.receipt : null;
+        IF (!rc) {
+          RETURN cur;
+        }
+        IF (rc.fullPrev) {
+          RETURN normalizeLensState(rc.fullPrev);
+        }
+        LET prev = normalizeLensState(cur);
+        SET prev.rev = rc.prevRev;
+        IF (rc.prevTab !== null && rc.prevTab !== undefined) {
+          SET prev.tab = rc.prevTab;
+        }
+        IF (rc.prevView !== null && rc.prevView !== undefined) {
+          SET prev.view = rc.prevView;
+        }
+        LET fKeys = MAP_KEYS(rc.fieldExisted || EMPTY_MAP());
+        FOR i IN 0 ..< fKeys.length {
+          LET fk = fKeys[i];
+          IF (rc.fieldExisted[fk]) {
+            SET prev.fields[fk] = rc.fieldPrev[fk];
+          } ELSE {
+            CALL DEL_KEY(prev.fields, fk);
+          }
+        }
+        LET gKeys = MAP_KEYS(rc.flagExisted || EMPTY_MAP());
+        FOR j IN 0 ..< gKeys.length {
+          LET gk = gKeys[j];
+          IF (rc.flagExisted[gk]) {
+            SET prev.flags[gk] = rc.flagPrev[gk];
+          } ELSE {
+            CALL DEL_KEY(prev.flags, gk);
+          }
+        }
+        RETURN prev;
+      }
+    }
+
+    > gradient escapeCssId (params: ["rawId"], role: "diverge_view", export: false) {
+      = MESH {
+        LET s = STR_VAL(rawId || "");
+        LET parts = [];
+        FOR i IN 0 ..< s.length {
+          LET cc = s.charCodeAt(i);
+          LET isWord = (cc >= 65 && cc <= 90) || (cc >= 97 && cc <= 122) || (cc >= 48 && cc <= 57) || cc == 95 || cc == 45;
+          IF (!isWord) {
+            CALL parts.push("\\" + CHAR_FROM_CODE(cc));
+          } ELSE {
+            CALL parts.push(CHAR_FROM_CODE(cc));
+          }
+        }
+        RETURN parts.join("");
+      }
+    }
+
+    > gradient findByIdScoped (params: ["rootEl", "id"], role: "diverge_view", export: false) {
+      = MESH {
+        IF (!id || !hasHostDocument()) {
+          RETURN null;
+        }
+        LET sId = STR_VAL(id);
+        RETURN domFindByIdScoped(rootEl, escapeCssId(sId), sId);
+      }
+    }
+
+    > gradient applyDomPatch (params: ["rootEl", "patch"], role: "diverge_view") {
+      = MESH {
+        IF (!patch || !hasHostDocument()) {
+          RETURN 0;
+        }
+        LET mutations = 0;
+        IF (patch.textById) {
+          LET tk = MAP_KEYS(patch.textById);
+          FOR i IN 0 ..< tk.length {
+            LET elT = findByIdScoped(rootEl, tk[i]);
+            SET mutations = mutations + domSetText(elT, patch.textById[tk[i]]);
+          }
+        }
+        IF (patch.valueById) {
+          LET vk = MAP_KEYS(patch.valueById);
+          FOR j IN 0 ..< vk.length {
+            LET elV = findByIdScoped(rootEl, vk[j]);
+            SET mutations = mutations + domSetValue(elV, patch.valueById[vk[j]]);
+          }
+        }
+        IF (patch.attrById) {
+          LET ak = MAP_KEYS(patch.attrById);
+          FOR a IN 0 ..< ak.length {
+            LET elA = findByIdScoped(rootEl, ak[a]);
+            LET attrs = patch.attrById[ak[a]];
+            IF (elA && attrs && TYPEOF(attrs) == "object") {
+              LET an = MAP_KEYS(attrs);
+              FOR n IN 0 ..< an.length {
+                SET mutations = mutations + domSetAttr(elA, an[n], attrs[an[n]]);
+              }
+            }
+          }
+        }
+        IF (patch.classToggle) {
+          LET ck = MAP_KEYS(patch.classToggle);
+          FOR c IN 0 ..< ck.length {
+            LET pair = ck[c].split(":");
+            LET elC = findByIdScoped(rootEl, pair[0]);
+            LET cls = pair[1] || "active";
+            SET mutations = mutations + domToggleClass(elC, cls, patch.classToggle[ck[c]]);
+          }
+        }
+        RETURN mutations;
+      }
+    }
+
+    -- Zero-Closure Store Methods (Closures == 0 via SELF_CTX()._ctx)
+    > gradient lensStoreGetState (params: [], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX()._ctx.curState; }
+    }
+    > gradient lensStoreHistoryDepth (params: [], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX()._ctx.receiptStack.length; }
+    }
+    > gradient lensStoreRedoDepth (params: [], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX()._ctx.redoIntentStack.length; }
+    }
+    > gradient lensStoreCanUndo (params: [], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX()._ctx.receiptStack.length > 0; }
+    }
+    > gradient lensStoreCanRedo (params: [], role: "diverge_view", export: false) {
+      = MESH { RETURN SELF_CTX()._ctx.redoIntentStack.length > 0; }
+    }
+    > gradient lensStoreProject (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET c = SELF_CTX()._ctx;
+        LET projFn = c.projector;
+        RETURN projFn(c.curState);
+      }
+    }
+    > gradient lensStoreDispatch (params: ["intent"], role: "diverge_view", export: false) {
+      = MESH {
+        LET c = SELF_CTX()._ctx;
+        LET res = stepLensFwd({ state: c.curState, intent: intent, project: c.projector });
+        SET c.curState = res.state;
+        CALL c.receiptStack.push({ receipt: res.receipt, intent: intent });
+        IF (c.receiptStack.length > c.maxDepth) {
+          CALL c.receiptStack.shift();
+        }
+        SET c.redoIntentStack = [];
+        IF (c.rootEl) {
+          CALL applyDomPatch(c.rootEl, res.patch);
+        }
+        IF (c.onSync) {
+          LET syncFn = c.onSync;
+          CALL syncFn(c.curState, "dispatch", res.receipt);
+        }
+        RETURN res;
+      }
+    }
+    > gradient lensStoreUndo (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET c = SELF_CTX()._ctx;
+        IF (c.receiptStack.length == 0) {
+          RETURN c.curState;
+        }
+        LET entry = c.receiptStack.pop();
+        CALL c.redoIntentStack.push(entry.intent);
+        SET c.curState = stepLensRev({ state: c.curState, receipt: entry.receipt });
+        LET projFn = c.projector;
+        LET patch = projFn(c.curState);
+        IF (c.rootEl) {
+          CALL applyDomPatch(c.rootEl, patch);
+        }
+        IF (c.onSync) {
+          LET syncFn = c.onSync;
+          CALL syncFn(c.curState, "undo", entry.receipt);
+        }
+        RETURN c.curState;
+      }
+    }
+    > gradient lensStoreRedo (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET c = SELF_CTX()._ctx;
+        IF (c.redoIntentStack.length == 0) {
+          RETURN c.curState;
+        }
+        LET intent = c.redoIntentStack.pop();
+        LET res = stepLensFwd({ state: c.curState, intent: intent, project: c.projector });
+        SET c.curState = res.state;
+        CALL c.receiptStack.push({ receipt: res.receipt, intent: intent });
+        IF (c.rootEl) {
+          CALL applyDomPatch(c.rootEl, res.patch);
+        }
+        IF (c.onSync) {
+          LET syncFn = c.onSync;
+          CALL syncFn(c.curState, "redo", res.receipt);
+        }
+        RETURN c.curState;
+      }
+    }
+    > gradient lensStoreResetDatum (params: [], role: "diverge_view", export: false) {
+      = MESH {
+        LET c = SELF_CTX()._ctx;
+        SET c.receiptStack = [];
+        SET c.redoIntentStack = [];
+        LET datumFn = c.datumFn;
+        SET c.curState = normalizeLensState(datumFn ? datumFn() : createLensDatum());
+        IF (c.rootEl) {
+          LET projFn = c.projector;
+          CALL applyDomPatch(c.rootEl, projFn(c.curState));
+        }
+        IF (c.onSync) {
+          LET syncFn = c.onSync;
+          CALL syncFn(c.curState, "reset", null);
+        }
+        RETURN c.curState;
+      }
+    }
+
+    > gradient createLensStore (params: ["opts"], role: "diverge_view", exportAs: "createStore") {
+      = MESH {
+        LET cfg = opts || {};
+        LET projector = TYPEOF(cfg.project) == "function" ? cfg.project : defaultProjectPatch;
+        LET onSync = TYPEOF(cfg.onSync) == "function" ? cfg.onSync : null;
+        LET datumFn = TYPEOF(cfg.datum) == "function" ? cfg.datum : null;
+        LET maxDepth = MAX_INT(8, TRUNC_INT(cfg.maxHistory || 128));
+        LET rootEl = cfg.rootEl || null;
+        LET curState = normalizeLensState(datumFn ? datumFn() : createLensDatum());
+        LET ctx = {
+          projector: projector,
+          onSync: onSync,
+          datumFn: datumFn,
+          maxDepth: maxDepth,
+          rootEl: rootEl,
+          curState: curState,
+          receiptStack: [],
+          redoIntentStack: []
+        };
+        LET wrap = { _ctx: ctx };
+        RETURN {
+          _ctx: ctx,
+          getState: lensStoreGetState.bind(wrap),
+          historyDepth: lensStoreHistoryDepth.bind(wrap),
+          redoDepth: lensStoreRedoDepth.bind(wrap),
+          canUndo: lensStoreCanUndo.bind(wrap),
+          canRedo: lensStoreCanRedo.bind(wrap),
+          project: lensStoreProject.bind(wrap),
+          dispatch: lensStoreDispatch.bind(wrap),
+          undo: lensStoreUndo.bind(wrap),
+          redo: lensStoreRedo.bind(wrap),
+          resetDatum: lensStoreResetDatum.bind(wrap)
+        };
+      }
+    }
+
+    ! breaker ui_lens_proofs {
+      runtime_checks {
+        LET store = createLensStore(null);
+        LET d0 = JSON_ENCODE(store.getState());
+        CALL store.dispatch({ type: "SET_TAB", tab: "widgets" });
+        CALL store.dispatch({ type: "SET_FIELD", key: "txInput", value: "open bypass valve" });
+        CALL store.dispatch({ type: "TOGGLE_FLAG", key: "chkBlind:active" });
+        CALL store.dispatch({ type: "BATCH", fields: { txInput: "bleed heat" }, view: "bench" });
+        LET d4 = JSON_ENCODE(store.getState());
+        IF (store.getState().tab != "widgets" || store.getState().view != "bench" || store.historyDepth() != 4) {
+          RETURN false;
+        }
+        WHILE_BOUNDED (store.historyDepth() > 0, 16) {
+          LET detachedUndo = store.undo;
+          CALL detachedUndo();
+        }
+        IF (JSON_ENCODE(store.getState()) != d0 || store.redoDepth() != 4) {
+          RETURN false;
+        }
+        WHILE_BOUNDED (store.redoDepth() > 0, 16) {
+          CALL store.redo();
+        }
+        IF (JSON_ENCODE(store.getState()) != d4) {
+          RETURN false;
+        }
+        WHILE_BOUNDED (store.historyDepth() > 0, 16) {
+          LET detachedUndo = store.undo;
+          CALL detachedUndo();
+        }
+        RETURN JSON_ENCODE(store.getState()) == d0;
+      }
+    }
+  }
+
+  SEAL LEN:18053 | BLK:256 | CRC16:0xC8C2 | F257:234 | F65537:17413 | ECC62:1RP8IWCSIC5C8jB0uYBnHH1W70V6uP6K79g7Cgb7Kx83q7FABvE1fj6ek1jv2TzBer5UK5C84t43q210v5qQESz9eO2dH7NGAjuGQM1Gv1Dp9ga6GZBIe7c2BUa5v12qF2nzDej3Tz0RS5hdBgF31I3nK66g25e34f7ixF6o3jh3UBC9hEplAWOAILE9E35jAak79pDKAADZ8HUF977xD
 }

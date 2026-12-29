@@ -66,11 +66,64 @@
     }
 
     function utf8EncodeV3(s) {
-      return new TextEncoder().encode(String(s === undefined || s === null ? "" : s));
+      var str = String(s === undefined || s === null ? "" : s);
+      if (typeof TextEncoder !== "undefined") { return new TextEncoder().encode(str); }
+      var bytes = [];
+      for (var i = 0; i < str.length; i++) {
+        var c = str.charCodeAt(i);
+        if (c < 128) { bytes.push(c); }
+        else if (c < 2048) { bytes.push(192 | (c >>> 6), 128 | (c & 63)); }
+        else if (c >= 55296 && c <= 56319 && i + 1 < str.length) {
+          var c2 = str.charCodeAt(i + 1);
+          if (c2 >= 56320 && c2 <= 57343) {
+            var cp = 65536 + ((c - 55296) << 10) + (c2 - 56320);
+            bytes.push(240 | (cp >>> 18), 128 | ((cp >>> 12) & 63), 128 | ((cp >>> 6) & 63), 128 | (cp & 63));
+            i++;
+          } else { bytes.push(239, 191, 189); }
+        } else if (c >= 56320 && c <= 57343) { bytes.push(239, 191, 189); }
+        else { bytes.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63)); }
+      }
+      return new Uint8Array(bytes);
     }
-
     function utf8DecodeV3(u8, strict) {
-      return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
+      if (typeof TextDecoder !== "undefined") {
+        return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
+      }
+      var out = "";
+      var len = u8 ? u8.length : 0;
+      var i = 0;
+      while (i < len) {
+        var b0 = u8[i] & 255;
+        if (b0 < 128) { out += String.fromCharCode(b0); i++; }
+        else if (b0 >= 194 && b0 <= 223) {
+          if (i + 1 >= len || (u8[i + 1] & 192) !== 128) {
+            if (strict) throw new TypeError("Invalid 2-byte UTF-8 sequence.");
+            out += "\uFFFD"; i++;
+          } else { out += String.fromCharCode(((b0 & 31) << 6) | (u8[i + 1] & 63)); i += 2; }
+        } else if (b0 >= 224 && b0 <= 239) {
+          var b1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
+          var b2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
+          if (i + 2 >= len || (b1 & 192) !== 128 || (b2 & 192) !== 128 || (b0 === 224 && b1 < 160) || (b0 === 237 && b1 >= 160)) {
+            if (strict) throw new TypeError("Invalid 3-byte UTF-8 sequence.");
+            out += "\uFFFD"; i++;
+          } else { out += String.fromCharCode(((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)); i += 3; }
+        } else if (b0 >= 240 && b0 <= 244) {
+          var q1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
+          var q2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
+          var q3 = i + 3 < len ? (u8[i + 3] & 255) : 0;
+          if (i + 3 >= len || (q1 & 192) !== 128 || (q2 & 192) !== 128 || (q3 & 192) !== 128 || (b0 === 240 && q1 < 144) || (b0 === 244 && q1 >= 144)) {
+            if (strict) throw new TypeError("Invalid 4-byte UTF-8 sequence.");
+            out += "\uFFFD"; i++;
+          } else {
+            var cp4 = (((b0 & 7) << 18) | ((q1 & 63) << 12) | ((q2 & 63) << 6) | (q3 & 63)) - 65536;
+            out += String.fromCharCode(55296 + (cp4 >>> 10), 56320 + (cp4 & 1023)); i += 4;
+          }
+        } else {
+          if (strict) throw new TypeError("Invalid UTF-8 lead byte.");
+          out += "\uFFFD"; i++;
+        }
+      }
+      return out;
     }
 
     (function registerCartridgeScope_0() {
@@ -385,14 +438,14 @@
             }
             var numA = (((WnextA + (WnextB * 2)) + WampOut) - (R * 2));
             var numB = (((WnextA + WnextB) + R) - WampOut);
-            if (!(((((((((WnextA & 1) ^ (R & 1)) === ((WampOut & 1) ^ (R & 1))) && (((WnextB & 1) ^ (R & 1)) === 0)) && (numA >= 0)) && (numB >= 0)) && ((floorShr1(numA) >= 0) && (floorShr1(numA) <= 109588316))) && ((floorShr1(numB) >= 0) && (floorShr1(numB) <= 109588316))))) {
+            if (!(((((((((WnextA & 1) ^ (R & 1)) === ((WampOut & 1) ^ (R & 1))) && (((WnextB & 1) ^ (R & 1)) === 0)) && (numA >= 0)) && (numB >= 0)) && ((cleanZero((numA) >> 1) >= 0) && (cleanZero((numA) >> 1) <= 109588316))) && ((cleanZero((numB) >> 1) >= 0) && (cleanZero((numB) >> 1) <= 109588316))))) {
               bus[inOff + 0] = FUSE;
               bus[inOff + 1] = FUSE;
               bus[inOff + 2] = FUSE;
               return false;
             }
-            var _i0 = floorShr1((((WnextA + (WnextB * 2)) + WampOut) - (R * 2)));
-            var _i1 = floorShr1((((WnextA + WnextB) + R) - WampOut));
+            var _i0 = cleanZero(((((WnextA + (WnextB * 2)) + WampOut) - (R * 2))) >> 1);
+            var _i1 = cleanZero(((((WnextA + WnextB) + R) - WampOut)) >> 1);
             var _i2 = WampOut;
             if (_i0 < 0 || _i0 > RAIL_MAX || _i1 < 0 || _i1 > RAIL_MAX || _i2 < 0 || _i2 > RAIL_MAX) {
               bus[inOff + 0] = FUSE;
@@ -405,123 +458,458 @@
             bus[inOff + 2] = _i2;
             return true;
           }
+          function latchTailFuseFwd_waveChamber(ch, fromStage) {
+            var bus = ch.bus;
+            ch.tripped = 1;
+            if (fromStage <= 1) { for (var k = 0; k < 3; k++) bus[3 + k] = 4294967295; }
+          }
+      
+          function latchHeadFuseRev_waveChamber(ch, fromStage) {
+            var bus = ch.bus;
+            ch.tripped = 1;
+            if (fromStage >= 0) { for (var k = 0; k < 3; k++) bus[0 + k] = 4294967295; }
+          }
+      
+          function stepBusFwd_waveChamber(ch, unsignedIn) {
+            var bus = ch.bus;
+            if (!Array.isArray(unsignedIn) || unsignedIn.length !== 3) {
+              throw new RangeError("dqf.rosetta_synth.waveChamber.stepBusFwd: expected 3-wire array on u27_mul_rail.");
+            }
+            for (var i = 0; i < 3; i++) {
+              var v = assertSafeNonNegZeroInt(unsignedIn[i], "dqf.rosetta_synth.waveChamber.in[" + i + "]");
+              if (v < 0 || v > 109588316) {
+                latchTailFuseFwd_waveChamber(ch, 1);
+                throw new RangeError("dqf.rosetta_synth.waveChamber: BULKHEAD_IN clamp rejected wire " + v + " outside [0..109588316].");
+              }
+              bus[i] = v;
+            }
+            ch.tripped = 0;
+            if (!orbFwd_waveChamber_0_cell_damper(bus, 0, 3)) {
+              latchTailFuseFwd_waveChamber(ch, 1);
+              throw new RangeError("dqf.rosetta_synth.waveChamber: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage cell_damper (OP_FWD).");
+            }
+            return [bus[3], bus[4], bus[5]];
+          }
+      
+          function stepBusRev_waveChamber(ch, unsignedOut) {
+            var bus = ch.bus;
+            if (!Array.isArray(unsignedOut) || unsignedOut.length !== 3) {
+              throw new RangeError("dqf.rosetta_synth.waveChamber.stepBusRev: expected 3-wire array on u27_mul_rail.");
+            }
+            for (var i = 0; i < 3; i++) {
+              var v = assertSafeNonNegZeroInt(unsignedOut[i], "dqf.rosetta_synth.waveChamber.out[" + i + "]");
+              if (v < 0 || v > 109588316) {
+                latchHeadFuseRev_waveChamber(ch, 0);
+                throw new RangeError("dqf.rosetta_synth.waveChamber: BULKHEAD_OUT clamp rejected wire " + v + " outside [0..109588316].");
+              }
+              bus[3 + i] = v;
+            }
+            ch.tripped = 0;
+            if (!orbRev_waveChamber_0_cell_damper(bus, 3, 0)) {
+              latchHeadFuseRev_waveChamber(ch, 0);
+              throw new RangeError("dqf.rosetta_synth.waveChamber: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage cell_damper (OP_REV).");
+            }
+            return [bus[0], bus[1], bus[2]];
+          }
+      
+          function stepSignedFwd_waveChamber(ch, signedIn) {
+            if (!Array.isArray(signedIn) || signedIn.length !== 3) {
+              throw new RangeError("dqf.rosetta_synth.waveChamber.stepSignedFwd: expected 3-element signed vector.");
+            }
+            var uIn = [];
+            for (var i = 0; i < 3; i++) {
+              var s = assertSafeNonNegZeroInt(signedIn[i], "dqf.rosetta_synth.waveChamber.signedIn[" + i + "]");
+              if (s < -54794158 || s > 54794158) {
+                latchTailFuseFwd_waveChamber(ch, 1);
+                throw new RangeError("dqf.rosetta_synth.waveChamber: signed input " + s + " exceeds u27_mul_rail +-R (54794158).");
+              }
+              uIn.push(s + 54794158);
+            }
+            var uOut = stepBusFwd_waveChamber(ch, uIn);
+            var sOut = [];
+            for (var j = 0; j < 3; j++) sOut.push(cleanZero(uOut[j] - 54794158));
+            return sOut;
+          }
+      
+          function stepSignedRev_waveChamber(ch, signedOut) {
+            if (!Array.isArray(signedOut) || signedOut.length !== 3) {
+              throw new RangeError("dqf.rosetta_synth.waveChamber.stepSignedRev: expected 3-element signed vector.");
+            }
+            var uOut = [];
+            for (var i = 0; i < 3; i++) {
+              var s = assertSafeNonNegZeroInt(signedOut[i], "dqf.rosetta_synth.waveChamber.signedOut[" + i + "]");
+              if (s < -54794158 || s > 54794158) {
+                latchHeadFuseRev_waveChamber(ch, 0);
+                throw new RangeError("dqf.rosetta_synth.waveChamber: signed output " + s + " exceeds u27_mul_rail +-R (54794158).");
+              }
+              uOut.push(s + 54794158);
+            }
+            var uIn = stepBusRev_waveChamber(ch, uOut);
+            var sIn = [];
+            for (var j = 0; j < 3; j++) sIn.push(cleanZero(uIn[j] - 54794158));
+            return sIn;
+          }
+      
+          function stepBlockFwd_waveChamber(ch, inBuf, outBuf, nFrames) {
+            var bus = ch.bus;
+            var nf = assertSafeNonNegZeroInt(nFrames, "dqf.rosetta_synth.waveChamber.stepBlockFwd.nFrames");
+            if (!(inBuf instanceof Int32Array) || !(outBuf instanceof Int32Array)) {
+              throw new TypeError("dqf.rosetta_synth.waveChamber.stepBlockFwd: expected Int32Array inBuf and outBuf.");
+            }
+            if (nf < 0 || inBuf.length < nf * 3 || outBuf.length < nf * 3) {
+              throw new RangeError("dqf.rosetta_synth.waveChamber.stepBlockFwd: buffer length underflow for " + nf + " frame(s).");
+            }
+            if (inBuf === outBuf && 3 !== 3 && nf > 1) {
+              throw new RangeError("dqf.rosetta_synth.waveChamber.stepBlockFwd: in-place aliasing requires matching in/out arity (3 !== 3).");
+            }
+            var totIn = nf * 3;
+            for (var vi = 0; vi < totIn; vi++) {
+              var sv = inBuf[vi];
+              if (sv < -54794158 || sv > 54794158) {
+                latchTailFuseFwd_waveChamber(ch, 1);
+                throw new RangeError("dqf.rosetta_synth.waveChamber.stepBlockFwd: signed sample " + sv + " exceeds u27_mul_rail +-R (54794158).");
+              }
+            }
+            ch.tripped = 0;
+            for (var f = 0; f < nf; f++) {
+              var bIn = f * 3;
+              for (var i = 0; i < 3; i++) bus[i] = inBuf[bIn + i] + 54794158;
+              if (!orbFwd_waveChamber_0_cell_damper(bus, 0, 3)) {
+                latchTailFuseFwd_waveChamber(ch, 1);
+                throw new RangeError("dqf.rosetta_synth.waveChamber.stepBlockFwd: [!] BREAKER fuse tripped at stage cell_damper (frame " + f + ").");
+              }
+              var bOut = f * 3;
+              for (var j = 0; j < 3; j++) outBuf[bOut + j] = cleanZero(bus[3 + j] - 54794158);
+            }
+            return nf;
+          }
+      
+          function stepBlockRev_waveChamber(ch, outBuf, inBuf, nFrames) {
+            var bus = ch.bus;
+            var nf = assertSafeNonNegZeroInt(nFrames, "dqf.rosetta_synth.waveChamber.stepBlockRev.nFrames");
+            if (!(outBuf instanceof Int32Array) || !(inBuf instanceof Int32Array)) {
+              throw new TypeError("dqf.rosetta_synth.waveChamber.stepBlockRev: expected Int32Array outBuf and inBuf.");
+            }
+            if (nf < 0 || outBuf.length < nf * 3 || inBuf.length < nf * 3) {
+              throw new RangeError("dqf.rosetta_synth.waveChamber.stepBlockRev: buffer length underflow for " + nf + " frame(s).");
+            }
+            if (outBuf === inBuf && 3 !== 3 && nf > 1) {
+              throw new RangeError("dqf.rosetta_synth.waveChamber.stepBlockRev: in-place aliasing requires matching in/out arity (3 !== 3).");
+            }
+            var totOut = nf * 3;
+            for (var vi = 0; vi < totOut; vi++) {
+              var sv = outBuf[vi];
+              if (sv < -54794158 || sv > 54794158) {
+                latchHeadFuseRev_waveChamber(ch, 0);
+                throw new RangeError("dqf.rosetta_synth.waveChamber.stepBlockRev: signed sample " + sv + " exceeds u27_mul_rail +-R (54794158).");
+              }
+            }
+            ch.tripped = 0;
+            for (var f = nf - 1; f >= 0; f--) {
+              var bOut = f * 3;
+              for (var i = 0; i < 3; i++) bus[3 + i] = outBuf[bOut + i] + 54794158;
+              if (!orbRev_waveChamber_0_cell_damper(bus, 3, 0)) {
+                latchHeadFuseRev_waveChamber(ch, 0);
+                throw new RangeError("dqf.rosetta_synth.waveChamber.stepBlockRev: [!] BREAKER fuse tripped at stage cell_damper (frame " + f + ").");
+              }
+              var bIn = f * 3;
+              for (var j = 0; j < 3; j++) inBuf[bIn + j] = cleanZero(bus[j] - 54794158);
+            }
+            return nf;
+          }
+      
+          function inspectBus_waveChamber(ch) {
+            var bus = ch.bus;
+            return {
+              chamberId: "dqf.base.rs1_wave_chamber",
+              rail: "u27_mul_rail",
+              railR: 54794158,
+              railMax: 109588316,
+              railFuse: 4294967295,
+              tripped: ch.tripped,
+              stages: [
+                  { stage: "IN", raw: [bus[0], bus[1], bus[2]], delta: [(bus[0] === 4294967295 ? "BREAKER" : cleanZero(bus[0] - 54794158)), (bus[1] === 4294967295 ? "BREAKER" : cleanZero(bus[1] - 54794158)), (bus[2] === 4294967295 ? "BREAKER" : cleanZero(bus[2] - 54794158))] },
+            { stage: "cell_damper", raw: [bus[3], bus[4], bus[5]], delta: [(bus[3] === 4294967295 ? "BREAKER" : cleanZero(bus[3] - 54794158)), (bus[4] === 4294967295 ? "BREAKER" : cleanZero(bus[4] - 54794158)), (bus[5] === 4294967295 ? "BREAKER" : cleanZero(bus[5] - 54794158))] }
+              ]
+            };
+          }
+      
           function createChamber_waveChamber() {
             var bus = new Uint32Array(6);
             for (var bi = 0; bi < 6; bi++) bus[bi] = 54794158;
-            var lastTripped = 0;
-      
-            function latchTailFuseFwd(fromStage) {
-              lastTripped = 1;
-              if (fromStage <= 1) { for (var k = 0; k < 3; k++) bus[3 + k] = 4294967295; }
-            }
-      
-            function latchHeadFuseRev(fromStage) {
-              lastTripped = 1;
-              if (fromStage >= 0) { for (var k = 0; k < 3; k++) bus[0 + k] = 4294967295; }
-            }
-      
-            function stepBusFwd(unsignedIn) {
-              if (!Array.isArray(unsignedIn) || unsignedIn.length !== 3) {
-                throw new RangeError("dqf.rosetta_synth.waveChamber.stepBusFwd: expected 3-wire array on u27_mul_rail.");
-              }
-              for (var i = 0; i < 3; i++) {
-                var v = assertSafeNonNegZeroInt(unsignedIn[i], "dqf.rosetta_synth.waveChamber.in[" + i + "]");
-                if (v < 0 || v > 109588316) {
-                  latchTailFuseFwd(1);
-                  throw new RangeError("dqf.rosetta_synth.waveChamber: BULKHEAD_IN clamp rejected wire " + v + " outside [0..109588316].");
-                }
-                bus[i] = v;
-              }
-              lastTripped = 0;
-              if (!orbFwd_waveChamber_0_cell_damper(bus, 0, 3)) {
-                latchTailFuseFwd(1);
-                throw new RangeError("dqf.rosetta_synth.waveChamber: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage cell_damper (OP_FWD).");
-              }
-              return [bus[3], bus[4], bus[5]];
-            }
-      
-            function stepBusRev(unsignedOut) {
-              if (!Array.isArray(unsignedOut) || unsignedOut.length !== 3) {
-                throw new RangeError("dqf.rosetta_synth.waveChamber.stepBusRev: expected 3-wire array on u27_mul_rail.");
-              }
-              for (var i = 0; i < 3; i++) {
-                var v = assertSafeNonNegZeroInt(unsignedOut[i], "dqf.rosetta_synth.waveChamber.out[" + i + "]");
-                if (v < 0 || v > 109588316) {
-                  latchHeadFuseRev(0);
-                  throw new RangeError("dqf.rosetta_synth.waveChamber: BULKHEAD_OUT clamp rejected wire " + v + " outside [0..109588316].");
-                }
-                bus[3 + i] = v;
-              }
-              lastTripped = 0;
-              if (!orbRev_waveChamber_0_cell_damper(bus, 3, 0)) {
-                latchHeadFuseRev(0);
-                throw new RangeError("dqf.rosetta_synth.waveChamber: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage cell_damper (OP_REV).");
-              }
-              return [bus[0], bus[1], bus[2]];
-            }
-      
-            function stepSignedFwd(signedIn) {
-              if (!Array.isArray(signedIn) || signedIn.length !== 3) {
-                throw new RangeError("dqf.rosetta_synth.waveChamber.stepSignedFwd: expected 3-element signed vector.");
-              }
-              var uIn = [];
-              for (var i = 0; i < 3; i++) {
-                var s = assertSafeNonNegZeroInt(signedIn[i], "dqf.rosetta_synth.waveChamber.signedIn[" + i + "]");
-                if (s < -54794158 || s > 54794158) {
-                  latchTailFuseFwd(1);
-                  throw new RangeError("dqf.rosetta_synth.waveChamber: signed input " + s + " exceeds u27_mul_rail +-R (54794158).");
-                }
-                uIn.push(s + 54794158);
-              }
-              var uOut = stepBusFwd(uIn);
-              var sOut = [];
-              for (var j = 0; j < 3; j++) sOut.push(cleanZero(uOut[j] - 54794158));
-              return sOut;
-            }
-      
-            function stepSignedRev(signedOut) {
-              if (!Array.isArray(signedOut) || signedOut.length !== 3) {
-                throw new RangeError("dqf.rosetta_synth.waveChamber.stepSignedRev: expected 3-element signed vector.");
-              }
-              var uOut = [];
-              for (var i = 0; i < 3; i++) {
-                var s = assertSafeNonNegZeroInt(signedOut[i], "dqf.rosetta_synth.waveChamber.signedOut[" + i + "]");
-                if (s < -54794158 || s > 54794158) {
-                  latchHeadFuseRev(0);
-                  throw new RangeError("dqf.rosetta_synth.waveChamber: signed output " + s + " exceeds u27_mul_rail +-R (54794158).");
-                }
-                uOut.push(s + 54794158);
-              }
-              var uIn = stepBusRev(uOut);
-              var sIn = [];
-              for (var j = 0; j < 3; j++) sIn.push(cleanZero(uIn[j] - 54794158));
-              return sIn;
-            }
-      
-            function inspectBus() {
-              return {
-                chamberId: "dqf.base.rs1_wave_chamber",
-                rail: "u27_mul_rail",
-                railR: 54794158,
-                railMax: 109588316,
-                railFuse: 4294967295,
-                tripped: lastTripped,
-                stages: [
-                  { stage: "IN", raw: [bus[0], bus[1], bus[2]], delta: [(bus[0] === 4294967295 ? "BREAKER" : cleanZero(bus[0] - 54794158)), (bus[1] === 4294967295 ? "BREAKER" : cleanZero(bus[1] - 54794158)), (bus[2] === 4294967295 ? "BREAKER" : cleanZero(bus[2] - 54794158))] },
-            { stage: "cell_damper", raw: [bus[3], bus[4], bus[5]], delta: [(bus[3] === 4294967295 ? "BREAKER" : cleanZero(bus[3] - 54794158)), (bus[4] === 4294967295 ? "BREAKER" : cleanZero(bus[4] - 54794158)), (bus[5] === 4294967295 ? "BREAKER" : cleanZero(bus[5] - 54794158))] }
-                ]
-              };
-            }
-      
             return {
-              stepBusFwd: stepBusFwd,
-              stepBusRev: stepBusRev,
-              stepSignedFwd: stepSignedFwd,
-              stepSignedRev: stepSignedRev,
-              inspectBus: inspectBus
+              bus: bus,
+              tripped: 0,
+              stepBusFwd: pubStepBusFwd_waveChamber,
+              stepBusRev: pubStepBusRev_waveChamber,
+              stepSignedFwd: pubStepSignedFwd_waveChamber,
+              stepSignedRev: pubStepSignedRev_waveChamber,
+              stepBlockFwd: pubStepBlockFwd_waveChamber,
+              stepBlockRev: pubStepBlockRev_waveChamber,
+              inspectBus: pubInspectBus_waveChamber
             };
           }
+          function pubStepBusFwd_waveChamber(uIn) { return stepBusFwd_waveChamber(chamber_waveChamber, uIn); }
+          function pubStepBusRev_waveChamber(uOut) { return stepBusRev_waveChamber(chamber_waveChamber, uOut); }
+          function pubStepSignedFwd_waveChamber(sIn) { return stepSignedFwd_waveChamber(chamber_waveChamber, sIn); }
+          function pubStepSignedRev_waveChamber(sOut) { return stepSignedRev_waveChamber(chamber_waveChamber, sOut); }
+          function pubStepBlockFwd_waveChamber(inB, outB, nf) { return stepBlockFwd_waveChamber(chamber_waveChamber, inB, outB, nf); }
+          function pubStepBlockRev_waveChamber(outB, inB, nf) { return stepBlockRev_waveChamber(chamber_waveChamber, outB, inB, nf); }
+          function pubInspectBus_waveChamber() { return inspectBus_waveChamber(chamber_waveChamber); }
           var chamber_waveChamber = createChamber_waveChamber();
+          // --- Enclosed `BASE` Chamber `dqf.base.rs1_galois_chamber` (alias: `galoisBus`, rail: `u24_pcm_rail`, R=8388607) ---
+          var CHAMBER_GALOISBUS_R = 8388607;
+          var CHAMBER_GALOISBUS_MAX = 16777214;
+          var CHAMBER_GALOISBUS_FUSE = 4294967295;
+          function orbFwd_galoisBus_0_bfly(bus, inOff, outOff) {
+            var R = 8388607, RAIL_MAX = 16777214, FUSE = 4294967295;
+            var Wa = bus[inOff + 0];
+            var Wb = bus[inOff + 1];
+            if (Wa === 4294967295 || Wa > 16777214 || Wb === 4294967295 || Wb > 16777214) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              return false;
+            }
+            if (!((((((Wa + Wb) - R) >= 0) && (((Wa + Wb) - R) <= 16777214)) && ((((Wa + R) - Wb) >= 0) && (((Wa + R) - Wb) <= 16777214))))) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              return false;
+            }
+            var _o0 = ((Wa + Wb) - R);
+            var _o1 = ((Wa + R) - Wb);
+            if (_o0 < 0 || _o0 > RAIL_MAX || _o1 < 0 || _o1 > RAIL_MAX) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              return false;
+            }
+            bus[outOff + 0] = _o0;
+            bus[outOff + 1] = _o1;
+            return true;
+          }
+          function orbRev_galoisBus_0_bfly(bus, outOff, inOff) {
+            var R = 8388607, RAIL_MAX = 16777214, FUSE = 4294967295;
+            var Wc = bus[outOff + 0];
+            var Wd = bus[outOff + 1];
+            if (Wc === 4294967295 || Wc > 16777214 || Wd === 4294967295 || Wd > 16777214) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            if (!(((((Wc & 1) ^ (R & 1)) === ((Wd & 1) ^ (R & 1))) && ((Wc + (R * 2)) >= Wd)))) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            var _i0 = cleanZero(((Wc + Wd)) >> 1);
+            var _i1 = cleanZero((((Wc + (R * 2)) - Wd)) >> 1);
+            if (_i0 < 0 || _i0 > RAIL_MAX || _i1 < 0 || _i1 > RAIL_MAX) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            bus[inOff + 0] = _i0;
+            bus[inOff + 1] = _i1;
+            return true;
+          }
+          function latchTailFuseFwd_galoisBus(ch, fromStage) {
+            var bus = ch.bus;
+            ch.tripped = 1;
+            if (fromStage <= 1) { for (var k = 0; k < 2; k++) bus[2 + k] = 4294967295; }
+          }
+      
+          function latchHeadFuseRev_galoisBus(ch, fromStage) {
+            var bus = ch.bus;
+            ch.tripped = 1;
+            if (fromStage >= 0) { for (var k = 0; k < 2; k++) bus[0 + k] = 4294967295; }
+          }
+      
+          function stepBusFwd_galoisBus(ch, unsignedIn) {
+            var bus = ch.bus;
+            if (!Array.isArray(unsignedIn) || unsignedIn.length !== 2) {
+              throw new RangeError("dqf.rosetta_synth.galoisBus.stepBusFwd: expected 2-wire array on u24_pcm_rail.");
+            }
+            for (var i = 0; i < 2; i++) {
+              var v = assertSafeNonNegZeroInt(unsignedIn[i], "dqf.rosetta_synth.galoisBus.in[" + i + "]");
+              if (v < 0 || v > 16777214) {
+                latchTailFuseFwd_galoisBus(ch, 1);
+                throw new RangeError("dqf.rosetta_synth.galoisBus: BULKHEAD_IN clamp rejected wire " + v + " outside [0..16777214].");
+              }
+              bus[i] = v;
+            }
+            ch.tripped = 0;
+            if (!orbFwd_galoisBus_0_bfly(bus, 0, 2)) {
+              latchTailFuseFwd_galoisBus(ch, 1);
+              throw new RangeError("dqf.rosetta_synth.galoisBus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage bfly (OP_FWD).");
+            }
+            return [bus[2], bus[3]];
+          }
+      
+          function stepBusRev_galoisBus(ch, unsignedOut) {
+            var bus = ch.bus;
+            if (!Array.isArray(unsignedOut) || unsignedOut.length !== 2) {
+              throw new RangeError("dqf.rosetta_synth.galoisBus.stepBusRev: expected 2-wire array on u24_pcm_rail.");
+            }
+            for (var i = 0; i < 2; i++) {
+              var v = assertSafeNonNegZeroInt(unsignedOut[i], "dqf.rosetta_synth.galoisBus.out[" + i + "]");
+              if (v < 0 || v > 16777214) {
+                latchHeadFuseRev_galoisBus(ch, 0);
+                throw new RangeError("dqf.rosetta_synth.galoisBus: BULKHEAD_OUT clamp rejected wire " + v + " outside [0..16777214].");
+              }
+              bus[2 + i] = v;
+            }
+            ch.tripped = 0;
+            if (!orbRev_galoisBus_0_bfly(bus, 2, 0)) {
+              latchHeadFuseRev_galoisBus(ch, 0);
+              throw new RangeError("dqf.rosetta_synth.galoisBus: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage bfly (OP_REV).");
+            }
+            return [bus[0], bus[1]];
+          }
+      
+          function stepSignedFwd_galoisBus(ch, signedIn) {
+            if (!Array.isArray(signedIn) || signedIn.length !== 2) {
+              throw new RangeError("dqf.rosetta_synth.galoisBus.stepSignedFwd: expected 2-element signed vector.");
+            }
+            var uIn = [];
+            for (var i = 0; i < 2; i++) {
+              var s = assertSafeNonNegZeroInt(signedIn[i], "dqf.rosetta_synth.galoisBus.signedIn[" + i + "]");
+              if (s < -8388607 || s > 8388607) {
+                latchTailFuseFwd_galoisBus(ch, 1);
+                throw new RangeError("dqf.rosetta_synth.galoisBus: signed input " + s + " exceeds u24_pcm_rail +-R (8388607).");
+              }
+              uIn.push(s + 8388607);
+            }
+            var uOut = stepBusFwd_galoisBus(ch, uIn);
+            var sOut = [];
+            for (var j = 0; j < 2; j++) sOut.push(cleanZero(uOut[j] - 8388607));
+            return sOut;
+          }
+      
+          function stepSignedRev_galoisBus(ch, signedOut) {
+            if (!Array.isArray(signedOut) || signedOut.length !== 2) {
+              throw new RangeError("dqf.rosetta_synth.galoisBus.stepSignedRev: expected 2-element signed vector.");
+            }
+            var uOut = [];
+            for (var i = 0; i < 2; i++) {
+              var s = assertSafeNonNegZeroInt(signedOut[i], "dqf.rosetta_synth.galoisBus.signedOut[" + i + "]");
+              if (s < -8388607 || s > 8388607) {
+                latchHeadFuseRev_galoisBus(ch, 0);
+                throw new RangeError("dqf.rosetta_synth.galoisBus: signed output " + s + " exceeds u24_pcm_rail +-R (8388607).");
+              }
+              uOut.push(s + 8388607);
+            }
+            var uIn = stepBusRev_galoisBus(ch, uOut);
+            var sIn = [];
+            for (var j = 0; j < 2; j++) sIn.push(cleanZero(uIn[j] - 8388607));
+            return sIn;
+          }
+      
+          function stepBlockFwd_galoisBus(ch, inBuf, outBuf, nFrames) {
+            var bus = ch.bus;
+            var nf = assertSafeNonNegZeroInt(nFrames, "dqf.rosetta_synth.galoisBus.stepBlockFwd.nFrames");
+            if (!(inBuf instanceof Int32Array) || !(outBuf instanceof Int32Array)) {
+              throw new TypeError("dqf.rosetta_synth.galoisBus.stepBlockFwd: expected Int32Array inBuf and outBuf.");
+            }
+            if (nf < 0 || inBuf.length < nf * 2 || outBuf.length < nf * 2) {
+              throw new RangeError("dqf.rosetta_synth.galoisBus.stepBlockFwd: buffer length underflow for " + nf + " frame(s).");
+            }
+            if (inBuf === outBuf && 2 !== 2 && nf > 1) {
+              throw new RangeError("dqf.rosetta_synth.galoisBus.stepBlockFwd: in-place aliasing requires matching in/out arity (2 !== 2).");
+            }
+            var totIn = nf * 2;
+            for (var vi = 0; vi < totIn; vi++) {
+              var sv = inBuf[vi];
+              if (sv < -8388607 || sv > 8388607) {
+                latchTailFuseFwd_galoisBus(ch, 1);
+                throw new RangeError("dqf.rosetta_synth.galoisBus.stepBlockFwd: signed sample " + sv + " exceeds u24_pcm_rail +-R (8388607).");
+              }
+            }
+            ch.tripped = 0;
+            for (var f = 0; f < nf; f++) {
+              var bIn = f * 2;
+              for (var i = 0; i < 2; i++) bus[i] = inBuf[bIn + i] + 8388607;
+              if (!orbFwd_galoisBus_0_bfly(bus, 0, 2)) {
+                latchTailFuseFwd_galoisBus(ch, 1);
+                throw new RangeError("dqf.rosetta_synth.galoisBus.stepBlockFwd: [!] BREAKER fuse tripped at stage bfly (frame " + f + ").");
+              }
+              var bOut = f * 2;
+              for (var j = 0; j < 2; j++) outBuf[bOut + j] = cleanZero(bus[2 + j] - 8388607);
+            }
+            return nf;
+          }
+      
+          function stepBlockRev_galoisBus(ch, outBuf, inBuf, nFrames) {
+            var bus = ch.bus;
+            var nf = assertSafeNonNegZeroInt(nFrames, "dqf.rosetta_synth.galoisBus.stepBlockRev.nFrames");
+            if (!(outBuf instanceof Int32Array) || !(inBuf instanceof Int32Array)) {
+              throw new TypeError("dqf.rosetta_synth.galoisBus.stepBlockRev: expected Int32Array outBuf and inBuf.");
+            }
+            if (nf < 0 || outBuf.length < nf * 2 || inBuf.length < nf * 2) {
+              throw new RangeError("dqf.rosetta_synth.galoisBus.stepBlockRev: buffer length underflow for " + nf + " frame(s).");
+            }
+            if (outBuf === inBuf && 2 !== 2 && nf > 1) {
+              throw new RangeError("dqf.rosetta_synth.galoisBus.stepBlockRev: in-place aliasing requires matching in/out arity (2 !== 2).");
+            }
+            var totOut = nf * 2;
+            for (var vi = 0; vi < totOut; vi++) {
+              var sv = outBuf[vi];
+              if (sv < -8388607 || sv > 8388607) {
+                latchHeadFuseRev_galoisBus(ch, 0);
+                throw new RangeError("dqf.rosetta_synth.galoisBus.stepBlockRev: signed sample " + sv + " exceeds u24_pcm_rail +-R (8388607).");
+              }
+            }
+            ch.tripped = 0;
+            for (var f = nf - 1; f >= 0; f--) {
+              var bOut = f * 2;
+              for (var i = 0; i < 2; i++) bus[2 + i] = outBuf[bOut + i] + 8388607;
+              if (!orbRev_galoisBus_0_bfly(bus, 2, 0)) {
+                latchHeadFuseRev_galoisBus(ch, 0);
+                throw new RangeError("dqf.rosetta_synth.galoisBus.stepBlockRev: [!] BREAKER fuse tripped at stage bfly (frame " + f + ").");
+              }
+              var bIn = f * 2;
+              for (var j = 0; j < 2; j++) inBuf[bIn + j] = cleanZero(bus[j] - 8388607);
+            }
+            return nf;
+          }
+      
+          function inspectBus_galoisBus(ch) {
+            var bus = ch.bus;
+            return {
+              chamberId: "dqf.base.rs1_galois_chamber",
+              rail: "u24_pcm_rail",
+              railR: 8388607,
+              railMax: 16777214,
+              railFuse: 4294967295,
+              tripped: ch.tripped,
+              stages: [
+                  { stage: "IN", raw: [bus[0], bus[1]], delta: [(bus[0] === 4294967295 ? "BREAKER" : cleanZero(bus[0] - 8388607)), (bus[1] === 4294967295 ? "BREAKER" : cleanZero(bus[1] - 8388607))] },
+            { stage: "bfly", raw: [bus[2], bus[3]], delta: [(bus[2] === 4294967295 ? "BREAKER" : cleanZero(bus[2] - 8388607)), (bus[3] === 4294967295 ? "BREAKER" : cleanZero(bus[3] - 8388607))] }
+              ]
+            };
+          }
+      
+          function createChamber_galoisBus() {
+            var bus = new Uint32Array(4);
+            for (var bi = 0; bi < 4; bi++) bus[bi] = 8388607;
+            return {
+              bus: bus,
+              tripped: 0,
+              stepBusFwd: pubStepBusFwd_galoisBus,
+              stepBusRev: pubStepBusRev_galoisBus,
+              stepSignedFwd: pubStepSignedFwd_galoisBus,
+              stepSignedRev: pubStepSignedRev_galoisBus,
+              stepBlockFwd: pubStepBlockFwd_galoisBus,
+              stepBlockRev: pubStepBlockRev_galoisBus,
+              inspectBus: pubInspectBus_galoisBus
+            };
+          }
+          function pubStepBusFwd_galoisBus(uIn) { return stepBusFwd_galoisBus(chamber_galoisBus, uIn); }
+          function pubStepBusRev_galoisBus(uOut) { return stepBusRev_galoisBus(chamber_galoisBus, uOut); }
+          function pubStepSignedFwd_galoisBus(sIn) { return stepSignedFwd_galoisBus(chamber_galoisBus, sIn); }
+          function pubStepSignedRev_galoisBus(sOut) { return stepSignedRev_galoisBus(chamber_galoisBus, sOut); }
+          function pubStepBlockFwd_galoisBus(inB, outB, nf) { return stepBlockFwd_galoisBus(chamber_galoisBus, inB, outB, nf); }
+          function pubStepBlockRev_galoisBus(outB, inB, nf) { return stepBlockRev_galoisBus(chamber_galoisBus, outB, inB, nf); }
+          function pubInspectBus_galoisBus() { return inspectBus_galoisBus(chamber_galoisBus); }
+          var chamber_galoisBus = createChamber_galoisBus();
           var UI_LAYOUT_L01 = {"mode": "L01_4TAP", "splitsBps4": [5858, 2426, 1005, 711], "bgHex8": "#050912FF", "fgHex8": "#E2E8F0FF"};
           var prngPort = ports["dqf.prng_weyl"];
           var corePort = ports["dqf.music_core"];
@@ -558,6 +946,7 @@
           var FULL_SCALE_24 = 8388607;
           var ONE_Q20 = 1048576;
           var L01_UNITY_TAPS_BPS4 = [5858, 2426, 1005, 711];
+          var RS1_WAVE_SCRATCH3 = new Int32Array([0, 0, 0]);
           var rawRS1Codec = DQF.createXx1Codec({
             prefix: "RS1",
             base: 102400,
@@ -612,7 +1001,7 @@
           }
           var RS1_ORBIT_STATE_SCHEMA = {"wQ20": {"kind": "int", "min": 8, "max": 2097088, "required": true}, "x0Q20": {"kind": "int", "min": 65536, "max": 1048576, "required": true}, "xQ20": {"kind": "int", "min": -2097152, "max": 2097152, "required": true}, "yQ20": {"kind": "int", "min": -2097152, "max": 2097152, "required": true}, "dcA": {"kind": "int", "min": -54794158, "max": 54794158, "required": true}, "dcB": {"kind": "int", "min": -54794158, "max": 54794158, "required": true}, "weylK": {"kind": "int", "min": 0, "max": 2377, "required": true}, "wordIdx": {"kind": "int", "min": 0, "max": 238, "required": true}, "band": {"kind": "int", "min": 0, "max": 3}};
           function phiCarryDivInto(rawProduct, scaleDiv, remArr, remSlot) {
-            /* @dqf:L109 [= MESH] */
+            /* @dqf:L110 [= MESH] */
             var total = (rawProduct + remArr[remSlot]);
             var rem = euclidModV3(total, scaleDiv);
             var q = truncDivV3((total - rem), scaleDiv);
@@ -620,15 +1009,15 @@
             return cleanZero(q);
           }
           function encodeRs12(specOrCode) {
-            /* @dqf:L119 [= MESH] */
+            /* @dqf:L120 [= MESH] */
             return encodeRS1Strict(specOrCode);
           }
           function decodeRs12(codeOrHex) {
-            /* @dqf:L125 [= MESH] */
+            /* @dqf:L126 [= MESH] */
             return decodeRS1Strict(codeOrHex);
           }
           function stepSymplecticRotorFwdInto(xyPair, wQ20) {
-            /* @dqf:L131 [+ TORQUE] */
+            /* @dqf:L132 [+ TORQUE] */
             var xNext = (xyPair[0] - floorDivPow2V3((wQ20 * xyPair[1]), ONE_Q20));
             var yNext = (xyPair[1] + floorDivPow2V3((wQ20 * xNext), ONE_Q20));
             xyPair[0] = cleanZero(xNext);
@@ -636,7 +1025,7 @@
             return xyPair;
           }
           function stepSymplecticRotorRevInto(xyPair, wQ20) {
-            /* @dqf:L141 [+ TORQUE] */
+            /* @dqf:L142 [+ TORQUE] */
             var yPrev = (xyPair[1] - floorDivPow2V3((wQ20 * xyPair[0]), ONE_Q20));
             var xPrev = (xyPair[0] + floorDivPow2V3((wQ20 * yPrev), ONE_Q20));
             xyPair[0] = cleanZero(xPrev);
@@ -644,38 +1033,48 @@
             return xyPair;
           }
           function computeS20PreloadBps(dcA, dcB) {
-            /* @dqf:L151 [? DAMPER] */
+            /* @dqf:L152 [? DAMPER] */
             var realMag = Math.abs(((ROSETTA_L04_PELL_A * dcA) + (ROSETTA_L04_TWO_PELL_B * dcB)));
             var bps = truncDivV3((realMag * ROSETTA_L12_BAND2_BPS), ROSETTA_L04_REF_REAL_8X20);
             return ((bps > 10000) ? 10000 : cleanZero(bps));
           }
           function stepRs1OrbitFwd(stateIn) {
             assertOrbitalPort("dqf.rosetta_synth", stateIn, "RS1_ORBIT_STATE", RS1_ORBIT_STATE_SCHEMA);
-            /* @dqf:L166 [+ TORQUE] */
+            /* @dqf:L169 [+ TORQUE] */
             var xy = [stateIn.xQ20, stateIn.yQ20];
             stepSymplecticRotorFwdInto(xy, stateIn.wQ20);
             var amp = clampIntV3(truncDivV3((xy[1] * 20), ONE_Q20), (-20), 20);
-            /* @dqf:L171 [? DAMPER] */
-            var dcNext = chamber_waveChamber.stepSignedFwd([stateIn.dcA, stateIn.dcB, amp]);
+            /* @dqf:L174 [? DAMPER] */
+            RS1_WAVE_SCRATCH3[0] = stateIn.dcA;
+            RS1_WAVE_SCRATCH3[1] = stateIn.dcB;
+            RS1_WAVE_SCRATCH3[2] = amp;
+            stepBlockFwd_waveChamber(chamber_waveChamber, RS1_WAVE_SCRATCH3, RS1_WAVE_SCRATCH3, 1);
+            var dcNextA = RS1_WAVE_SCRATCH3[0];
+            var dcNextB = RS1_WAVE_SCRATCH3[1];
             var nextK = ((stateIn.weylK + ROSETTA_S17_STEP_FWD) % ROSETTA_S17_MOD);
             var nextW = ((stateIn.wordIdx + 1) % ROSETTA_S17_WORD_LEN);
-            var nextBand = classifyPreloadBand4(computeS20PreloadBps(dcNext[0], dcNext[1]));
-            return { "frameTag": "RS1_ORBIT_STATE", "wQ20": stateIn.wQ20, "x0Q20": stateIn.x0Q20, "xQ20": xy[0], "yQ20": xy[1], "dcA": dcNext[0], "dcB": dcNext[1], "weylK": nextK, "wordIdx": nextW, "band": nextBand };
+            var nextBand = classifyPreloadBand4(computeS20PreloadBps(dcNextA, dcNextB));
+            return { "frameTag": "RS1_ORBIT_STATE", "wQ20": stateIn.wQ20, "x0Q20": stateIn.x0Q20, "xQ20": xy[0], "yQ20": xy[1], "dcA": dcNextA, "dcB": dcNextB, "weylK": nextK, "wordIdx": nextW, "band": nextBand };
           }
           function stepRs1OrbitRev(stateOut) {
             assertOrbitalPort("dqf.rosetta_synth", stateOut, "RS1_ORBIT_STATE", RS1_ORBIT_STATE_SCHEMA);
-            /* @dqf:L199 [? DAMPER] */
+            /* @dqf:L207 [? DAMPER] */
             var amp = clampIntV3(truncDivV3((stateOut.yQ20 * 20), ONE_Q20), (-20), 20);
-            var dcPrev = chamber_waveChamber.stepSignedRev([stateOut.dcA, stateOut.dcB, amp]);
+            RS1_WAVE_SCRATCH3[0] = stateOut.dcA;
+            RS1_WAVE_SCRATCH3[1] = stateOut.dcB;
+            RS1_WAVE_SCRATCH3[2] = amp;
+            stepBlockRev_waveChamber(chamber_waveChamber, RS1_WAVE_SCRATCH3, RS1_WAVE_SCRATCH3, 1);
+            var dcPrevA = RS1_WAVE_SCRATCH3[0];
+            var dcPrevB = RS1_WAVE_SCRATCH3[1];
             var xyPrev = [stateOut.xQ20, stateOut.yQ20];
             stepSymplecticRotorRevInto(xyPrev, stateOut.wQ20);
             var prevK = ((stateOut.weylK + ROSETTA_S17_STEP_REV) % ROSETTA_S17_MOD);
             var prevW = (((stateOut.wordIdx + ROSETTA_S17_WORD_LEN) - 1) % ROSETTA_S17_WORD_LEN);
-            var prevBand = classifyPreloadBand4(computeS20PreloadBps(dcPrev[0], dcPrev[1]));
-            return { "frameTag": "RS1_ORBIT_STATE", "wQ20": stateOut.wQ20, "x0Q20": stateOut.x0Q20, "xQ20": xyPrev[0], "yQ20": xyPrev[1], "dcA": dcPrev[0], "dcB": dcPrev[1], "weylK": prevK, "wordIdx": prevW, "band": prevBand };
+            var prevBand = classifyPreloadBand4(computeS20PreloadBps(dcPrevA, dcPrevB));
+            return { "frameTag": "RS1_ORBIT_STATE", "wQ20": stateOut.wQ20, "x0Q20": stateOut.x0Q20, "xQ20": xyPrev[0], "yQ20": xyPrev[1], "dcA": dcPrevA, "dcB": dcPrevB, "weylK": prevK, "wordIdx": prevW, "band": prevBand };
           }
           function computeRotorParamsQ20(freqTenthsIn) {
-            /* @dqf:L223 [= MESH] */
+            /* @dqf:L236 [= MESH] */
             var fT = clampIntV3((freqTenthsIn || 778), 180, 160000);
             var ratioCmd = corePort.ops.hzTenthsToTickRatio(fT, SAMPLE_RATE);
             var tuned = oscPort.ops.tuneRotor(ratioCmd);
@@ -684,7 +1083,7 @@
             return { "wQ20": wQ20, "x0Q20": x0Q20 };
           }
           function applyL12FourBandCushionInt24(xIn, driveBandIdx) {
-            /* @dqf:L234 [? DAMPER] */
+            /* @dqf:L247 [? DAMPER] */
             var dIdx = clampIntV3(driveBandIdx, 0, 3);
             if ((dIdx === 0)) {
               return clampIntV3(xIn, (-FULL_SCALE_24), FULL_SCALE_24);
@@ -714,7 +1113,7 @@
             return clampIntV3(cleanZero(Math.trunc(((signedOut * postTrim10)) / 1024)), (-FULL_SCALE_24), FULL_SCALE_24);
           }
           function renderRosettaSeedEventInt24(freqsArr, nSamplesIn, opts) {
-            /* @dqf:L266 [+ TORQUE] */
+            /* @dqf:L279 [+ TORQUE] */
             var coreOps = corePort.ops;
             var prngOps = prngPort.ops;
             var envOps = envPort.ops;
@@ -1043,7 +1442,7 @@
             return { "railA": outA, "railB": outB };
           }
           function processRosettaChain3TapInt24(railA, railB, rsSpecIn) {
-            /* @dqf:L639 [? DAMPER] */
+            /* @dqf:L652 [? DAMPER] */
             var coreOps = corePort.ops;
             var rs = decodeRS1Strict(encodeRS1Strict((rsSpecIn || {})));
             var n = (railA ? railA.length : 0);
@@ -1131,12 +1530,18 @@
               }
             }
             var jointScale14 = ((maxJointRs > FULL_SCALE_24) ? Math.max(1, truncDivV3((FULL_SCALE_24 * 16384), maxJointRs)) : 16384);
+            var stereoBlk = new Int32Array((n * 2));
             for (var pi2 = 0; pi2 < n; pi2++) {
               var aReg = ((jointScale14 < 16384) ? cleanZero(cleanZero(Math.trunc(((tap3[pi2] * jointScale14)) / 16384))) : tap3[pi2]);
               var bReg = ((jointScale14 < 16384) ? cleanZero(cleanZero(Math.trunc(((pcmL[pi2] * jointScale14)) / 16384))) : pcmL[pi2]);
               tap3[pi2] = aReg;
-              pcmL[pi2] = cleanZero((aReg + bReg));
-              pcmR[pi2] = cleanZero((aReg - bReg));
+              stereoBlk[(pi2 * 2)] = aReg;
+              stereoBlk[((pi2 * 2) + 1)] = bReg;
+            }
+            stepBlockFwd_galoisBus(chamber_galoisBus, stereoBlk, stereoBlk, n);
+            for (var pi3 = 0; pi3 < n; pi3++) {
+              pcmL[pi3] = stereoBlk[(pi3 * 2)];
+              pcmR[pi3] = stereoBlk[((pi3 * 2) + 1)];
             }
             if ((n >= 64)) {
               tap1[0] = 0;
@@ -1152,6 +1557,26 @@
             }
             return { "tap1Pcm": tap1, "tap2Pcm": tap2, "tap3Pcm": tap3, "pcmL": pcmL, "pcmR": pcmR };
           }
+          function unmixRosettaStereoBlockInt24(pcmL, pcmR) {
+            /* @dqf:L788 [+ TORQUE] */
+            var n = (pcmL ? pcmL.length : 0);
+            if (((!pcmR) || (pcmR.length !== n))) {
+              throw new RangeError("dqf.rosetta_synth.unmixRosettaStereoBlockInt24: mismatched L/R lengths.");
+            }
+            var blk = new Int32Array((n * 2));
+            for (var i = 0; i < n; i++) {
+              blk[(i * 2)] = pcmL[i];
+              blk[((i * 2) + 1)] = pcmR[i];
+            }
+            stepBlockRev_galoisBus(chamber_galoisBus, blk, blk, n);
+            var outA = new Int32Array(n);
+            var outB = new Int32Array(n);
+            for (var j = 0; j < n; j++) {
+              outA[j] = blk[(j * 2)];
+              outB[j] = blk[((j * 2) + 1)];
+            }
+            return { "railA": outA, "railB": outB };
+          }
           function verifyCompiledBrick() {
             var dChamber_waveChamber = chamber_waveChamber.stepBusFwd([54794158, 54794158, 54794158]);
             var bChamber_waveChamber = chamber_waveChamber.stepBusRev(dChamber_waveChamber);
@@ -1159,6 +1584,12 @@
             var threwFuse_waveChamber = false;
             try { chamber_waveChamber.stepBusFwd([4294967295, 54794158, 54794158]); } catch (ef) { threwFuse_waveChamber = ef instanceof RangeError; }
             if (!threwFuse_waveChamber || chamber_waveChamber.inspectBus().tripped !== 1) return false;
+            var dChamber_galoisBus = chamber_galoisBus.stepBusFwd([8388607, 8388607]);
+            var bChamber_galoisBus = chamber_galoisBus.stepBusRev(dChamber_galoisBus);
+            if (!DQF.deepEq(bChamber_galoisBus, [8388607, 8388607])) return false;
+            var threwFuse_galoisBus = false;
+            try { chamber_galoisBus.stepBusFwd([4294967295, 8388607]); } catch (ef) { threwFuse_galoisBus = ef instanceof RangeError; }
+            if (!threwFuse_galoisBus || chamber_galoisBus.inspectBus().tripped !== 1) return false;
             if (!rawRS1Codec.verifyKeyspace()) return false;
             var firewallChecks = [
               function () { encodeRS1Strict(106496); },
@@ -1216,6 +1647,10 @@
               pkPlt = Math.max(pkPlt, Math.abs(pltEv.railA[i]));
               if (!(((chStr.pcmL[i] + chStr.pcmR[i]) === (2 * chStr.tap3Pcm[i])))) return false;
             }
+            var unmixedStr = unmixRosettaStereoBlockInt24(chStr.pcmL, chStr.pcmR);
+            for (var ui = 0; ui < chStr.tap3Pcm.length; ui++) {
+              if (!((unmixedStr.railA[ui] === chStr.tap3Pcm[ui]))) return false;
+            }
             var hotA = new Int32Array(256);
             var hotB = new Int32Array(256);
             for (var hi = 1; hi < 255; hi++) {
@@ -1242,9 +1677,8 @@
             return true;
           }
           var _opsObj = {
-            stepBusFwd: chamber_waveChamber.stepBusFwd,
-            stepBusRev: chamber_waveChamber.stepBusRev,
-            inspectBus: chamber_waveChamber.inspectBus,
+            chamber_waveChamber: chamber_waveChamber,
+            chamber_galoisBus: chamber_galoisBus,
             UI_LAYOUT_L01: UI_LAYOUT_L01,
             L01_UNITY_TAPS_BPS4: L01_UNITY_TAPS_BPS4,
             RS1_BASE: 102400,
@@ -1264,7 +1698,8 @@
             computeRotorParamsQ20: computeRotorParamsQ20,
             applyL12FourBandCushionInt24: applyL12FourBandCushionInt24,
             renderRosettaSeedEventInt24: renderRosettaSeedEventInt24,
-            processRosettaChain3TapInt24: processRosettaChain3TapInt24
+            processRosettaChain3TapInt24: processRosettaChain3TapInt24,
+            unmixRosettaStereoBlockInt24: unmixRosettaStereoBlockInt24
           };
           _compiledOpsRef = _opsObj;
           var _built = {
