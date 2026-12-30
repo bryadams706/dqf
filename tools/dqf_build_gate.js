@@ -1294,7 +1294,8 @@ function runGate3And4HeadlessFuzz() {
       GX1: "GRAV.packPatchHex", PX1: "PROD.packPatchHex", CX1: "PG.packPatchHex", AX1: "ARR.packPatchHex",
       BX1: "BASE.packPatchHex", WX1: "WRITERS.packPatchHex", KX1: "KX.packPatchHex", LX1: "LX.packPatchHex",
       YX1: "YX.packPatchHex", ZX1: "ZX.packPatchHex", HX1: "HX.packPatchHex", LV1: "LV.packPatchHex",
-      VC1: "VC.packPatchHex", GW1: "GW.packPatchHex", TB1: "TAB.packPatchHex", TF1: "TF.packPatchHex", IX1: "IX.packPatchHex"
+      VC1: "VC.packPatchHex", GW1: "GW.packPatchHex", TB1: "TAB.packPatchHex", TF1: "TF.packPatchHex", IX1: "IX.packPatchHex",
+      FS1: "FS.packPatchHex", RS1: "RS.packPatchHex", TX1: "TX.packPatchHex"
     };
     const resetMarkers = {
       DX1: "applyDistPresetToDials", FX1: "applyFxPresetToDials", CY1: "applyCymbalPresetToDials",
@@ -1303,7 +1304,8 @@ function runGate3And4HeadlessFuzz() {
       KX1: "applyFullBandPresetToDials", LX1: "applyVocalHarmPresetToDials", YX1: "applyUnpluggedPresetToDials",
       ZX1: "applyChamberPresetToDials", HX1: "applyHarmonyPresetToDials", LV1: "applyLeadVocalPresetToDials",
       VC1: "applyVocalDojoPresetToDials", GW1: "applyGuitarWaveguidePresetToDials", TB1: "applyGuitarTabPresetToDials",
-      TF1: "applyToneForgePresetToDials", IX1: "applyIxPresetToDials"
+      TF1: "applyToneForgePresetToDials", IX1: "applyIxPresetToDials",
+      FS1: "resetMusicGuitarSourceSocket", RS1: "resetMusicGuitarSourceSocket", TX1: "resetMusicGuitarSourceSocket"
     };
     const hasRegistryTable = mlCtrlSrc.indexOf("PATCH_PORT_SPECS") >= 0;
     for (let pi = 0; pi < mlWiring.patchPorts.length; pi++) {

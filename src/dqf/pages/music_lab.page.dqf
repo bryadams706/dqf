@@ -12,6 +12,12 @@ PAGE app.music_lab (deck_slot: true, pg1: "PG17828577C") {
     "dqf.orbital_song",
     "dqf.guitar_arranger",
     "dqf.guitar_waveguide",
+    "dqf.fourier_synth",
+    "dqf.rosetta_synth",
+    "dqf.synchro_gear_frame",
+    "dqf.synchro_transmission",
+    "dqf.l12_amp_cabinet",
+    "dqf.galois_dac",
     "dqf.distortion_cartridge",
     "dqf.tone_forge",
     "dqf.vocal_coach",
@@ -27,10 +33,14 @@ PAGE app.music_lab (deck_slot: true, pg1: "PG17828577C") {
   CH_180_DATA "../dqf-research/apps/music_lab/data.js"
 
   CH_270_VIEW "../dqf-research/apps/music_lab/view.html" {
-    sockets: [],
+    sockets: [
+      { id: "slotMusicGtrSource", socketKind: "pcm_source_int24", defaultBrick: "dqf.fourier_synth" }
+    ],
     forbid_prefilled_inputs: ["inpSx1PatchHex"],
     select_domains: [
       { id: "selDistDrive", values: [0, 1, 2, 3, 4, 5, 6, 7] },
+      { id: "selMusicGtrSourceMode", values: [0, 1, 2, 3] },
+      { id: "selRoomPlateMode", values: [0, 1, 2] },
       { id: "selTfBodyWood", values: [0, 1, 2, 3, 4, 5, 6, 7] },
       { id: "selTfMidBite", values: [0, 1, 2, 3, 4, 5, 6, 7] },
       { id: "selIxRhythm", values: [0, 1, 2, 3] },
@@ -41,5 +51,5 @@ PAGE app.music_lab (deck_slot: true, pg1: "PG17828577C") {
       { id: "selIxLearn", values: [0, 1, 2, 3] }
     ]
   }
-  SEAL LEN:1437 | BLK:256 | CRC16:0xF852 | F257:78 | F65537:850 | ECC62:6Qo9SWFBC6JxA0a7ZN
+  SEAL LEN:1819 | BLK:256 | CRC16:0xFAC6 | F257:115 | F65537:46524 | ECC62:6Qo2uw0Mx45cD3eD202eG8iN
 }
