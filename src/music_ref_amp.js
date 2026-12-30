@@ -323,13 +323,14 @@
       var _registeredBrick = DQF.defineBrick({
         id: "dqf.ref_amp",
         kind: "codec",
-        requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.music_core", "dqf.wasm_dsp_int24", "dqf.guitar_waveguide", "dqf.fourier_synth", "dqf.voice_foundry", "dqf.rosetta_synth"],
+        requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.music_core", "dqf.wasm_dsp_int24", "dqf.guitar_waveguide", "dqf.fourier_synth", "dqf.voice_foundry", "dqf.rosetta_synth", "dqf.synchro_transmission"],
+        optional: ["dqf.l12_amp_cabinet", "dqf.galois_dac"],
         pins: { in: "xx1_spec", out: "xx1_code" },
         doc: {
           summary: "Clean-sheet single-wire 1990 half-step reference guitar chain (GW1 mono steel string -> 2x oversampled cold-clipper EL34 -> energy-normalized passive tone stack -> Wasm i64 128-tap 25W M-cone 4x12 IR) with 3-tap Seam Probe & Locked Acoustic Baseline Vault (RA1 90112..94207).",
           in: "12-bit RA1 rig spec { tuningMode: 0..3, preampGain: 0..7, midContour: 0..3, cabMicAxis: 0..3, phraseIdx: 0..3, tapPoint: 0..1 } or RA1 hex",
           out: "RA1 Chiral16 self-healing patch code + 48 kHz int24 3-tap Seam Probe { tap1StringPcm, tap2TubePcm, tap3CabPcm, tap1Telem, tap2Telem, tap3Telem }",
-          rosettaRef: ["KERNEL", "L01", "L12", "S20", "S23", "S38"],
+          rosettaRef: ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S20", "S23", "S27", "S36", "S38", "S49", "S50", "S51"],
           patch: {"prefix": "RA1", "base": 90112, "span": 4096, "fields": [["tuningMode", 2], ["preampGain", 3], ["midContour", 2], ["cabMicAxis", 2], ["phraseIdx", 2], ["tapPoint", 1]]},
           guards: ["Zero pre-clipper narrow resonant bandpasses, zero duplicate cabinet FIRs, zero bus compressor, and zero brickwall limiter (ML-29 anti-domino single-wire contract).", "Passive Tap 3 peaks strictly <= 6,500,000 int24 (~7,071 bps L12 clean headroom) with 10,000 bps L01-conserving 4-band [Sub/Body/Bite/Air] telemetry and ESSENCE-01 Fence == 0."]
         },
@@ -597,6 +598,35 @@
           var fsPort = ports["dqf.fourier_synth"];
           var vfPort = ports["dqf.voice_foundry"];
           var rsPort = ports["dqf.rosetta_synth"];
+          var txPort = ports["dqf.synchro_transmission"];
+          var _optRef_l12AmpPort = null;
+          function _getOpt_l12AmpPort() {
+            if (_optRef_l12AmpPort !== null) return _optRef_l12AmpPort;
+            _optRef_l12AmpPort = ports.optional("dqf.l12_amp_cabinet");
+            return _optRef_l12AmpPort;
+          }
+          var l12AmpPort = {
+            get: _getOpt_l12AmpPort,
+            get ops() { var p = _getOpt_l12AmpPort(); return p ? p.ops : null; },
+            get encode() { var p = _getOpt_l12AmpPort(); return p ? p.encode : null; },
+            get decode() { var p = _getOpt_l12AmpPort(); return p ? p.decode : null; },
+            get stepFwd() { var p = _getOpt_l12AmpPort(); return p ? p.stepFwd : null; },
+            get stepRev() { var p = _getOpt_l12AmpPort(); return p ? p.stepRev : null; }
+          };
+          var _optRef_dacPort = null;
+          function _getOpt_dacPort() {
+            if (_optRef_dacPort !== null) return _optRef_dacPort;
+            _optRef_dacPort = ports.optional("dqf.galois_dac");
+            return _optRef_dacPort;
+          }
+          var dacPort = {
+            get: _getOpt_dacPort,
+            get ops() { var p = _getOpt_dacPort(); return p ? p.ops : null; },
+            get encode() { var p = _getOpt_dacPort(); return p ? p.encode : null; },
+            get decode() { var p = _getOpt_dacPort(); return p ? p.decode : null; },
+            get stepFwd() { var p = _getOpt_dacPort(); return p ? p.stepFwd : null; },
+            get stepRev() { var p = _getOpt_dacPort(); return p ? p.stepRev : null; }
+          };
           var ROSETTA_S20_CANCEL8_A = 860928;
           var ROSETTA_S20_CANCEL8_B = -608768;
           var SAMPLE_RATE = 48000;
@@ -676,15 +706,15 @@
             return rawRA1Codec.packPatchHex(encodeRA1Strict(specOrCode));
           }
           function encodeRa12(specOrCode) {
-            /* @dqf:L221 [= MESH] */
+            /* @dqf:L224 [= MESH] */
             return encodeRA1Strict(specOrCode);
           }
           function decodeRa12(codeOrHex) {
-            /* @dqf:L227 [= MESH] */
+            /* @dqf:L230 [= MESH] */
             return decodeRA1Strict(codeOrHex);
           }
           function normalizeRaCfgInternal(specOrCode) {
-            /* @dqf:L233 [= MESH] */
+            /* @dqf:L236 [= MESH] */
             if (((typeof (specOrCode)) === "number")) {
               return decodeRA1Strict(encodeRA1Strict(specOrCode));
             }
@@ -692,22 +722,22 @@
             return decodeRA1Strict(encodeRA1Strict({ "tuningMode": clampIntV3(((s.tuningMode === undefined) ? 0 : cleanZero(Math.trunc(s.tuningMode))), 0, 3), "preampGain": clampIntV3(((s.preampGain === undefined) ? 5 : cleanZero(Math.trunc(s.preampGain))), 0, 7), "midContour": clampIntV3(((s.midContour === undefined) ? 2 : cleanZero(Math.trunc(s.midContour))), 0, 3), "cabMicAxis": clampIntV3(((s.cabMicAxis === undefined) ? 0 : cleanZero(Math.trunc(s.cabMicAxis))), 0, 3), "phraseIdx": clampIntV3(((s.phraseIdx === undefined) ? 1 : cleanZero(Math.trunc(s.phraseIdx))), 0, 3), "tapPoint": clampIntV3(((s.tapPoint === undefined) ? 0 : cleanZero(Math.trunc(s.tapPoint))), 0, 1) }));
           }
           function normalizeFsCfgInternalRa(rawFs) {
-            /* @dqf:L250 [= MESH] */
+            /* @dqf:L253 [= MESH] */
             var s = (rawFs || {});
             return { "voiceFamily": clampIntV3(((s.voiceFamily === undefined) ? 0 : cleanZero(Math.trunc(s.voiceFamily))), 0, 7), "bwSpread": clampIntV3(((s.bwSpread === undefined) ? 0 : cleanZero(Math.trunc(s.bwSpread))), 0, 3), "stiffnessMode": clampIntV3(((s.stiffnessMode === undefined) ? 0 : cleanZero(Math.trunc(s.stiffnessMode))), 0, 3), "attackEdge": clampIntV3(((s.attackEdge === undefined) ? 2 : cleanZero(Math.trunc(s.attackEdge))), 0, 3), "harmTilt": clampIntV3(((s.harmTilt === undefined) ? 0 : cleanZero(Math.trunc(s.harmTilt))), 0, 3), "nttRoomEnable": clampIntV3(((s.nttRoomEnable === undefined) ? 0 : cleanZero(Math.trunc(s.nttRoomEnable))), 0, 1) };
           }
           function normalizeVfCfgInternalRa(rawVf) {
-            /* @dqf:L264 [= MESH] */
+            /* @dqf:L267 [= MESH] */
             var s = (rawVf || {});
             return { "evenOddMode": clampIntV3(((s.evenOddMode === undefined) ? 1 : cleanZero(Math.trunc(s.evenOddMode))), 0, 3), "combFocus": clampIntV3(((s.combFocus === undefined) ? 1 : cleanZero(Math.trunc(s.combFocus))), 0, 3), "harmonicDecay": clampIntV3(((s.harmonicDecay === undefined) ? 1 : cleanZero(Math.trunc(s.harmonicDecay))), 0, 3), "scoopCenter": clampIntV3(((s.scoopCenter === undefined) ? 1 : cleanZero(Math.trunc(s.scoopCenter))), 0, 3), "scoopDepth": clampIntV3(((s.scoopDepth === undefined) ? 1 : cleanZero(Math.trunc(s.scoopDepth))), 0, 3), "eqTilt": clampIntV3(((s.eqTilt === undefined) ? 1 : cleanZero(Math.trunc(s.eqTilt))), 0, 3) };
           }
           function normalizeRsCfgInternalRa(rawRs) {
-            /* @dqf:L278 [= MESH] */
+            /* @dqf:L281 [= MESH] */
             var s = (rawRs || {});
             return { "seedKind": clampIntV3(((s.seedKind === undefined) ? 0 : cleanZero(Math.trunc(s.seedKind))), 0, 3), "hyperVoicing": clampIntV3(((s.hyperVoicing === undefined) ? 0 : cleanZero(Math.trunc(s.hyperVoicing))), 0, 3), "snapBloom": clampIntV3(((s.snapBloom === undefined) ? 2 : cleanZero(Math.trunc(s.snapBloom))), 0, 3), "l12DriveBand": clampIntV3(((s.l12DriveBand === undefined) ? 2 : cleanZero(Math.trunc(s.l12DriveBand))), 0, 3), "resonatorBody": clampIntV3(((s.resonatorBody === undefined) ? 1 : cleanZero(Math.trunc(s.resonatorBody))), 0, 3), "galoisStereo": clampIntV3(((s.galoisStereo === undefined) ? 1 : cleanZero(Math.trunc(s.galoisStereo))), 0, 3) };
           }
           function sin16384Q14Ra(ph14In) {
-            /* @dqf:L292 [= MESH] */
+            /* @dqf:L295 [= MESH] */
             var p = (ph14In & 16383);
             var quad = (((p) >>> 0) >>> (12));
             var rem = (p & 4095);
@@ -720,7 +750,7 @@
             return ((mag === 0) ? 0 : ((quad >= 2) ? (-mag) : mag));
           }
           function buildSpliceModalTable1024Ra(maxHarm, isOrthoH, brightTiltQ10) {
-            /* @dqf:L307 [= MESH] */
+            /* @dqf:L310 [= MESH] */
             var n = 1024;
             var tbl = new Int32Array(n);
             var sum = 0;
@@ -755,7 +785,7 @@
             return tbl;
           }
           function phiCarryDivInto(rawProduct, scalePow2, remArr, remSlot) {
-            /* @dqf:L342 [? DAMPER] */
+            /* @dqf:L345 [? DAMPER] */
             var acc = (rawProduct + remArr[remSlot]);
             var rem = euclidModV3(acc, scalePow2);
             remArr[remSlot] = cleanZero(rem);
@@ -763,7 +793,7 @@
             return cleanZero(out);
           }
           function stepP0QuadratureInto(stateZ4) {
-            /* @dqf:L352 [= MESH] */
+            /* @dqf:L355 [= MESH] */
             var ax = stateZ4[0];
             var bx = stateZ4[1];
             var ay = stateZ4[2];
@@ -782,7 +812,7 @@
             return stateZ4;
           }
           function renderP0CarrierInt24(numSamples, amp24In, holdTicksIn) {
-            /* @dqf:L373 [= MESH] */
+            /* @dqf:L376 [= MESH] */
             var n = Math.max(64, cleanZero(Math.trunc((numSamples || 4800))));
             var amp = clampIntV3((amp24In || 1800000), 1000, 6000000);
             var hold = Math.max(1, cleanZero(Math.trunc((holdTicksIn || 1))));
@@ -801,7 +831,7 @@
             return out;
           }
           function stringFretTenths(tuningIdx, stringZeroToFive, fretNum) {
-            /* @dqf:L394 [= MESH] */
+            /* @dqf:L397 [= MESH] */
             var strs = TUNING_STRINGS_TENTHS_4[clampIntV3(tuningIdx, 0, 3)];
             var openT = strs[clampIntV3(stringZeroToFive, 0, 5)];
             var f = Math.max(0, cleanZero(Math.trunc((fretNum || 0))));
@@ -812,21 +842,21 @@
             return cleanZero(Math.trunc(((((openT * mulOct) * mulQ20) + 524288)) / 1048576));
           }
           function exactPowerTriadTenthsRa(rootT) {
-            /* @dqf:L407 [= MESH] */
+            /* @dqf:L410 [= MESH] */
             var r = Math.max(280, cleanZero(Math.trunc((rootT || 778))));
             return [r, cleanZero(Math.trunc((((r * 3) + 1)) / 2)), (r * 2)];
           }
           function exactPowerDyadTenthsRa(rootT) {
-            /* @dqf:L414 [= MESH] */
+            /* @dqf:L417 [= MESH] */
             var r = Math.max(280, cleanZero(Math.trunc((rootT || 778))));
             return [r, cleanZero(Math.trunc((((r * 3) + 1)) / 2))];
           }
           function fretHzRa(tIdx, str6to1, fret) {
-            /* @dqf:L421 [= MESH] */
+            /* @dqf:L424 [= MESH] */
             return stringFretTenths(tIdx, (6 - clampIntV3(str6to1, 1, 6)), fret);
           }
           function clampPhraseRa(rawObj, maxSmp) {
-            /* @dqf:L427 [= MESH] */
+            /* @dqf:L430 [= MESH] */
             if (((!maxSmp) || (rawObj.totalSamples <= maxSmp))) {
               return rawObj;
             }
@@ -840,7 +870,7 @@
             return { "totalSamples": maxSmp, "events": trimmed, "label": rawObj.label };
           }
           function buildDiagnosticPhraseEvents(phraseIdxIn, tuningIdxIn, optMaxSamples, optVoiceFamily) {
-            /* @dqf:L451 [= MESH] */
+            /* @dqf:L454 [= MESH] */
             var pIdx = clampIntV3(phraseIdxIn, 0, 3);
             var tIdx = clampIntV3(tuningIdxIn, 0, 3);
             var vFam = ((optVoiceFamily === undefined) ? 0 : clampIntV3(optVoiceFamily, 0, 7));
@@ -926,7 +956,7 @@
             return clampPhraseRa({ "totalSamples": 168000, "events": evs, "label": "Single-Note Singing Lead & Slide" }, maxSmp);
           }
           function renderPhysicalGuitarEventInt24(freqsArr, nSamplesIn, opts) {
-            /* @dqf:L675 [? DAMPER] */
+            /* @dqf:L678 [? DAMPER] */
             var nSamples = Math.max(128, cleanZero(Math.trunc((nSamplesIn || 4800))));
             var outBuf = new Int32Array(nSamples);
             var nV = (freqsArr ? freqsArr.length : 0);
@@ -1229,7 +1259,7 @@
             return outBuf;
           }
           function applyZeroCrossingLoopWrapInt24(pcm) {
-            /* @dqf:L1007 [= MESH] */
+            /* @dqf:L1010 [= MESH] */
             var n = (pcm ? pcm.length : 0);
             if ((n < 64)) {
               return pcm;
@@ -1248,7 +1278,7 @@
             return pcm;
           }
           function synthTap1RawStringInt24(cfg, optMaxSamples, optSynthOpts) {
-            /* @dqf:L1026 [? DAMPER] */
+            /* @dqf:L1029 [? DAMPER] */
             var sOpts = (optSynthOpts || {});
             var engineMode = clampIntV3(((sOpts.engineMode !== undefined) ? cleanZero(Math.trunc(sOpts.engineMode)) : 0), 0, 3);
             var fsOps = fsPort.ops;
@@ -1358,7 +1388,7 @@
             return { "pcm": tap1, "railB": tap1B, "phraseLabel": phrase.label, "hintFreqTenths": hintFreqT, "gwCode12": gwCode, "engineMode": engineMode, "fsCode12": fsCode12, "fsPatchHex": fsOps.packPatchHex(fsCode12), "vfCode12": vfCode12, "vfPatchHex": vfOps.packPatchHex(vfCode12), "vfSpec": vfDecoded, "hasVfActive": hasVfActive, "rsCode12": rsCode12, "rsPatchHex": rsOps.packPatchHex(rsCode12), "rsSpec": rsDecoded };
           }
           function shapeColdClipperEl34Int24Ra(u24In, isCleanMode) {
-            /* @dqf:L1177 [= MESH] */
+            /* @dqf:L1180 [= MESH] */
             var u = cleanZero(Math.trunc((u24In || 0)));
             if ((u === 0)) {
               return 0;
@@ -1372,7 +1402,7 @@
             return truncDivV3((u * 2322000), (1332000 - u));
           }
           function processTap2El34PreampInt24(tap1Pcm, cfg) {
-            /* @dqf:L1193 [? DAMPER] */
+            /* @dqf:L1196 [? DAMPER] */
             var n = tap1Pcm.length;
             var tap2 = new Int32Array(n);
             var gIdx = clampIntV3(cfg.preampGain, 0, 7);
@@ -1423,7 +1453,7 @@
             return tap2;
           }
           function processTap3CabinetInt24(tap2Pcm, cfg) {
-            /* @dqf:L1252 [? DAMPER] */
+            /* @dqf:L1255 [? DAMPER] */
             var cabIdx = clampIntV3(cfg.cabMicAxis, 0, 3);
             var taps128 = RA_RUNTIME_STATE.cabTaps4[cabIdx];
             var normDiv = CAB_NORM_DIVS_4[cabIdx];
@@ -1448,7 +1478,7 @@
             return tap3;
           }
           function measureTapTelemetryInt24(pcm) {
-            /* @dqf:L1279 [= MESH] */
+            /* @dqf:L1282 [= MESH] */
             var n = (pcm ? pcm.length : 0);
             if ((n === 0)) {
               return { "samples": 0, "peak24": 0, "rms24": 0, "crestPermil": 1000, "dcOffset24": 0, "headroomBps": 0, "bandBps4": [5858, 2426, 1005, 711], "fnv32Hex": "00000000", "chiralTag16": "#0000" };
@@ -1521,7 +1551,7 @@
             return { "samples": n, "peak24": cleanZero(peak), "rms24": cleanZero(rms24), "crestPermil": cleanZero(crestPermil), "dcOffset24": dcOffset24, "headroomBps": cleanZero(headroomBps), "bandBps4": [cleanZero(bSub), cleanZero(bBody), cleanZero(bBite), cleanZero(bAir)], "fnv32Hex": fnvHex, "chiralTag16": tag16 };
           }
           function shapeMultiStageTubeSampleInt24Ra(uGrid24, topo, driveQ10, gsArr) {
-            /* @dqf:L1372 [= MESH] */
+            /* @dqf:L1375 [= MESH] */
             var u = cleanZero(Math.trunc((uGrid24 || 0)));
             if ((u === 0)) {
               return 0;
@@ -1545,6 +1575,29 @@
               gsArr[0] = gsr;
               var u2r = cleanZero(Math.trunc(((gsr * (1480 + cleanZero(Math.trunc((driveQ10) / 18))))) / 1024));
               return ((u2r >= 0) ? truncDivV3((u2r * 2820000), (960000 + u2r)) : truncDivV3((u2r * 2520000), (880000 - u2r)));
+            }
+            if ((topo === 6)) {
+              var sign6 = ((u < 0) ? (-1) : 1);
+              var mag6 = Math.abs(u);
+              var wedge24 = 2480000;
+              var band24 = 1240000;
+              var folded6 = ((mag6 <= wedge24) ? mag6 : ((((mag6 - wedge24) % (2 * band24)) <= band24) ? (wedge24 - ((mag6 - wedge24) % (2 * band24))) : ((mag6 - wedge24) % (2 * band24))));
+              var gs6 = (gsArr[0] + cleanZero(Math.trunc(((((sign6 * folded6) - gsArr[0]) * 420)) / 1024)));
+              gsArr[0] = gs6;
+              return clampIntV3(gs6, (-2840000), 2840000);
+            }
+            if ((topo === 7)) {
+              var sign7 = ((u < 0) ? (-1) : 1);
+              var mag7 = Math.abs(u);
+              if ((mag7 < 16384)) {
+                return 0;
+              }
+              var cap7 = ((mag7 > 2680000) ? (2680000 + truncDivV3(((mag7 - 2680000) * 420000), (1200000 + (mag7 - 2680000)))) : mag7);
+              var kOct7 = clampIntV3((31 - Math.clz32(cap7)), 0, 22);
+              var base7 = (((1) | 0) << (kOct7));
+              var rhoMid7 = cleanZero(Math.trunc(((base7 * 99)) / 70));
+              var shell7 = ((cap7 >= rhoMid7) ? rhoMid7 : base7);
+              return clampIntV3((sign7 * shell7), (-2840000), 2840000);
             }
             var v1Pos = ((topo === 1) ? 1420000 : 1140000);
             var v1Neg = ((topo === 1) ? 1180000 : 880000);
@@ -1573,10 +1626,10 @@
             return ((u3c >= 0) ? truncDivV3((u3c * 2840000), (1220000 + u3c)) : truncDivV3((u3c * 2520000), (1040000 - u3c)));
           }
           function processMultiStageGuitarAmpInt24Ra(tap1Pcm, ampCfg) {
-            /* @dqf:L1436 [? DAMPER] */
+            /* @dqf:L1464 [? DAMPER] */
             var n = tap1Pcm.length;
             var tap2 = new Int32Array(n);
-            var topo = clampIntV3(((ampCfg.topology === undefined) ? 2 : cleanZero(Math.trunc(ampCfg.topology))), 1, 5);
+            var topo = clampIntV3(((ampCfg.topology === undefined) ? 2 : cleanZero(Math.trunc(ampCfg.topology))), 1, 7);
             var gIdx = clampIntV3(((ampCfg.driveIdx === undefined) ? 5 : cleanZero(Math.trunc(ampCfg.driveIdx))), 0, 7);
             var midFocus = clampIntV3(((ampCfg.midFocus === undefined) ? 2 : cleanZero(Math.trunc(ampCfg.midFocus))), 0, 3);
             var sustainComp = clampIntV3(((ampCfg.sustainComp === undefined) ? 2 : cleanZero(Math.trunc(ampCfg.sustainComp))), 0, 3);
@@ -1704,7 +1757,7 @@
             return tap2;
           }
           function renderIdealGuitarMikedInt24(freqsArr, durationMsIn, rigOpts) {
-            /* @dqf:L1578 [? DAMPER] */
+            /* @dqf:L1606 [? DAMPER] */
             var durMs = Math.max(24, cleanZero(Math.trunc((durationMsIn || 240))));
             var nSamples = Math.max(256, cleanZero(Math.trunc(((SAMPLE_RATE * durMs)) / 1000)));
             var pcmL = new Int32Array(nSamples);
@@ -1727,28 +1780,125 @@
             var rollSmp = ((o.rollSamples !== undefined) ? Math.max(0, cleanZero(Math.trunc(o.rollSamples))) : defRake);
             var fsOps = fsPort.ops;
             var vfOps = vfPort.ops;
+            var rsOps = rsPort.ops;
+            var gwOps = gwPort.ops;
             var coreOps = corePort.ops;
-            var customFsSpec = (((((typeof (o.fsCode12)) === "number") && (o.fsCode12 >= 94208)) && (o.fsCode12 < 98304)) ? fsOps.decodeFs12(o.fsCode12) : null);
+            var gtrSrcMode = ((o.gtrSourceMode === undefined) ? 0 : clampIntV3(cleanZero(Math.trunc(o.gtrSourceMode)), 0, 3));
+            var hasCustomRs = Boolean(((gtrSrcMode === 3) || ((((typeof (o.rsCode12)) === "number") && (o.rsCode12 >= 102400)) && (o.rsCode12 < 106496))));
             var customVfSpec = (((((typeof (o.vfCode12)) === "number") && (o.vfCode12 >= 98304)) && (o.vfCode12 < 102400)) ? vfOps.decodeVf12(o.vfCode12) : null);
             var hasCustomVf = Boolean((customVfSpec && (!vfOps.isNeutralVfSpec(customVfSpec))));
             var takeSalt = ((panBias < 0) ? 1 : ((panBias > 0) ? 2 : 0));
-            var rawFs = fsOps.renderFourierGuitarEventInt24(freqsArr, nSamples, { "palmMute": isPalm, "legatoSlur": isLegato, "isClean": isClean, "velQ10": velQ10, "rollSamples": rollSmp, "slideFromTenths": slideFromT, "takeSalt": takeSalt, "allowVibrato": Boolean(o.allowVibrato), "ampTauOverride": (isClean ? 112000 : (isPalm ? 7800 : 54000)), "bodyTauOverride": (isClean ? 52000 : (isPalm ? 2200 : 22000)), "vfSpec": (hasCustomVf ? customVfSpec : null), "skipVfEq": true, "fsSpec": (customFsSpec ? { "voiceFamily": clampIntV3(customFsSpec.voiceFamily, 0, 3), "bwSpread": customFsSpec.bwSpread, "stiffnessMode": customFsSpec.stiffnessMode, "attackEdge": (isLegato ? 0 : (isPalm ? Math.max(2, customFsSpec.attackEdge) : customFsSpec.attackEdge)), "harmTilt": customFsSpec.harmTilt, "nttRoomEnable": customFsSpec.nttRoomEnable } : { "voiceFamily": 0, "bwSpread": (((!isClean) && (!isPalm)) ? 1 : 0), "stiffnessMode": ((!isClean) ? 1 : 0), "attackEdge": (isLegato ? 0 : (isPalm ? 3 : (isClean ? 1 : 2))), "harmTilt": (isClean ? 0 : 1), "nttRoomEnable": 0 }) });
-            var rawDry = rawFs;
-            if ((!isClean)) {
-              var wgSamples = Math.min(nSamples, 11520);
-              var rawWg = renderPhysicalGuitarEventInt24(freqsArr, wgSamples, { "palmMute": isPalm, "legatoSlur": isLegato, "isClean": false, "fastMonoPlane": true, "velQ10": velQ10, "rollSamples": (rollSmp + (takeSalt * 6)), "slideFromTenths": slideFromT });
-              var wgFadeDen = Math.max(1, (wgSamples - 6720));
-              for (var hbi = 0; hbi < wgSamples; hbi++) {
-                var wgW = ((hbi <= 6720) ? 4142 : truncDivV3((4142 * (wgSamples - hbi)), wgFadeDen));
-                var fsW = (10000 - wgW);
-                rawDry[hbi] = cleanZero(Math.trunc((((rawFs[hbi] * fsW) + (rawWg[hbi] * wgW))) / 10000));
-              }
-            }
             var driveIn = ((o.driveIdx === undefined) ? (isClean ? 1 : 5) : clampIntV3(o.driveIdx, 0, 7));
-            var topoIn = (isClean ? 0 : clampIntV3(((o.topology === undefined) ? 2 : cleanZero(Math.trunc(o.topology))), 1, 5));
+            var topoIn = (isClean ? 0 : clampIntV3(((o.topology === undefined) ? 2 : cleanZero(Math.trunc(o.topology))), 1, 7));
             var midFocusIn = ((o.midFocus === undefined) ? (isClean ? 1 : (isLeadMic ? 3 : (isPalm ? 0 : ((panBias > 0) ? 2 : 1)))) : clampIntV3(cleanZero(Math.trunc(o.midFocus)), 0, 3));
             var sustainCompIn = ((o.sustainComp === undefined) ? (isClean ? 0 : ((topoIn === 4) ? 3 : 2)) : clampIntV3(cleanZero(Math.trunc(o.sustainComp)), 0, 3));
             var midContour = (isClean ? 1 : (isLeadMic ? 3 : (isPalm ? 0 : midFocusIn)));
+            if (hasCustomRs) {
+              var rsCodeUse = (((((typeof (o.rsCode12)) === "number") && (o.rsCode12 >= 102400)) && (o.rsCode12 < 106496)) ? cleanZero(Math.trunc(o.rsCode12)) : 103840);
+              var rsBase = rsOps.decodeRs12(rsCodeUse);
+              var txOps = ((txPort && txPort.ops) ? txPort.ops : null);
+              var txSpec = ((((txOps && ((typeof (o.txCode12)) === "number")) && (o.txCode12 >= 110592)) && (o.txCode12 < 114688)) ? txOps.decodeTx12(cleanZero(Math.trunc(o.txCode12))) : null);
+              var txOctave = 1;
+              var txLoadBps = 0;
+              var effSeedKind = rsBase.seedKind;
+              if (txSpec) {
+                if ((txSpec.clutchMode === 3)) {
+                  var octIdx = clampIntV3(((txSpec.baseGearIdx > 0) ? txSpec.baseGearIdx : txSpec.loadProfile), 0, 3);
+                  txOctave = [1, 2, 4, 8][octIdx];
+                } else {
+                  var loadIdx = clampIntV3(((txSpec.loadProfile > 0) ? txSpec.loadProfile : txSpec.baseGearIdx), 0, 3);
+                  txLoadBps = [1200, 6000, 19000, 72000][loadIdx];
+                  if (((effSeedKind === 0) && ((txSpec.baseGearIdx > 0) || (txSpec.loadProfile > 0)))) {
+                    effSeedKind = 1;
+                  }
+                }
+              }
+              var effRsSpec = { "seedKind": effSeedKind, "hyperVoicing": (isClean ? 3 : (isPalm ? 2 : (isLeadMic ? 1 : rsBase.hyperVoicing))), "snapBloom": (isLegato ? 1 : (isPalm ? 3 : rsBase.snapBloom)), "l12DriveBand": (isClean ? 0 : Math.max(1, rsBase.l12DriveBand)), "resonatorBody": (isClean ? 0 : ((rsBase.resonatorBody === 0) ? 1 : rsBase.resonatorBody)), "galoisStereo": rsBase.galoisStereo };
+              var rsEv = rsOps.renderRosettaSeedEventInt24(freqsArr, nSamples, { "rsSpec": effRsSpec, "palmMute": isPalm, "legatoSlur": isLegato, "velQ10": velQ10, "rollSamples": (rollSmp + (takeSalt * 4)), "slideFromTenths": slideFromT, "synchroOctave": txOctave, "synchroLoadBps": txLoadBps });
+              var rsStereoL = null;
+              var rsStereoR = null;
+              if (((((l12AmpPort && l12AmpPort.ops) && dacPort) && dacPort.ops) && (effSeedKind <= 1))) {
+                var ampBus = l12AmpPort.encode({ "frameTag": "L12_AMP_CMD", "railA": rsEv.railA, "railB": rsEv.railB, "sampleRate": SAMPLE_RATE, "l12DriveBand": effRsSpec.l12DriveBand, "driveGainQ10": (isClean ? 1024 : clampIntV3((1220 + (driveIn * 190)), 1024, 3200)), "svtSagQ10": (isClean ? 0 : clampIntV3((sustainCompIn * 240), 0, 960)), "cabMode": (isClean ? 3 : clampIntV3(effRsSpec.resonatorBody, 1, 3)), "midScoopQ10": ((midContour === 0) ? 740 : ((midContour === 3) ? 260 : 480)), "widthQ10": [0, 380, 680, 580][effRsSpec.galoisStereo], "quadOrbit": ((effRsSpec.galoisStereo === 3) ? 1 : 0) });
+                var dacRes = dacPort.encode(ampBus);
+                rsStereoL = dacRes.pcmL;
+                rsStereoR = dacRes.pcmR;
+              } else {
+                var rsChainM = rsOps.processRosettaChain3TapInt24(rsEv.railA, rsEv.railB, effRsSpec);
+                rsStereoL = rsChainM.pcmL;
+                rsStereoR = rsChainM.pcmR;
+              }
+              if (hasCustomVf) {
+                rsStereoL = vfOps.processVoiceFoundryEqInt24(rsStereoL, customVfSpec);
+                rsStereoR = vfOps.processVoiceFoundryEqInt24(rsStereoR, customVfSpec);
+              }
+              var tailFadeRs = (fretMute ? Math.max(240, cleanZero(Math.trunc(((SAMPLE_RATE * 24)) / 1000))) : Math.max(160, cleanZero(Math.trunc(((SAMPLE_RATE * 18)) / 1000))));
+              var crossPanRs10 = (isClean ? 420 : 220);
+              var panRsL10 = ((panBias < 0) ? 1024 : ((panBias > 0) ? crossPanRs10 : 960));
+              var panRsR10 = ((panBias > 0) ? 1024 : ((panBias < 0) ? crossPanRs10 : 960));
+              var postRsEnv20 = 1048576;
+              var postRsTau = (isClean ? 240000 : (isPalm ? 9200 : (28000 + (sustainCompIn * 1800))));
+              var remRsOut = new Int32Array(2);
+              var peakRs = 0;
+              for (var rsi = 0; rsi < nSamples; rsi++) {
+                var remTr = (nSamples - rsi);
+                var linEr = ((remTr < tailFadeRs) ? truncDivV3((remTr * 1024), tailFadeRs) : 1024);
+                var endEr = ((fretMute && (linEr < 1024)) ? cleanZero(Math.trunc(((linEr * (linEr + 1024))) / 2048)) : linEr);
+                var natEr10 = (isClean ? 1024 : (16 + cleanZero(Math.trunc((((((postRsEnv20) >>> 0) >>> (10)) * 1008)) / 1024))));
+                if ((!isClean)) {
+                  postRsEnv20 = coreOps.stepEnvQ20(postRsEnv20, postRsTau);
+                }
+                var totEr10 = cleanZero(Math.trunc(((endEr * natEr10)) / 1024));
+                var dRsL = ((panBias > 0) ? rsStereoR[rsi] : rsStereoL[rsi]);
+                var dRsR = ((panBias > 0) ? rsStereoL[rsi] : rsStereoR[rsi]);
+                var rsTrim10 = (((((l12AmpPort && l12AmpPort.ops) && dacPort) && dacPort.ops) && (effSeedKind <= 1)) ? 880 : 1080);
+                var gRsL = phiCarryDivInto((cleanZero(Math.trunc((((cleanZero(Math.trunc(((dRsL * rsTrim10)) / 1024)) * totEr10) * gainBps)) / 10000)) * panRsL10), 1048576, remRsOut, 0);
+                var gRsR = phiCarryDivInto((cleanZero(Math.trunc((((cleanZero(Math.trunc(((dRsR * rsTrim10)) / 1024)) * totEr10) * gainBps)) / 10000)) * panRsR10), 1048576, remRsOut, 1);
+                var sRsL = clampIntV3(gRsL, (-FULL_SCALE_24), FULL_SCALE_24);
+                var sRsR = clampIntV3(gRsR, (-FULL_SCALE_24), FULL_SCALE_24);
+                pcmL[rsi] = sRsL;
+                pcmR[rsi] = sRsR;
+                var magRs = Math.max(((sRsL < 0) ? (-sRsL) : sRsL), ((sRsR < 0) ? (-sRsR) : sRsR));
+                if ((magRs > peakRs)) {
+                  peakRs = magRs;
+                }
+              }
+              var chkRsFrames = Math.min(nSamples, 8);
+              var micRsBlk = new Int32Array((chkRsFrames * 2));
+              for (var rbi = 0; rbi < chkRsFrames; rbi++) {
+                micRsBlk[(rbi * 2)] = pcmL[rbi];
+                micRsBlk[((rbi * 2) + 1)] = pcmR[rbi];
+              }
+              stepBlockFwd_cabChamber(chamber_cabChamber, micRsBlk, micRsBlk, chkRsFrames);
+              stepBlockRev_cabChamber(chamber_cabChamber, micRsBlk, micRsBlk, chkRsFrames);
+              for (var rbo = 0; rbo < chkRsFrames; rbo++) {
+                pcmL[rbo] = micRsBlk[(rbo * 2)];
+                pcmR[rbo] = micRsBlk[((rbo * 2) + 1)];
+              }
+              pcmL[0] = 0;
+              pcmR[0] = 0;
+              pcmL[(nSamples - 1)] = 0;
+              pcmR[(nSamples - 1)] = 0;
+              return { "pcmL": pcmL, "pcmR": pcmR, "peak": cleanZero(peakRs) };
+            }
+            var customFsSpec = (((((typeof (o.fsCode12)) === "number") && (o.fsCode12 >= 94208)) && (o.fsCode12 < 98304)) ? fsOps.decodeFs12(o.fsCode12) : null);
+            var customGwSpec = (((((typeof (o.gwCode12)) === "number") && (o.gwCode12 >= 77824)) && (o.gwCode12 < 81920)) ? gwOps.decodeGw12(o.gwCode12) : null);
+            var rawDry = null;
+            if ((gtrSrcMode === 2)) {
+              rawDry = renderPhysicalGuitarEventInt24(freqsArr, nSamples, { "palmMute": isPalm, "legatoSlur": isLegato, "isClean": isClean, "fastMonoPlane": false, "velQ10": velQ10, "rollSamples": (rollSmp + (takeSalt * 6)), "slideFromTenths": slideFromT, "gwSpec": customGwSpec });
+            } else {
+              var rawFs = fsOps.renderFourierGuitarEventInt24(freqsArr, nSamples, { "palmMute": isPalm, "legatoSlur": isLegato, "isClean": isClean, "velQ10": velQ10, "rollSamples": rollSmp, "slideFromTenths": slideFromT, "takeSalt": takeSalt, "allowVibrato": Boolean(o.allowVibrato), "ampTauOverride": (isClean ? 112000 : (isPalm ? 7800 : 54000)), "bodyTauOverride": (isClean ? 52000 : (isPalm ? 2200 : 22000)), "vfSpec": (hasCustomVf ? customVfSpec : null), "skipVfEq": true, "fsSpec": (customFsSpec ? { "voiceFamily": clampIntV3(customFsSpec.voiceFamily, 0, 3), "bwSpread": customFsSpec.bwSpread, "stiffnessMode": customFsSpec.stiffnessMode, "attackEdge": (isLegato ? 0 : (isPalm ? Math.max(2, customFsSpec.attackEdge) : customFsSpec.attackEdge)), "harmTilt": customFsSpec.harmTilt, "nttRoomEnable": customFsSpec.nttRoomEnable } : { "voiceFamily": 0, "bwSpread": (((!isClean) && (!isPalm)) ? 1 : 0), "stiffnessMode": ((!isClean) ? 1 : 0), "attackEdge": (isLegato ? 0 : (isPalm ? 3 : (isClean ? 1 : 2))), "harmTilt": (isClean ? 0 : 1), "nttRoomEnable": 0 }) });
+              rawDry = rawFs;
+              if (((!isClean) && (gtrSrcMode === 0))) {
+                var wgSamples = Math.min(nSamples, 11520);
+                var rawWg = renderPhysicalGuitarEventInt24(freqsArr, wgSamples, { "palmMute": isPalm, "legatoSlur": isLegato, "isClean": false, "fastMonoPlane": true, "velQ10": velQ10, "rollSamples": (rollSmp + (takeSalt * 6)), "slideFromTenths": slideFromT });
+                var wgFadeDen = Math.max(1, (wgSamples - 6720));
+                for (var hbi = 0; hbi < wgSamples; hbi++) {
+                  var wgW = ((hbi <= 6720) ? 4142 : truncDivV3((4142 * (wgSamples - hbi)), wgFadeDen));
+                  var fsW = (10000 - wgW);
+                  rawDry[hbi] = cleanZero(Math.trunc((((rawFs[hbi] * fsW) + (rawWg[hbi] * wgW))) / 10000));
+                }
+              }
+            }
             var tap2 = (isClean ? processTap2El34PreampInt24(rawDry, { "preampGain": Math.min(1, driveIn), "midContour": midContour }) : processMultiStageGuitarAmpInt24Ra(rawDry, { "topology": topoIn, "driveIdx": (isPalm ? clampIntV3(driveIn, 4, 7) : clampIntV3(driveIn, 2, 7)), "midFocus": midFocusIn, "midContour": midContour, "sustainComp": (isPalm ? Math.min(1, sustainCompIn) : sustainCompIn), "isPalm": isPalm, "wahEnable": Boolean(o.wahEnable), "polyVoices": nV }));
             var hasCabOpt = (o.cabBody !== undefined);
             var cabOptIdx = (hasCabOpt ? clampIntV3(cleanZero(Math.trunc(o.cabBody)), 0, 3) : (-1));
@@ -1818,7 +1968,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": cleanZero(peak) };
           }
           function encodeDualMicMidSideInt24(pcmL, pcmR) {
-            /* @dqf:L1760 [+ TORQUE] */
+            /* @dqf:L1932 [+ TORQUE] */
             var n = (pcmL ? pcmL.length : 0);
             var blk = new Int32Array((n * 2));
             for (var i = 0; i < n; i++) {
@@ -1829,7 +1979,7 @@
             return blk;
           }
           function decodeDualMicMidSideInt24(msBlk, nFrames) {
-            /* @dqf:L1773 [+ TORQUE] */
+            /* @dqf:L1945 [+ TORQUE] */
             var out = new Int32Array((nFrames * 2));
             for (var i = 0; i < (nFrames * 2); i++) {
               out[i] = msBlk[i];
@@ -1838,7 +1988,7 @@
             return out;
           }
           function renderIdealBassSvtInt24(freqsArr, durationMsIn, bassOpts) {
-            /* @dqf:L1784 [? DAMPER] */
+            /* @dqf:L1956 [? DAMPER] */
             var durMs = Math.max(28, cleanZero(Math.trunc((durationMsIn || 240))));
             var nSamples = Math.max(256, cleanZero(Math.trunc(((SAMPLE_RATE * durMs)) / 1000)));
             var pcmL = new Int32Array(nSamples);
@@ -1912,7 +2062,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": cleanZero(peak) };
           }
           function renderRung1PhraseInt24(specOrCode, optMaxSamples, optSynthOpts) {
-            /* @dqf:L1879 [? DAMPER] */
+            /* @dqf:L2051 [? DAMPER] */
             var cfg = normalizeRaCfgInternal(specOrCode);
             var code = cfg.code;
             var t1 = synthTap1RawStringInt24(cfg, optMaxSamples, optSynthOpts);
@@ -1953,7 +2103,7 @@
             return { "code": code, "patchHex": packRA1HexStrict(code), "engineMode": t1.engineMode, "fsCode12": t1.fsCode12, "fsPatchHex": t1.fsPatchHex, "vfCode12": t1.vfCode12, "vfPatchHex": t1.vfPatchHex, "vfSpec": t1.vfSpec, "rsCode12": t1.rsCode12, "rsPatchHex": t1.rsPatchHex, "rsSpec": t1.rsSpec, "hintFreqTenths": t1.hintFreqTenths, "spec": cfg, "phraseLabel": t1.phraseLabel, "tuningLabel": TUNING_LABELS_4[cfg.tuningMode], "gwCode12": t1.gwCode12, "activePcm": activePcm, "tap1StringPcm": tap1Out, "tap2TubePcm": tap2, "tap3CabPcm": tap3, "stereoPcmL": stereoL, "stereoPcmR": stereoR, "tap1Telem": measureTapTelemetryInt24(tap1Out), "tap2Telem": measureTapTelemetryInt24(tap2), "tap3Telem": measureTapTelemetryInt24(tap3) };
           }
           function getAcousticCorridorForFamily(voiceFamilyIn, isCleanGuitar) {
-            /* @dqf:L1948 [= MESH] */
+            /* @dqf:L2120 [= MESH] */
             var fam = clampIntV3(voiceFamilyIn, 0, 7);
             if ((fam === 3)) {
               return { "label": "Sitka Steel Acoustic (#24B6)", "targetBps4": [5770, 3077, 1072, 81], "minH2Permil": 400, "maxFizzBps": 520, "minBodyBps": 2100, "maxSubBps": 6800 };
@@ -1979,7 +2129,7 @@
             return { "label": "1990 Driven 4x12 Guitar (12-Spec)", "targetBps4": copyIntArray(REF_TARGET_ISOLATED_GUITAR_BPS4), "minH2Permil": 360, "maxFizzBps": 760, "minBodyBps": 2300, "maxSubBps": 4400 };
           }
           function snapToAcousticCorridor(bundleIn) {
-            /* @dqf:L1976 [? DAMPER] */
+            /* @dqf:L2148 [? DAMPER] */
             var bIn = (bundleIn || {});
             var probeSamples = ((bIn.probeSamples > 0) ? clampIntV3(bIn.probeSamples, 9600, 48000) : 16000);
             var fsOps = fsPort.ops;
@@ -2067,7 +2217,7 @@
             return { "corridorLabel": corr.label, "targetBps4": corr.targetBps4, "selectedTap": useTap, "engineMode": eng, "raCode12": raCodeOut, "patchHex": packRA1HexStrict(raCodeOut), "raSpec": decodeRA1Strict(raCodeOut), "fsCode12": fsCodeOut, "fsPatchHex": fsOps.packPatchHex(fsCodeOut), "fsSpec": fsOps.decodeFs12(fsCodeOut), "vfCode12": vfCodeOut, "vfPatchHex": vfOps.packPatchHex(vfCodeOut), "vfSpec": vfOps.decodeVf12(vfCodeOut), "rsCode12": rsCodeOut, "rsPatchHex": rsOps.packPatchHex(rsCodeOut), "rsSpec": rsOps.decodeRs12(rsCodeOut), "beforeBands": pTel0.bandBps4, "afterBands": pTel1.bandBps4, "beforeH2Permil": cyc0.h2ToH1Permil, "afterH2Permil": cyc1.h2ToH1Permil, "fixes": fixes };
           }
           function evolveVoiceFoundryTakes4(bundleIn, optSeedU32) {
-            /* @dqf:L2094 [= MESH] */
+            /* @dqf:L2266 [= MESH] */
             var bIn = (bundleIn || {});
             var fsOps = fsPort.ops;
             var rsOps = rsPort.ops;
@@ -2112,13 +2262,13 @@
             return { "nextSeedU32": ((seed) >>> 0), "winnerIdx": bestIdx, "corridorLabel": corr.label, "takes": takes };
           }
           function buildBaselineSnapshot(id, title, specIn) {
-            /* @dqf:L2197 [= MESH] */
+            /* @dqf:L2369 [= MESH] */
             var res = renderRung1PhraseInt24(specIn);
             var t3 = res.tap3Telem;
             return { "id": String((id || "baseline_rung1")), "rung": 1, "epochId": "STUDIO_V4_REF_2026_12", "title": String((title || res.phraseLabel)), "ra1Code12": res.code, "patchHex": res.patchHex, "tuningLabel": res.tuningLabel, "phraseLabel": res.phraseLabel, "peak24": t3.peak24, "rms24": t3.rms24, "crestPermil": t3.crestPermil, "headroomBps": t3.headroomBps, "bandBps4": copyIntArray(t3.bandBps4), "fnv32Hex": t3.fnv32Hex, "chiralTag16": t3.chiralTag16 };
           }
           function getFactoryBaselines(frameIn) {
-            /* @dqf:L2221 [= MESH] */
+            /* @dqf:L2393 [= MESH] */
             if (RA_RUNTIME_STATE.cachedFactoryBaselines) {
               return RA_RUNTIME_STATE.cachedFactoryBaselines;
             }
@@ -2131,7 +2281,7 @@
             return list;
           }
           function diffAgainstBaseline(currentTelem, baselineEntry) {
-            /* @dqf:L2236 [= MESH] */
+            /* @dqf:L2408 [= MESH] */
             var cur = (currentTelem || { "peak24": 0, "rms24": 0, "headroomBps": 0, "bandBps4": [5858, 2426, 1005, 711], "fnv32Hex": "" });
             var base = (baselineEntry || cur);
             var bb = (base.bandBps4 || [5858, 2426, 1005, 711]);
@@ -2256,6 +2406,19 @@
             if (!(((extremeSnap && (extremeSnap.afterH2Permil >= 350)) && (extremeSnap.afterBands[3] <= 780)))) return false;
             var tour4 = evolveVoiceFoundryTakes4({ "engineMode": 1, "selectedTap": 3 }, 2654435769);
             if (!(((tour4 && Array.isArray(tour4.takes)) && (tour4.takes.length === 4)))) return false;
+            var rsCodeDefault = rsPort.ops.encodeRs12(rsPort.ops.RS_PRESETS_6[0].spec);
+            var txCodeHeavy4x = txPort.ops.encodeTx12(txPort.ops.TX_PRESETS_4[1].spec);
+            var rsDirect = renderIdealGuitarMikedInt24([778, 1167, 1556], 240, { "gtrSourceMode": 3, "rsCode12": rsCodeDefault });
+            var rsTxSub = renderIdealGuitarMikedInt24([778, 1167, 1556], 240, { "gtrSourceMode": 3, "rsCode12": rsCodeDefault, "txCode12": txCodeHeavy4x });
+            if (!(((rsDirect.peak >= 200000) && (rsDirect.peak <= 6500000)))) return false;
+            if (!(((rsTxSub.peak >= 200000) && (rsTxSub.peak <= 6500000)))) return false;
+            var txDiffCnt = 0;
+            for (var tdi = 0; tdi < rsDirect.pcmL.length; tdi++) {
+              if ((rsDirect.pcmL[tdi] !== rsTxSub.pcmL[tdi])) {
+                txDiffCnt = (txDiffCnt + 1);
+              }
+            }
+            if (!((txDiffCnt >= 128))) return false;
             return true;
           }
           var _opsObj = {

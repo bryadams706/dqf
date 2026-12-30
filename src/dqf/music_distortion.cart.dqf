@@ -1,6 +1,6 @@
 -- ============================================================================
 -- src/dqf/music_distortion.cart.dqf — 13-Bit 2x-Oversampled L01-Decimated Lead Distortion & 4x12 Cab (DX1)
--- Keyway: DX1 [4096..8191] (3,072 valid topology 0..5 states, 32/32 1-bit Chiral16 heal)
+-- Keyway: DX1 [4096..8191] (4,096 valid topology 0..7 states, 32/32 1-bit Chiral16 heal)
 -- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
 -- ============================================================================
 
@@ -12,11 +12,11 @@ CARTRIDGE dqf.distortion_cartridge (
   inPin: "xx1_spec",
   outPin: "xx1_code",
   legacyAlias: "distortionCartridge",
-  rosetta: ["KERNEL", "L01", "S23"]
+  rosetta: ["KERNEL", "L01", "S23", "S38", "S49"]
 ) {
   doc {
-    summary: "Bijective 13-bit zero-float 2x-oversampled L01-decimated distortion cartridge (Silver Tube, Chebyshev T2+T3, Pell Octave Fuzz, Siamese Wall & Modern Lead) with 32-bit DX1 Chiral16 1-bit self-healing patch code.",
-    in: "{ topology: 0..5, driveIdx: 0..7, midFocus: 0..3, cabBody: 0..3, sustainComp: 0..3 }",
+    summary: "Bijective 13-bit zero-float 2x-oversampled L01-decimated distortion cartridge (Silver Tube, Chebyshev T2+T3, Pell Octave Fuzz, Siamese Wall, Modern Lead, [S38] Zone-II' Mirror Wavefolder & [S49] v_rho 3 dB Shell Crush) with 32-bit DX1 Chiral16 1-bit self-healing patch code.",
+    in: "{ topology: 0..7, driveIdx: 0..7, midFocus: 0..3, cabBody: 0..3, sustainComp: 0..3 }",
     out: "13-bit integer cartridge code (4096..8191) & 48 kHz Q10 stereo nonlinear waveshaper",
     patch: {
       prefix: "DX1",
@@ -31,7 +31,7 @@ CARTRIDGE dqf.distortion_cartridge (
       ]
     },
     guards: [
-      "Bijective 3,072-state domain (topology 0..5 x drive 0..7 x mid 0..3 x cab 0..3 x sustain 0..3).",
+      "Bijective 4,096-state domain (topology 0..7 x drive 0..7 x mid 0..3 x cab 0..3 x sustain 0..3) preserving 0..5 bit-for-bit.",
       "Zero-closure Worker-safe factory; output bounded strictly within [-1800, 1800] Q10."
     ]
   }
@@ -41,7 +41,7 @@ CARTRIDGE dqf.distortion_cartridge (
     title: "DX1 2x-Oversampled Tube & 4x12 Cab",
     patchPrefix: "DX1",
     controls: [
-      { key: "topology", label: "Amp Topology", kind: "select", bits: 3, min: 0, max: 5, def: 2, options: [[0, "0: Clean Direct"], [1, "1: Silver Class-A"], [2, "2: 39k Cold-Clipper Stack"], [3, "3: Octave Bite"], [4, "4: Siamese Big Wall"], [5, "5: Modern Tight Lead"]] },
+      { key: "topology", label: "Amp Topology", kind: "select", bits: 3, min: 0, max: 7, def: 2, options: [[0, "0: Clean Direct"], [1, "1: Silver Class-A"], [2, "2: 39k Cold-Clipper Stack"], [3, "3: Octave Bite"], [4, "4: Siamese Big Wall"], [5, "5: Modern Tight Lead"], [6, "6: S38 Mirror Wavefold"], [7, "7: S49 v_rho Shell Crush"]] },
       { key: "driveIdx", label: "Preamp Gain", kind: "range", bits: 3, min: 0, max: 7, def: 5 },
       { key: "midFocus", label: "Mid Voicing", kind: "select", bits: 2, min: 0, max: 3, def: 2, options: [[0, "0: Scooped V"], [1, "1: Warm Low-Mid"], [2, "2: Focused Rock Mid"], [3, "3: Solo Bark"]] },
       { key: "cabBody", label: "4x12 Cabinet IR", kind: "select", bits: 2, min: 0, max: 3, def: 3, options: [[0, "0: Direct Combo"], [1, "1: Tight Modern 4x12"], [2, "2: Greenback R-121"], [3, "3: V30 SM57 + Ribbon"]] },
@@ -65,12 +65,14 @@ CARTRIDGE dqf.distortion_cartridge (
   ^ incline DIST_WG_DAMP_4 : intList (export: true) = [9948, 9962, 9972, 9980];
 
   ^ incline DISTORTION_PRESETS_6 : table (export: true) = [
-    { id: "chebyshev_sing", title: "JCM800 39k Cold-Clipper Singing Lead", topology: 2, driveIdx: 5, midFocus: 1, cabBody: 2, sustainComp: 2 },
-    { id: "silver_tube",    title: "(-1,1) Class-A Tube + EL34 B+ Sag",    topology: 1, driveIdx: 3, midFocus: 1, cabBody: 2, sustainComp: 1 },
-    { id: "pell_oct_fuzz",  title: "Pell Asymmetric Tube Octave Push",     topology: 3, driveIdx: 5, midFocus: 1, cabBody: 2, sustainComp: 1 },
-    { id: "siamese_lead",   title: "Siamese Op-Amp Big-Muff Wall",         topology: 4, driveIdx: 7, midFocus: 1, cabBody: 1, sustainComp: 3 },
-    { id: "tight_modern",   title: "Seattle DS-1 / Rat Grunge Snarl",      topology: 5, driveIdx: 6, midFocus: 3, cabBody: 1, sustainComp: 2 },
-    { id: "bypass_native",  title: "Bypass (Genre / Synth Native)",        topology: 0, driveIdx: 2, midFocus: 0, cabBody: 1, sustainComp: 0 }
+    { id: "chebyshev_sing",      title: "JCM800 39k Cold-Clipper Singing Lead",    topology: 2, driveIdx: 5, midFocus: 1, cabBody: 2, sustainComp: 2 },
+    { id: "silver_tube",         title: "(-1,1) Class-A Tube + EL34 B+ Sag",       topology: 1, driveIdx: 3, midFocus: 1, cabBody: 2, sustainComp: 1 },
+    { id: "pell_oct_fuzz",       title: "Pell Asymmetric Tube Octave Push",        topology: 3, driveIdx: 5, midFocus: 1, cabBody: 2, sustainComp: 1 },
+    { id: "siamese_lead",        title: "Siamese Op-Amp Big-Muff Wall",            topology: 4, driveIdx: 7, midFocus: 1, cabBody: 1, sustainComp: 3 },
+    { id: "tight_modern",        title: "Seattle DS-1 / Rat Grunge Snarl",         topology: 5, driveIdx: 6, midFocus: 3, cabBody: 1, sustainComp: 2 },
+    { id: "bypass_native",       title: "Bypass (Genre / Synth Native)",           topology: 0, driveIdx: 2, midFocus: 0, cabBody: 1, sustainComp: 0 },
+    { id: "s38_mirror_wavefold", title: "[S38] Zone-II' Mirror-Wedge Wavefolder",  topology: 6, driveIdx: 5, midFocus: 2, cabBody: 2, sustainComp: 2 },
+    { id: "s49_syracuse_crush",  title: "[S49] v_rho Radix-sqrt(2) 3 dB Crush",    topology: 7, driveIdx: 5, midFocus: 3, cabBody: 1, sustainComp: 1 }
   ];
 
   ^ incline CAB_FIR128_TIGHT_MODERN_Q14 : i16Table (export: true) = [
@@ -158,6 +160,44 @@ CARTRIDGE dqf.distortion_cartridge (
     }
   }
 
+  > gradient shapeS38MirrorFoldQ10 (params: ["xIn", "driveQ10"], role: "diverge_view") {
+    = MESH {
+      LET x = TRUNC_INT(xIn || 0);
+      IF (x == 0) { RETURN 0; }
+      LET drv = MAX_INT(1536, TRUNC_INT(driveQ10 || 4300));
+      LET u = TRUNC_DIV(x * drv, 1024);
+      LET sign = u < 0 ? -1 : 1;
+      LET mag = ABS_INT(u);
+      LET wedgeW = 1160;
+      IF (mag <= wedgeW) {
+        RETURN CLEAN_ZERO(sign * mag);
+      }
+      LET bandW = 580;
+      LET r = (mag - wedgeW) % (2 * bandW);
+      LET zoneMag = r <= bandW ? (wedgeW - r) : r;
+      RETURN CLEAN_ZERO(CLAMP_INT(sign * zoneMag, -1460, 1460));
+    }
+  }
+
+  > gradient shapeS49RhoShellCrushQ10 (params: ["xIn", "driveQ10"], role: "diverge_view") {
+    = MESH {
+      LET x = TRUNC_INT(xIn || 0);
+      IF (x == 0) { RETURN 0; }
+      LET drv = MAX_INT(1200, TRUNC_INT(driveQ10 || 4300));
+      LET u = TRUNC_DIV(x * drv, 1024);
+      LET sign = u < 0 ? -1 : 1;
+      LET mag = ABS_INT(u);
+      LET gateFloor = CLAMP_INT(8 + TRUNC_DIV(drv, 512), 8, 36);
+      IF (mag < gateFloor) { RETURN 0; }
+      LET softMag = mag > 1380 ? (1380 + TRUNC_DIV((mag - 1380) * 320, 640 + (mag - 1380))) : mag;
+      LET kOct = CLAMP_INT(31 - CLZ32(softMag), 0, 11);
+      LET basePow2 = SHL_I32(1, kOct);
+      LET rhoMid = TRUNC_DIV(basePow2 * 99, 70);
+      LET shellMag = softMag >= rhoMid ? rhoMid : basePow2;
+      RETURN CLEAN_ZERO(CLAMP_INT(sign * shellMag, -1460, 1460));
+    }
+  }
+
   > gradient stepBigMuffToneStackQ10 (params: ["acIn", "stObj", "isRight", "midFocusIn"], role: "diverge_view") {
     = MESH {
       LET mf = CLAMP_INT(midFocusIn == undefined ? 1 : TRUNC_INT(midFocusIn), 0, 3);
@@ -228,7 +268,7 @@ CARTRIDGE dqf.distortion_cartridge (
     = MESH {
       IF (TYPEOF(spec) == "number") {
         LET cNum = ASSERT_SAFE_INT(spec, "DX1.encode");
-        IF (cNum < 4096 || cNum >= 8192 || (cNum & 7) > 5) {
+        IF (cNum < 4096 || cNum >= 8192) {
           RAISE_RANGE("dqf.distortion_cartridge.encode: invalid 13-bit descriptor " + cNum);
         }
         RETURN CLEAN_ZERO(cNum);
@@ -247,12 +287,12 @@ CARTRIDGE dqf.distortion_cartridge (
       }
       IF (ks.length == 1 && HAS_KEY(spec, "code")) {
         LET cOnly = ASSERT_SAFE_INT(spec.code, "DX1.encode.code");
-        IF (cOnly < 4096 || cOnly >= 8192 || (cOnly & 7) > 5) {
+        IF (cOnly < 4096 || cOnly >= 8192) {
           RAISE_RANGE("dqf.distortion_cartridge.encode: invalid 13-bit descriptor " + cOnly);
         }
         RETURN CLEAN_ZERO(cOnly);
       }
-      LET topo = checkDxFieldInt(spec, "topology", 2, 5);
+      LET topo = checkDxFieldInt(spec, "topology", 2, 7);
       LET drive = checkDxFieldInt(spec, "driveIdx", 5, 7);
       LET mid = checkDxFieldInt(spec, "midFocus", 2, 3);
       LET cab = checkDxFieldInt(spec, "cabBody", 3, 3);
@@ -264,7 +304,7 @@ CARTRIDGE dqf.distortion_cartridge (
   > gradient decodeDist13 (params: ["codeIn"], role: "diverge_view") {
     = MESH {
       LET w = ASSERT_SAFE_INT(codeIn, "DX1.decode");
-      IF (w < 4096 || w >= 8192 || (w & 7) > 5) {
+      IF (w < 4096 || w >= 8192) {
         RAISE_RANGE("dqf.distortion_cartridge: invalid 13-bit descriptor " + w);
       }
       RETURN {
@@ -334,7 +374,7 @@ CARTRIDGE dqf.distortion_cartridge (
   > gradient validDxBytes4 (params: ["b"], role: "diverge_view", export: false) {
     = MESH {
       LET wChk = SHL_I32(b[0], 8) | b[1];
-      IF (wChk < 4096 || wChk >= 8192 || (wChk & 7) > 5) {
+      IF (wChk < 4096 || wChk >= 8192) {
         RETURN false;
       }
       RETURN crc16Dx1(b[0], b[1]) == (SHL_I32(b[2], 8) | b[3]);
@@ -435,6 +475,8 @@ CARTRIDGE dqf.distortion_cartridge (
       IF (x == 0 || topo == 0) { RETURN x; }
       IF (topo == 4) { RETURN shapeOpAmpMuff3StageQ10(x, driveQ10); }
       IF (topo == 5) { RETURN shapeSeattleGrungeAsymQ10(x, driveQ10); }
+      IF (topo == 6) { RETURN shapeS38MirrorFoldQ10(x, driveQ10); }
+      IF (topo == 7) { RETURN shapeS49RhoShellCrushQ10(x, driveQ10); }
       LET v1Drv = MAX_INT(860, TRUNC_DIV(driveQ10 * 390, 1024));
       LET v1Out = shapeWarmTriodeV1Q10(TRUNC_DIV(x * v1Drv, 1024));
       LET v2Gain = 1220 + TRUNC_DIV(driveQ10, 9);
@@ -445,9 +487,10 @@ CARTRIDGE dqf.distortion_cartridge (
 
   > gradient stepOversampledTubeSampleQ10 (params: ["sampleIn", "isRight", "stRig", "topo", "drvQ10", "negBias"], role: "diverge_view", export: false) {
     = MESH {
-      IF (topo == 4 || topo == 5) {
-        LET baseP = negBias != 0 ? shapeNonlinearQ10(negBias, topo, drvQ10) : 0;
-        RETURN shapeNonlinearQ10(sampleIn + negBias, topo, drvQ10) - baseP;
+      IF (topo >= 4) {
+        LET baseP = (negBias != 0 && topo <= 5) ? shapeNonlinearQ10(negBias, topo, drvQ10) : 0;
+        LET effIn = topo <= 5 ? (sampleIn + negBias) : sampleIn;
+        RETURN shapeNonlinearQ10(effIn, topo, drvQ10) - baseP;
       }
       LET v1Drv = topo == 1
         ? MAX_INT(800, TRUNC_DIV(drvQ10 * 375, 1024))
@@ -705,7 +748,7 @@ CARTRIDGE dqf.distortion_cartridge (
   ! breaker dx1_distortion_and_keyspace_proofs {
     runtime_checks {
       LET count = 0;
-      FOR t IN 0 ..= 5 {
+      FOR t IN 0 ..= 7 {
         FOR d IN 0 ..< 8 {
           FOR m IN 0 ..< 4 {
             FOR c IN 0 ..< 4 {
@@ -719,7 +762,7 @@ CARTRIDGE dqf.distortion_cartridge (
           }
         }
       }
-      ASSERT(count == 3072);
+      ASSERT(count == 4096);
 
       LET patch = packPatchHex(DISTORTION_PRESETS_6[0]);
       LET raw = NEW_U8(4);
@@ -735,7 +778,7 @@ CARTRIDGE dqf.distortion_cartridge (
         ASSERT(healed.healedBit == bit && healed.hex == patch);
       }
 
-      FOR tp IN 1 ..= 5 {
+      FOR tp IN 1 ..= 7 {
         LET gearChecks = [1, 5, 7];
         FOR gi IN 0 ..< gearChecks.length {
           LET rig = createRigState();
@@ -757,6 +800,20 @@ CARTRIDGE dqf.distortion_cartridge (
           }
         }
       }
+
+      -- [S38] Topology 6 non-monotonic Zone-II' [W/2, W] mirror wavefolding proof
+      ASSERT(shapeS38MirrorFoldQ10(0, 4300) == 0);
+      LET fPeak = shapeS38MirrorFoldQ10(275, 4300);
+      LET fFolded = shapeS38MirrorFoldQ10(410, 4300);
+      ASSERT(fPeak > 1100 && fFolded >= 580 && fFolded < 650 && fFolded < fPeak);
+      ASSERT(shapeS38MirrorFoldQ10(-410, 4300) == -fFolded);
+
+      -- [S49] Topology 7 O(1) v_rho radix-sqrt(2) 3 dB shell plateau proof
+      ASSERT(shapeS49RhoShellCrushQ10(0, 2048) == 0 && shapeS49RhoShellCrushQ10(2, 2048) == 0);
+      LET shEven = shapeS49RhoShellCrushQ10(132, 2048);
+      LET shEven2 = shapeS49RhoShellCrushQ10(168, 2048);
+      LET shOdd = shapeS49RhoShellCrushQ10(200, 2048);
+      ASSERT(shEven == 256 && shEven2 == 256 && shOdd == 362);
 
       ASSERT(shapeColdClipper39kQ10(0) == 0);
       ASSERT(ABS_INT(shapeColdClipper39kQ10(16) + shapeColdClipper39kQ10(-16)) <= 1);
@@ -781,5 +838,5 @@ CARTRIDGE dqf.distortion_cartridge (
       ASSERT(badHex);
     }
   }
-  SEAL LEN:34125 | BLK:256 | CRC16:0xC43D | F257:118 | F65537:5758 | ECC62:5UB02qEkAEowDAP0KqElrE1k2Co2xyFoG5pqDGL8ZK7x68so1bWG41AxWCbe2ywAKyBTc6x15RwGwTDBl7Ux9In3BOBXkBHc9rD3wC3pE6E63whGmiEiUEy1BTkGn26c2AzCG3q8qvF5kFSF8EbBx27Vi51hDBdDk06M8GZFG4eGZi7qX9ou7KU9lJ1q16AF3MuDLU24aBnEEaJC3fCG4027H185D19tT9Ds3DJ4YGGNL2QL7LOBvd5niDMs7aL0Et6y7AAzDrU2gm9rn0F67RpAyf5LAFWI4Ok01FGQ4EDm4hPGxH5op23Z0Z8GQ7FU91bA1NF4qTGoIH0yCdyGsQ9yD2g2GjFA26EbK3d55JADJj5Dl2ZM6HQAQTEbt3dWFSQCF67zJ2KF92IEiW
+  SEAL LEN:37000 | BLK:256 | CRC16:0x6887 | F257:43 | F65537:18893 | ECC62:GjF02q9AiAji7oX9Po1ng8PK6QZ9L8ENQEFGCPS3hL72Y96lFrvCnU4q9G1q9Z4ANfEOKDLKGcW3OC5xC4FV1PmFJJGmh2C19ZO9oJ3tl8Q0CNZC3uEwhAxCFctDeuB3pD2k6mpFW4B4Q4XcDzk6Wj3956bB2ktBpTA08DIXEAF1yq4LyCvG83O6apA6A3AXDoV27X6WH4NG31N9jG7LxCH4FpJ3t30Tv0xR7mE19HC8qElHGXYD988lZ1hm27r6tn570EDh6siF4VC6w9Y3EMW1Zn5qgDwgFakCq8AiQ0970iE73gD9n3js9fd2Sx1yG9Da2Fj8hH2dl0s7BiFG9hFun5vYDtQ1Fd9YpBysEu7EP00ID0Gy8bE3jT6Dx46hAP9G0y8vw6OS8taEzV5mSDni5xH93zAkB9WN1vGCFx33lFUN6kP
 }

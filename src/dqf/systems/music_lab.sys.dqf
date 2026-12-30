@@ -9,10 +9,10 @@ SYSTEM sys.music_lab (
   appId: "app.music_lab",
   page: "src/dqf/pages/music_lab.page.dqf",
   wiringEntity: "dqf.orbital_song",
-  rosetta: ["KERNEL", "L01", "L02", "L12", "L12_EXT_4BAND", "S17", "S20", "S38"]
+  rosetta: ["KERNEL", "L01", "L02", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S36", "S38", "S41", "S44", "S49", "S50", "S51"]
 ) {
   doc {
-    summary: "6-tab Guitar Band Song Studio, 8-Bus Orbital Band Field, Tone Forge, Vocal Dojo & Gate 3W Signal-Chain Rack."
+    summary: "6-tab Guitar Band Song Studio, Keyed pcm_source_int24 (GW1/FS1/RS1+TX1) Guitar Socket, 8-Bus Orbital Band Field, Tone Forge, Vocal Dojo & Gate 3W Signal-Chain Rack."
   }
 
   BUS_BUDGET band_l01_four_tap_bus (rail: "u24_pcm_rail", mode: "L01_UNITY_SUM") {
@@ -34,10 +34,19 @@ SYSTEM sys.music_lab (
     { id: "wav24_out", port: "host.pcm_int24", role: "dc_output_block", exclusive: true, inPin: "pcm_int24_48k", outPin: "pcm_int24_48k" }
   ];
 
+  SERIES_CHAIN rosetta_rs1_tx1_guitar_chain (rail: "u24_pcm_rail", forbidRoles: ["lfo_chorus"]) [
+    { id: "rs1_source_socket", port: "dqf.rosetta_synth", role: "pcm_source_int24", outPin: "z2_rail_bus" },
+    { id: "l12_amp_cab", port: "dqf.l12_amp_cabinet", role: "cabinet_ir", exclusive: true, inPin: "z2_rail_bus", outPin: "z2_rail_bus" },
+    { id: "galois_stereo_dac", port: "dqf.galois_dac", role: "galois_projection", inPin: "z2_rail_bus", outPin: "pcm_int24_48k" },
+    { id: "fx1_rs1_guard", port: "dqf.fx_rack", role: "master_limiter", exclusive: true, inPin: "pcm_int24_48k", outPin: "pcm_int24_48k" },
+    { id: "wav24_rs1_out", port: "host.pcm_int24", role: "dc_output_block", exclusive: true, inPin: "pcm_int24_48k", outPin: "pcm_int24_48k" }
+  ];
+
   PARALLEL_RECOMBINE stereo_band_stems (recombineAt: "dqf.orbital_song") [
     { branch: "gtr1_left_wall", port: "dqf.guitar_waveguide", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 8 },
     { branch: "gtr2_galois_right", port: "dqf.orbital_band_field", latticeNum: 1, latticeDen: 1, allpassDelayTicks: 8 },
-    { branch: "ix1_s20_arbiter", port: "dqf.channel_interest", latticeNum: 8, latticeDen: 1, allpassDelayTicks: 1 }
+    { branch: "ix1_s20_arbiter", port: "dqf.channel_interest", latticeNum: 8, latticeDen: 1, allpassDelayTicks: 1 },
+    { branch: "tx1_synchro_gear", port: "dqf.synchro_gear_frame", latticeNum: 8, latticeDen: 1, allpassDelayTicks: 1 }
   ];
 
   DUPLEX_ORBIT_PROOF music_env_s20_preload {
@@ -51,5 +60,16 @@ SYSTEM sys.music_lab (
     seedAmp: 9
   }
 
-  SEAL LEN:2735 | BLK:256 | CRC16:0xB48D | F257:117 | F65537:42686 | ECC62:8sF4XP1N66J6CNT3Vi7X8CozBJQ4hSCvk
+  DUPLEX_ORBIT_PROOF music_rs1_orbital_preload {
+    plant: "dqf.orbital_wave_transducer",
+    damper: "dqf.s20_damper",
+    ticks: 1000,
+    maxAmp: 12,
+    feedbackDiv: 64,
+    ceilingBps: 4142,
+    seedDc: [0, 0],
+    seedAmp: 10
+  }
+
+  SEAL LEN:3970 | BLK:256 | CRC16:0x784A | F257:167 | F65537:27495 | ECC62:8sF4XP0Vf7CT3qG1StDM42fRGXt8Ub1wk5918Ll4DI8Hx4gy
 }
