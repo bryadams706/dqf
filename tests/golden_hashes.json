@@ -73,8 +73,8 @@
       "audio": {
         "frames": 645600,
         "peak": 6543105,
-        "hostFp": "48000:645600:51562:186",
-        "exactLsbFnv32": "0x178966AC"
+        "hostFp": "48000:645600:44460:51",
+        "exactLsbFnv32": "0x619B58A4"
       }
     },
     "pcm_kx1_snare_flam": {

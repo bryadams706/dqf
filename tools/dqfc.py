@@ -193,6 +193,12 @@ VALID_ROSETTA_CLAUSES: Dict[str, str] = {
     "S49.LeadP0_O1": "S49",
     "S50.CoprimeGear29_41": "S50",
     "S51.PenningTelescope": "S51",
+    "S52.HyperbolicDeshear": "S52",
+    "S53.RingM24_Ntt72": "S53",
+    "S54.LemniscateLadder": "S54",
+    "S55.NormEuclidGcd": "S55",
+    "S56.IsoLradTritFunnel": "S56",
+    "S57.ExactZ2Sqrt": "S57",
 }
 
 HEX_RGBA8_RE = re.compile(r"^#[0-9A-Fa-f]{8}$")

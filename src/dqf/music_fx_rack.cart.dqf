@@ -1076,8 +1076,14 @@ CARTRIDGE dqf.fx_rack (
         LET hdOutR = TRUNC_DIV(tpR + prevTpR, 2);
         SET prevTpL = tpL;
         SET prevTpR = tpR;
-        SET dcLpL = dcLpL + TRUNC_DIV(hdOutL - dcLpL, 1024);
-        SET dcLpR = dcLpR + TRUNC_DIV(hdOutR - dcLpR, 1024);
+        LET diffDcL = hdOutL - dcLpL;
+        LET stepDcL = TRUNC_DIV(diffDcL, 1024);
+        IF (stepDcL == 0 && diffDcL != 0) { SET stepDcL = diffDcL > 0 ? 1 : -1; }
+        SET dcLpL = dcLpL + stepDcL;
+        LET diffDcR = hdOutR - dcLpR;
+        LET stepDcR = TRUNC_DIV(diffDcR, 1024);
+        IF (stepDcR == 0 && diffDcR != 0) { SET stepDcR = diffDcR > 0 ? 1 : -1; }
+        SET dcLpR = dcLpR + stepDcR;
         SET mixL[i] = hdOutL - dcLpL;
         SET mixR[i] = hdOutR - dcLpR;
       }
@@ -1284,8 +1290,14 @@ CARTRIDGE dqf.fx_rack (
           LET hdOutR = TRUNC_DIV(tpR + st.prevTpR, 2);
           SET st.prevTpL = tpL;
           SET st.prevTpR = tpR;
-          SET st.dcLpL = st.dcLpL + TRUNC_DIV(hdOutL - st.dcLpL, 1024);
-          SET st.dcLpR = st.dcLpR + TRUNC_DIV(hdOutR - st.dcLpR, 1024);
+          LET diffDcSL = hdOutL - st.dcLpL;
+          LET stepDcSL = TRUNC_DIV(diffDcSL, 1024);
+          IF (stepDcSL == 0 && diffDcSL != 0) { SET stepDcSL = diffDcSL > 0 ? 1 : -1; }
+          SET st.dcLpL = st.dcLpL + stepDcSL;
+          LET diffDcSR = hdOutR - st.dcLpR;
+          LET stepDcSR = TRUNC_DIV(diffDcSR, 1024);
+          IF (stepDcSR == 0 && diffDcSR != 0) { SET stepDcSR = diffDcSR > 0 ? 1 : -1; }
+          SET st.dcLpR = st.dcLpR + stepDcSR;
           SET xL = hdOutL - st.dcLpL;
           SET xR = hdOutR - st.dcLpR;
 
@@ -1542,6 +1554,15 @@ CARTRIDGE dqf.fx_rack (
         ASSERT(pB.pcmL[msK] == onePass.pcmL[2400 + msK] && pB.pcmR[msK] == onePass.pcmR[2400 + msK]);
       }
 
+      LET dcTailL = NEW_I32(12000);
+      LET dcTailR = NEW_I32(12000);
+      FOR dtI IN 0 ..< 400 {
+        SET dcTailL[dtI] = 1800000 + sin16384Fx((dtI * 190) & 16383) * 900;
+        SET dcTailR[dtI] = -1400000 + sin16384Fx((dtI * 270) & 16383) * 850;
+      }
+      CALL processStudioConsoleEqAndTapeInt24(dcTailL, dcTailR, 2);
+      ASSERT(dcTailL[11999] == 0 && dcTailR[11999] == 0);
+
       LET dom7Chord = [0, 3863, 7020, 9688];
       FOR d7i IN 0 ..< dom7Chord.length {
         ASSERT(evalEchoConsonanceGate10(dom7Chord[d7i], -1, -1, dom7Chord) == 1024);
@@ -1561,5 +1582,5 @@ CARTRIDGE dqf.fx_rack (
       ASSERT(badHex);
     }
   }
-  SEAL LEN:64706 | BLK:256 | CRC16:0xCDB7 | F257:108 | F65537:49771 | ECC62:4qR60V5250pV2J62nd6UHB2BFvj7rS3iZE2hEK11Bf59h9i3BD61MV1IjEhsA3BCnN1XF2eqBH3B7D9iOD3gDlQ40n3rwCZf9E4Eab6ZrEXEAR46p034x7RdE5O3Ib3SOExQ8PSFNE4qsC6l1nOGY07P66961CE5LG1nT9AF9M16hV0zYEEv66t88X75G7g87WS54Z2vV7uf70E6OCBMFEVHEB27442oFF0qD9FCxXFtU66yBuD4F59iMCAR0zTCLo06v4IR21qCTaFT035V5fhE6xCIv38N2UI04D2oZExyCEK2AB0Ds3t2F3a4SgFAp4eNBNxAoZDc23zlFc08PTAF9GRRGykGOb7AwF2h3yDBFV6e26BBEJFCHX1nl8Lr1Am1bq3ji2t3AKLEPb8Dl9y9C8LD8vDGO6T39Vd6X5EJL6GvGpBChQDQbDFl56AE647dLAcKGuz7n9CnPGkb8Nu1RM72w9pg5TR5LY0SK4JP765Fu7BESBVYAgF7Uq7FB11I5gB71X6AU2ss56t8lS2Hz0FACJ8EOOBUG3Qo6Fz4aR2Pt9DQ7hvDHsASb2aB9DwAmV7y371r39G94W08fCfO0p654d1aV5Bu1pr13f8hn6UH8le6Hs4O67Ae3X3GbDFc380r54K0R96KrBfP5lo2miBkN2779BLFZx69u9NhDvI3975a8GlI0g46aL9qV6IA8ksFBaG089OP9nbCaM2O5CHPGdUFEEAxa83LBUXG3Y2KF9yTBPo
+  SEAL LEN:65699 | BLK:256 | CRC16:0x8CD9 | F257:146 | F65537:61400 | ECC62:4qR60V5250pV2J62nd6UHB2BFvj7rS3iZE2hEK11Bf59h9i3BD61MV1IjEhsA3BCnN1XF2eqBH3B7D9iOD3gDlQ40n3rwCZf9E4Eab6ZrEXEAR46p034x7RdE5O3Ib3SOExQ8PSFNE4qsC6l1nOGY07P66961CE5LG1nT9AF9M16hV0zYEEv66t88X75G7g87WS54Z2vV7uf70E6OCBMFEVHEB27442oFF0qD9FCxXFtU66yBuD4F59iMCAR0zTCLo06v4IR21qCTaFT035V5fhE6xCIv38N2UI04D2oZExyCEK2AB0Ds3t2F3a4SgFAp4eNBNxAoZDc23zlFc08PTAF9GRRGykGOb7AwF2h3yDBFV6e26BBEJFCHX1nl8Lr1Am1bq3ji2t3AKLEPb8Dl9y9C8LD8vDGO6T39Vd6X5EJL6GvGpBChQDQbDFl56AE647dLAcKGuz7n9CnPGkb8Nu1RM72w9pg5TR5LY0SK4JP765Fu7BESB7A7Il3Er8bF40M2LnCqzAr435L2ztBi62DEGPFFEuFob1US6KA9tk21f17WGMKF03CoR5s1FSe52B8RxCZI1a1BMX7Z7GYV0k1C9gAHHDe1CNuBKtERNAw68GGC64FZc0N45Qa3c47K1GjwBcf4Vq9ssFtY0sV4oK8DLAXRFIJ68sFoOAo81WjDOl4Tf5IT3tz7qc5On61L93X7tI44E8068GS2m9Aft1CN6sNDDF0XY9RMCKS67LD5G3UOGqa0QE3GGGsz6KAAj1
 }

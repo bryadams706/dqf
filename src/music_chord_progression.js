@@ -355,7 +355,7 @@
               return { "quality": "planed", "suffix": "", "intervals": [[1, 1], [5, 4], [3, 2]] };
             }
             if ((vMode === 3)) {
-              return { "quality": "dom7", "suffix": "7", "intervals": [[1, 1], [5, 4], [3, 2], [7, 4]] };
+              return { "quality": "dom7", "suffix": "7", "intervals": [[1, 1], [5, 4], [3, 2], [16, 9]] };
             }
             if ((vMode === 4)) {
               return { "quality": "quartal", "suffix": "sus4", "intervals": [[1, 1], [4, 3], [3, 2], [16, 9]] };
@@ -881,6 +881,8 @@
             if (!(((p1.chords[2].intervals[3][0] === 16) && (p1.chords[2].intervals[3][1] === 9)))) return false;
             var cxPlaned = compileCustomRomanProgression(cxCode, 2);
             if (!(((cxPlaned.chords[3].intervals[1][0] === 3) && (cxPlaned.chords[3].intervals[1][1] === 2)))) return false;
+            var cxBlues = compileCustomRomanProgression(cxCode, 3);
+            if (!(((cxBlues.chords[0].intervals[3][0] === 16) && (cxBlues.chords[0].intervals[3][1] === 9)))) return false;
             var vl = buildVoiceLedChordTenths(p1.chords[0], 264);
             var seq = voiceLeadSequence(p1.chords, 264);
             if (!(((((vl.voiceTenths.length >= 3) && (vl.voiceTenths[0] >= 2640)) && (vl.voiceTenths[2] < 5280)) && (seq.length === p1.chords.length)))) return false;

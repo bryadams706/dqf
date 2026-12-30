@@ -540,7 +540,7 @@ CARTRIDGE dqf.chamber_rock_palette (layer: 2, kind: "codec", inPin: "xx1_spec", 
         } ELIF ((cfg.pluckTextureMode == 3)) {
           SET usePluck = (((!isLoud) && (((isIntro || isVerse) || isBridgeOrBreak) || isOutro)) || ((cfg.sectionStaging >= 3) && isAnyChorus));
         } ELSE {
-          SET usePluck = ((!isLoud) && (((isIntro || isVerse) || isPre) || isBridgeOrBreak));
+          SET usePluck = ((!isLoud) && ((isVerse || isPre) || isBridgeOrBreak));
         }
       }
       LET PLUCK_MASKS_8 = [149, 73, 165, 85];
@@ -639,12 +639,12 @@ CARTRIDGE dqf.chamber_rock_palette (layer: 2, kind: "codec", inPin: "xx1_spec", 
         LET normDiv = (960 + ((maxVoices - 1) * 460));
         LET rawL = TRUNC_DIV((sumL * 1024), normDiv);
         LET rawR = TRUNC_DIV((sumR * 1024), normDiv);
-        CALL stepSvfQ10(rawL, bodySvfL, 32, 380);
-        CALL stepSvfQ10(rawR, bodySvfR, 33, 380);
-        CALL stepSvfQ10(rawL, bridgeSvfL, (isPizz ? 96 : 150), 420);
-        CALL stepSvfQ10(rawR, bridgeSvfR, (isPizz ? 98 : 154), 420);
-        LET resL = (isPizz ? (SAR_I32((bodySvfL.lp * 760), 10) + SAR_I32((bridgeSvfL.bp * 460), 10)) : ((SAR_I32((bodySvfL.lp * 520), 10) + SAR_I32((bodySvfL.bp * 360), 10)) + SAR_I32((bridgeSvfL.bp * 540), 10)));
-        LET resR = (isPizz ? (SAR_I32((bodySvfR.lp * 760), 10) + SAR_I32((bridgeSvfR.bp * 460), 10)) : ((SAR_I32((bodySvfR.lp * 520), 10) + SAR_I32((bodySvfR.bp * 360), 10)) + SAR_I32((bridgeSvfR.bp * 540), 10)));
+        CALL stepSvfQ10(rawL, bodySvfL, 32, 480);
+        CALL stepSvfQ10(rawR, bodySvfR, 33, 480);
+        CALL stepSvfQ10(rawL, bridgeSvfL, (isPizz ? 96 : 138), 520);
+        CALL stepSvfQ10(rawR, bridgeSvfR, (isPizz ? 98 : 142), 520);
+        LET resL = (isPizz ? (SAR_I32((bodySvfL.lp * 760), 10) + SAR_I32((bridgeSvfL.bp * 360), 10)) : ((SAR_I32((bodySvfL.lp * 560), 10) + SAR_I32((bodySvfL.bp * 280), 10)) + SAR_I32((bridgeSvfL.bp * 380), 10)));
+        LET resR = (isPizz ? (SAR_I32((bodySvfR.lp * 760), 10) + SAR_I32((bridgeSvfR.bp * 360), 10)) : ((SAR_I32((bodySvfR.lp * 560), 10) + SAR_I32((bodySvfR.bp * 280), 10)) + SAR_I32((bridgeSvfR.bp * 380), 10)));
         IF (isPizz) {
           SET env20 = MAX_INT(0, (env20 - MAX_INT(1, TRUNC_DIV(env20, 8900))));
         } ELSE {
@@ -732,18 +732,22 @@ CARTRIDGE dqf.chamber_rock_palette (layer: 2, kind: "codec", inPin: "xx1_spec", 
           SET normMono += SAR_I32((clk * SAR_I32(clickEnv20, 10)), 11);
           SET clickEnv20 = MAX_INT(0, (clickEnv20 - MAX_INT(1, TRUNC_DIV(clickEnv20, 260))));
         }
-        LET drvGain = ((cfg.hammondMode == 3) ? 1760 : 1220);
-        LET driven = TRUNC_DIV((normMono * drvGain), 1024);
-        LET sat = TRUNC_DIV((driven * 1360), (980 + ABS_INT(driven)));
+        LET sat = normMono;
+        IF ((cfg.hammondMode == 3)) {
+          LET driven = TRUNC_DIV((normMono * 1680), 1024);
+          SET sat = TRUNC_DIV((driven * 1360), (980 + ABS_INT(driven)));
+        }
         LET lfoL = sin16384Q10(hornPh);
-        LET lfoR = sin16384Q10(((hornPh + 6800) & 16383));
+        LET lfoR = sin16384Q10(((hornPh + 4096) & 16383));
         SET hornPh = ((hornPh + hornInc) & 16383);
-        LET cutL = (148 + TRUNC_DIV((lfoL * 44), 1024));
-        LET cutR = (148 + TRUNC_DIV((lfoR * 44), 1024));
-        CALL stepSvfQ10(sat, cabSvfL, cutL, 580);
-        CALL stepSvfQ10(sat, cabSvfR, cutR, 580);
-        LET amL = (780 + TRUNC_DIV((lfoL * 220), 1024));
-        LET amR = (780 + TRUNC_DIV((lfoR * 220), 1024));
+        LET cutSwing = (fastHorn ? 38 : 14);
+        LET cutL = (152 + TRUNC_DIV((lfoL * cutSwing), 1024));
+        LET cutR = (152 + TRUNC_DIV((lfoR * cutSwing), 1024));
+        CALL stepSvfQ10(sat, cabSvfL, cutL, 620);
+        CALL stepSvfQ10(sat, cabSvfR, cutR, 620);
+        LET amSwing = (fastHorn ? 190 : 72);
+        LET amL = (840 + TRUNC_DIV((lfoL * amSwing), 1024));
+        LET amR = (840 + TRUNC_DIV((lfoR * amSwing), 1024));
         LET rawRotL = SAR_I32(((cabSvfL.lp + SAR_I32((cabSvfL.bp * 205), 10)) * amL), 10);
         LET rawRotR = SAR_I32(((cabSvfR.lp + SAR_I32((cabSvfR.bp * 205), 10)) * amR), 10);
         SET hornWoodLpL += SAR_I32(((rawRotL - hornWoodLpL) * 460), 10);
@@ -1011,5 +1015,5 @@ CARTRIDGE dqf.chamber_rock_palette (layer: 2, kind: "codec", inPin: "xx1_spec", 
       ASSERT((diverged && (CEIL_SQ53 == 94906265)));
     }
   }
-  SEAL LEN:48252 | BLK:256 | CRC16:0x22A5 | F257:55 | F65537:23109 | ECC62:2lT9GyFRc0Cb4GF6ZI8qeBElBIrDyqBlJGPN0PRA9EDYYBstB7cE6kE1o2KLCYICLTDkABd24MSH0o5fG0566GhAFIBERBLoAsRFn43XC8t4AWjACt6zQ5rKCGm2DbFRl5gp7rCCPNBL06t19vCFfN55nC2G0F4G34FBEETs9aeBK945Q7bi4WT3LwD7Z3GG6OA04gCk35cAGce8C0Cf2CSOEWwF6oBiIA8xEFmGTb5M61Ao5vPAb9AwuGOq95oFGDAvr7OL6Yr61H4dZ0kP2XR5FQFDt5eq18E6UA08nD6Z8pA3SEBCPB8h77f5ZRDELA9HCOuCH68DR0Sh3MZ1ljEyN87GAsUEpC8fw0bm2NF5VxEjV58d0H4CZr80i3WT8I8D8v9Cy5XMD4ABYX0fYBaF2ZQ2Q2ELYCr24D492J2fl0xsEZB69V3jm79Y3fGA6tDpp3op2yHD6MDZHABtG8aAvwDNP8U13hq0sN6qO9vW2i195JCKX80U4OY9Y4CAc3812zW3JH6aX6cQ7UV5eu27PE1u7rPEWIFdTAeh3sTEGFAtn21uAmX
+  SEAL LEN:48364 | BLK:256 | CRC16:0xF231 | F257:198 | F65537:50647 | ECC62:2lT9GyFRc0Cb4GF6ZI8qeBElBIrDyqBlJGPN0PRA9EDYYBstB7cE6kE1o2KLCYICLTDkABd24MSH0o5fG0566GhAFIBERBLoAsRFn43XC8t4AWjACt6zQ5rKCGm2DbFRl5gp7rCCPNBL06t19vCFfN55nC2G0F4G34FBEETs9aeBK945Q7bi4WT3LwD7Z3GG6OA04gCk35cAGce8C0Cf2CSOEWwF6oBiIA8xEFmGTb5M61Ao5vPAb9AwuGOq95oFGDAvr7OL6Yr61H4dZ0kP2XR5FQ6kJ9qZ3MfB5CGmwDWK6ZpCiiCHM9de4W6C6p19I1xGG6s3mz8tMDOE2DrCMnGKX66J00M3R1FKE9MAGhz1NDCH816E0hy0myD1fFzn0696R80Fi7gA4dGDZC3N18OE0nx1aH64o6g02oc2Gl8rFEQF1Di4ip6WXFDs8lc6C4Cps19eEVU8cz5gq6pKEL484K7oq2Fw17m7HUDP408tANW0w768O2anA6k2pj1JX9Pm4FB854Dhx4dl5PY8z3C9z4LhENu98eAXPD8jBPp2680q16cyEuW
 }
