@@ -138,7 +138,7 @@
           summary: "Bennett-reversible S20 24-bit bounded 8-tap Z[sqrt(2)] FIR damper, 135 deg watchdog & 16-state stencil.",
           in: "{ dc: [a, b], ring: int[8], cursor: 0..7, nextBit: -1|0|1 }",
           out: "updated S20 sliding-window damper state (<= 8,388,607 int24 peak, 0-bit stepRev drift)",
-          rosettaRef: ["KERNEL", "L10", "L12_EXT_4BAND", "S15", "S18", "S20", "S38"],
+          rosettaRef: ["KERNEL", "L10", "L12_EXT_4BAND", "S15", "S18", "S20", "S38", "S48", "S49", "S52", "S64"],
           guards: ["Preserve S38 Bennett identity ((-2,2)*(1,1) == (2,0)) for 0-bit stepRev rewind and expect scalar integer window in dqf8TickDcZ2."]
         },
         datum: function () { return [0, 0]; },
@@ -438,18 +438,21 @@
           }
           var ROSETTA_S20_CANCEL8_A = 860928;
           var ROSETTA_S20_CANCEL8_B = -608768;
+          /* Rosetta clause bound: S64.TwoImpulseDeconv */
           var CHAMBER_STEP_ENV = 9000000;
           var CHAMBER_REV_ENV = 18000000;
           var LINEAR_CEIL50 = 1125899906842623;
           var CENTI_CEIL53 = 900719925474099;
+          var S64_MAX_LAG53 = 20;
+          var S64_SWEEP_CEIL53 = 3002399751580330;
           var WC_COMP = {"11": 41, "12": 13, "13": 12, "14": 44, "21": 31, "22": 32, "23": 33, "24": 34, "31": 21, "32": 22, "33": 23, "34": 24, "41": 11, "42": 43, "43": 42, "44": 14};
           var GATE_SUBTYPE_NAMES = {"11": "1A:[\u25cb\u2588\u25cf\u2588\u25cb] Pinpoint", "12": "1B:[\u2588\u2588\u25cf\u2588\u25cb] Pinpoint", "13": "1C:[\u25cb\u2588\u25cf\u2588\u2588] Pinpoint", "14": "1D:[\u2588\u2588\u25cf\u2588\u2588] Pinpoint", "21": "2A:[\u2588\u2588\u25cf\u25cb\u2588] Entry", "22": "2B:[\u25cb\u2588\u25cf\u25cb\u2588] Entry", "23": "2C:[\u25cb\u2588\u25cf\u25cb\u25cb] Entry", "24": "2D:[\u2588\u2588\u25cf\u25cb\u25cb] Entry", "31": "3A:[\u2588\u25cb\u25cf\u2588\u2588] Exit", "32": "3B:[\u2588\u25cb\u25cf\u2588\u25cb] Exit", "33": "3C:[\u25cb\u25cb\u25cf\u2588\u25cb] Exit", "34": "3D:[\u25cb\u25cb\u25cf\u2588\u2588] Exit", "41": "4A:[\u2588\u25cb\u25cf\u25cb\u2588] Interior", "42": "4B:[\u25cb\u25cb\u25cf\u25cb\u2588] Interior", "43": "4C:[\u2588\u25cb\u25cf\u25cb\u25cb] Interior", "44": "4D:[\u25cb\u25cb\u25cf\u25cb\u25cb] Interior"};
           function isZIntObj(x) {
-            /* @dqf:L54 [= MESH] */
+            /* @dqf:L57 [= MESH] */
             return Boolean(((x && ((typeof (x)) === "object")) && (x.d instanceof Uint32Array)));
           }
           function stepDcFwd(stateAndAmp) {
-            /* @dqf:L60 [? DAMPER] */
+            /* @dqf:L63 [? DAMPER] */
             var dcPair = stateAndAmp.dc;
             var amp20 = cleanZero(Math.trunc(stateAndAmp.amp));
             var a = dcPair[0];
@@ -477,7 +480,7 @@
             return { "dc": [na, nb], "amp": amp20 };
           }
           function stepDcRev(stateAndAmp) {
-            /* @dqf:L90 [? DAMPER] */
+            /* @dqf:L93 [? DAMPER] */
             var dcPair = stateAndAmp.dc;
             var amp20 = cleanZero(Math.trunc(stateAndAmp.amp));
             var na = dcPair[0];
@@ -505,7 +508,7 @@
             return { "dc": [prevA, prevB], "amp": amp20 };
           }
           function dqf8TickDcZ2(ampsWindow) {
-            /* @dqf:L120 [? DAMPER] */
+            /* @dqf:L123 [? DAMPER] */
             var start = Math.max(0, (ampsWindow.length - 8));
             var dc = [0, 0];
             for (var i = start; i < ampsWindow.length; i++) {
@@ -522,7 +525,7 @@
             return dc;
           }
           function dcZ2ToCenti(dcA, dcB) {
-            /* @dqf:L139 [= MESH] */
+            /* @dqf:L142 [= MESH] */
             if (((dcA === 0) && (dcB === 0))) {
               return 0;
             }
@@ -563,7 +566,7 @@
             return lo;
           }
           function satAtLeastPreload(used, cap) {
-            /* @dqf:L180 [= MESH] */
+            /* @dqf:L183 [= MESH] */
             var u = cleanZero(Math.trunc(used));
             var c = cleanZero(Math.trunc(cap));
             if ((c <= 0)) {
@@ -589,7 +592,7 @@
             return ((s * s) >= ((2 * c) * c));
           }
           function satAtLeastGearUp(used, cap) {
-            /* @dqf:L208 [= MESH] */
+            /* @dqf:L211 [= MESH] */
             var u = cleanZero(Math.trunc(used));
             var c = cleanZero(Math.trunc(cap));
             if (((c <= 0) || (u >= c))) {
@@ -615,7 +618,7 @@
             return (((32 * c) * c) >= (d * d));
           }
           function satAtLeastHalfNull(used, cap) {
-            /* @dqf:L236 [= MESH] */
+            /* @dqf:L239 [= MESH] */
             var u = cleanZero(Math.trunc(used));
             var c = cleanZero(Math.trunc(cap));
             if ((c <= 0)) {
@@ -640,7 +643,7 @@
             return (((2 * u) * u) >= (c * c));
           }
           function evaluateL12Preload(used, cap) {
-            /* @dqf:L263 [= MESH] */
+            /* @dqf:L266 [= MESH] */
             var u = cleanZero(Math.trunc(used));
             var c = cleanZero(Math.trunc(cap));
             if ((u <= 0)) {
@@ -664,7 +667,7 @@
             return { "band": 3, "sym": "!>/(*1)=>!*4(12,8)->$0", "label": "\u2265 (-1,1) [4142 bps] \u21d2 !>/(*1)=>!*4(12,8)->$0 (Fresh Band / Breaker)" };
           }
           function phaseWatchdog135(consecHops, dcA, dcB, cap) {
-            /* @dqf:L289 [| interface] */
+            /* @dqf:L292 [| interface] */
             if ((consecHops >= 3)) {
               return { "tripped": true, "reason": "Tick-3 (135\u00b0) 3-hop clamp" };
             }
@@ -680,7 +683,7 @@
             return { "tripped": false, "reason": "Nominal" };
           }
           function evaluateL12Band(aIn, bIn) {
-            /* @dqf:L307 [= MESH] */
+            /* @dqf:L310 [= MESH] */
             var band = 3;
             var z2Ops = z2Port.ops;
             var Z = zintPort.ops;
@@ -750,7 +753,7 @@
             return { "band": 3, "sym": "!>/(*1)=>!*4(12,8)->$0", "label": "\u2265 (-1,1) [4142 bps] \u21d2 !>/(*1)=>!*4(12,8)->$0 (Fresh Band / Breaker)" };
           }
           function classifyStencil16(l2, l1, r1, r2) {
-            /* @dqf:L379 [= MESH] */
+            /* @dqf:L382 [= MESH] */
             var bL2 = (l2 ? 1 : 0);
             var bL1 = (l1 ? 1 : 0);
             var bR1 = (r1 ? 1 : 0);
@@ -773,8 +776,335 @@
             return { "gate": gate, "subtype": sub, "wcComp": WC_COMP[sub], "label": GATE_SUBTYPE_NAMES[sub] };
           }
           function cissLock(jumpDir, edgeSpin) {
-            /* @dqf:L404 [= MESH] */
+            /* @dqf:L407 [= MESH] */
             return ((cleanZero(Math.trunc(jumpDir)) * cleanZero(Math.trunc(edgeSpin))) === 1);
+          }
+          function ctzSafe53(nIn) {
+            /* @dqf:L413 [= MESH] */
+            var x = Math.abs(cleanZero(Math.trunc(nIn)));
+            if ((x === 0)) {
+              return 64;
+            }
+            var c = 0;
+            var _wbCap_2 = 64, _wbCnt_2 = 0;
+            while (((x % 2) === 0)) {
+              if (++_wbCnt_2 > _wbCap_2) { throw new RangeError("dqf.s20_damper: WHILE_BOUNDED exceeded cap " + _wbCap_2); }
+              x = cleanZero(Math.trunc((x) / 2));
+              c += 1;
+            }
+            return c;
+          }
+          function pow2Safe53(kIn) {
+            /* @dqf:L428 [= MESH] */
+            var r = 1;
+            for (var i = 0; i < kIn; i++) {
+              r = (r * 2);
+            }
+            return r;
+          }
+          function evalS20KernelTap(lagDIn) {
+            /* @dqf:L438 [= MESH] */
+            if (((((typeof (lagDIn)) !== "number") || (!isSafeIntV3(lagDIn))) || (lagDIn < 0))) {
+              throw new RangeError("dqf.s20_damper.evalS20KernelTap: lagD must be a non-negative safe integer.");
+            }
+            if ((lagDIn <= S64_MAX_LAG53)) {
+              var hPrev = 1;
+              var pPrev = 0;
+              var hCur = 1;
+              var pCur = 1;
+              for (var n = 2; n <= (lagDIn + 2); n++) {
+                var hNext = (hCur + (2 * pCur));
+                var pNext = (hCur + pCur);
+                hPrev = hCur;
+                pPrev = pCur;
+                hCur = hNext;
+                pCur = pNext;
+              }
+              var scale = (pow2Safe53(lagDIn) * (((lagDIn & 1) === 1) ? (-1) : 1));
+              return [cleanZero((scale * hCur)), cleanZero(((-scale) * pCur))];
+            }
+            var Z = zintPort.ops;
+            if ((!Z)) {
+              throw new RangeError("dqf.s20_damper.evalS20KernelTap: lagD > 20 requires zint.uleb128.");
+            }
+            if ((lagDIn > 2048)) {
+              throw new RangeError("dqf.s20_damper.evalS20KernelTap: lagD exceeds 2048.");
+            }
+            var hZ = Z.Z1;
+            var pZ = Z.Z1;
+            for (var nZ = 2; nZ <= (lagDIn + 2); nZ++) {
+              var hNextZ = hZ.add(pZ.shl(1));
+              var pNextZ = hZ.add(pZ);
+              hZ = hNextZ;
+              pZ = pNextZ;
+            }
+            var wA = hZ.shl(lagDIn);
+            var wB = pZ.shl(lagDIn).neg();
+            if (((lagDIn & 1) === 1)) {
+              wA = wA.neg();
+              wB = wB.neg();
+            }
+            return [wA, wB];
+          }
+          function deconvolve2ImpulseS20(deltaPair, optCfg) {
+            /* @dqf:L484 [= MESH] */
+            if (((!Array.isArray(deltaPair)) || (deltaPair.length < 2))) {
+              throw new TypeError("dqf.s20_damper.deconvolve2ImpulseS20: expected [deltaA, deltaB] pair.");
+            }
+            var cfg = (optCfg || {});
+            var maxAmp = ((cfg.maxAmp !== undefined) ? assertSafeNonNegZeroInt(cfg.maxAmp, "deconvolve2ImpulseS20.maxAmp") : 20);
+            if (((maxAmp < 1) || (maxAmp > 20))) {
+              throw new RangeError("dqf.s20_damper.deconvolve2ImpulseS20: maxAmp must be in [1..20].");
+            }
+            var daRaw = deltaPair[0];
+            var dbRaw = deltaPair[1];
+            var useZ = (isZIntObj(daRaw) || isZIntObj(dbRaw));
+            if ((!useZ)) {
+              if ((((((typeof (daRaw)) !== "number") || ((typeof (dbRaw)) !== "number")) || (!isSafeIntV3(daRaw))) || (!isSafeIntV3(dbRaw)))) {
+                throw new RangeError("dqf.s20_damper.deconvolve2ImpulseS20: expected canonical 53-bit integers or ZInt.");
+              }
+            }
+            var maxLag = ((cfg.maxLag !== undefined) ? assertSafeNonNegZeroInt(cfg.maxLag, "deconvolve2ImpulseS20.maxLag") : S64_MAX_LAG53);
+            if (((maxLag < 1) || (maxLag > 256))) {
+              throw new RangeError("dqf.s20_damper.deconvolve2ImpulseS20: maxLag must be in [1..256].");
+            }
+            if (((maxLag > S64_MAX_LAG53) || useZ)) {
+              useZ = true;
+            }
+            if (((!useZ) && ((Math.abs(daRaw) > S64_SWEEP_CEIL53) || (Math.abs(dbRaw) > S64_SWEEP_CEIL53)))) {
+              if (zintPort.ops) {
+                useZ = true;
+              }
+            }
+            if ((!useZ)) {
+              if (((daRaw === 0) && (dbRaw === 0))) {
+                return { "candidates": [], "unique": false, "v0": 0, "kTurn": 0 };
+              }
+              var v0 = Math.min(ctzSafe53(daRaw), ctzSafe53(dbRaw));
+              var scaleV0 = pow2Safe53(v0);
+              var x0 = cleanZero(truncDivV3(daRaw, scaleV0));
+              var y0 = cleanZero(truncDivV3(dbRaw, scaleV0));
+              if (((Math.abs(x0) > S64_SWEEP_CEIL53) || (Math.abs(y0) > S64_SWEEP_CEIL53))) {
+                throw new RangeError("dqf.s20_damper.deconvolve2ImpulseS20: 53-bit P6_inv sweep wire exceeded \u2014 attach zint.uleb128.");
+              }
+              var hTbl = new Int32Array((maxLag + 5));
+              var pTbl = new Int32Array((maxLag + 5));
+              hTbl[0] = 1;
+              pTbl[0] = 0;
+              hTbl[1] = 1;
+              pTbl[1] = 1;
+              for (var hpI = 2; hpI < (maxLag + 5); hpI++) {
+                hTbl[hpI] = (hTbl[(hpI - 1)] + (2 * pTbl[(hpI - 1)]));
+                pTbl[hpI] = (hTbl[(hpI - 1)] + pTbl[(hpI - 1)]);
+              }
+              var xs = [x0];
+              var ys = [y0];
+              var xk = x0;
+              var yk = y0;
+              var kTurn = (-1);
+              for (var k = 1; k <= (maxLag + 2); k++) {
+                if (((Math.abs(xk) > S64_SWEEP_CEIL53) || (Math.abs(yk) > S64_SWEEP_CEIL53))) {
+                  if (zintPort.ops) {
+                    return deconvolve2ImpulseS20([zintPort.ops.from(daRaw), zintPort.ops.from(dbRaw)], cfg);
+                  }
+                  break;
+                }
+                var nx = cleanZero((xk + (2 * yk)));
+                var ny = cleanZero((xk + yk));
+                xs.push(nx);
+                ys.push(ny);
+                if (((kTurn < 0) && (((nx >= 0) && (ny >= 0)) || ((nx <= 0) && (ny <= 0))))) {
+                  kTurn = k;
+                }
+                xk = nx;
+                yk = ny;
+              }
+              if ((kTurn < 0)) {
+                kTurn = (xs.length - 1);
+              }
+              var k2Lo = 3;
+              var k2Hi = (xs.length - 1);
+              var d1Seen = Object.create(null);
+              var d1List = [];
+              for (var k1 = 2; k1 < k2Hi; k1++) {
+                if (((ys[k1] !== 0) && ((ys[k1] % 2) === 0))) {
+                  var d1Cand = (k1 - 2);
+                  var d1Key = String(d1Cand);
+                  if ((!d1Seen[d1Key])) {
+                    d1Seen[d1Key] = 1;
+                    d1List.push(d1Cand);
+                  }
+                }
+              }
+              var sgHi = Math.min((maxLag - 1), v0);
+              for (var d1Sg = 0; d1Sg <= sgHi; d1Sg++) {
+                var sgKey = String(d1Sg);
+                if ((!d1Seen[sgKey])) {
+                  d1Seen[sgKey] = 1;
+                  d1List.push(d1Sg);
+                }
+              }
+              (d1List).sort(function (u, v) { return (u - v); });
+              var hits = [];
+              var hitSeen = Object.create(null);
+              for (var k2 = k2Lo; k2 <= k2Hi; k2++) {
+                var d2 = (k2 - 2);
+                var xk2 = xs[k2];
+                var yk2 = ys[k2];
+                for (var di = 0; di < d1List.length; di++) {
+                  var d1 = d1List[di];
+                  if ((d1 >= d2)) {
+                    continue;
+                  }
+                  var gap = (d2 - d1);
+                  var pGap = pTbl[gap];
+                  var hGap = hTbl[gap];
+                  var mBase = Math.min(v0, d1);
+                  var shV = pow2Safe53((v0 - mBase));
+                  var shD1 = pow2Safe53((d1 - mBase));
+                  var shD2 = pow2Safe53((d2 - mBase));
+                  var denom1 = (shD1 * pGap);
+                  var num1 = (yk2 * shV);
+                  if (((denom1 === 0) || ((num1 % denom1) !== 0))) {
+                    continue;
+                  }
+                  var a1 = cleanZero(truncDivV3(num1, denom1));
+                  if (((a1 === 0) || (Math.abs(a1) > maxAmp))) {
+                    continue;
+                  }
+                  var num2 = ((xk2 * shV) - ((a1 * shD1) * hGap));
+                  if (((num2 % shD2) !== 0)) {
+                    continue;
+                  }
+                  var a2 = cleanZero(truncDivV3(num2, shD2));
+                  if (((a2 === 0) || (Math.abs(a2) > maxAmp))) {
+                    continue;
+                  }
+                  var w1 = evalS20KernelTap(d1);
+                  var w2 = evalS20KernelTap(d2);
+                  if (((((a1 * w1[0]) + (a2 * w2[0])) === daRaw) && (((a1 * w1[1]) + (a2 * w2[1])) === dbRaw))) {
+                    var hk = ((((((d1 + ":") + a1) + ":") + d2) + ":") + a2);
+                    if ((!hitSeen[hk])) {
+                      hitSeen[hk] = 1;
+                      hits.push({ "d1": d1, "a1": a1, "d2": d2, "a2": a2 });
+                    }
+                  }
+                }
+              }
+              (hits).sort(function (p, q) { return ((p.d1 !== q.d1) ? (p.d1 - q.d1) : ((p.d2 !== q.d2) ? (p.d2 - q.d2) : (p.a1 - q.a1))); });
+              return { "candidates": hits, "unique": (hits.length === 1), "v0": v0, "kTurn": kTurn };
+            }
+            var Z = zintPort.ops;
+            if ((!Z)) {
+              throw new RangeError("dqf.s20_damper.deconvolve2ImpulseS20: lag > 20 or >53-bit input requires zint.uleb128.");
+            }
+            var daZ = Z.from(daRaw);
+            var dbZ = Z.from(dbRaw);
+            if ((daZ.isZero() && dbZ.isZero())) {
+              return { "candidates": [], "unique": false, "v0": 0, "kTurn": 0 };
+            }
+            var v0Z = (daZ.isZero() ? dbZ.ctz() : (dbZ.isZero() ? daZ.ctz() : Math.min(daZ.ctz(), dbZ.ctz())));
+            var x0Z = daZ.shr(v0Z);
+            var y0Z = dbZ.shr(v0Z);
+            var hZTbl = [Z.Z1, Z.Z1];
+            var pZTbl = [Z.Z0, Z.Z1];
+            for (var hpZ = 2; hpZ < (maxLag + 5); hpZ++) {
+              var hnZ = hZTbl[(hpZ - 1)].add(pZTbl[(hpZ - 1)].shl(1));
+              var pnZ = hZTbl[(hpZ - 1)].add(pZTbl[(hpZ - 1)]);
+              hZTbl.push(hnZ);
+              pZTbl.push(pnZ);
+            }
+            var xsZ = [x0Z];
+            var ysZ = [y0Z];
+            var xkZ = x0Z;
+            var ykZ = y0Z;
+            var kTurnZ = (-1);
+            for (var kZ = 1; kZ <= (maxLag + 2); kZ++) {
+              var nxZ = xkZ.add(ykZ.shl(1));
+              var nyZ = xkZ.add(ykZ);
+              xsZ.push(nxZ);
+              ysZ.push(nyZ);
+              if (((kTurnZ < 0) && (((!nxZ.isNeg()) && (!nyZ.isNeg())) || ((!nxZ.isPos()) && (!nyZ.isPos()))))) {
+                kTurnZ = kZ;
+              }
+              xkZ = nxZ;
+              ykZ = nyZ;
+            }
+            if ((kTurnZ < 0)) {
+              kTurnZ = (xsZ.length - 1);
+            }
+            var k2LoZ = 3;
+            var k2HiZ = (xsZ.length - 1);
+            var d1SeenZ = Object.create(null);
+            var d1ListZ = [];
+            for (var k1Z = 2; k1Z < k2HiZ; k1Z++) {
+              if (((!ysZ[k1Z].isZero()) && (!ysZ[k1Z].isOdd()))) {
+                var d1CZ = (k1Z - 2);
+                var kStrZ = String(d1CZ);
+                if ((!d1SeenZ[kStrZ])) {
+                  d1SeenZ[kStrZ] = 1;
+                  d1ListZ.push(d1CZ);
+                }
+              }
+            }
+            for (var d1SgZ = 0; d1SgZ <= Math.min((maxLag - 1), v0Z); d1SgZ++) {
+              var sgStrZ = String(d1SgZ);
+              if ((!d1SeenZ[sgStrZ])) {
+                d1SeenZ[sgStrZ] = 1;
+                d1ListZ.push(d1SgZ);
+              }
+            }
+            (d1ListZ).sort(function (u, v) { return (u - v); });
+            var hitsZ = [];
+            var hitSeenZ = Object.create(null);
+            for (var k2Z = k2LoZ; k2Z <= k2HiZ; k2Z++) {
+              var d2Z = (k2Z - 2);
+              var xk2Z = xsZ[k2Z];
+              var yk2Z = ysZ[k2Z];
+              for (var diZ = 0; diZ < d1ListZ.length; diZ++) {
+                var d1Z = d1ListZ[diZ];
+                if ((d1Z >= d2Z)) {
+                  continue;
+                }
+                var gapZ = (d2Z - d1Z);
+                var pGapZ = pZTbl[gapZ];
+                var hGapZ = hZTbl[gapZ];
+                var mBaseZ = Math.min(v0Z, d1Z);
+                var denom1Z = pGapZ.shl((d1Z - mBaseZ));
+                var num1Z = yk2Z.shl((v0Z - mBaseZ));
+                if ((denom1Z.isZero() || (!num1Z.mod(denom1Z).isZero()))) {
+                  continue;
+                }
+                var a1Z = num1Z.div(denom1Z);
+                if ((a1Z.isZero() || a1Z.abs().gt(maxAmp))) {
+                  continue;
+                }
+                var a1Num = cleanZero(a1Z.toNumber());
+                var num2Z = xk2Z.shl((v0Z - mBaseZ)).sub(hGapZ.mulSmall(a1Num).shl((d1Z - mBaseZ)));
+                var sh2Z = (d2Z - mBaseZ);
+                if ((num2Z.isZero() || (num2Z.ctz() < sh2Z))) {
+                  continue;
+                }
+                var a2Z = num2Z.shr(sh2Z);
+                if ((a2Z.isZero() || a2Z.abs().gt(maxAmp))) {
+                  continue;
+                }
+                var a2Num = cleanZero(a2Z.toNumber());
+                var w1Z = evalS20KernelTap(d1Z);
+                var w2Z = evalS20KernelTap(d2Z);
+                var sumAZ = Z.from(w1Z[0]).mulSmall(a1Num).add(Z.from(w2Z[0]).mulSmall(a2Num));
+                var sumBZ = Z.from(w1Z[1]).mulSmall(a1Num).add(Z.from(w2Z[1]).mulSmall(a2Num));
+                if ((sumAZ.eq(daZ) && sumBZ.eq(dbZ))) {
+                  var hkZ = ((((((d1Z + ":") + a1Num) + ":") + d2Z) + ":") + a2Num);
+                  if ((!hitSeenZ[hkZ])) {
+                    hitSeenZ[hkZ] = 1;
+                    hitsZ.push({ "d1": d1Z, "a1": a1Num, "d2": d2Z, "a2": a2Num });
+                  }
+                }
+              }
+            }
+            (hitsZ).sort(function (p, q) { return ((p.d1 !== q.d1) ? (p.d1 - q.d1) : ((p.d2 !== q.d2) ? (p.d2 - q.d2) : (p.a1 - q.a1))); });
+            return { "candidates": hitsZ, "unique": (hitsZ.length === 1), "v0": v0Z, "kTurn": kTurnZ };
           }
           function verifyCompiledBrick() {
             var dChamber_s20_bus = chamber_s20_bus.stepBusFwd([54794158, 54794158, 54794158]);
@@ -827,6 +1157,25 @@
             if (!((((evaluateL12Preload(30, 100).band === 1) && (evaluateL12Preload(38, 100).band === 2)) && (evaluateL12Preload(45, 100).band === 3)))) return false;
             if (!((((!satAtLeastPreload((-300), 100)) && (!satAtLeastGearUp((-300), 100))) && (!satAtLeastHalfNull((-300), 100))))) return false;
             if (!((satAtLeastPreload(415, 1000) && (!satAtLeastPreload(414, 1000))))) return false;
+            var w8Tap = evalS20KernelTap(8);
+            if (!(((w8Tap[0] === 860928) && (w8Tap[1] === (-608768))))) return false;
+            var s64Wit = deconvolve2ImpulseS20([(-112661942338656), 79664023409312]);
+            if (!((((((s64Wit.unique && (s64Wit.v0 === 5)) && (s64Wit.candidates[0].d1 === 5)) && (s64Wit.candidates[0].a1 === 13)) && (s64Wit.candidates[0].d2 === 18)) && (s64Wit.candidates[0].a2 === (-19))))) return false;
+            var w2Odd = evalS20KernelTap(2);
+            var w9Odd = evalS20KernelTap(9);
+            var zOdd = [(((-3) * w2Odd[0]) + (11 * w9Odd[0])), (((-3) * w2Odd[1]) + (11 * w9Odd[1]))];
+            var s64Odd = deconvolve2ImpulseS20(zOdd);
+            if (!(((((s64Odd.unique && (s64Odd.candidates[0].d1 === 2)) && (s64Odd.candidates[0].a1 === (-3))) && (s64Odd.candidates[0].d2 === 9)) && (s64Odd.candidates[0].a2 === 11)))) return false;
+            var s64Short = deconvolve2ImpulseS20([(-936), 664]);
+            if (!((((((s64Short.candidates.length >= 1) && (s64Short.candidates[0].d1 === 0)) && (s64Short.candidates[0].a1 === 16)) && (s64Short.candidates[0].d2 === 3)) && (s64Short.candidates[0].a2 === 3)))) return false;
+            var s64Col5 = deconvolve2ImpulseS20([(-7872), 5568]);
+            if (!(((((!s64Col5.unique) && (s64Col5.candidates.length === 2)) && (s64Col5.candidates[0].d1 === 0)) && (s64Col5.candidates[1].d2 === 5)))) return false;
+            var s64Col6 = deconvolve2ImpulseS20([36880, (-26080)]);
+            if (!((((!s64Col6.unique) && (s64Col6.candidates.length === 2)) && (s64Col6.candidates[0].d2 === 6)))) return false;
+            var w1Span7 = evalS20KernelTap(1);
+            var w8Span7 = evalS20KernelTap(8);
+            var s64Span7 = deconvolve2ImpulseS20([((16 * w1Span7[0]) - (19 * w8Span7[0])), ((16 * w1Span7[1]) - (19 * w8Span7[1]))]);
+            if (!(((((s64Span7.unique && (s64Span7.candidates[0].d1 === 1)) && (s64Span7.candidates[0].a1 === 16)) && (s64Span7.candidates[0].d2 === 8)) && (s64Span7.candidates[0].a2 === (-19))))) return false;
             return true;
           }
           var _opsObj = {
@@ -848,7 +1197,9 @@
             phaseWatchdog135: phaseWatchdog135,
             evaluateL12Band: evaluateL12Band,
             classifyStencil16: classifyStencil16,
-            cissLock: cissLock
+            cissLock: cissLock,
+            evalS20KernelTap: evalS20KernelTap,
+            deconvolve2ImpulseS20: deconvolve2ImpulseS20
           };
           _compiledOpsRef = _opsObj;
           var _built = {

@@ -12,7 +12,7 @@ CARTRIDGE z2.p0_quadrature (
   outPin: "z2_pair",
   legacyOpsAlias: "z2",
   legacySelfProp: "p0Brick",
-  rosetta: ["KERNEL", "L01", "L02", "S27"]
+  rosetta: ["KERNEL", "L01", "L02", "S27", "S52"]
 ) {
   doc {
     summary: "Exact Z[sqrt(2)] quadratic-integer ALU, P0 wire-swap codec, cmpZ2 & L01 4-tap unity splitter.",
@@ -30,12 +30,14 @@ CARTRIDGE z2.p0_quadrature (
   / wedge zintPort = bind("zint.uleb128", optional: true);
   / wedge rKernel  = rosetta_bind(KERNEL.Ceilings53);
   / wedge rL01     = rosetta_bind(L01.Unity4);
+  / wedge rS52     = rosetta_bind(S52.HyperbolicDeshear);
 
   @ anchor datum #@(0, 0) [0, 0]
 
   ^ incline CEIL_SQ53 : int[1..94906265] (export: true) = 94906265;
   ^ incline CEIL_B_NORM53 : int[1..67108863] (export: true) = 67108863;
   ^ incline CEIL_MUL53 : int[1..54794158] (export: true) = 54794158;
+  ^ incline CEIL_DESHEAR53 : int[1..1801439850948198] (export: true) = 1801439850948198;
   ^ incline HALF_CH_P0 : int[1..27397079] = 27397079;
   ^ incline HALF_SAFE_INT53 : int[1..4503599627370495] = 4503599627370495;
   ^ incline MAX_SAFE_INT : int[1..9007199254740991] (export: true) = 9007199254740991;
@@ -514,6 +516,184 @@ CARTRIDGE z2.p0_quadrature (
     }
   }
 
+  > gradient coneReduceZ2 (params: ["pairIn"], role: "reversible_fwd") {
+    % LEVER {
+      IF (!IS_ARRAY(pairIn) || pairIn.length < 2) {
+        RAISE_TYPE("z2.coneReduceZ2: expected [a, b] pair.");
+      }
+      LET aRaw = pairIn[0];
+      LET bRaw = pairIn[1];
+      IF (isZIntObj(aRaw) || isZIntObj(bRaw)) {
+        LET Z = zintPort.ops;
+        IF (!Z) {
+          RAISE_RANGE("z2.coneReduceZ2: ZInt input requires zint.uleb128.");
+        }
+        LET curAZ = Z.from(aRaw);
+        LET curBZ = Z.from(bRaw);
+        LET dirsZ = [];
+        WHILE_BOUNDED (!curBZ.isZero(), 4096) {
+          LET absAZ = curAZ.abs();
+          LET absBZ = curBZ.abs();
+          LET diffZ = absAZ.sub(absBZ.shl(1)).abs();
+          IF (cmpZ2(diffZ, Z.Z0, Z.Z0, absBZ) >= 0) {
+            BREAK;
+          }
+          LET oppZ = (curAZ.isNeg() != curBZ.isNeg()) && !curAZ.isZero();
+          IF (oppZ) {
+            LET naZ = curAZ.add(curBZ.shl(1));
+            LET nbZ = curAZ.add(curBZ);
+            SET curAZ = naZ;
+            SET curBZ = nbZ;
+            CALL dirsZ.push(1);
+          } ELSE {
+            LET naZ2 = curBZ.shl(1).sub(curAZ);
+            LET nbZ2 = curAZ.sub(curBZ);
+            SET curAZ = naZ2;
+            SET curBZ = nbZ2;
+            CALL dirsZ.push(-1);
+          }
+        }
+        LET nSignZ = (dirsZ.length & 1) == 1 ? -1 : 1;
+        LET baseNormZ = Z.normZ2([curAZ, curBZ]);
+        LET origNormZ = nSignZ < 0 ? baseNormZ.neg() : baseNormZ;
+        RETURN {
+          pair: [curAZ, curBZ],
+          dirs: dirsZ,
+          steps: dirsZ.length,
+          normSign: nSignZ,
+          norm53: null,
+          norm: origNormZ
+        };
+      }
+      IF (TYPEOF(aRaw) != "number" || TYPEOF(bRaw) != "number" || !IS_SAFE_INT(aRaw) || !IS_SAFE_INT(bRaw)) {
+        RAISE_RANGE("z2.coneReduceZ2: expected canonical 53-bit integers.");
+      }
+      IF (ABS_INT(aRaw) > CEIL_DESHEAR53 || ABS_INT(bRaw) > CEIL_DESHEAR53) {
+        LET ZHi = zintPort.ops;
+        IF (ZHi) {
+          RETURN coneReduceZ2([ZHi.from(aRaw), ZHi.from(bRaw)]);
+        }
+        RAISE_RANGE("53-bit coneReduceZ2 ceiling 1,801,439,850,948,198 exceeded — attach zint_wasm brick.");
+      }
+      LET curA = CLEAN_ZERO(aRaw);
+      LET curB = CLEAN_ZERO(bRaw);
+      LET dirs = [];
+      WHILE_BOUNDED (curB != 0, 256) {
+        LET absA = ABS_INT(curA);
+        LET absB = ABS_INT(curB);
+        LET diff = ABS_INT(absA - 2 * absB);
+        IF (cmpZ2(diff, 0, 0, absB) >= 0) {
+          BREAK;
+        }
+        IF ((curA >= 0 && curB < 0) || (curA < 0 && curB >= 0)) {
+          LET na = CLEAN_ZERO(curA + 2 * curB);
+          LET nb = CLEAN_ZERO(curA + curB);
+          SET curA = na;
+          SET curB = nb;
+          CALL dirs.push(1);
+        } ELSE {
+          LET na2 = CLEAN_ZERO(2 * curB - curA);
+          LET nb2 = CLEAN_ZERO(curA - curB);
+          SET curA = na2;
+          SET curB = nb2;
+          CALL dirs.push(-1);
+        }
+      }
+      LET nSign = (dirs.length & 1) == 1 ? -1 : 1;
+      LET n53 = null;
+      LET nOut = null;
+      IF (fitsNorm53(curA, curB)) {
+        LET rawN = CLEAN_ZERO(curA * curA - 2 * (curB * curB));
+        SET n53 = CLEAN_ZERO(nSign * rawN);
+        SET nOut = n53;
+      } ELIF (zintPort.ops) {
+        LET ZN = zintPort.ops;
+        LET zn0 = ZN.normZ2([curA, curB]);
+        SET nOut = nSign < 0 ? zn0.neg() : zn0;
+      }
+      RETURN {
+        pair: [curA, curB],
+        dirs: dirs,
+        steps: dirs.length,
+        normSign: nSign,
+        norm53: n53,
+        norm: nOut
+      };
+    }
+  }
+
+  > gradient coneRestoreZ2 (params: ["reducedIn"], role: "reversible_rev") {
+    % LEVER {
+      IF (!reducedIn || TYPEOF(reducedIn) != "object" || !IS_ARRAY(reducedIn.pair) || !IS_ARRAY(reducedIn.dirs)) {
+        RAISE_TYPE("z2.coneRestoreZ2: expected { pair, dirs } bundle.");
+      }
+      LET p0 = reducedIn.pair[0];
+      LET p1 = reducedIn.pair[1];
+      LET dirs = reducedIn.dirs;
+      IF (isZIntObj(p0) || isZIntObj(p1)) {
+        LET Z = zintPort.ops;
+        IF (!Z) {
+          RAISE_RANGE("z2.coneRestoreZ2: ZInt restore requires zint.uleb128.");
+        }
+        LET az = Z.from(p0);
+        LET bz = Z.from(p1);
+        FOR kZ DOWN (dirs.length - 1) ..= 0 {
+          IF (dirs[kZ] == 1) {
+            LET paZ = bz.shl(1).sub(az);
+            LET pbZ = az.sub(bz);
+            SET az = paZ;
+            SET bz = pbZ;
+          } ELSE {
+            LET paZ2 = az.add(bz.shl(1));
+            LET pbZ2 = az.add(bz);
+            SET az = paZ2;
+            SET bz = pbZ2;
+          }
+        }
+        RETURN [az, bz];
+      }
+      LET a = CLEAN_ZERO(TRUNC_INT(p0));
+      LET b = CLEAN_ZERO(TRUNC_INT(p1));
+      FOR k DOWN (dirs.length - 1) ..= 0 {
+        IF (ABS_INT(a) > CEIL_DESHEAR53 || ABS_INT(b) > CEIL_DESHEAR53) {
+          LET ZUp = zintPort.ops;
+          IF (ZUp) {
+            RETURN coneRestoreZ2({ pair: [ZUp.from(a), ZUp.from(b)], dirs: dirs.slice(0, k + 1) });
+          }
+          RAISE_RANGE("53-bit coneRestoreZ2 ceiling exceeded — attach zint_wasm brick.");
+        }
+        IF (dirs[k] == 1) {
+          LET pa = CLEAN_ZERO(2 * b - a);
+          LET pb = CLEAN_ZERO(a - b);
+          SET a = pa;
+          SET b = pb;
+        } ELSE {
+          LET pa2 = CLEAN_ZERO(a + 2 * b);
+          LET pb2 = CLEAN_ZERO(a + b);
+          SET a = pa2;
+          SET b = pb2;
+        }
+      }
+      RETURN [a, b];
+    }
+  }
+
+  > gradient normCone53 (params: ["aIn", "bIn"], role: "diverge_view") {
+    = MESH {
+      IF (fitsNorm53(aIn, bIn)) {
+        RETURN CLEAN_ZERO(aIn * aIn - 2 * (bIn * bIn));
+      }
+      LET red = coneReduceZ2([aIn, bIn]);
+      IF (red.norm53 != null) {
+        RETURN red.norm53;
+      }
+      IF (red.norm != null) {
+        RETURN red.norm;
+      }
+      RAISE_RANGE("53-bit extended cone norm ceiling exceeded — attach zint_wasm brick.");
+    }
+  }
+
   ! breaker z2_p0_gate {
     runtime_checks {
       LET r = p0InvStep(p0Step([38, -25]));
@@ -540,6 +720,10 @@ CARTRIDGE z2.p0_quadrature (
       ASSERT (threwNormB);
       ASSERT (silverStepExact(10000) == 4142);
       ASSERT (ratioBps(1500000000, 3000000000) == 5000 && ratioBps(-1, 3) == -3333);
+      LET g3 = coneReduceZ2([-106893188, 75584900]);
+      LET r3 = coneRestoreZ2(g3);
+      ASSERT (g3.steps == 10 && g3.pair[0] == -6844 && g3.pair[1] == 17636 && g3.norm53 == -575216656);
+      ASSERT (r3[0] == -106893188 && r3[1] == 75584900 && normCone53(-106893188, 75584900) == -575216656);
     }
   }
 }
@@ -550,7 +734,7 @@ CARTRIDGE z2.p6_pell_unit (
   inPin: "z2_pair",
   outPin: "z2_pair",
   attachToAlias: ["z2", "pellBrick"],
-  rosetta: ["KERNEL", "L02", "S27"]
+  rosetta: ["KERNEL", "L02", "S27", "S52"]
 ) {
   doc {
     summary: "Bijective fundamental Pell / silver-unit Z[sqrt(2)] multiplier (*(-1,1) <-> *(1,1)).",
@@ -584,5 +768,5 @@ CARTRIDGE z2.p6_pell_unit (
       ASSERT (fwd[0] == 7 && fwd[1] == 5 && rev[0] == 17 && rev[1] == 12);
     }
   }
-  SEAL LEN:18227 | BLK:256 | CRC16:0xF20E | F257:179 | F65537:7014 | ECC62:AIw3285dO19qApKASX5neBjR1eEGco1vU3ne8Zw8JSDQ8FSqG2RD9o5lcDBNC1l2432YiElICW16AF4Fy0lV07FCJk1N24tP4zc2M389Y7Zf0ZRGOt30HE657uxDoR6os09P34f7J397SAUlCFdEm74W99ft2pS3s65nF1NbGw25a7Elb3477VsD6sDDQ9eg7yr1W4GoXDf75dv4KE1eTChK
+  SEAL LEN:24541 | BLK:256 | CRC16:0xDED3 | F257:8 | F65537:50885 | ECC62:AIw328AwNCsJ2LO3cT5fZ7BOAbF7cg4Zi2FU5S4APIEh6Chm3GJ3h24aEFE8Gar3YT7JMF5sBYiFn493MGL95b87aV5lS59RChb8qjEwdGpCGlk1BM4SU40g2Ow7V1FOs0lWGWI9H1H0CELP0xK53D4AFCGkAwNCvJ5mW864C9H3vrAx8CvmF5j9ab3myBOLGX98RYAKm75E6By2QB5ma8Qr0yA9Mc1OKAG3F9KApo6uVFNjCdwFSsFXZAErENw0lKDsh4rHAv9BscENe5IwEpHCMp5uiAZy
 }

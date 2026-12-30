@@ -13,7 +13,7 @@ CARTRIDGE dqf.s20_damper (
   legacyOpsAlias: "pll",
   legacySelfProp: "damper",
   brickExtraOps: { toCenti: "dcZ2ToCenti" },
-  rosetta: ["KERNEL", "L10", "L12_EXT_4BAND", "S15", "S18", "S20", "S38"]
+  rosetta: ["KERNEL", "L10", "L12_EXT_4BAND", "S15", "S18", "S20", "S38", "S48", "S49", "S52", "S64"]
 ) {
   doc {
     summary: "Bennett-reversible S20 24-bit bounded 8-tap Z[sqrt(2)] FIR damper, 135 deg watchdog & 16-state stencil.",
@@ -30,6 +30,7 @@ CARTRIDGE dqf.s20_damper (
   / wedge zintPort = bind("zint.uleb128", optional: true);
   / wedge rL12     = rosetta_bind(L12_EXT_4BAND.T_k);
   / wedge rS20     = rosetta_bind(S20.Window8_Cancel);
+  / wedge rS64     = rosetta_bind(S64.TwoImpulseDeconv);
 
   @ anchor datum #@(0, 0) [0, 0]
 
@@ -37,6 +38,8 @@ CARTRIDGE dqf.s20_damper (
   ^ incline CHAMBER_REV_ENV : int[1..18000000] = 18000000;
   ^ incline LINEAR_CEIL50 : int[1..1125899906842623] = 1125899906842623;
   ^ incline CENTI_CEIL53 : int[1..900719925474099] = 900719925474099;
+  ^ incline S64_MAX_LAG53 : int[1..20] = 20;
+  ^ incline S64_SWEEP_CEIL53 : int[1..3002399751580330] = 3002399751580330;
   ^ incline WC_COMP : table (export: true) = {
     "11": 41, "12": 13, "13": 12, "14": 44,
     "21": 31, "22": 32, "23": 33, "24": 34,
@@ -406,6 +409,356 @@ CARTRIDGE dqf.s20_damper (
     }
   }
 
+  > gradient ctzSafe53 (params: ["nIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET x = ABS_INT(TRUNC_INT(nIn));
+      IF (x == 0) {
+        RETURN 64;
+      }
+      LET c = 0;
+      WHILE_BOUNDED ((x % 2) == 0, 64) {
+        SET x = TRUNC_DIV(x, 2);
+        SET c += 1;
+      }
+      RETURN c;
+    }
+  }
+
+  > gradient pow2Safe53 (params: ["kIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET r = 1;
+      FOR i IN 0 ..< kIn {
+        SET r = r * 2;
+      }
+      RETURN r;
+    }
+  }
+
+  > gradient evalS20KernelTap (params: ["lagDIn"], role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(lagDIn) != "number" || !IS_SAFE_INT(lagDIn) || lagDIn < 0) {
+        RAISE_RANGE("dqf.s20_damper.evalS20KernelTap: lagD must be a non-negative safe integer.");
+      }
+      IF (lagDIn <= S64_MAX_LAG53) {
+        LET hPrev = 1;
+        LET pPrev = 0;
+        LET hCur = 1;
+        LET pCur = 1;
+        FOR n IN 2 ..= (lagDIn + 2) {
+          LET hNext = hCur + 2 * pCur;
+          LET pNext = hCur + pCur;
+          SET hPrev = hCur;
+          SET pPrev = pCur;
+          SET hCur = hNext;
+          SET pCur = pNext;
+        }
+        LET scale = pow2Safe53(lagDIn) * ((lagDIn & 1) == 1 ? -1 : 1);
+        RETURN [CLEAN_ZERO(scale * hCur), CLEAN_ZERO(-scale * pCur)];
+      }
+      LET Z = zintPort.ops;
+      IF (!Z) {
+        RAISE_RANGE("dqf.s20_damper.evalS20KernelTap: lagD > 20 requires zint.uleb128.");
+      }
+      IF (lagDIn > 2048) {
+        RAISE_RANGE("dqf.s20_damper.evalS20KernelTap: lagD exceeds 2048.");
+      }
+      LET hZ = Z.Z1;
+      LET pZ = Z.Z1;
+      FOR nZ IN 2 ..= (lagDIn + 2) {
+        LET hNextZ = hZ.add(pZ.shl(1));
+        LET pNextZ = hZ.add(pZ);
+        SET hZ = hNextZ;
+        SET pZ = pNextZ;
+      }
+      LET wA = hZ.shl(lagDIn);
+      LET wB = pZ.shl(lagDIn).neg();
+      IF ((lagDIn & 1) == 1) {
+        SET wA = wA.neg();
+        SET wB = wB.neg();
+      }
+      RETURN [wA, wB];
+    }
+  }
+
+  > gradient deconvolve2ImpulseS20 (params: ["deltaPair", "optCfg"], role: "diverge_view") {
+    = MESH {
+      IF (!IS_ARRAY(deltaPair) || deltaPair.length < 2) {
+        RAISE_TYPE("dqf.s20_damper.deconvolve2ImpulseS20: expected [deltaA, deltaB] pair.");
+      }
+      LET cfg = optCfg || {};
+      LET maxAmp = cfg.maxAmp != undefined ? ASSERT_SAFE_INT(cfg.maxAmp, "deconvolve2ImpulseS20.maxAmp") : 20;
+      IF (maxAmp < 1 || maxAmp > 20) {
+        RAISE_RANGE("dqf.s20_damper.deconvolve2ImpulseS20: maxAmp must be in [1..20].");
+      }
+      LET daRaw = deltaPair[0];
+      LET dbRaw = deltaPair[1];
+      LET useZ = isZIntObj(daRaw) || isZIntObj(dbRaw);
+      IF (!useZ) {
+        IF (TYPEOF(daRaw) != "number" || TYPEOF(dbRaw) != "number" || !IS_SAFE_INT(daRaw) || !IS_SAFE_INT(dbRaw)) {
+          RAISE_RANGE("dqf.s20_damper.deconvolve2ImpulseS20: expected canonical 53-bit integers or ZInt.");
+        }
+      }
+      LET maxLag = cfg.maxLag != undefined ? ASSERT_SAFE_INT(cfg.maxLag, "deconvolve2ImpulseS20.maxLag") : S64_MAX_LAG53;
+      IF (maxLag < 1 || maxLag > 256) {
+        RAISE_RANGE("dqf.s20_damper.deconvolve2ImpulseS20: maxLag must be in [1..256].");
+      }
+      IF (maxLag > S64_MAX_LAG53 || useZ) {
+        SET useZ = true;
+      }
+      IF (!useZ && (ABS_INT(daRaw) > S64_SWEEP_CEIL53 || ABS_INT(dbRaw) > S64_SWEEP_CEIL53)) {
+        IF (zintPort.ops) {
+          SET useZ = true;
+        }
+      }
+
+      IF (!useZ) {
+        IF (daRaw == 0 && dbRaw == 0) {
+          RETURN { candidates: [], unique: false, v0: 0, kTurn: 0 };
+        }
+        LET v0 = MIN_INT(ctzSafe53(daRaw), ctzSafe53(dbRaw));
+        LET scaleV0 = pow2Safe53(v0);
+        LET x0 = CLEAN_ZERO(TRUNC_DIV(daRaw, scaleV0));
+        LET y0 = CLEAN_ZERO(TRUNC_DIV(dbRaw, scaleV0));
+        IF (ABS_INT(x0) > S64_SWEEP_CEIL53 || ABS_INT(y0) > S64_SWEEP_CEIL53) {
+          RAISE_RANGE("dqf.s20_damper.deconvolve2ImpulseS20: 53-bit P6_inv sweep wire exceeded — attach zint.uleb128.");
+        }
+
+        LET hTbl = NEW_I32(maxLag + 5);
+        LET pTbl = NEW_I32(maxLag + 5);
+        SET hTbl[0] = 1;
+        SET pTbl[0] = 0;
+        SET hTbl[1] = 1;
+        SET pTbl[1] = 1;
+        FOR hpI IN 2 ..< (maxLag + 5) {
+          SET hTbl[hpI] = hTbl[hpI - 1] + 2 * pTbl[hpI - 1];
+          SET pTbl[hpI] = hTbl[hpI - 1] + pTbl[hpI - 1];
+        }
+
+        LET xs = [x0];
+        LET ys = [y0];
+        LET xk = x0;
+        LET yk = y0;
+        LET kTurn = -1;
+        FOR k IN 1 ..= (maxLag + 2) {
+          IF (ABS_INT(xk) > S64_SWEEP_CEIL53 || ABS_INT(yk) > S64_SWEEP_CEIL53) {
+            IF (zintPort.ops) {
+              RETURN deconvolve2ImpulseS20([zintPort.ops.from(daRaw), zintPort.ops.from(dbRaw)], cfg);
+            }
+            BREAK;
+          }
+          LET nx = CLEAN_ZERO(xk + 2 * yk);
+          LET ny = CLEAN_ZERO(xk + yk);
+          CALL xs.push(nx);
+          CALL ys.push(ny);
+          IF (kTurn < 0 && ((nx >= 0 && ny >= 0) || (nx <= 0 && ny <= 0))) {
+            SET kTurn = k;
+          }
+          SET xk = nx;
+          SET yk = ny;
+        }
+        IF (kTurn < 0) {
+          SET kTurn = xs.length - 1;
+        }
+        LET k2Lo = 3;
+        LET k2Hi = xs.length - 1;
+
+        LET d1Seen = EMPTY_MAP();
+        LET d1List = [];
+        FOR k1 IN 2 ..< k2Hi {
+          IF (ys[k1] != 0 && (ys[k1] % 2) == 0) {
+            LET d1Cand = k1 - 2;
+            LET d1Key = STR_VAL(d1Cand);
+            IF (!d1Seen[d1Key]) {
+              SET d1Seen[d1Key] = 1;
+              CALL d1List.push(d1Cand);
+            }
+          }
+        }
+        LET sgHi = MIN_INT(maxLag - 1, v0);
+        FOR d1Sg IN 0 ..= sgHi {
+          LET sgKey = STR_VAL(d1Sg);
+          IF (!d1Seen[sgKey]) {
+            SET d1Seen[sgKey] = 1;
+            CALL d1List.push(d1Sg);
+          }
+        }
+        CALL SORT_BY(d1List, u, v, u - v);
+
+        LET hits = [];
+        LET hitSeen = EMPTY_MAP();
+        FOR k2 IN k2Lo ..= k2Hi {
+          LET d2 = k2 - 2;
+          LET xk2 = xs[k2];
+          LET yk2 = ys[k2];
+          FOR di IN 0 ..< d1List.length {
+            LET d1 = d1List[di];
+            IF (d1 >= d2) {
+              CONTINUE;
+            }
+            LET gap = d2 - d1;
+            LET pGap = pTbl[gap];
+            LET hGap = hTbl[gap];
+            LET mBase = MIN_INT(v0, d1);
+            LET shV = pow2Safe53(v0 - mBase);
+            LET shD1 = pow2Safe53(d1 - mBase);
+            LET shD2 = pow2Safe53(d2 - mBase);
+            LET denom1 = shD1 * pGap;
+            LET num1 = yk2 * shV;
+            IF (denom1 == 0 || (num1 % denom1) != 0) {
+              CONTINUE;
+            }
+            LET a1 = CLEAN_ZERO(TRUNC_DIV(num1, denom1));
+            IF (a1 == 0 || ABS_INT(a1) > maxAmp) {
+              CONTINUE;
+            }
+            LET num2 = xk2 * shV - a1 * shD1 * hGap;
+            IF ((num2 % shD2) != 0) {
+              CONTINUE;
+            }
+            LET a2 = CLEAN_ZERO(TRUNC_DIV(num2, shD2));
+            IF (a2 == 0 || ABS_INT(a2) > maxAmp) {
+              CONTINUE;
+            }
+            LET w1 = evalS20KernelTap(d1);
+            LET w2 = evalS20KernelTap(d2);
+            IF ((a1 * w1[0] + a2 * w2[0]) == daRaw && (a1 * w1[1] + a2 * w2[1]) == dbRaw) {
+              LET hk = d1 + ":" + a1 + ":" + d2 + ":" + a2;
+              IF (!hitSeen[hk]) {
+                SET hitSeen[hk] = 1;
+                CALL hits.push({ d1: d1, a1: a1, d2: d2, a2: a2 });
+              }
+            }
+          }
+        }
+        CALL SORT_BY(hits, p, q, p.d1 != q.d1 ? (p.d1 - q.d1) : (p.d2 != q.d2 ? (p.d2 - q.d2) : (p.a1 - q.a1)));
+        RETURN {
+          candidates: hits,
+          unique: hits.length == 1,
+          v0: v0,
+          kTurn: kTurn
+        };
+      }
+
+      LET Z = zintPort.ops;
+      IF (!Z) {
+        RAISE_RANGE("dqf.s20_damper.deconvolve2ImpulseS20: lag > 20 or >53-bit input requires zint.uleb128.");
+      }
+      LET daZ = Z.from(daRaw);
+      LET dbZ = Z.from(dbRaw);
+      IF (daZ.isZero() && dbZ.isZero()) {
+        RETURN { candidates: [], unique: false, v0: 0, kTurn: 0 };
+      }
+      LET v0Z = daZ.isZero() ? dbZ.ctz() : (dbZ.isZero() ? daZ.ctz() : MIN_INT(daZ.ctz(), dbZ.ctz()));
+      LET x0Z = daZ.shr(v0Z);
+      LET y0Z = dbZ.shr(v0Z);
+      LET hZTbl = [Z.Z1, Z.Z1];
+      LET pZTbl = [Z.Z0, Z.Z1];
+      FOR hpZ IN 2 ..< (maxLag + 5) {
+        LET hnZ = hZTbl[hpZ - 1].add(pZTbl[hpZ - 1].shl(1));
+        LET pnZ = hZTbl[hpZ - 1].add(pZTbl[hpZ - 1]);
+        CALL hZTbl.push(hnZ);
+        CALL pZTbl.push(pnZ);
+      }
+      LET xsZ = [x0Z];
+      LET ysZ = [y0Z];
+      LET xkZ = x0Z;
+      LET ykZ = y0Z;
+      LET kTurnZ = -1;
+      FOR kZ IN 1 ..= (maxLag + 2) {
+        LET nxZ = xkZ.add(ykZ.shl(1));
+        LET nyZ = xkZ.add(ykZ);
+        CALL xsZ.push(nxZ);
+        CALL ysZ.push(nyZ);
+        IF (kTurnZ < 0 && ((!nxZ.isNeg() && !nyZ.isNeg()) || (!nxZ.isPos() && !nyZ.isPos()))) {
+          SET kTurnZ = kZ;
+        }
+        SET xkZ = nxZ;
+        SET ykZ = nyZ;
+      }
+      IF (kTurnZ < 0) {
+        SET kTurnZ = xsZ.length - 1;
+      }
+      LET k2LoZ = 3;
+      LET k2HiZ = xsZ.length - 1;
+      LET d1SeenZ = EMPTY_MAP();
+      LET d1ListZ = [];
+      FOR k1Z IN 2 ..< k2HiZ {
+        IF (!ysZ[k1Z].isZero() && !ysZ[k1Z].isOdd()) {
+          LET d1CZ = k1Z - 2;
+          LET kStrZ = STR_VAL(d1CZ);
+          IF (!d1SeenZ[kStrZ]) {
+            SET d1SeenZ[kStrZ] = 1;
+            CALL d1ListZ.push(d1CZ);
+          }
+        }
+      }
+      FOR d1SgZ IN 0 ..= MIN_INT(maxLag - 1, v0Z) {
+        LET sgStrZ = STR_VAL(d1SgZ);
+        IF (!d1SeenZ[sgStrZ]) {
+          SET d1SeenZ[sgStrZ] = 1;
+          CALL d1ListZ.push(d1SgZ);
+        }
+      }
+      CALL SORT_BY(d1ListZ, u, v, u - v);
+
+      LET hitsZ = [];
+      LET hitSeenZ = EMPTY_MAP();
+      FOR k2Z IN k2LoZ ..= k2HiZ {
+        LET d2Z = k2Z - 2;
+        LET xk2Z = xsZ[k2Z];
+        LET yk2Z = ysZ[k2Z];
+        FOR diZ IN 0 ..< d1ListZ.length {
+          LET d1Z = d1ListZ[diZ];
+          IF (d1Z >= d2Z) {
+            CONTINUE;
+          }
+          LET gapZ = d2Z - d1Z;
+          LET pGapZ = pZTbl[gapZ];
+          LET hGapZ = hZTbl[gapZ];
+          LET mBaseZ = MIN_INT(v0Z, d1Z);
+          LET denom1Z = pGapZ.shl(d1Z - mBaseZ);
+          LET num1Z = yk2Z.shl(v0Z - mBaseZ);
+          IF (denom1Z.isZero() || !num1Z.mod(denom1Z).isZero()) {
+            CONTINUE;
+          }
+          LET a1Z = num1Z.div(denom1Z);
+          IF (a1Z.isZero() || a1Z.abs().gt(maxAmp)) {
+            CONTINUE;
+          }
+          LET a1Num = CLEAN_ZERO(a1Z.toNumber());
+          LET num2Z = xk2Z.shl(v0Z - mBaseZ).sub(hGapZ.mulSmall(a1Num).shl(d1Z - mBaseZ));
+          LET sh2Z = d2Z - mBaseZ;
+          IF (num2Z.isZero() || num2Z.ctz() < sh2Z) {
+            CONTINUE;
+          }
+          LET a2Z = num2Z.shr(sh2Z);
+          IF (a2Z.isZero() || a2Z.abs().gt(maxAmp)) {
+            CONTINUE;
+          }
+          LET a2Num = CLEAN_ZERO(a2Z.toNumber());
+          LET w1Z = evalS20KernelTap(d1Z);
+          LET w2Z = evalS20KernelTap(d2Z);
+          LET sumAZ = Z.from(w1Z[0]).mulSmall(a1Num).add(Z.from(w2Z[0]).mulSmall(a2Num));
+          LET sumBZ = Z.from(w1Z[1]).mulSmall(a1Num).add(Z.from(w2Z[1]).mulSmall(a2Num));
+          IF (sumAZ.eq(daZ) && sumBZ.eq(dbZ)) {
+            LET hkZ = d1Z + ":" + a1Num + ":" + d2Z + ":" + a2Num;
+            IF (!hitSeenZ[hkZ]) {
+              SET hitSeenZ[hkZ] = 1;
+              CALL hitsZ.push({ d1: d1Z, a1: a1Num, d2: d2Z, a2: a2Num });
+            }
+          }
+        }
+      }
+      CALL SORT_BY(hitsZ, p, q, p.d1 != q.d1 ? (p.d1 - q.d1) : (p.d2 != q.d2 ? (p.d2 - q.d2) : (p.a1 - q.a1)));
+      RETURN {
+        candidates: hitsZ,
+        unique: hitsZ.length == 1,
+        v0: v0Z,
+        kTurn: kTurnZ
+      };
+    }
+  }
+
   ! breaker pll_s20_gate {
     prove_s20_sliding_bijection: 1000,
     prove_chamber_roundtrip_ticks: 1000,
@@ -461,7 +814,26 @@ CARTRIDGE dqf.s20_damper (
       ASSERT (evaluateL12Preload(30, 100).band == 1 && evaluateL12Preload(38, 100).band == 2 && evaluateL12Preload(45, 100).band == 3);
       ASSERT (!satAtLeastPreload(-300, 100) && !satAtLeastGearUp(-300, 100) && !satAtLeastHalfNull(-300, 100));
       ASSERT (satAtLeastPreload(415, 1000) && !satAtLeastPreload(414, 1000));
+      LET w8Tap = evalS20KernelTap(8);
+      ASSERT (w8Tap[0] == 860928 && w8Tap[1] == -608768);
+      LET s64Wit = deconvolve2ImpulseS20([-112661942338656, 79664023409312]);
+      ASSERT (s64Wit.unique && s64Wit.v0 == 5 && s64Wit.candidates[0].d1 == 5 && s64Wit.candidates[0].a1 == 13 && s64Wit.candidates[0].d2 == 18 && s64Wit.candidates[0].a2 == -19);
+      LET w2Odd = evalS20KernelTap(2);
+      LET w9Odd = evalS20KernelTap(9);
+      LET zOdd = [-3 * w2Odd[0] + 11 * w9Odd[0], -3 * w2Odd[1] + 11 * w9Odd[1]];
+      LET s64Odd = deconvolve2ImpulseS20(zOdd);
+      ASSERT (s64Odd.unique && s64Odd.candidates[0].d1 == 2 && s64Odd.candidates[0].a1 == -3 && s64Odd.candidates[0].d2 == 9 && s64Odd.candidates[0].a2 == 11);
+      LET s64Short = deconvolve2ImpulseS20([-936, 664]);
+      ASSERT (s64Short.candidates.length >= 1 && s64Short.candidates[0].d1 == 0 && s64Short.candidates[0].a1 == 16 && s64Short.candidates[0].d2 == 3 && s64Short.candidates[0].a2 == 3);
+      LET s64Col5 = deconvolve2ImpulseS20([-7872, 5568]);
+      ASSERT (!s64Col5.unique && s64Col5.candidates.length == 2 && s64Col5.candidates[0].d1 == 0 && s64Col5.candidates[1].d2 == 5);
+      LET s64Col6 = deconvolve2ImpulseS20([36880, -26080]);
+      ASSERT (!s64Col6.unique && s64Col6.candidates.length == 2 && s64Col6.candidates[0].d2 == 6);
+      LET w1Span7 = evalS20KernelTap(1);
+      LET w8Span7 = evalS20KernelTap(8);
+      LET s64Span7 = deconvolve2ImpulseS20([16 * w1Span7[0] - 19 * w8Span7[0], 16 * w1Span7[1] - 19 * w8Span7[1]]);
+      ASSERT (s64Span7.unique && s64Span7.candidates[0].d1 == 1 && s64Span7.candidates[0].a1 == 16 && s64Span7.candidates[0].d2 == 8 && s64Span7.candidates[0].a2 == -19);
     }
   }
-  SEAL LEN:19271 | BLK:256 | CRC16:0x1A09 | F257:129 | F65537:58080 | ECC62:2499z417x2hm1zQFUZDGN8bKBh0FzQ9aP3Yx6HM4VFFQ65hv8WG5tB1ORGsI7wQ04V4JV6tDENn9nr2BGA1dGD80QzC5FC4O9q09KGGHj6LNEWP9p14reB1bCTUBfX3a8EikB7oGuG8ib9ub7nm60O0KHD247gt22R2qEGKD1HV3on0GcGT750x3CiCaABNO7E39rr2Qq2Xa8DH16b3tgDmg7N50ov1BM9PA
+  SEAL LEN:32839 | BLK:256 | CRC16:0x76AE | F257:233 | F65537:30828 | ECC62:2499z4BYxAhq7FE5USGr85HpDsJGvL9dN5IS1urC894NmDWK0XpEMz7m4EeE77U994G97GadAcY3gWEUICHPG9D9rb8vsC5T7Eo9gR23yCyTEDp3oh7wrCt2DuWCEM2GaGYU69CBzs42hC9t8sb9lCBOS1S263C9yw0VY8LvFQvB6z7POBef8vB2kM7VfGVF8hlCGe9egAiS4i90E5FKH2Tp1kP3Dg9OhBpo3s72m07mK9A9Bf706oB349zzGzT2c66aQFp690lDHN68X5yJ3iV45gGofBvm0nY72SBei2jz2mRFTv8x1CkaC8iGTe4qQG7q0X9AFc2qjA6FDXID866XvDeJGKt6WcGLG432Bac4eC9K24KJ3YSGq2CMVGld5e1
 }
