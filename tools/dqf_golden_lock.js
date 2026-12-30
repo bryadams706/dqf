@@ -25,7 +25,7 @@ const CORE_ORDER_FULL = [
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "../packs/domain_skin_data.pack.js", "../packs/kinematic_lexicon_data.pack.js", "../packs/bare_prose_data.pack.js", "../packs/style_harvester_data.pack.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
   "domain_skin.js", "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js",
-  "problem_solver.js", "agent_link.js", "dc_manifold.js", "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js",
+  "problem_solver.js", "agent_link.js", "dc_manifold.js", "env_persona.js", "pressure_timelapse.js", "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js",
   "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js",
   "music_dsp_filter.js", "music_distortion.js", "music_fx_rack.js", "music_cymbal.js", "music_lattice.js", "music_gravity.js", "music_chord_progression.js", "music_genre.js", "music_song_producer.js", "music_orbital_song.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "feedback_seal.js", "ui_math_q64.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
@@ -116,6 +116,7 @@ function computeGoldenManifest(D) {
   const sb1Ops = D.bricks["dqf.sieve_kitter"].ops;
   const tx1Ops = D.bricks["dqf.synchro_transmission"].ops;
   const dm1Ops = D.bricks["dqf.dc_manifold"].ops;
+  const ex1Ops = D.bricks["dqf.env_persona"].ops;
   const sfxOps = D.bricks["dqf.sfx_cartridge"].ops;
   const styleBrick = D.bricks["dqf.style_harvester"];
   const fbkBrick = D.bricks["dqf.feedback_seal"];
@@ -186,6 +187,7 @@ function computeGoldenManifest(D) {
     SB1_bench_kitter: sb1Ops.packPatchHex({ sieveMode: 0, unitSystem: 0, preloadBand: 1, kitProfile: 0, tumbleGuard: 1, driveAnchor: 1, recircAuto: 1 }),
     TX1_auto_synchro_2x: tx1Ops.packPatchHex({ clutchMode: 1, baseGearIdx: 0, prechargeIdx: 1, loadProfile: 1, subHarmBlend: 1, seamStrict: 1 }),
     DM1_infinite_two_ai: dm1Ops.packPatchHex({ topologyMode: 1, phaseLockReq: 2, rotorBasis: 1, ceilingBand: 2, erasureBus: 1, coalitionMode: 1 }),
+    EX1_modular_fab_bench: ex1Ops.packPatchHex({ craftBias: 2, orderStyle: 2, cushionHabit: 2, voiceCadence: 1, repairThreshold: 2, metaphorPull: 1 }),
     SX1_wire_heal: sfxOps.packPatchHex({ cueId: "wire_heal", tonicIdx: 2, gainIdx: 5 }),
     MX1_harvest_dropd: styleBrick.ops.packStyleHex(styleDesc),
     FBK1_six_section: fbkBrick.ops.packPatchHex({ votes: [1, 0, -1, 1, 0, 1], hasNotes: true, hasFeature: false })

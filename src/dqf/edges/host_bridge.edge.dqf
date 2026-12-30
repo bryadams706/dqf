@@ -15,8 +15,8 @@ EDGE host_bridge (
   doc {
     summary: "Quarantined host platform I/O edge ports (storage, clipboard, file_io, 24-bit 48 kHz PCM audio, 16-bit mic capture, and CSPRNG entropy) with headless Node fallbacks."
   }
-  PROVIDES_BRICKS ["host.storage", "host.clipboard", "host.file_io", "host.pcm_int24", "host.mic_int16", "host.entropy", "host.ext_chat_bridge"];
-  CAPABILITIES ["window", "document", "navigator", "location", "Blob", "FileReader", "URL", "crypto", "Date", "setTimeout", "fetch", "globalThis"];
+  PROVIDES_BRICKS ["host.storage", "host.clipboard", "host.file_io", "host.pcm_int24", "host.mic_int16", "host.entropy", "host.ext_chat_bridge", "host.vision_peel"];
+  CAPABILITIES ["window", "document", "navigator", "location", "Blob", "FileReader", "URL", "crypto", "Date", "setTimeout", "fetch", "globalThis", "Uint8Array"];
 
   ^ incline INT24_MAX : int [8388607..8388607] = 8388607;
   ^ incline DEFAULT_SR : int [48000..48000] = 48000;
@@ -82,6 +82,24 @@ EDGE host_bridge (
       return globalThis.__dqfExtChatInbox.shift();
     }
     return null;
+  }}}
+
+  EXTERN_HOST hostZeroByteBuffer (params: ["u8Buf"]) ALLOW ["Uint8Array"] {{{
+    if (u8Buf && typeof u8Buf.fill === "function") {
+      u8Buf.fill(0);
+      return 1;
+    }
+    return 0;
+  }}}
+
+  EXTERN_HOST hostRevokeBlobUri (params: ["uriStr"]) ALLOW ["URL"] {{{
+    try {
+      if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function" && uriStr) {
+        URL.revokeObjectURL(uriStr);
+        return 1;
+      }
+    } catch (_e) {}
+    return 0;
   }}}
 
   EXTERN_HOST hostHistoryReplaceHash (params: ["nextHash"]) ALLOW ["window"] {{{
@@ -2348,5 +2366,209 @@ EDGE host_bridge (
     }
   }
 
-  SEAL LEN:86766 | BLK:256 | CRC16:0x8DF5 | F257:178 | F65537:50830 | ECC62:GB9CuG2GR1QT16h2T4Dn0BmIBh6ByF7fIBjV6wvEnB5zY3ROB861aHAttE1VFja44n2q658XCME7VCBXs9Ql5d1AEb1uX1KqD677iYExB5U9Eqi4aDAJVC7d7rGAlh7uF1v2C1sGVfGEA8ZD1Q139E9Hz0frA5p7EeBSWDN04RO8WqDYmAeXCERBZi5Wt8P9Aml1hz2Jj37ZAaE5d3DX38DZCsK16W3h3DaFAN17Gg27mBNZ1jvCR4F4wClL1o1EFY1qfBSqBIOCD7F2n4Yl7Jw4x04HlFaM3O03rN8UIGHPDQH33XD5MGcfCer6huBx8GzU60E4PR5K491IFJTCsK2BuC9P9BD3t39NGF4d8db5cw6GxEhaEII6g7GNyABICb78wkFJ60ZF7EACGgCOg8Ia6Cs3B75Lr3rdCojAzfAe08NS3Xy2kx5qVBed3unB1q19lGWe16ZASx51DBmlDsV5sB5yF8msBxfGNAB9y3gj0127638HKDJuEApBKQ3dpG1zGKX6NLEtlET52qjCDr8d15Qe4E07CG3yNAFEGX36D36fI1kY13J94Q4jt9yg1Py1I0CafErXDR8Bib5xz8rv2ugAs11HFEog5p11ooFr0C7EBQc8sb69f54dA1iE5eD3986wEyXDiN6yBAZv6985yP6I326iC8E99l9YwAmZ8seAL07FB32LG3d2n05lWFam5BvE1g3rpGCH6jH6qy4UBC5CFiJ3ckF674XIBgs9Xf2z6DbUEyTFnb4dxEryDhwB491om3Oy7TPDQz9NoE3L4o0AxPB9I7cYEmO8zgFmI2RM8eu6pP1nc6Ce5tBAgREcb0XQ1Ey5vCAVM1gM9bqCyUCaT13t3yC9hGCuF8LwB7Z63f8EZ23Q5629d7AuyF97Gf946Z27v2ig7Gx8qk2Yl0Us9uO8hC8nc7nR9Vd9b04FNBoC2UDB8W2vW7ZlB3sBOU9rx8plG76B8vBrDChxBXkDXY6Uh30FF1TBGY55vEi98pg9zOFUX
+  -- ==========================================================================
+  -- 8. host.vision_peel (CLASS-19 Ephemeral Photo EXIF/GPS Stripper & Buffer Wiper)
+  -- ==========================================================================
+  CARTRIDGE host.vision_peel (
+    layer: 3,
+    kind: "codec",
+    inPin: "vision_frame_packet",
+    outPin: "vision_peel_wire",
+    attachToAlias: ["host", "visionPeel"],
+    extraOps: {
+      stripJpegExifBytes: "stripJpegExifBytesEdge",
+      peelAndWipeFrame: "peelAndWipeFrameEdge"
+    },
+    rosetta: ["KERNEL", "L01", "S20", "S23"]
+  ) {
+    doc {
+      summary: "Quarantined ephemeral JPEG APP1..APP15/COM EXIF/GPS stripper & Exclusion-Fenced tag-to-15-Op capability peeler; zeroes raw image Uint8Array buffers immediately after peel.",
+      in: "{ frameId, detectedTags, strippedByteCount } or peelAndWipeFrame({ imageBytes, objectUri, detectedTags, prevState })",
+      out: "Chiral16-sealed vision peel receipt JSON (decode verifies seal16; raw image bytes are wiped to 0 in memory and never persisted)",
+      guards: [
+        "Strip JPEG APP1..APP15 (0xFFE1..0xFFEF) and COM (0xFFFE) metadata segments in pure integer byte logic and zero raw Uint8Array buffers via leaf hostZeroByteBuffer before returning (CLASS-19 / ESSENCE-01)."
+      ]
+    }
+
+    / wedge personaOpt = bind("dqf.env_persona", optional: true);
+
+    > gradient crc16VisionPeelStr (params: ["sIn"], role: "diverge_view", export: false) {
+      = MESH {
+        LET s = STR_VAL(sIn || "");
+        LET crc = 32897;
+        FOR i IN 0 ..< s.length {
+          LET b = s.charCodeAt(i) & 255;
+          SET crc = crc ^ SHL_I32(b, 8);
+          FOR bit IN 0 ..< 8 {
+            IF ((crc & 32768) != 0) {
+              SET crc = (SHL_I32(crc, 1) ^ 4129) & 65535;
+            } ELSE {
+              SET crc = SHL_I32(crc, 1) & 65535;
+            }
+          }
+        }
+        RETURN TO_U32(crc & 65535);
+      }
+    }
+
+    > gradient makeVisionPeelDatum (params: [], role: "diverge_view", primary: "datum", export: false) {
+      = MESH {
+        RETURN {
+          frameId: 0,
+          strippedByteCount: 0,
+          fencedDropped: 0,
+          ex1Code: 124522,
+          unionCapMask: 0
+        };
+      }
+    }
+
+    > gradient normalizeVisionReceiptSpec (params: ["specIn"], role: "diverge_view", export: false) {
+      = MESH {
+        IF (!specIn || TYPEOF(specIn) != "object" || IS_ARRAY(specIn)) {
+          RAISE_TYPE("host.vision_peel.encode expects a peel receipt object.");
+        }
+        LET frameId = specIn.frameId != undefined ? ASSERT_SAFE_INT(specIn.frameId, "vision_peel.frameId") : 0;
+        LET strippedByteCount = specIn.strippedByteCount != undefined ? ASSERT_SAFE_INT(specIn.strippedByteCount, "vision_peel.strippedByteCount") : 0;
+        LET fencedDropped = specIn.fencedDropped != undefined ? ASSERT_SAFE_INT(specIn.fencedDropped, "vision_peel.fencedDropped") : 0;
+        LET ex1Code = specIn.ex1Code != undefined ? ASSERT_SAFE_INT(specIn.ex1Code, "vision_peel.ex1Code") : 124522;
+        LET unionCapMask = specIn.unionCapMask != undefined ? ASSERT_SAFE_INT(specIn.unionCapMask, "vision_peel.unionCapMask") : 0;
+        IF (frameId < 0 || strippedByteCount < 0 || fencedDropped < 0 || ex1Code < 122880 || ex1Code > 126975 || unionCapMask < 0 || unionCapMask > 1023) {
+          RAISE_RANGE("host.vision_peel: receipt field out of domain bounds.");
+        }
+        LET bodyKey = [frameId, strippedByteCount, fencedDropped, ex1Code, unionCapMask].join("|");
+        LET seal16 = crc16VisionPeelStr(bodyKey);
+        RETURN {
+          channel: "DQF_VISION_PEEL_V1",
+          frameId: frameId,
+          strippedByteCount: strippedByteCount,
+          fencedDropped: fencedDropped,
+          ex1Code: ex1Code,
+          unionCapMask: unionCapMask,
+          seal16: seal16
+        };
+      }
+    }
+
+    > gradient encodeVisionReceipt (params: ["specIn"], role: "bijective_codec", primary: "encode", export: false) {
+      = MESH {
+        RETURN JSON_ENCODE(normalizeVisionReceiptSpec(specIn));
+      }
+    }
+
+    > gradient decodeVisionReceipt (params: ["wireIn"], role: "bijective_codec", primary: "decode", export: false) {
+      = MESH {
+        LET obj = TYPEOF(wireIn) == "string" ? JSON_DECODE(wireIn) : wireIn;
+        IF (!obj || TYPEOF(obj) != "object" || obj.channel != "DQF_VISION_PEEL_V1") {
+          RAISE_RANGE("host.vision_peel.decode: invalid channel or receipt JSON.");
+        }
+        LET norm = normalizeVisionReceiptSpec(obj);
+        IF (obj.seal16 != undefined && ASSERT_SAFE_INT(obj.seal16, "vision_peel.seal16") != norm.seal16) {
+          RAISE_RANGE("host.vision_peel.decode: Chiral16 receipt seal mismatch.");
+        }
+        RETURN {
+          frameId: norm.frameId,
+          strippedByteCount: norm.strippedByteCount,
+          fencedDropped: norm.fencedDropped,
+          ex1Code: norm.ex1Code,
+          unionCapMask: norm.unionCapMask,
+          seal16: norm.seal16
+        };
+      }
+    }
+
+    -- Pure-integer JPEG APP1..APP15 (0xFFE1..0xFFEF EXIF/GPS/XMP) & COM (0xFFFE) stripper
+    > gradient stripJpegExifBytesEdge (params: ["srcIn"], role: "diverge_view") {
+      = MESH {
+        IF (!srcIn || TYPEOF(srcIn.length) != "number" || srcIn.length < 4) {
+          RETURN NEW_U8(0);
+        }
+        IF ((srcIn[0] & 255) != 255 || (srcIn[1] & 255) != 216) {
+          RETURN FROM_U8(srcIn);
+        }
+        LET out = [255, 216];
+        LET n = srcIn.length;
+        LET pos = 2;
+        WHILE_BOUNDED (pos + 1 < n, 16777216) {
+          IF ((srcIn[pos] & 255) != 255) {
+            FOR rest IN pos ..< n {
+              CALL out.push(srcIn[rest] & 255);
+            }
+            BREAK;
+          }
+          LET marker = srcIn[pos + 1] & 255;
+          IF (marker == 217 || marker == 218) {
+            FOR scan IN pos ..< n {
+              CALL out.push(srcIn[scan] & 255);
+            }
+            BREAK;
+          }
+          IF (pos + 3 >= n) {
+            BREAK;
+          }
+          LET segLen = SHL_I32(srcIn[pos + 2] & 255, 8) | (srcIn[pos + 3] & 255);
+          IF (segLen < 2 || (pos + 2 + segLen) > n) {
+            BREAK;
+          }
+          IF (!((marker >= 225 && marker <= 239) || marker == 254)) {
+            FOR k IN pos ..< (pos + 2 + segLen) {
+              CALL out.push(srcIn[k] & 255);
+            }
+          }
+          SET pos = pos + 2 + segLen;
+        }
+        RETURN NEW_U8(out);
+      }
+    }
+
+    -- Ephemeral peel airlock: strips EXIF, maps tags via optional dqf.env_persona port, and wipes raw bytes
+    > gradient peelAndWipeFrameEdge (params: ["framePacket"], role: "damper") {
+      - DIVERGE {
+        LET pkt = framePacket || {};
+        LET rawBytes = pkt.imageBytes || null;
+        LET stripped = rawBytes ? stripJpegExifBytesEdge(rawBytes) : NEW_U8(0);
+        LET strippedLen = stripped.length;
+        LET wipedRaw = rawBytes ? hostZeroByteBuffer(rawBytes) : 0;
+        LET wipedStrip = hostZeroByteBuffer(stripped);
+        IF (pkt.objectUri) {
+          CALL hostRevokeBlobUri(STR_VAL(pkt.objectUri));
+        }
+        LET tags = IS_ARRAY(pkt.detectedTags) ? pkt.detectedTags : [];
+        LET pOps = personaOpt.ops;
+        LET harvested = (pOps && TYPEOF(pOps.harvestObservations) == "function")
+          ? pOps.harvestObservations(tags, pkt.prevState)
+          : { ex1Code: 124522, ex1Hex: "", unionCapMask: 0, fencedDropped: 0, inventory: [] };
+        RETURN {
+          wipedRaw: wipedRaw,
+          wipedStrip: wipedStrip,
+          strippedByteCount: strippedLen,
+          harvested: harvested
+        };
+      }
+    }
+
+    ! breaker host_vision_peel_proofs {
+      runtime_checks {
+        LET d0 = makeVisionPeelDatum();
+        LET w0 = encodeVisionReceipt(d0);
+        LET r0 = decodeVisionReceipt(w0);
+        IF (r0.ex1Code != 124522) {
+          RETURN false;
+        }
+        -- Synthetic JPEG with APP1 EXIF segment (FF E1 00 06 47 50 53 31) + EOI (FF D9)
+        LET jpg = NEW_U8([255, 216, 255, 225, 0, 6, 71, 80, 83, 49, 255, 224, 0, 4, 74, 70, 255, 217]);
+        LET cleanJpg = stripJpegExifBytesEdge(jpg);
+        IF (cleanJpg.length != 10 || cleanJpg[2] != 255 || cleanJpg[3] != 224) {
+          RETURN false;
+        }
+        LET peelRes = peelAndWipeFrameEdge({
+          imageBytes: jpg,
+          detectedTags: [{ stem: "locking-cord", op: 7, capMask: 1, reachTier: 0, modularFlag: 1 }]
+        });
+        RETURN BOOL_VAL(peelRes.wipedRaw == 1 && peelRes.wipedStrip == 1 && jpg[0] == 0 && jpg[6] == 0 && peelRes.strippedByteCount == 10);
+      }
+    }
+  }
+
+  SEAL LEN:95823 | BLK:256 | CRC16:0xDC7E | F257:243 | F65537:38494 | ECC62:GB9CuG2GRBda83s5em1ww11r6XQ5xS3cfGHg7qKEKgD3IDuPDbhF3UAaWAsF9YlCaD7mSG6qCl88IV9azCL47RjB0S3wp8AM6Hp6BLEzn7Xz0c475IEUA89aBJz2TMEmKCGa0OW6SQ2168ODBULCXe662BeIFLv6lU2IM7gGDS1GlX6XPBEQEcS1zJ4mz7wcGdO4925eg65v2682gn5hw09I4Oc58wB4t2T1FV3GIJ72sG5hBLTAoxFD54Mo73y3Lt2itCQYDcK14F6RJCsA1XzDcS8cg2R98HMCD59l457v5XxCYW4bjA5p1Q1FDp6BzDtuF6fF7w64U5A9Ewr30h4XR4Ie9Ju8e6BPQ9gz0dKFeJ07P2dB9SLCyNFdY9Td8yI9Bg7ez6MNCdUDwi5Cv4Mg1pi9Xa5fR1KMC9vEz5B42Bvx5ugCJDAYd4iU0sgDRu8NMFgu5moAtADY1EItFv9BnhDg6GMWGsIDDgBaZ1D3AcqB0J4vY8VsA7F1LA3WaEFvDioGTn11v2jbBolDVJ9mmEtPAw64NM1gv9Uu7jE1BKCrA0KtCCC40L0iQA0lBit3O6FUh2IY7pCG5X8xE2d94ugA4Z2tFDY2AW077eGnd1x10kX2lxBj53oS6xD9H66cx80U0qk17w3IT537DyiEN87bPF035SWCgq1LoAob3Vy5BK3mG2uhAO21FrAe92Yd8ZE7JZGjfFyICkP1XNBxAGgnDHH0p66tSG3TCinD578x21jIAnA1Lt1HO8uGCcQ0Gw6lQ3qkDIh5V74BeFNDDv1Cdp0awGgDDquBa649H2kP19t2d91Uf1zCGl2ElOD7KCgJB1J5v5FnF0COGmSGF2CHMFF8AXnEjd1RG7NP1v2AQD8Yn240Avt1IT5wqGbTEXcBAz15a3DUER6BnqAlTC8pBKB4wyDcu7XQA5eFzf3qwGRLCQZ1Lr1Bx5HL00RC8t1QL7KxGs69SXBEk5bfEHUCYYD7w5tY5Rw8jR7H75iVBxw9JF6hZ2U68sPEFt6pm0Ou6BjBJBDZS1ne7W6FtG6ZOGTI1p3Fha6fP6nrCPAC6MF2cGRFAQx8HYCDj5g32AR8qOGCYGJu6HRBcpCHQ05c43eBT17pc
 }

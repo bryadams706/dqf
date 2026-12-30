@@ -17,7 +17,11 @@ PAGE app.rosetta_solver (deck_slot: true, pg1: "PG17821077A") {
     "dqf.agent_turn",
     "dqf.dc_manifold_orbit",
     "dqf.dc_manifold",
+    "dqf.env_persona_orbit",
+    "dqf.env_persona",
+    "dqf.pressure_timelapse",
     "host.ext_chat_bridge",
+    "host.vision_peel",
     "dqf.feedback_seal",
     "ui.lens"
   ]
@@ -34,5 +38,5 @@ PAGE app.rosetta_solver (deck_slot: true, pg1: "PG17821077A") {
     ],
     select_domains: []
   }
-  SEAL LEN:1088 | BLK:256 | CRC16:0xBC25 | F257:113 | F65537:33334 | ECC62:AFO4mUBa11HlEcr
+  SEAL LEN:1194 | BLK:256 | CRC16:0x3A2B | F257:186 | F65537:28024 | ECC62:AFO4mU0I247RE37
 }

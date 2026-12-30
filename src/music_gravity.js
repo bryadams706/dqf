@@ -156,13 +156,13 @@
           var BAL_WEIGHTS_4 = [[5858, 4142], [5000, 5000], [7500, 2500], [2500, 7500]];
           var GRAVITY_WELLS_8 = [{"id": 0, "key": "neutral", "title": "0 - Neutral L02 (Raw Orbit)"}, {"id": 1, "key": "anthem_hook", "title": "1 - Anthem Hook (3rd/5th + Sustain)"}, {"id": 2, "key": "pedal_drone", "title": "2 - Pedal Drone (1:1 / 3:2 Anchor)"}, {"id": 3, "key": "dream_add9", "title": "3 - Dream Add9 / Sus (9:8 & 5:3)"}, {"id": 4, "key": "phrygian_dark", "title": "4 - Phrygian Tension (16:15 & #11)"}, {"id": 5, "key": "pell_arch", "title": "5 - Climbing Pell Arch (*(1,1) Lift)"}, {"id": 6, "key": "sync_push", "title": "6 - Syncopated Push (1p Early Lean)"}, {"id": 7, "key": "sparse_breath", "title": "7 - Sparse Breathing (Open Space)"}];
           var GRAVITY_PRESETS_8 = [{"id": "seattle_quiet_loud", "title": "Seattle Quiet/Loud (Verse Drone | Chorus Hook + Stop-Time)", "spec": {"wellA": 2, "pullA": 2, "wellB": 1, "pullB": 3, "topology": 3, "balance": 0, "transitionMode": 0}}, {"id": "siamese_dream_swell", "title": "Siamese Dream Swell (Add9 || Pell Arch + Psi_d Rev Cymbal)", "spec": {"wellA": 3, "pullA": 3, "wellB": 5, "pullB": 2, "topology": 1, "balance": 0, "transitionMode": 1}}, {"id": "ammann_hemiola_shear", "title": "Polyrhythm Shear (Drone || Phrygian + AMMANN 3:2 Stabs)", "spec": {"wellA": 2, "pullA": 3, "wellB": 4, "pullB": 2, "topology": 1, "balance": 2, "transitionMode": 2}}, {"id": "cascade_push_hook", "title": "Series Push -> Hook (Sync Push -> Anthem + L01 Accel Slide)", "spec": {"wellA": 6, "pullA": 2, "wellB": 1, "pullB": 3, "topology": 2, "balance": 0, "transitionMode": 3}}, {"id": "sludge_phrygian_well", "title": "Dark Sludge Cascade (Phrygian -> Drone + AMMANN 3:2 Stabs)", "spec": {"wellA": 4, "pullA": 3, "wellB": 2, "pullB": 2, "topology": 2, "balance": 0, "transitionMode": 2}}, {"id": "unplugged_ballad_air", "title": "Unplugged Air (Sparse Verse | Add9 Chorus + Psi_d Rev Swell)", "spec": {"wellA": 7, "pullA": 3, "wellB": 3, "pullB": 2, "topology": 3, "balance": 1, "transitionMode": 1}}, {"id": "outrun_riser_arch", "title": "Horizon Riser (Sync Push || Pell Arch + L01 Geometric Roll)", "spec": {"wellA": 6, "pullA": 2, "wellB": 5, "pullB": 3, "topology": 1, "balance": 1, "transitionMode": 3}}, {"id": "neutral_raw_l02", "title": "Bypass / Neutral Raw L02 (#@(0,0) Zero Extra Gravity)", "spec": {"wellA": 0, "pullA": 0, "wellB": 0, "pullB": 0, "topology": 0, "balance": 0, "transitionMode": 0}}];
-          var GX1_ALLOWED_KEYS = {"code": 1, "wellA": 1, "pullA": 1, "wellB": 1, "pullB": 1, "topology": 1, "balance": 1, "transitionMode": 1};
+          var GX1_ALLOWED_KEYS = {"code": 1, "__brickId": 1, "wellA": 1, "pullA": 1, "wellB": 1, "pullB": 1, "topology": 1, "balance": 1, "transitionMode": 1};
           function fromPayload16(u16) {
-            /* @dqf:L148 [= MESH] */
+            /* @dqf:L149 [= MESH] */
             return cleanZero((GX1_BASE + (cleanZero(Math.trunc((u16 || 0))) & 65535)));
           }
           function checkGxFieldInt(s, key, defVal, maxVal) {
-            /* @dqf:L154 [= MESH] */
+            /* @dqf:L155 [= MESH] */
             if (((!Object.prototype.hasOwnProperty.call(s, key)) || (s[key] === undefined))) {
               return defVal;
             }
@@ -173,7 +173,7 @@
             return n;
           }
           function encodeGravity16(specIn) {
-            /* @dqf:L167 [= MESH] */
+            /* @dqf:L168 [= MESH] */
             if (((typeof (specIn)) === "number")) {
               var cNum = assertSafeNonNegZeroInt(specIn, "GX1.encode");
               if (((cNum < GX1_BASE) || (cNum >= GX1_LIMIT))) {
@@ -210,7 +210,7 @@
             return cleanZero((GX1_BASE + (((((((wA | (((pA) | 0) << (3))) | (((wB) | 0) << (5))) | (((pB) | 0) << (8))) | (((tp) | 0) << (10))) | (((bl) | 0) << (12))) | (((tr) | 0) << (14))) & 65535)));
           }
           function decodeGravity16(codeIn) {
-            /* @dqf:L206 [= MESH] */
+            /* @dqf:L207 [= MESH] */
             var w = assertSafeNonNegZeroInt(codeIn, "GX1.decode");
             if (((w < GX1_BASE) || (w >= GX1_LIMIT))) {
               throw new RangeError(("dqf.gravity_cartridge.decode: expected 131072..196607, got " + codeIn));
@@ -219,7 +219,7 @@
             return { "code": w, "wellA": (p16 & 7), "pullA": ((((p16) >>> 0) >>> (3)) & 3), "wellB": ((((p16) >>> 0) >>> (5)) & 7), "pullB": ((((p16) >>> 0) >>> (8)) & 3), "topology": ((((p16) >>> 0) >>> (10)) & 3), "balance": ((((p16) >>> 0) >>> (12)) & 3), "transitionMode": ((((p16) >>> 0) >>> (14)) & 3) };
           }
           function crc16Gx(code16) {
-            /* @dqf:L226 [= MESH] */
+            /* @dqf:L227 [= MESH] */
             var crc = 65535;
             var arr = [((((code16) >>> 0) >>> (8)) & 255), (code16 & 255)];
             for (var i = 0; i < 2; i++) {
@@ -235,12 +235,12 @@
             return ((crc ^ 19785) & 65535);
           }
           function byteToHex2Gx(v) {
-            /* @dqf:L244 [= MESH] */
+            /* @dqf:L245 [= MESH] */
             var h = (v & 255).toString(16).toUpperCase();
             return ((h.length < 2) ? ("0" + h) : h);
           }
           function isHex8Gx(s) {
-            /* @dqf:L251 [= MESH] */
+            /* @dqf:L252 [= MESH] */
             if ((s.length !== 8)) {
               return false;
             }
@@ -254,7 +254,7 @@
             return true;
           }
           function stripAlnumGx(s) {
-            /* @dqf:L263 [= MESH] */
+            /* @dqf:L264 [= MESH] */
             var out = "";
             for (var i = 0; i < s.length; i++) {
               var cc = s.charCodeAt(i);
@@ -265,14 +265,14 @@
             return out;
           }
           function packPatchHex(codeOrSpec) {
-            /* @dqf:L276 [= MESH] */
+            /* @dqf:L277 [= MESH] */
             var c = (((typeof (codeOrSpec)) === "number") ? encodeGravity16(codeOrSpec) : encodeGravity16((codeOrSpec || {})));
             var p16 = ((c - GX1_BASE) & 65535);
             var tag = crc16Gx(p16);
             return (((("GX1" + byteToHex2Gx(((((p16) >>> 0) >>> (8)) & 255))) + byteToHex2Gx((p16 & 255))) + byteToHex2Gx(((((tag) >>> 0) >>> (8)) & 255))) + byteToHex2Gx((tag & 255)));
           }
           function unpackAndHealPatchHex(hexIn) {
-            /* @dqf:L289 [= MESH] */
+            /* @dqf:L290 [= MESH] */
             if (((typeof (hexIn)) !== "string")) {
               throw new TypeError("GX1.unpackAndHealPatchHex: expected string wire (CLASS-39)");
             }
@@ -309,14 +309,14 @@
             throw new RangeError("Unrecoverable multi-bit corruption in GX1 gravity patch.");
           }
           function decodeGxPrimary(codeOrHex) {
-            /* @dqf:L328 [= MESH] */
+            /* @dqf:L329 [= MESH] */
             if (((typeof (codeOrHex)) === "string")) {
               return unpackAndHealPatchHex(codeOrHex).spec;
             }
             return decodeGravity16(codeOrHex);
           }
           function getPresetById(id) {
-            /* @dqf:L337 [= MESH] */
+            /* @dqf:L338 [= MESH] */
             for (var i = 0; i < GRAVITY_PRESETS_8.length; i++) {
               if ((GRAVITY_PRESETS_8[i].id === id)) {
                 return GRAVITY_PRESETS_8[i];
@@ -325,7 +325,7 @@
             return GRAVITY_PRESETS_8[0];
           }
           function getAmmannHemiolaMask(barLenIn) {
-            /* @dqf:L348 [= MESH] */
+            /* @dqf:L349 [= MESH] */
             var bl = clampIntV3(cleanZero(Math.trunc((barLenIn || 8))), 4, 16);
             if ((bl === 12)) {
               return [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0];
@@ -346,7 +346,7 @@
             return mask;
           }
           function resolveActiveField(codeOrSpec, sectionKind, isLoudSec) {
-            /* @dqf:L363 [= MESH] */
+            /* @dqf:L364 [= MESH] */
             var d = (((typeof (codeOrSpec)) === "number") ? decodeGravity16((((codeOrSpec >= GX1_BASE) && (codeOrSpec < GX1_LIMIT)) ? cleanZero(Math.trunc(codeOrSpec)) : GX1_BASE)) : decodeGravity16(encodeGravity16(codeOrSpec)));
             var pA10 = ((d.wellA === 0) ? 0 : PULL_Q10_4[d.pullA]);
             var pB10 = ((d.wellB === 0) ? 0 : PULL_Q10_4[d.pullB]);
@@ -365,7 +365,7 @@
             return { "mode": ((d.topology === 2) ? "series" : "parallel"), "wellA": d.wellA, "pullA10": pA10, "wellB": d.wellB, "pullB10": pB10, "wA": bw[0], "wB": bw[1], "transitionMode": d.transitionMode };
           }
           function applySinglePocketBias(hitArr, wellType, pull10, barInCycle, barLen, isFillBar, seedA, seedB) {
-            /* @dqf:L405 [= MESH] */
+            /* @dqf:L406 [= MESH] */
             if ((((wellType === 0) || (pull10 <= 0)) || isFillBar)) {
               return 0;
             }
@@ -437,7 +437,7 @@
             return 1;
           }
           function biasRhythmPocket(hitArrIn, fieldIn, barInCycle, barLen, isFillBar, seedA, seedB) {
-            /* @dqf:L465 [= MESH] */
+            /* @dqf:L466 [= MESH] */
             var out = hitArrIn.slice(0);
             var f = (fieldIn || { "mode": "neutral", "transitionMode": 0 });
             if ((isFillBar && (f.transitionMode === 2))) {
@@ -448,6 +448,7 @@
             }
             if ((f.mode === "series")) {
               applySinglePocketBias(out, f.wellA, f.pullA10, barInCycle, barLen, isFillBar, seedA, seedB);
+              applySinglePocketBias(out, f.wellB, f.pullB10, barInCycle, barLen, isFillBar, seedA, seedB);
               return out;
             }
             if ((f.mode === "parallel")) {
@@ -466,12 +467,12 @@
             return out;
           }
           function circCentsDistGx(a, b) {
-            /* @dqf:L494 [= MESH] */
+            /* @dqf:L496 [= MESH] */
             var d = Math.abs((a - b));
             return ((d < (12000 - d)) ? d : (12000 - d));
           }
           function evalSingleWellPotential10(wellType, candDeg, nDeg, prevDeg, relPulse, barLen, barInCycle, degCents, relToRootCents, isChordTone) {
-            /* @dqf:L501 [= MESH] */
+            /* @dqf:L503 [= MESH] */
             if ((wellType === 0)) {
               return 0;
             }
@@ -577,7 +578,7 @@
             return 0;
           }
           function scoreCandidateAroundGx(degs, nDeg, refDeg, prevDeg, relPulse, barLen, barInCycle, rootCents, chordCents, f, modeTag) {
-            /* @dqf:L583 [= MESH] */
+            /* @dqf:L585 [= MESH] */
             var bestD = refDeg;
             var bestScore = (-999999);
             for (var d = 0; d < nDeg; d++) {
@@ -623,7 +624,7 @@
             return bestD;
           }
           function pullScaleDegreeStep(degs, proposedDegIn, prevDegIn, relPulse, barLen, barInCycle, optChStage, fieldIn) {
-            /* @dqf:L629 [= MESH] */
+            /* @dqf:L631 [= MESH] */
             var nDeg = (Array.isArray(degs) ? degs.length : 0);
             if ((nDeg <= 1)) {
               return 0;
@@ -685,12 +686,15 @@
             for (var pd = 0; pd < mockDegs.length; pd++) {
               if (!((pullScaleDegreeStep(mockDegs, pd, 0, 1, 8, 0, chMaj, pAB) === pullScaleDegreeStep(mockDegs, pd, 0, 1, 8, 0, chMaj, pBA)))) return false;
             }
-            var sPushFirst = resolveActiveField({ "wellA": 6, "pullA": 3, "wellB": 1, "pullB": 3, "topology": 2, "balance": 0, "transitionMode": 0 }, "verse1", false);
-            var sHookFirst = resolveActiveField({ "wellA": 1, "pullA": 3, "wellB": 6, "pullB": 3, "topology": 2, "balance": 0, "transitionMode": 0 }, "verse1", false);
-            var basePock = [1, 1, 0, 0, 1, 0, 1, 0];
-            var pockA = biasRhythmPocket(basePock, sPushFirst, 0, 8, false, 7, 5);
-            var pockB = biasRhythmPocket(basePock, sHookFirst, 0, 8, false, 7, 5);
+            var sPedalPush = resolveActiveField({ "wellA": 2, "pullA": 3, "wellB": 6, "pullB": 3, "topology": 2, "balance": 0, "transitionMode": 0 }, "verse1", false);
+            var sPushPedal = resolveActiveField({ "wellA": 6, "pullA": 3, "wellB": 2, "pullB": 3, "topology": 2, "balance": 0, "transitionMode": 0 }, "verse1", false);
+            var basePock = [1, 1, 0, 0, 0, 0, 1, 0];
+            var pockA = biasRhythmPocket(basePock, sPedalPush, 0, 8, false, 7, 5);
+            var pockB = biasRhythmPocket(basePock, sPushPedal, 0, 8, false, 7, 5);
             if (!((pockA.join(",") !== pockB.join(",")))) return false;
+            var fSludge = resolveActiveField(GRAVITY_PRESETS_8[4].spec, "verse1", false);
+            var pockSludge = biasRhythmPocket([0, 0, 1, 0, 0, 0, 1, 0], fSludge, 0, 8, false, 7, 5);
+            if (!(((pockSludge[0] === 1) && (pockSludge[4] === 1)))) return false;
             if (!((getAmmannHemiolaMask(8).join(",") === "1,0,0,1,0,0,1,0"))) return false;
             var badCode = false;
             try {

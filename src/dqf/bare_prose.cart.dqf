@@ -1,4 +1,4 @@
-CARTRIDGE dqf.bare_prose (layer: 2, kind: "codec", inPin: "prose_spec", outPin: "z2_pair", legacyAlias: "bareProse", mirrorOpsOnBrick: true, extraOps: { VX_PROSE_BANKS: "BP_CACHE.data.VX_PROSE_BANKS", encode: "encodeTopologySpec", decode: "decodeTopologyPair" }, rosetta: ["KERNEL", "L01", "L02", "S17", "S20", "S23", "S38"]) {
+CARTRIDGE dqf.bare_prose (layer: 2, kind: "codec", inPin: "prose_spec", outPin: "z2_pair", legacyAlias: "bareProse", mirrorOpsOnBrick: true, extraOps: { VX_PROSE_BANKS: "BP_CACHE.data.VX_PROSE_BANKS", encode: "encodeTopologySpec", decode: "decodeTopologyPair" }, rosetta: ["KERNEL", "L01", "L02", "S17", "S20", "S23", "S38", "S71"]) {
   doc {
     summary: "Zero-echo Bare (-7,5)% kinematic narrative & 10-profile conjugate *(2,-1)\\ Domain/Genre prose synthesizer.",
     in: "15-opcode kinematic token stream (or raw passage)",
@@ -161,7 +161,7 @@ CARTRIDGE dqf.bare_prose (layer: 2, kind: "codec", inPin: "prose_spec", outPin: 
       IF ((env.tier == 0)) {
         RETURN { prose: env.cleanProse, vxCode12: TRUNC_INT((optVxCode12 || 0)), vxHex: "", seedU32: ((optSeedU32 == undefined) ? TO_U32(env.seed16) : TO_U32(optSeedU32)), engagementBps: 0 };
       }
-      LET rawVx = composeVxBareProse(BP_CACHE.data.VX_PROSE_BANKS, getVxOps(), { tier: env.tier, isQuestion: env.isQuestion, vessel: env.vessel, terminal: env.terminal, t3Mode: env.t3Mode, motionCodes: env.vxActCodes, topoMask: env.topoMaskNum, castFlag: env.castFlagNum, midCastShift: env.midCastShift, isIndoor: env.isIndoor, hasTactileProp: env.hasTactileProp, pursuitHits: env.pursuitHits, vxCode12: ((optVxCode12 != undefined) ? optVxCode12 : env.ctx.vxCode12), seedU32: ((optSeedU32 != undefined) ? optSeedU32 : env.ctx.seedU32), regA: ((TYPEOF(env.topoPair[0]) == "number") ? env.topoPair[0] : ((env.topoPair[0] && env.topoPair[0].toNumber) ? env.topoPair[0].toNumber() : env.seed16)), regB: ((TYPEOF(env.topoPair[1]) == "number") ? env.topoPair[1] : ((env.topoPair[1] && env.topoPair[1].toNumber) ? env.topoPair[1].toNumber() : env.seed16)), tag16: env.seed16 });
+      LET rawVx = composeVxBareProse(BP_CACHE.data.VX_PROSE_BANKS, getVxOps(), { tier: env.tier, isQuestion: env.isQuestion, vessel: env.vessel, terminal: env.terminal, t3Mode: env.t3Mode, motionCodes: env.vxActCodes, topoMask: env.topoMaskNum, castFlag: env.castFlagNum, midCastShift: env.midCastShift, isIndoor: env.isIndoor, hasTactileProp: env.hasTactileProp, pursuitHits: env.pursuitHits, genreTag: ((env.ctx && env.ctx.genreTag) ? STR_VAL(env.ctx.genreTag) : ""), vxCode12: ((optVxCode12 != undefined) ? optVxCode12 : env.ctx.vxCode12), seedU32: ((optSeedU32 != undefined) ? optSeedU32 : env.ctx.seedU32), regA: ((TYPEOF(env.topoPair[0]) == "number") ? env.topoPair[0] : ((env.topoPair[0] && env.topoPair[0].toNumber) ? env.topoPair[0].toNumber() : env.seed16)), regB: ((TYPEOF(env.topoPair[1]) == "number") ? env.topoPair[1] : ((env.topoPair[1] && env.topoPair[1].toNumber) ? env.topoPair[1].toNumber() : env.seed16)), tag16: env.seed16 });
       SET rawVx.prose = scrubBannedProse(dedupeSentences(rawVx.prose));
       RETURN rawVx;
     }
@@ -1400,8 +1400,10 @@ CARTRIDGE dqf.bare_prose (layer: 2, kind: "codec", inPin: "prose_spec", outPin: 
   }
   > gradient stepRotor65537 (params: ["rA", "rB", "g0", "g1"], role: "diverge_view", export: false) {
     = MESH {
-      LET nA = (((((rA * g0) + ((2 * rB) * g1)) % 65537) + 65537) % 65537);
-      LET nB = (((((rA * g1) + (rB * g0)) % 65537) + 65537) % 65537);
+      LET pA = ((rA + 1) % 65537);
+      LET pB = ((65537 - ((rB + 1) % 65537)) % 65537);
+      LET nA = (((((pA * g0) + ((2 * pB) * g1)) % 65537) + 65537) % 65537);
+      LET nB = (((((pA * g1) + (pB * g0)) % 65537) + 65537) % 65537);
       RETURN [CLEAN_ZERO(nA), CLEAN_ZERO(nB)];
     }
   }
@@ -1420,7 +1422,7 @@ CARTRIDGE dqf.bare_prose (layer: 2, kind: "codec", inPin: "prose_spec", outPin: 
       FOR i IN 0 ..< ns.verbCodes.length {
         LET vc = ns.verbCodes[i];
         LET gv = BP_CACHE.data.VERB_GENS[vc];
-        LET st = stepRotor65537(rA, rB, gv[0], gv[1]);
+        LET st = stepRotor65537(rA, rB, (gv[0] + vc), gv[1]);
         SET rA = st[0];
         SET rB = st[1];
       }
@@ -1506,8 +1508,9 @@ CARTRIDGE dqf.bare_prose (layer: 2, kind: "codec", inPin: "prose_spec", outPin: 
       SET rA = hStep[0];
       SET rB = hStep[1];
       FOR i IN 0 ..< codesRev.length {
-        LET gv = BP_CACHE.data.VERB_GENS[codesRev[i]];
-        LET st = stepRotor65537(rA, rB, gv[0], gv[1]);
+        LET vcr = codesRev[i];
+        LET gv = BP_CACHE.data.VERB_GENS[vcr];
+        LET st = stepRotor65537(rA, rB, (gv[0] + vcr), gv[1]);
         SET rA = st[0];
         SET rB = st[1];
       }
@@ -2097,7 +2100,7 @@ CARTRIDGE dqf.bare_prose (layer: 2, kind: "codec", inPin: "prose_spec", outPin: 
       }
       LET baseSeed = ((s.seedU32 != undefined) ? TO_U32(s.seedU32) : vxOps.deriveSeedU32((s.regA || 0), (s.regB || 0), (s.tag16 || 0)));
       LET beatList = (v3 ? [openerPool, v1, hingePool, v2, v3, tailPool] : [openerPool, v1, hingePool, v2, tailPool]);
-      LET plan = vxOps.stabilizeRiddlePlan({ context: { topoMask: topoMask, castFlag: effectiveCastFlag }, beats: beatList }, ((vxCode12 > 0) ? vxCode12 : vxOps.encodeVx12({})), baseSeed);
+      LET plan = vxOps.stabilizeRiddlePlan({ context: { topoMask: topoMask, castFlag: effectiveCastFlag, genreTag: STR_VAL((s.genreTag || "")) }, beats: beatList }, ((vxCode12 > 0) ? vxCode12 : vxOps.encodeVx12({})), baseSeed);
       LET picks = plan.picks;
       LET op = openerPool[(picks[0] % openerPool.length)];
       LET isPl = (op.plural == 1);
@@ -2267,6 +2270,21 @@ CARTRIDGE dqf.bare_prose (layer: 2, kind: "codec", inPin: "prose_spec", outPin: 
         ASSERT(!(((((dec.tier != s.tier) || (dec.circuit != s.circuit)) || (dec.vessel != s.vessel)) || (dec.terminal != s.terminal))));
         ASSERT(!((dec.verbCodes.join(",") != s.verbCodes.join(","))));
       }
+      -- Verify [S71] 18-verb witness uniqueness & non-abelian order-lock across all 153 2-verb swap pairs
+      LET seenSingleW = EMPTY_MAP();
+      FOR vc1 IN 1 ..= 18 {
+        LET p1 = encodeTopologySpec({ tier: 1, circuit: "P0", vessel: "A", terminal: "T0", verbCodes: [vc1] });
+        LET w1 = (TYPEOF(p1[1]) == "number") ? p1[1] : p1[1].toNumber();
+        ASSERT(!seenSingleW[w1]);
+        SET seenSingleW[w1] = 1;
+        FOR vc2 IN (vc1 + 1) ..= 18 {
+          LET pab = encodeTopologySpec({ tier: 1, circuit: "P0", vessel: "A", terminal: "T0", verbCodes: [vc1, vc2] });
+          LET pba = encodeTopologySpec({ tier: 1, circuit: "P0", vessel: "A", terminal: "T0", verbCodes: [vc2, vc1] });
+          LET wab = (TYPEOF(pab[1]) == "number") ? pab[1] : pab[1].toNumber();
+          LET wba = (TYPEOF(pba[1]) == "number") ? pba[1] : pba[1].toNumber();
+          ASSERT(wab != wba);
+        }
+      }
       LET dirty = "He wanted a 90 degrees wedge and feared the manifold click hiss relief at 180 degrees.";
       LET scrubbed = scrubBannedProse(dirty);
       ASSERT(!(hasAnyWordPhraseCiBp(scrubbed, ["wanted", "feared", "wedge", "manifold", "click", "hiss", "relief", "degrees"])));
@@ -2399,5 +2417,5 @@ CARTRIDGE dqf.bare_prose (layer: 2, kind: "codec", inPin: "prose_spec", outPin: 
       ASSERT(((syn.tier == 2) && (syn.prose.length > 40)));
     }
   }
-  SEAL LEN:140265 | BLK:256 | CRC16:0x76DD | F257:52 | F65537:54858 | ECC62:44OAMW4Vf3OQ9u21Gi8d5DfWDkk7ylGPr2rk5Du00ICJF6iR55X3ZYEQg460DJ5F1wDJgCk4GsZB5sAQC3sGCJL1b00aPCNpAkV8BeGls85F15S5oYEuc0Ra3BsC5X0lKE1ZA9W8SW0wgGdz7b08yT2mkCi77PvANVGZFGU8CdP9NA5sWDki2HyEug25i1O19kl8z03kS3A6FY3AJN88X95L7Rp01aBqy4LSFej3nz1CU5FS02G70h2XlAL693d2q34pi6Yz3eC3x944U9w8EvlCkL6zeCGHAzX7ZS6ot2LuBjKFULDfxEFaA2Y2yRFeyAjJDHICNL1zdD4CCLg1E4EV59mV77789UGGPBFP3rw5rg3Nd2HrAuBERy8tn6LJ59R8n4DbQ9viEnb8ZGGjX4NqETD3Ks4bPA7p5AF4c45pMEVa8sO40EFF69fR9WB0NrECp07Y7TJ3kJ7Ir9CE1996CkAW3B8v5Ji7MaCvd5vyD3YEl8DGYB2FEai5fJ2vf1cA79W2T1GnQAw3DmeD0t2ypCxK4nyC1k6N105Q4Ax7uq0N8CHT0go3aJE5UD6tFFvGhS73o9jFBnLDLp8Vz8eT8FK1Tq9H507T4Dz9LcB764ou2LP8QJFSCBG42TBDzU9sqDCa7D90G80lg6oMFlo7wY77708LFG98Jm2xW85RELfBJQFN49ip3G3DQ17Sg4wK1bCBJ927UEGLAAM77p5TcDK00ZA3Vt2Hz39y8lH2WrCLH6LeG7U0hQBzj2Hv9WP3ht1k639a7grDTZ4lXBfA7RfDVEAXD5IS2nbCUa10Y3ba0mrC1h6VAH0j1843JHGZH2M89BM3QeDnz0sW9eW4BJCdv7WQ91p2DI23PGFkE1vB7K2gNArsCTo1YM6dqD3zBzJ5KX8vdAfU8PVDFrBSQG1xASt58x8H3AymD8R9qO2mQB7c2SF8ZKDah3ou73NESl8phGcV9nRBvUEBV7ADFMuFjC8H17WkCjGDvt3dKDg76iV0F0FCb4g9DjqAT752yAXgA134SQ0hmEcuEWRBoP5CF9G14xD5f3FCt0028rL9qDG1t1hz8sI7LF0pI8uO2sF18y12SG82CZ18fUDUG8FWGug3UT5bb2zK4KJ3gl7N98lj0LsBLo18uGJgFPoGCrGV13x801EAr21JVGfNA83EwQET008W6y00OtAK352w3YXCgP4OL49Y2zxAh34yT9NH2UL8eU6UKGHgFeAAQZ5SZBMiGoW5ic4VZBPzCR8CEEEctBx88L441W2RXDDU1g5CP27IY1cL3fR7uXDECDt1D9O7uN84c6577oK9bHBE42DZG5k6irErSCGS9n04k82jYAJN9zdEci1kfDco9Lg5Yq7Jl2JADSqDMI2Aj3WVFOb4s4BDN4K8Cxs3zW9mV8FCAd7DoXEVO0cA7STFLG2NyE4B6735ye9qw5atFM427u6oDGDq2719ITEnL7Fi8OKFuI137Cja48a2rmAA17VxD253Xr4ZGFcS1jlAf0Gwf7Pc66a6zO78R6PN2SxBSI6bQ60q3rmEXT4j27XN2A05bM95i9iF3Uz80o9d6AMV4eTA6GDGHAhPFZz3PT98v7v8ANV4u74nk6IO35vCg76TrAQhEi12w1H1wEhH
+  SEAL LEN:141423 | BLK:256 | CRC16:0xE143 | F257:168 | F65537:59855 | ECC62:44O3rT39I3Lm0Ym6jY8vfGKGFbB03yBPw2Uk3Ez851BaEEPc7oy54N0rCFSMBFuESPCJK69G2EM0bY5Iv4hw8FwBSSCArA4GBMG3VAFNdBUn1Um6Nf0uy5cuC23Buo7iNFY7Dy7EpL3zrB1yFYt6kNGcuEWO6y61fFCJl3MAG9vETkFpDCZu3Zm7jbBYX4wO8uq4KRFf50Id4LO5FE2QX9E4C3o0b12zBC6lAQp9rHDWz6hC4WaCJf4R21AC88RGewAbz8lMCTjFRb22K1bA3Lr0Ru3HY8AD9aL4375mtDf74eY9Xv1lb026D2IF6K7hzDFX1TyAR33BWFCh9jg9zB03R1pF7GF1kZGqP5PA0kW3bsFKmGrsGEv9P9AbHGs2DMv2mx8KUA2QB6pFjE3IDCWk1zH97k55iDfK0kWB22G6VBZL8pIC960sl5o63c3EgM1LfDKJ4VD9wJ64vDEP3p64qCGmR4fQC01G2w9OlCqA2dU51CCjM4pw3g78Ar5PrBqnFoD90U9j10GM8bZEZM7Hg6L74BwBAb6d84xQ2SHBcCFWoFpSGcOD8cDJ81Ik99EEGTFkZCfKAoXB4uDIu4CZ5zU1tn0yCEVp2ugG1Q6zfAYTFtF1iBD7221b0VE1sDEUJ6RU9wU468E4D07nElsG4zFJe1Sd5QVBEE9Vi8iP7c14SvDiME6i2Nk1TLFkl3YMEAr0soFho6ggAFKEReFrVDtuAdJ9KfETx98UFvx3qo8ZK3rq5KN4ryGUm1cAFLtFjw8jh3kM06m8Kg7xpAbC7HeFVm0aM72V1Cn5GbDmaCoc5x6Dr6CR4AsK0dL5mwAnj2ZcFCEDkE6UcCR71CC4nGFpgEYaBOu4ijEspAK11Nd4EJ4m53XdGRf8DN97i0vO8tm57sG4A8eKBBv6pm26jEJu26H6kV5TN6PfClSDlKAKS6Nk1Wc5m1EvUFVJ0Cy1Cu31H4sB69U7Hy1koGiV0Xe2er94LFyCBN36ZtERV3J55pQ1jO9pFFqT5PB8X98kd80Y8tPB4wBOs6NN0IF2iy2Eb6CIA8N71H5oVDwsACO77yBGh8ASDQXEwa0Qx3uT9IP3wXCP2Ea9ASI5D7DVhBB948J61s3pl0TsAXW3cICN7GqGGpV5gMB0L4zU8hlDLb9f72SFAbV9SBB9VGcO9YVDRcF1DDQSG1EBFuBHP3vq6uU68D1C0Bgf0EE1PT2eR3aZDXi1o57lEFUb41nB4SBnnCNYAi24TpB8V5Fy3U62AVDq7DDvAWi2z0CD8Bfn87a708AiJ32m9oQDHU81zBTmBdQ8ghBIeH0O2wC539BhhBP7BueG1Z44aCEpCPO2SGC3E5viF919Qs7aS0VL8NO9Et78oDTZG393UN8HgCtE7Mf7J09AGFumCT08ajCqJFri23s2P1Dvx9FFBc1DqDFEw1046SbCE09FCGfE5VHEUm7Vc37m4E2Cgp6IY7qXCazBEe9It5Vx79uAJjFacDOz1Y05lJ1VdGTNAAJ6ZbCZU18VCrC3sgFyiFzW5cW00V68j6UcFOC54EDOYBwW10A1M14I9GY5Ci8BOfC2h1q83kc7fT62D0D5A1y8ESFDY6F5CUu5iMBsNEYWCTI7PyGLG6yGGk2E3iDPA0LVEJJ3sI8ODEMSGU9
 }

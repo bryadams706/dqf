@@ -59,6 +59,8 @@ const CORE_BRICK_FILES = [
   "problem_solver.js",
   "agent_link.js",
   "dc_manifold.js",
+  "env_persona.js",
+  "pressure_timelapse.js",
   "music_core.js",
   "rosetta_atoms.js",
   "synchro_transmission.js",

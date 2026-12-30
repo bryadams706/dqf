@@ -31,7 +31,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 # Direct downstream SISO dependency map for incremental `--changed` verification
 SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "siso_bus.js": ("z2", "l02", "wire_ecc", "domain_skin", "host.", "ui.lens"),
-    "host_bridge.js": ("host.", "sfx_cartridge", "ambient_loop"),
+    "host_bridge.js": ("host.", "sfx_cartridge", "ambient_loop", "vision_peel"),
     "audio_sfx.js": ("sfx_cartridge", "ambient_loop"),
     "ui_lens.js": ("ui.lens",),
     "z2_alu.js": ("z2", "l02", "s20_damper", "lattice", "problem_solver"),
@@ -39,7 +39,7 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "zint_wasm.js": ("zint", "nafrho", "l02", "wire_ecc", "prime"),
     "nafrho.js": ("nafrho", "wire_ecc", "prime"),
     "l02_tape.js": ("l02", "wire_ecc", "bare_prose"),
-    "lattice_cover.js": ("lattice",),
+    "lattice_cover.js": ("lattice", "env_persona"),
     "vec_expr.js": ("vec_expr",),
     "pll_stencil.js": ("s20_damper", "bare_prose", "agent_turn"),
     "lz62_bundle.js": ("lz62", "pack_", "kinematic_lexicon", "wire_ecc"),
@@ -58,6 +58,8 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "problem_solver.js": ("problem_solver", "domain_skin", "wire_ecc"),
     "agent_link.js": ("agent_turn", "agent_0xdb", "dc_manifold", "wire_ecc"),
     "dc_manifold.js": ("dc_manifold_orbit", "dc_manifold"),
+    "env_persona.js": ("env_persona_orbit", "env_persona", "pressure_timelapse", "vision_peel"),
+    "pressure_timelapse.js": ("pressure_timelapse",),
     "music_core.js": ("music_core", "osc_rotor", "env_s20", "air_s17", "galois_dac", "lead_vocal", "tone_forge", "music_lattice", "orbital_song"),
     "rosetta_atoms.js": ("osc_rotor", "env_s20", "air_s17", "galois_dac", "rosetta_synth", "sub_transient_air", "sub_periodic_attack", "sub_periodic_sustain", "sub_dual_decay", "base_string", "base_glottis", "base_membrane", "base_plate"),
     "rosetta_seeds.js": ("sub_transient_air", "sub_periodic_attack", "sub_periodic_sustain", "sub_dual_decay", "base_string", "base_glottis", "base_membrane", "base_plate", "poly_string_deck", "vocal_tract_l2", "drum_shell_snare_l2", "bronze_cymbal_l2"),

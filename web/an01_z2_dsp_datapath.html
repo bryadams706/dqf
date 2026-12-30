@@ -3483,11 +3483,11 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/host_bridge.js (76042 B) */
+/* @dqf-brick src/host_bridge.js (84335 B) */
 /* @dqf-generated-from src/dqf/edges/host_bridge.edge.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/edges/host_bridge.edge.dqf) */
 /* ============================================================================
 * Auto-compiled by tools/dqfc.py (v3 Compiled Bedrock EDGE) from src/dqf/edges/host_bridge.edge.dqf
-* Bricks (7): host.storage, host.clipboard, host.file_io, host.pcm_int24, host.mic_int16, host.entropy, host.ext_chat_bridge
+* Bricks (8): host.storage, host.clipboard, host.file_io, host.pcm_int24, host.mic_int16, host.entropy, host.ext_chat_bridge, host.vision_peel
 * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, RAW_BLOCK == 0.
 * ============================================================================ */
 (function initCompiledDqfModule(root) {
@@ -3664,7 +3664,25 @@ return globalThis.__dqfExtChatInbox.shift();
 }
 return null;
 }
-/* @dqf-extern-host L87 ALLOW [window] */
+/* @dqf-extern-host L87 ALLOW [Uint8Array] */
+function hostZeroByteBuffer(u8Buf) {
+if (u8Buf && typeof u8Buf.fill === "function") {
+u8Buf.fill(0);
+return 1;
+}
+return 0;
+}
+/* @dqf-extern-host L95 ALLOW [URL] */
+function hostRevokeBlobUri(uriStr) {
+try {
+if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function" && uriStr) {
+URL.revokeObjectURL(uriStr);
+return 1;
+}
+} catch (_e) {}
+return 0;
+}
+/* @dqf-extern-host L105 ALLOW [window] */
 function hostHistoryReplaceHash(nextHash) {
 try {
 if (typeof window !== "undefined" && window.history && typeof window.history.replaceState === "function") {
@@ -3674,14 +3692,14 @@ return 1;
 } catch (_e) {}
 return 0;
 }
-/* @dqf-extern-host L97 ALLOW [window] */
+/* @dqf-extern-host L115 ALLOW [window] */
 function hostReadWindowHash(fallbackHash) {
 if (typeof window !== "undefined" && window.location && typeof window.location.hash === "string" && window.location.hash.length > 1) {
 return window.location.hash;
 }
 return fallbackHash;
 }
-/* @dqf-extern-host L104 ALLOW [window] */
+/* @dqf-extern-host L122 ALLOW [window] */
 function hostSetWindowHref(uri) {
 try {
 if (typeof window !== "undefined" && window.location) {
@@ -3691,22 +3709,22 @@ return 1;
 } catch (_e) {}
 return 0;
 }
-/* @dqf-extern-host L114 ALLOW [document] */
+/* @dqf-extern-host L132 ALLOW [document] */
 function hostHasDocument() {
 return typeof document !== "undefined" && Boolean(document);
 }
-/* @dqf-extern-host L118 ALLOW [document] */
+/* @dqf-extern-host L136 ALLOW [document] */
 function hostGetDocumentScope(rootEl) {
 if (typeof document === "undefined" || !document) return null;
 return rootEl || document;
 }
-/* @dqf-extern-host L123 ALLOW [document] */
+/* @dqf-extern-host L141 ALLOW [document] */
 function hostSetBodyAttr(attrName, attrVal) {
 if (typeof document !== "undefined" && document && document.body && typeof document.body.setAttribute === "function") {
 document.body.setAttribute(attrName, attrVal);
 }
 }
-/* @dqf-extern-host L129 ALLOW [document] */
+/* @dqf-extern-host L147 ALLOW [document] */
 function hostCreateOptionEl(valStr, lblStr) {
 if (typeof document === "undefined" || !document) return null;
 var opt = document.createElement("option");
@@ -3714,7 +3732,7 @@ opt.value = valStr;
 opt.textContent = lblStr;
 return opt;
 }
-/* @dqf-extern-host L137 ALLOW [window] */
+/* @dqf-extern-host L155 ALLOW [window] */
 function hostAddWindowKeyListener(fn) {
 if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
 window.addEventListener("keydown", fn);
@@ -3722,7 +3740,7 @@ return 1;
 }
 return 0;
 }
-/* @dqf-extern-host L145 ALLOW [window] */
+/* @dqf-extern-host L163 ALLOW [window] */
 function hostRemoveWindowKeyListener(fn) {
 if (typeof window !== "undefined" && window && typeof window.removeEventListener === "function") {
 window.removeEventListener("keydown", fn);
@@ -3730,7 +3748,7 @@ return 1;
 }
 return 0;
 }
-/* @dqf-extern-host L153 ALLOW [navigator, document] */
+/* @dqf-extern-host L171 ALLOW [navigator, document] */
 function hostWriteClipboard(txt, noopFn) {
 if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
 try { var pr = navigator.clipboard.writeText(txt); if (pr && typeof pr.catch === "function") pr.catch(noopFn); return 1; } catch (_e) {}
@@ -3743,18 +3761,18 @@ document.body.appendChild(ta); ta.select(); document.execCommand("copy"); docume
 }
 return 0;
 }
-/* @dqf-extern-host L166 ALLOW [Blob, URL] */
+/* @dqf-extern-host L184 ALLOW [Blob, URL] */
 function hostCreateBlobUrl(contentOrBytes, mime) {
 if (typeof Blob === "undefined" || typeof URL === "undefined" || !URL.createObjectURL) return "";
 var blob = new Blob([contentOrBytes], { type: mime || "application/octet-stream" });
 return URL.createObjectURL(blob);
 }
-/* @dqf-extern-host L172 ALLOW [URL] */
+/* @dqf-extern-host L190 ALLOW [URL] */
 function hostRevokeBlobUrl(url) {
 if (!url || typeof URL === "undefined" || typeof URL.revokeObjectURL !== "function") return false;
 try { URL.revokeObjectURL(url); return true; } catch (_e) { return false; }
 }
-/* @dqf-extern-host L177 ALLOW [document] */
+/* @dqf-extern-host L195 ALLOW [document] */
 function hostClickDownloadLink(url, filename) {
 if (typeof document === "undefined" || !document || !document.body) return false;
 var a = document.createElement("a");
@@ -3765,7 +3783,7 @@ a.click();
 document.body.removeChild(a);
 return true;
 }
-/* @dqf-extern-host L188 ALLOW [setTimeout] */
+/* @dqf-extern-host L206 ALLOW [setTimeout] */
 function hostSetTimeout(fn, delayMs) {
 if (typeof setTimeout === "function") {
 setTimeout(fn, delayMs);
@@ -3773,12 +3791,12 @@ return 1;
 }
 return 0;
 }
-/* @dqf-extern-host L196 ALLOW [FileReader] */
+/* @dqf-extern-host L214 ALLOW [FileReader] */
 function hostNewFileReader() {
 if (typeof FileReader === "undefined") return null;
 return new FileReader();
 }
-/* @dqf-extern-host L201 ALLOW [navigator] */
+/* @dqf-extern-host L219 ALLOW [navigator] */
 function hostTryNavigatorShare(titleStr, textStr, onFallbackFn) {
 if (typeof navigator === "undefined" || !navigator || typeof navigator.share !== "function") return false;
 try {
@@ -3787,17 +3805,17 @@ if (pr && typeof pr.catch === "function") pr.catch(onFallbackFn);
 return true;
 } catch (_e) { return false; }
 }
-/* @dqf-extern-host L210 ALLOW [location, fetch] */
+/* @dqf-extern-host L228 ALLOW [location, fetch] */
 function hostCanFetchHttp() {
 if (typeof location === "undefined" || !location || !location.protocol || location.protocol === "file:") return false;
 return typeof fetch === "function";
 }
-/* @dqf-extern-host L215 ALLOW [fetch] */
+/* @dqf-extern-host L233 ALLOW [fetch] */
 function hostFetchStart(urlStr, onRespFn, onErrFn) {
 fetch(urlStr).then(onRespFn).catch(onErrFn);
 return true;
 }
-/* @dqf-extern-host L220 ALLOW [globalThis] */
+/* @dqf-extern-host L238 ALLOW [globalThis] */
 function hostEnsureAudioCtx(curCtx) {
 var ctx = curCtx;
 if (!ctx) {
@@ -3807,35 +3825,35 @@ if (AC) { try { ctx = new AC(); } catch (_e) { ctx = null; } }
 if (ctx && ctx.state === "suspended") { try { ctx.resume(); } catch (_e2) {} }
 return ctx;
 }
-/* @dqf-extern-host L230 ALLOW [globalThis] */
+/* @dqf-extern-host L248 ALLOW [globalThis] */
 function hostHasAudioCtxCtor() {
 return Boolean(typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext));
 }
-/* @dqf-extern-host L234 ALLOW [globalThis] */
+/* @dqf-extern-host L252 ALLOW [globalThis] */
 function hostAudioAnchorBaseSec(nowSec, curBaseSec, anchored, startFrame, sr) {
 if (!anchored || (curBaseSec + (startFrame / sr)) < nowSec) {
 return nowSec + (3600 / sr) - (startFrame / sr);
 }
 return curBaseSec;
 }
-/* @dqf-extern-host L241 ALLOW [globalThis] */
+/* @dqf-extern-host L259 ALLOW [globalThis] */
 function hostAudioStartAt(src, baseTimeSec, startFrame, sr) {
 src.start(baseTimeSec + (startFrame / sr));
 }
-/* @dqf-extern-host L245 ALLOW [globalThis] */
+/* @dqf-extern-host L263 ALLOW [globalThis] */
 function hostAudioQueuedAheadMs(ctx, baseTimeSec, scheduledFrames, sr) {
 var endSec = baseTimeSec + (scheduledFrames / sr);
 var remMs = Math.trunc((endSec - ctx.currentTime) * 1000);
 return remMs > 0 ? remMs : 0;
 }
-/* @dqf-extern-host L251 ALLOW [globalThis] */
+/* @dqf-extern-host L269 ALLOW [globalThis] */
 function hostAudioPlayedFrames(ctx, baseTimeSec, scheduledFrames, sr) {
 var elapSec = ctx.currentTime - baseTimeSec;
 if (elapSec <= 0) return 0;
 var est = Math.trunc(elapSec * sr);
 return est > scheduledFrames ? scheduledFrames : est;
 }
-/* @dqf-extern-host L258 ALLOW [globalThis] */
+/* @dqf-extern-host L276 ALLOW [globalThis] */
 function hostRequestUserMediaAudio(onStreamFn, onErrFn) {
 var nav = (typeof globalThis !== "undefined" && globalThis.navigator) ? globalThis.navigator : null;
 var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
@@ -3843,25 +3861,25 @@ if (!nav || !nav.mediaDevices || typeof nav.mediaDevices.getUserMedia !== "funct
 nav.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(onStreamFn).catch(onErrFn);
 return true;
 }
-/* @dqf-extern-host L266 ALLOW [globalThis] */
+/* @dqf-extern-host L284 ALLOW [globalThis] */
 function hostQuantizeAudioSample16(ch0, idx) {
 return Math.trunc(ch0[idx] * 32767);
 }
-/* @dqf-extern-host L270 ALLOW [crypto] */
+/* @dqf-extern-host L288 ALLOW [crypto] */
 function hostCryptoRandomU32() {
 if (typeof crypto !== "undefined" && crypto && typeof crypto.getRandomValues === "function") {
 try { var buf = new Uint32Array(1); crypto.getRandomValues(buf); return buf[0]; } catch (_e) {}
 }
 return 0;
 }
-/* @dqf-extern-host L277 ALLOW [globalThis] */
+/* @dqf-extern-host L295 ALLOW [globalThis] */
 function hostSafeStopObj(obj) {
 if (obj && typeof obj.stop === "function") {
 try { obj.stop(); return 1; } catch (_e) {}
 }
 return 0;
 }
-/* @dqf-extern-host L284 ALLOW [globalThis] */
+/* @dqf-extern-host L302 ALLOW [globalThis] */
 function hostSafeDisconnectObj(obj, clearProc) {
 if (!obj) return 0;
 try {
@@ -5604,6 +5622,178 @@ return _built;
 }, install_host_bridge);
 if (!Object.prototype.hasOwnProperty.call(DQF, "host") && typeof DQF.setLegacyAlias === "function") DQF.setLegacyAlias("host", {});
 if (DQF["host"]) DQF["host"]["extChatBridge"] = _registeredBrick;
+})();
+(function registerCartridgeScope_7() {
+var _compiledOpsRef = null;
+var _registeredBrick = DQF.defineBrick({
+id: "host.vision_peel",
+kind: "codec",
+requires: [],
+optional: ["dqf.env_persona"],
+pins: { in: "vision_frame_packet", out: "vision_peel_wire" },
+doc: {
+summary: "Quarantined ephemeral JPEG APP1..APP15/COM EXIF/GPS stripper & Exclusion-Fenced tag-to-15-Op capability peeler; zeroes raw image Uint8Array buffers immediately after peel.",
+in: "{ frameId, detectedTags, strippedByteCount } or peelAndWipeFrame({ imageBytes, objectUri, detectedTags, prevState })",
+out: "Chiral16-sealed vision peel receipt JSON (decode verifies seal16; raw image bytes are wiped to 0 in memory and never persisted)",
+rosettaRef: ["KERNEL", "L01", "S20", "S23"],
+guards: ["Strip JPEG APP1..APP15 (0xFFE1..0xFFEF) and COM (0xFFFE) metadata segments in pure integer byte logic and zero raw Uint8Array buffers via leaf hostZeroByteBuffer before returning (CLASS-19 / ESSENCE-01)."]
+},
+create: function (ports) {
+var _optRef_personaOpt = null;
+function _getOpt_personaOpt() {
+if (_optRef_personaOpt !== null) return _optRef_personaOpt;
+_optRef_personaOpt = ports.optional("dqf.env_persona");
+return _optRef_personaOpt;
+}
+var personaOpt = {
+get: _getOpt_personaOpt,
+get ops() { var p = _getOpt_personaOpt(); return p ? p.ops : null; },
+get encode() { var p = _getOpt_personaOpt(); return p ? p.encode : null; },
+get decode() { var p = _getOpt_personaOpt(); return p ? p.decode : null; },
+get stepFwd() { var p = _getOpt_personaOpt(); return p ? p.stepFwd : null; },
+get stepRev() { var p = _getOpt_personaOpt(); return p ? p.stepRev : null; }
+};
+function crc16VisionPeelStr(sIn) {
+var s = String((sIn || ""));
+var crc = 32897;
+for (var i = 0; i < s.length; i++) {
+var b = (s.charCodeAt(i) & 255);
+crc = (crc ^ (((b) | 0) << (8)));
+for (var bit = 0; bit < 8; bit++) {
+if (((crc & 32768) !== 0)) {
+crc = (((((crc) | 0) << (1)) ^ 4129) & 65535);
+} else {
+crc = ((((crc) | 0) << (1)) & 65535);
+}
+}
+}
+return (((crc & 65535)) >>> 0);
+}
+function makeVisionPeelDatum(frameIn) {
+return { "frameId": 0, "strippedByteCount": 0, "fencedDropped": 0, "ex1Code": 124522, "unionCapMask": 0 };
+}
+function normalizeVisionReceiptSpec(specIn) {
+if ((((!specIn) || ((typeof (specIn)) !== "object")) || Array.isArray(specIn))) {
+throw new TypeError("host.vision_peel.encode expects a peel receipt object.");
+}
+var frameId = ((specIn.frameId !== undefined) ? assertSafeNonNegZeroInt(specIn.frameId, "vision_peel.frameId") : 0);
+var strippedByteCount = ((specIn.strippedByteCount !== undefined) ? assertSafeNonNegZeroInt(specIn.strippedByteCount, "vision_peel.strippedByteCount") : 0);
+var fencedDropped = ((specIn.fencedDropped !== undefined) ? assertSafeNonNegZeroInt(specIn.fencedDropped, "vision_peel.fencedDropped") : 0);
+var ex1Code = ((specIn.ex1Code !== undefined) ? assertSafeNonNegZeroInt(specIn.ex1Code, "vision_peel.ex1Code") : 124522);
+var unionCapMask = ((specIn.unionCapMask !== undefined) ? assertSafeNonNegZeroInt(specIn.unionCapMask, "vision_peel.unionCapMask") : 0);
+if ((((((((frameId < 0) || (strippedByteCount < 0)) || (fencedDropped < 0)) || (ex1Code < 122880)) || (ex1Code > 126975)) || (unionCapMask < 0)) || (unionCapMask > 1023))) {
+throw new RangeError("host.vision_peel: receipt field out of domain bounds.");
+}
+var bodyKey = [frameId, strippedByteCount, fencedDropped, ex1Code, unionCapMask].join("|");
+var seal16 = crc16VisionPeelStr(bodyKey);
+return { "channel": "DQF_VISION_PEEL_V1", "frameId": frameId, "strippedByteCount": strippedByteCount, "fencedDropped": fencedDropped, "ex1Code": ex1Code, "unionCapMask": unionCapMask, "seal16": seal16 };
+}
+function encodeVisionReceipt(specIn) {
+return JSON.stringify(normalizeVisionReceiptSpec(specIn));
+}
+function decodeVisionReceipt(wireIn) {
+var obj = (((typeof (wireIn)) === "string") ? JSON.parse(wireIn) : wireIn);
+if ((((!obj) || ((typeof (obj)) !== "object")) || (obj.channel !== "DQF_VISION_PEEL_V1"))) {
+throw new RangeError("host.vision_peel.decode: invalid channel or receipt JSON.");
+}
+var norm = normalizeVisionReceiptSpec(obj);
+if (((obj.seal16 !== undefined) && (assertSafeNonNegZeroInt(obj.seal16, "vision_peel.seal16") !== norm.seal16))) {
+throw new RangeError("host.vision_peel.decode: Chiral16 receipt seal mismatch.");
+}
+return { "frameId": norm.frameId, "strippedByteCount": norm.strippedByteCount, "fencedDropped": norm.fencedDropped, "ex1Code": norm.ex1Code, "unionCapMask": norm.unionCapMask, "seal16": norm.seal16 };
+}
+function stripJpegExifBytesEdge(srcIn) {
+if ((((!srcIn) || ((typeof (srcIn.length)) !== "number")) || (srcIn.length < 4))) {
+return new Uint8Array(0);
+}
+if ((((srcIn[0] & 255) !== 255) || ((srcIn[1] & 255) !== 216))) {
+return Uint8Array.from(srcIn);
+}
+var out = [255, 216];
+var n = srcIn.length;
+var pos = 2;
+var _wbCap_1 = 16777216, _wbCnt_1 = 0;
+while (((pos + 1) < n)) {
+if (++_wbCnt_1 > _wbCap_1) { throw new RangeError("host.vision_peel: WHILE_BOUNDED exceeded cap " + _wbCap_1); }
+if (((srcIn[pos] & 255) !== 255)) {
+for (var rest = pos; rest < n; rest++) {
+out.push((srcIn[rest] & 255));
+}
+break;
+}
+var marker = (srcIn[(pos + 1)] & 255);
+if (((marker === 217) || (marker === 218))) {
+for (var scan = pos; scan < n; scan++) {
+out.push((srcIn[scan] & 255));
+}
+break;
+}
+if (((pos + 3) >= n)) {
+break;
+}
+var segLen = (((((srcIn[(pos + 2)] & 255)) | 0) << (8)) | (srcIn[(pos + 3)] & 255));
+if (((segLen < 2) || (((pos + 2) + segLen) > n))) {
+break;
+}
+if ((!(((marker >= 225) && (marker <= 239)) || (marker === 254)))) {
+for (var k = pos; k < ((pos + 2) + segLen); k++) {
+out.push((srcIn[k] & 255));
+}
+}
+pos = ((pos + 2) + segLen);
+}
+return new Uint8Array(out);
+}
+function peelAndWipeFrameEdge(framePacket) {
+var pkt = (framePacket || {});
+var rawBytes = (pkt.imageBytes || null);
+var stripped = (rawBytes ? stripJpegExifBytesEdge(rawBytes) : new Uint8Array(0));
+var strippedLen = stripped.length;
+var wipedRaw = (rawBytes ? hostZeroByteBuffer(rawBytes) : 0);
+var wipedStrip = hostZeroByteBuffer(stripped);
+if (pkt.objectUri) {
+hostRevokeBlobUri(String(pkt.objectUri));
+}
+var tags = (Array.isArray(pkt.detectedTags) ? pkt.detectedTags : []);
+var pOps = personaOpt.ops;
+var harvested = ((pOps && ((typeof (pOps.harvestObservations)) === "function")) ? pOps.harvestObservations(tags, pkt.prevState) : { "ex1Code": 124522, "ex1Hex": "", "unionCapMask": 0, "fencedDropped": 0, "inventory": [] });
+return { "wipedRaw": wipedRaw, "wipedStrip": wipedStrip, "strippedByteCount": strippedLen, "harvested": harvested };
+}
+function verifyCompiledBrick() {
+var d0 = makeVisionPeelDatum();
+var w0 = encodeVisionReceipt(d0);
+var r0 = decodeVisionReceipt(w0);
+if ((r0.ex1Code !== 124522)) {
+return false;
+}
+var jpg = new Uint8Array([255, 216, 255, 225, 0, 6, 71, 80, 83, 49, 255, 224, 0, 4, 74, 70, 255, 217]);
+var cleanJpg = stripJpegExifBytesEdge(jpg);
+if ((((cleanJpg.length !== 10) || (cleanJpg[2] !== 255)) || (cleanJpg[3] !== 224))) {
+return false;
+}
+var peelRes = peelAndWipeFrameEdge({ "imageBytes": jpg, "detectedTags": [{ "stem": "locking-cord", "op": 7, "capMask": 1, "reachTier": 0, "modularFlag": 1 }] });
+return Boolean((((((peelRes.wipedRaw === 1) && (peelRes.wipedStrip === 1)) && (jpg[0] === 0)) && (jpg[6] === 0)) && (peelRes.strippedByteCount === 10)));
+return true;
+}
+var _opsObj = {
+stripJpegExifBytesEdge: stripJpegExifBytesEdge,
+peelAndWipeFrameEdge: peelAndWipeFrameEdge,
+stripJpegExifBytes: stripJpegExifBytesEdge,
+peelAndWipeFrame: peelAndWipeFrameEdge
+};
+_compiledOpsRef = _opsObj;
+var _built = {
+datum: makeVisionPeelDatum,
+encode: encodeVisionReceipt,
+decode: decodeVisionReceipt,
+verify: verifyCompiledBrick,
+ops: _opsObj
+};
+return _built;
+}
+}, install_host_bridge);
+if (!Object.prototype.hasOwnProperty.call(DQF, "host") && typeof DQF.setLegacyAlias === "function") DQF.setLegacyAlias("host", {});
+if (DQF["host"]) DQF["host"]["visionPeel"] = _registeredBrick;
 })();
 return DQF;
 }

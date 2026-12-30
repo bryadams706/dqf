@@ -2603,11 +2603,11 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/host_bridge.js (76042 B) */
+/* @dqf-brick src/host_bridge.js (84335 B) */
 /* @dqf-generated-from src/dqf/edges/host_bridge.edge.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/edges/host_bridge.edge.dqf) */
 /* ============================================================================
 * Auto-compiled by tools/dqfc.py (v3 Compiled Bedrock EDGE) from src/dqf/edges/host_bridge.edge.dqf
-* Bricks (7): host.storage, host.clipboard, host.file_io, host.pcm_int24, host.mic_int16, host.entropy, host.ext_chat_bridge
+* Bricks (8): host.storage, host.clipboard, host.file_io, host.pcm_int24, host.mic_int16, host.entropy, host.ext_chat_bridge, host.vision_peel
 * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, RAW_BLOCK == 0.
 * ============================================================================ */
 (function initCompiledDqfModule(root) {
@@ -2784,7 +2784,25 @@ return globalThis.__dqfExtChatInbox.shift();
 }
 return null;
 }
-/* @dqf-extern-host L87 ALLOW [window] */
+/* @dqf-extern-host L87 ALLOW [Uint8Array] */
+function hostZeroByteBuffer(u8Buf) {
+if (u8Buf && typeof u8Buf.fill === "function") {
+u8Buf.fill(0);
+return 1;
+}
+return 0;
+}
+/* @dqf-extern-host L95 ALLOW [URL] */
+function hostRevokeBlobUri(uriStr) {
+try {
+if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function" && uriStr) {
+URL.revokeObjectURL(uriStr);
+return 1;
+}
+} catch (_e) {}
+return 0;
+}
+/* @dqf-extern-host L105 ALLOW [window] */
 function hostHistoryReplaceHash(nextHash) {
 try {
 if (typeof window !== "undefined" && window.history && typeof window.history.replaceState === "function") {
@@ -2794,14 +2812,14 @@ return 1;
 } catch (_e) {}
 return 0;
 }
-/* @dqf-extern-host L97 ALLOW [window] */
+/* @dqf-extern-host L115 ALLOW [window] */
 function hostReadWindowHash(fallbackHash) {
 if (typeof window !== "undefined" && window.location && typeof window.location.hash === "string" && window.location.hash.length > 1) {
 return window.location.hash;
 }
 return fallbackHash;
 }
-/* @dqf-extern-host L104 ALLOW [window] */
+/* @dqf-extern-host L122 ALLOW [window] */
 function hostSetWindowHref(uri) {
 try {
 if (typeof window !== "undefined" && window.location) {
@@ -2811,22 +2829,22 @@ return 1;
 } catch (_e) {}
 return 0;
 }
-/* @dqf-extern-host L114 ALLOW [document] */
+/* @dqf-extern-host L132 ALLOW [document] */
 function hostHasDocument() {
 return typeof document !== "undefined" && Boolean(document);
 }
-/* @dqf-extern-host L118 ALLOW [document] */
+/* @dqf-extern-host L136 ALLOW [document] */
 function hostGetDocumentScope(rootEl) {
 if (typeof document === "undefined" || !document) return null;
 return rootEl || document;
 }
-/* @dqf-extern-host L123 ALLOW [document] */
+/* @dqf-extern-host L141 ALLOW [document] */
 function hostSetBodyAttr(attrName, attrVal) {
 if (typeof document !== "undefined" && document && document.body && typeof document.body.setAttribute === "function") {
 document.body.setAttribute(attrName, attrVal);
 }
 }
-/* @dqf-extern-host L129 ALLOW [document] */
+/* @dqf-extern-host L147 ALLOW [document] */
 function hostCreateOptionEl(valStr, lblStr) {
 if (typeof document === "undefined" || !document) return null;
 var opt = document.createElement("option");
@@ -2834,7 +2852,7 @@ opt.value = valStr;
 opt.textContent = lblStr;
 return opt;
 }
-/* @dqf-extern-host L137 ALLOW [window] */
+/* @dqf-extern-host L155 ALLOW [window] */
 function hostAddWindowKeyListener(fn) {
 if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
 window.addEventListener("keydown", fn);
@@ -2842,7 +2860,7 @@ return 1;
 }
 return 0;
 }
-/* @dqf-extern-host L145 ALLOW [window] */
+/* @dqf-extern-host L163 ALLOW [window] */
 function hostRemoveWindowKeyListener(fn) {
 if (typeof window !== "undefined" && window && typeof window.removeEventListener === "function") {
 window.removeEventListener("keydown", fn);
@@ -2850,7 +2868,7 @@ return 1;
 }
 return 0;
 }
-/* @dqf-extern-host L153 ALLOW [navigator, document] */
+/* @dqf-extern-host L171 ALLOW [navigator, document] */
 function hostWriteClipboard(txt, noopFn) {
 if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
 try { var pr = navigator.clipboard.writeText(txt); if (pr && typeof pr.catch === "function") pr.catch(noopFn); return 1; } catch (_e) {}
@@ -2863,18 +2881,18 @@ document.body.appendChild(ta); ta.select(); document.execCommand("copy"); docume
 }
 return 0;
 }
-/* @dqf-extern-host L166 ALLOW [Blob, URL] */
+/* @dqf-extern-host L184 ALLOW [Blob, URL] */
 function hostCreateBlobUrl(contentOrBytes, mime) {
 if (typeof Blob === "undefined" || typeof URL === "undefined" || !URL.createObjectURL) return "";
 var blob = new Blob([contentOrBytes], { type: mime || "application/octet-stream" });
 return URL.createObjectURL(blob);
 }
-/* @dqf-extern-host L172 ALLOW [URL] */
+/* @dqf-extern-host L190 ALLOW [URL] */
 function hostRevokeBlobUrl(url) {
 if (!url || typeof URL === "undefined" || typeof URL.revokeObjectURL !== "function") return false;
 try { URL.revokeObjectURL(url); return true; } catch (_e) { return false; }
 }
-/* @dqf-extern-host L177 ALLOW [document] */
+/* @dqf-extern-host L195 ALLOW [document] */
 function hostClickDownloadLink(url, filename) {
 if (typeof document === "undefined" || !document || !document.body) return false;
 var a = document.createElement("a");
@@ -2885,7 +2903,7 @@ a.click();
 document.body.removeChild(a);
 return true;
 }
-/* @dqf-extern-host L188 ALLOW [setTimeout] */
+/* @dqf-extern-host L206 ALLOW [setTimeout] */
 function hostSetTimeout(fn, delayMs) {
 if (typeof setTimeout === "function") {
 setTimeout(fn, delayMs);
@@ -2893,12 +2911,12 @@ return 1;
 }
 return 0;
 }
-/* @dqf-extern-host L196 ALLOW [FileReader] */
+/* @dqf-extern-host L214 ALLOW [FileReader] */
 function hostNewFileReader() {
 if (typeof FileReader === "undefined") return null;
 return new FileReader();
 }
-/* @dqf-extern-host L201 ALLOW [navigator] */
+/* @dqf-extern-host L219 ALLOW [navigator] */
 function hostTryNavigatorShare(titleStr, textStr, onFallbackFn) {
 if (typeof navigator === "undefined" || !navigator || typeof navigator.share !== "function") return false;
 try {
@@ -2907,17 +2925,17 @@ if (pr && typeof pr.catch === "function") pr.catch(onFallbackFn);
 return true;
 } catch (_e) { return false; }
 }
-/* @dqf-extern-host L210 ALLOW [location, fetch] */
+/* @dqf-extern-host L228 ALLOW [location, fetch] */
 function hostCanFetchHttp() {
 if (typeof location === "undefined" || !location || !location.protocol || location.protocol === "file:") return false;
 return typeof fetch === "function";
 }
-/* @dqf-extern-host L215 ALLOW [fetch] */
+/* @dqf-extern-host L233 ALLOW [fetch] */
 function hostFetchStart(urlStr, onRespFn, onErrFn) {
 fetch(urlStr).then(onRespFn).catch(onErrFn);
 return true;
 }
-/* @dqf-extern-host L220 ALLOW [globalThis] */
+/* @dqf-extern-host L238 ALLOW [globalThis] */
 function hostEnsureAudioCtx(curCtx) {
 var ctx = curCtx;
 if (!ctx) {
@@ -2927,35 +2945,35 @@ if (AC) { try { ctx = new AC(); } catch (_e) { ctx = null; } }
 if (ctx && ctx.state === "suspended") { try { ctx.resume(); } catch (_e2) {} }
 return ctx;
 }
-/* @dqf-extern-host L230 ALLOW [globalThis] */
+/* @dqf-extern-host L248 ALLOW [globalThis] */
 function hostHasAudioCtxCtor() {
 return Boolean(typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext));
 }
-/* @dqf-extern-host L234 ALLOW [globalThis] */
+/* @dqf-extern-host L252 ALLOW [globalThis] */
 function hostAudioAnchorBaseSec(nowSec, curBaseSec, anchored, startFrame, sr) {
 if (!anchored || (curBaseSec + (startFrame / sr)) < nowSec) {
 return nowSec + (3600 / sr) - (startFrame / sr);
 }
 return curBaseSec;
 }
-/* @dqf-extern-host L241 ALLOW [globalThis] */
+/* @dqf-extern-host L259 ALLOW [globalThis] */
 function hostAudioStartAt(src, baseTimeSec, startFrame, sr) {
 src.start(baseTimeSec + (startFrame / sr));
 }
-/* @dqf-extern-host L245 ALLOW [globalThis] */
+/* @dqf-extern-host L263 ALLOW [globalThis] */
 function hostAudioQueuedAheadMs(ctx, baseTimeSec, scheduledFrames, sr) {
 var endSec = baseTimeSec + (scheduledFrames / sr);
 var remMs = Math.trunc((endSec - ctx.currentTime) * 1000);
 return remMs > 0 ? remMs : 0;
 }
-/* @dqf-extern-host L251 ALLOW [globalThis] */
+/* @dqf-extern-host L269 ALLOW [globalThis] */
 function hostAudioPlayedFrames(ctx, baseTimeSec, scheduledFrames, sr) {
 var elapSec = ctx.currentTime - baseTimeSec;
 if (elapSec <= 0) return 0;
 var est = Math.trunc(elapSec * sr);
 return est > scheduledFrames ? scheduledFrames : est;
 }
-/* @dqf-extern-host L258 ALLOW [globalThis] */
+/* @dqf-extern-host L276 ALLOW [globalThis] */
 function hostRequestUserMediaAudio(onStreamFn, onErrFn) {
 var nav = (typeof globalThis !== "undefined" && globalThis.navigator) ? globalThis.navigator : null;
 var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
@@ -2963,25 +2981,25 @@ if (!nav || !nav.mediaDevices || typeof nav.mediaDevices.getUserMedia !== "funct
 nav.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(onStreamFn).catch(onErrFn);
 return true;
 }
-/* @dqf-extern-host L266 ALLOW [globalThis] */
+/* @dqf-extern-host L284 ALLOW [globalThis] */
 function hostQuantizeAudioSample16(ch0, idx) {
 return Math.trunc(ch0[idx] * 32767);
 }
-/* @dqf-extern-host L270 ALLOW [crypto] */
+/* @dqf-extern-host L288 ALLOW [crypto] */
 function hostCryptoRandomU32() {
 if (typeof crypto !== "undefined" && crypto && typeof crypto.getRandomValues === "function") {
 try { var buf = new Uint32Array(1); crypto.getRandomValues(buf); return buf[0]; } catch (_e) {}
 }
 return 0;
 }
-/* @dqf-extern-host L277 ALLOW [globalThis] */
+/* @dqf-extern-host L295 ALLOW [globalThis] */
 function hostSafeStopObj(obj) {
 if (obj && typeof obj.stop === "function") {
 try { obj.stop(); return 1; } catch (_e) {}
 }
 return 0;
 }
-/* @dqf-extern-host L284 ALLOW [globalThis] */
+/* @dqf-extern-host L302 ALLOW [globalThis] */
 function hostSafeDisconnectObj(obj, clearProc) {
 if (!obj) return 0;
 try {
@@ -4724,6 +4742,178 @@ return _built;
 }, install_host_bridge);
 if (!Object.prototype.hasOwnProperty.call(DQF, "host") && typeof DQF.setLegacyAlias === "function") DQF.setLegacyAlias("host", {});
 if (DQF["host"]) DQF["host"]["extChatBridge"] = _registeredBrick;
+})();
+(function registerCartridgeScope_7() {
+var _compiledOpsRef = null;
+var _registeredBrick = DQF.defineBrick({
+id: "host.vision_peel",
+kind: "codec",
+requires: [],
+optional: ["dqf.env_persona"],
+pins: { in: "vision_frame_packet", out: "vision_peel_wire" },
+doc: {
+summary: "Quarantined ephemeral JPEG APP1..APP15/COM EXIF/GPS stripper & Exclusion-Fenced tag-to-15-Op capability peeler; zeroes raw image Uint8Array buffers immediately after peel.",
+in: "{ frameId, detectedTags, strippedByteCount } or peelAndWipeFrame({ imageBytes, objectUri, detectedTags, prevState })",
+out: "Chiral16-sealed vision peel receipt JSON (decode verifies seal16; raw image bytes are wiped to 0 in memory and never persisted)",
+rosettaRef: ["KERNEL", "L01", "S20", "S23"],
+guards: ["Strip JPEG APP1..APP15 (0xFFE1..0xFFEF) and COM (0xFFFE) metadata segments in pure integer byte logic and zero raw Uint8Array buffers via leaf hostZeroByteBuffer before returning (CLASS-19 / ESSENCE-01)."]
+},
+create: function (ports) {
+var _optRef_personaOpt = null;
+function _getOpt_personaOpt() {
+if (_optRef_personaOpt !== null) return _optRef_personaOpt;
+_optRef_personaOpt = ports.optional("dqf.env_persona");
+return _optRef_personaOpt;
+}
+var personaOpt = {
+get: _getOpt_personaOpt,
+get ops() { var p = _getOpt_personaOpt(); return p ? p.ops : null; },
+get encode() { var p = _getOpt_personaOpt(); return p ? p.encode : null; },
+get decode() { var p = _getOpt_personaOpt(); return p ? p.decode : null; },
+get stepFwd() { var p = _getOpt_personaOpt(); return p ? p.stepFwd : null; },
+get stepRev() { var p = _getOpt_personaOpt(); return p ? p.stepRev : null; }
+};
+function crc16VisionPeelStr(sIn) {
+var s = String((sIn || ""));
+var crc = 32897;
+for (var i = 0; i < s.length; i++) {
+var b = (s.charCodeAt(i) & 255);
+crc = (crc ^ (((b) | 0) << (8)));
+for (var bit = 0; bit < 8; bit++) {
+if (((crc & 32768) !== 0)) {
+crc = (((((crc) | 0) << (1)) ^ 4129) & 65535);
+} else {
+crc = ((((crc) | 0) << (1)) & 65535);
+}
+}
+}
+return (((crc & 65535)) >>> 0);
+}
+function makeVisionPeelDatum(frameIn) {
+return { "frameId": 0, "strippedByteCount": 0, "fencedDropped": 0, "ex1Code": 124522, "unionCapMask": 0 };
+}
+function normalizeVisionReceiptSpec(specIn) {
+if ((((!specIn) || ((typeof (specIn)) !== "object")) || Array.isArray(specIn))) {
+throw new TypeError("host.vision_peel.encode expects a peel receipt object.");
+}
+var frameId = ((specIn.frameId !== undefined) ? assertSafeNonNegZeroInt(specIn.frameId, "vision_peel.frameId") : 0);
+var strippedByteCount = ((specIn.strippedByteCount !== undefined) ? assertSafeNonNegZeroInt(specIn.strippedByteCount, "vision_peel.strippedByteCount") : 0);
+var fencedDropped = ((specIn.fencedDropped !== undefined) ? assertSafeNonNegZeroInt(specIn.fencedDropped, "vision_peel.fencedDropped") : 0);
+var ex1Code = ((specIn.ex1Code !== undefined) ? assertSafeNonNegZeroInt(specIn.ex1Code, "vision_peel.ex1Code") : 124522);
+var unionCapMask = ((specIn.unionCapMask !== undefined) ? assertSafeNonNegZeroInt(specIn.unionCapMask, "vision_peel.unionCapMask") : 0);
+if ((((((((frameId < 0) || (strippedByteCount < 0)) || (fencedDropped < 0)) || (ex1Code < 122880)) || (ex1Code > 126975)) || (unionCapMask < 0)) || (unionCapMask > 1023))) {
+throw new RangeError("host.vision_peel: receipt field out of domain bounds.");
+}
+var bodyKey = [frameId, strippedByteCount, fencedDropped, ex1Code, unionCapMask].join("|");
+var seal16 = crc16VisionPeelStr(bodyKey);
+return { "channel": "DQF_VISION_PEEL_V1", "frameId": frameId, "strippedByteCount": strippedByteCount, "fencedDropped": fencedDropped, "ex1Code": ex1Code, "unionCapMask": unionCapMask, "seal16": seal16 };
+}
+function encodeVisionReceipt(specIn) {
+return JSON.stringify(normalizeVisionReceiptSpec(specIn));
+}
+function decodeVisionReceipt(wireIn) {
+var obj = (((typeof (wireIn)) === "string") ? JSON.parse(wireIn) : wireIn);
+if ((((!obj) || ((typeof (obj)) !== "object")) || (obj.channel !== "DQF_VISION_PEEL_V1"))) {
+throw new RangeError("host.vision_peel.decode: invalid channel or receipt JSON.");
+}
+var norm = normalizeVisionReceiptSpec(obj);
+if (((obj.seal16 !== undefined) && (assertSafeNonNegZeroInt(obj.seal16, "vision_peel.seal16") !== norm.seal16))) {
+throw new RangeError("host.vision_peel.decode: Chiral16 receipt seal mismatch.");
+}
+return { "frameId": norm.frameId, "strippedByteCount": norm.strippedByteCount, "fencedDropped": norm.fencedDropped, "ex1Code": norm.ex1Code, "unionCapMask": norm.unionCapMask, "seal16": norm.seal16 };
+}
+function stripJpegExifBytesEdge(srcIn) {
+if ((((!srcIn) || ((typeof (srcIn.length)) !== "number")) || (srcIn.length < 4))) {
+return new Uint8Array(0);
+}
+if ((((srcIn[0] & 255) !== 255) || ((srcIn[1] & 255) !== 216))) {
+return Uint8Array.from(srcIn);
+}
+var out = [255, 216];
+var n = srcIn.length;
+var pos = 2;
+var _wbCap_1 = 16777216, _wbCnt_1 = 0;
+while (((pos + 1) < n)) {
+if (++_wbCnt_1 > _wbCap_1) { throw new RangeError("host.vision_peel: WHILE_BOUNDED exceeded cap " + _wbCap_1); }
+if (((srcIn[pos] & 255) !== 255)) {
+for (var rest = pos; rest < n; rest++) {
+out.push((srcIn[rest] & 255));
+}
+break;
+}
+var marker = (srcIn[(pos + 1)] & 255);
+if (((marker === 217) || (marker === 218))) {
+for (var scan = pos; scan < n; scan++) {
+out.push((srcIn[scan] & 255));
+}
+break;
+}
+if (((pos + 3) >= n)) {
+break;
+}
+var segLen = (((((srcIn[(pos + 2)] & 255)) | 0) << (8)) | (srcIn[(pos + 3)] & 255));
+if (((segLen < 2) || (((pos + 2) + segLen) > n))) {
+break;
+}
+if ((!(((marker >= 225) && (marker <= 239)) || (marker === 254)))) {
+for (var k = pos; k < ((pos + 2) + segLen); k++) {
+out.push((srcIn[k] & 255));
+}
+}
+pos = ((pos + 2) + segLen);
+}
+return new Uint8Array(out);
+}
+function peelAndWipeFrameEdge(framePacket) {
+var pkt = (framePacket || {});
+var rawBytes = (pkt.imageBytes || null);
+var stripped = (rawBytes ? stripJpegExifBytesEdge(rawBytes) : new Uint8Array(0));
+var strippedLen = stripped.length;
+var wipedRaw = (rawBytes ? hostZeroByteBuffer(rawBytes) : 0);
+var wipedStrip = hostZeroByteBuffer(stripped);
+if (pkt.objectUri) {
+hostRevokeBlobUri(String(pkt.objectUri));
+}
+var tags = (Array.isArray(pkt.detectedTags) ? pkt.detectedTags : []);
+var pOps = personaOpt.ops;
+var harvested = ((pOps && ((typeof (pOps.harvestObservations)) === "function")) ? pOps.harvestObservations(tags, pkt.prevState) : { "ex1Code": 124522, "ex1Hex": "", "unionCapMask": 0, "fencedDropped": 0, "inventory": [] });
+return { "wipedRaw": wipedRaw, "wipedStrip": wipedStrip, "strippedByteCount": strippedLen, "harvested": harvested };
+}
+function verifyCompiledBrick() {
+var d0 = makeVisionPeelDatum();
+var w0 = encodeVisionReceipt(d0);
+var r0 = decodeVisionReceipt(w0);
+if ((r0.ex1Code !== 124522)) {
+return false;
+}
+var jpg = new Uint8Array([255, 216, 255, 225, 0, 6, 71, 80, 83, 49, 255, 224, 0, 4, 74, 70, 255, 217]);
+var cleanJpg = stripJpegExifBytesEdge(jpg);
+if ((((cleanJpg.length !== 10) || (cleanJpg[2] !== 255)) || (cleanJpg[3] !== 224))) {
+return false;
+}
+var peelRes = peelAndWipeFrameEdge({ "imageBytes": jpg, "detectedTags": [{ "stem": "locking-cord", "op": 7, "capMask": 1, "reachTier": 0, "modularFlag": 1 }] });
+return Boolean((((((peelRes.wipedRaw === 1) && (peelRes.wipedStrip === 1)) && (jpg[0] === 0)) && (jpg[6] === 0)) && (peelRes.strippedByteCount === 10)));
+return true;
+}
+var _opsObj = {
+stripJpegExifBytesEdge: stripJpegExifBytesEdge,
+peelAndWipeFrameEdge: peelAndWipeFrameEdge,
+stripJpegExifBytes: stripJpegExifBytesEdge,
+peelAndWipeFrame: peelAndWipeFrameEdge
+};
+_compiledOpsRef = _opsObj;
+var _built = {
+datum: makeVisionPeelDatum,
+encode: encodeVisionReceipt,
+decode: decodeVisionReceipt,
+verify: verifyCompiledBrick,
+ops: _opsObj
+};
+return _built;
+}
+}, install_host_bridge);
+if (!Object.prototype.hasOwnProperty.call(DQF, "host") && typeof DQF.setLegacyAlias === "function") DQF.setLegacyAlias("host", {});
+if (DQF["host"]) DQF["host"]["visionPeel"] = _registeredBrick;
 })();
 return DQF;
 }
@@ -16831,7 +17021,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_kinematic_lexicon: install_kinematic_lexicon };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/variation_gravity.js (29497 B) */
+/* @dqf-brick src/variation_gravity.js (39868 B) */
 /* @dqf-generated-from src/dqf/variation_gravity.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/variation_gravity.cart.dqf) */
 (function initCompiledDqfModule(root) {
 "use strict";
@@ -16952,14 +17142,14 @@ requires: ["z2.p0_quadrature", "dqf.prng_weyl"],
 legacyAlias: "variationGravity",
 pins: { in: "xx1_spec", out: "xx1_code" },
 doc: {
-summary: "Bijective 12-bit VX1 Variation, Gravity & Prose Consonance Brick (40960..45055): steers phrase selection via L01 [5858,2426,1005,711] topological gravity, blocks bench-jargon rubs on human cast narratives, damps verbatim repeats, and stabilizes 3-act engagement in [2426..4142 bps].",
+summary: "Bijective 12-bit VX1 Variation, Gravity & Consonance Brick (40960..45055): steers candidate selection via L01 [5858,2426,1005,711] gravity, blocks register/genre rubs, damps hinge-bridged spoiler spikes, synthesizes O(1) [S56]+[S75] 3^K Iso-L_rad siblings, and runs Take A..D tournaments in [2426..4142 bps].",
 in: "12-bit VX1 spec {freedomLevel, gravityPull, cadenceMode, rubGuard, delayEcho, limiterLook} or {beats, context, vxCode12, seedU32}",
-out: "Stabilized candidate selections, engagementBps receipt, reversible Weyl take state & 32-bit 1-bit self-healing VX1 patch hex",
-rosettaRef: ["KERNEL", "L01", "L12", "S17", "S23", "S38"],
-title: "12-Bit Bounded-Creativity, Topological Gravity & Prose Consonance Engine (VX1)",
+out: "Stabilized candidate selections, Take A..D tournament finalists, O(1) [S56] Iso-L_rad sibling pools, reversible Weyl take state & 32-bit VX1 patch hex",
+rosettaRef: ["KERNEL", "L01", "L12", "S17", "S23", "S38", "S56", "S75"],
+title: "12-Bit Bounded-Creativity, Topological Gravity, Iso-L_rad Funnel & Prose Consonance Engine (VX1)",
 specRef: "PROC-02",
 patch: {"prefix": "VX1", "base": 40960, "span": 4096, "fields": [["freedomLevel", 2], ["gravityPull", 2], ["cadenceMode", 3], ["rubGuard", 2], ["delayEcho", 2], ["limiterLook", 1]]},
-guards: ["BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, Extended_Pictographic == 0.", "Echo code: c on decodeVx12 (CLASS-17), maintain 4096-state bijection across [40960..45055], and repair all 32/32 MSB-first 1-bit VX1 flips.", "Block bench-telemetry jargon rubs on human-cast narratives when rubGuard >= 1 (prose CLASS-12 equivalent) and preserve stepRev(stepFwd(s)) === s (CLASS-21)."]
+guards: ["BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, RAW_BLOCK == 0, Extended_Pictographic == 0.", "Reject out-of-range integers, floats, -0, NaN, and unknown keys via RangeError/TypeError (CLASS-35 / CLASS-39) while echoing code: c on decodeVx12 (CLASS-17).", "Block bench-telemetry jargon rubs on human-cast narratives when rubGuard >= 1 (prose CLASS-12), carry prevClueBps across structural hinges, and preserve stepRev(stepFwd(s)) === s (CLASS-21)."]
 },
 uiSpec: {"socketKind": "prose_shaper", "title": "VX1 Natural Prose & Creativity Shaper", "patchPrefix": "VX1", "controls": [{"key": "freedomLevel", "label": "Roam Freedom", "kind": "select", "offset": 0, "min": 0, "max": 3, "def": 2, "options": [[0, "0 - Top Lock"], [1, "1 - Top-2 Tight"], [2, "2 - Top-3 Balanced"], [3, "3 - Top-5 Wide"]]}, {"key": "gravityPull", "label": "Topology Pull", "kind": "range", "offset": 1, "min": 0, "max": 3, "def": 2}, {"key": "cadenceMode", "label": "Clause Cadence", "kind": "select", "offset": 2, "min": 0, "max": 7, "def": 1, "options": [[0, "0 - Short-Long-Short"], [1, "1 - Ammann-239"], [2, "2 - Odyssey Sweep"], [3, "3 - Crisp Noir"], [4, "4 - Flowing Stride"], [5, "5 - Ammann-Inv"], [6, "6 - Rising Build"], [7, "7 - Hook-Pivot-Close"]]}, {"key": "rubGuard", "label": "Jargon Rub Guard", "kind": "select", "offset": 3, "min": 0, "max": 3, "def": 2, "options": [[0, "0 - Off (Bench OK)"], [1, "1 - Cast-Gated"], [2, "2 - Strict Physical"], [3, "3 - Genre-Strict"]]}, {"key": "delayEcho", "label": "Act-3 Callback", "kind": "select", "offset": 4, "min": 0, "max": 3, "def": 1, "options": [[0, "0 - Dry"], [1, "1 - (3,-2)% Motif Echo"], [2, "2 - Wide Conjugate"], [3, "3 - Strong Anchor"]]}, {"key": "limiterLook", "label": "Clue-Spike Limiter", "kind": "select", "offset": 5, "min": 0, "max": 1, "def": 1, "options": [[0, "0 - Bypass"], [1, "1 - Guard Back-to-Back"]]}]},
 datum: function () { return {"freedomLevel": 2, "gravityPull": 2, "cadenceMode": 1, "rubGuard": 2, "delayEcho": 1, "limiterLook": 1}; },
@@ -16967,12 +17157,18 @@ create: function (ports) {
 var z2Port = ports["z2.p0_quadrature"];
 var prngPort = ports["dqf.prng_weyl"];
 var CEIL_SQ53 = 94906265;
+var CEIL_FUNNEL_SUM = 11863283;
 var VX1_BASE = 40960;
 var VX1_SPAN = 4096;
 var VX1_LIMIT = 45056;
 var FLOOR_BPS = 2426;
+var SPOILER_KNEE_BPS = 2500;
+var CUSHION_TARGET_BPS = 3431;
 var CEILING_BPS = 4142;
 var WEYL_STRIDE_U32 = 2654435769;
+var TAKE_LABELS_4 = ["Take A", "Take B", "Take C", "Take D"];
+var VX_CACHE = {"ammann": null};
+var VX1_ALLOWED_KEYS = {"code": 1, "__brickId": 1, "freedomLevel": 1, "gravityPull": 1, "cadenceMode": 1, "rubGuard": 1, "delayEcho": 1, "limiterLook": 1};
 var PRESETS = [{"id": "natural_riddle_studio", "label": "Natural Riddle Studio (Balanced Gravity + Human Consonance + Damped Act-3 Callback + Clue Limiter)", "spec": {"freedomLevel": 2, "gravityPull": 2, "cadenceMode": 1, "rubGuard": 2, "delayEcho": 1, "limiterLook": 1}}, {"id": "noir_thriller_tight", "label": "Tight Noir / Heist (High Root Pull + Crisp Short Cadence + Zero-Spoiler Clamp)", "spec": {"freedomLevel": 1, "gravityPull": 3, "cadenceMode": 3, "rubGuard": 2, "delayEcho": 0, "limiterLook": 1}}, {"id": "sweeping_odyssey_arc", "label": "Sweeping Odyssey Arc (Wide Roam + Let-Ring Subject Carry + Conjugate Callback)", "spec": {"freedomLevel": 3, "gravityPull": 3, "cadenceMode": 2, "rubGuard": 2, "delayEcho": 2, "limiterLook": 1}}, {"id": "ece_bench_literal", "label": "Raw Engineering Bench (Locked Canonical + Technical Register Allowed)", "spec": {"freedomLevel": 0, "gravityPull": 0, "cadenceMode": 0, "rubGuard": 0, "delayEcho": 0, "limiterLook": 0}}];
 function clampInt(v, lo, hi) {
 var n = cleanZero(Math.trunc((v || 0)));
@@ -17005,7 +17201,13 @@ function byteToHex2(bv) {
 var h = (bv & 255).toString(16).toUpperCase();
 return ((h.length < 2) ? ("0" + h) : h);
 }
-function buildLocalAmmann239(frameIn) {
+function getAmmann239Vx(frameIn) {
+if ((prngPort.ops && prngPort.ops.AMMANN_239)) {
+return prngPort.ops.AMMANN_239;
+}
+if (VX_CACHE.ammann) {
+return VX_CACHE.ammann;
+}
 var word = [1];
 for (var it = 0; it < 6; it++) {
 var nxt = [];
@@ -17018,21 +17220,54 @@ nxt.push(1);
 }
 word = nxt;
 }
-return new Uint8Array(word);
+VX_CACHE.ammann = new Uint8Array(word);
+return VX_CACHE.ammann;
+}
+function checkVxFieldInt(s, key, defVal, maxVal) {
+if (((!Object.prototype.hasOwnProperty.call(s, key)) || (s[key] === undefined))) {
+return defVal;
+}
+var n = assertSafeNonNegZeroInt(s[key], ("VX1." + key));
+if (((n < 0) || (n > maxVal))) {
+throw new RangeError((((((("dqf.variation_gravity.encode: " + key) + "=") + n) + " outside [0..") + maxVal) + "]"));
+}
+return cleanZero(n);
 }
 function encodeVx12(specIn) {
-if (((((typeof (specIn)) === "number") && (specIn >= VX1_BASE)) && (specIn < VX1_LIMIT))) {
-return cleanZero(Math.trunc(specIn));
+if (((typeof (specIn)) === "number")) {
+var cNum = assertSafeNonNegZeroInt(specIn, "VX1.encode");
+if (((cNum < VX1_BASE) || (cNum >= VX1_LIMIT))) {
+throw new RangeError((("dqf.variation_gravity.encode: out-of-keyway VX1 code " + specIn) + " (expected 40960..45055)"));
 }
-var s = (specIn || {});
-var free = clampInt(((s.freedomLevel === undefined) ? 2 : s.freedomLevel), 0, 3);
-var grav = clampInt(((s.gravityPull === undefined) ? 2 : s.gravityPull), 0, 3);
-var cad = clampInt(((s.cadenceMode === undefined) ? 1 : s.cadenceMode), 0, 7);
-var rub = clampInt(((s.rubGuard === undefined) ? 2 : s.rubGuard), 0, 3);
-var dly = clampInt(((s.delayEcho === undefined) ? 1 : s.delayEcho), 0, 3);
-var lim = clampInt(((s.limiterLook === undefined) ? 1 : s.limiterLook), 0, 1);
+return cleanZero(cNum);
+}
+if (((specIn === undefined) || (specIn === null))) {
+return 43802;
+}
+if ((((typeof (specIn)) !== "object") || Array.isArray(specIn))) {
+throw new TypeError("dqf.variation_gravity.encode: expected VX1 spec object or integer code");
+}
+var ks = Object.keys(specIn);
+for (var ki = 0; ki < ks.length; ki++) {
+if ((!Object.prototype.hasOwnProperty.call(VX1_ALLOWED_KEYS, ks[ki]))) {
+throw new TypeError((("dqf.variation_gravity.encode: unknown VX1 field '" + ks[ki]) + "'"));
+}
+}
+if ((Object.prototype.hasOwnProperty.call(specIn, "code") && (ks.length === 1))) {
+var cOnly = assertSafeNonNegZeroInt(specIn.code, "VX1.encode.code");
+if (((cOnly < VX1_BASE) || (cOnly >= VX1_LIMIT))) {
+throw new RangeError(("dqf.variation_gravity.encode: out-of-keyway VX1 code " + cOnly));
+}
+return cleanZero(cOnly);
+}
+var free = checkVxFieldInt(specIn, "freedomLevel", 2, 3);
+var grav = checkVxFieldInt(specIn, "gravityPull", 2, 3);
+var cad = checkVxFieldInt(specIn, "cadenceMode", 1, 7);
+var rub = checkVxFieldInt(specIn, "rubGuard", 2, 3);
+var dly = checkVxFieldInt(specIn, "delayEcho", 1, 3);
+var lim = checkVxFieldInt(specIn, "limiterLook", 1, 1);
 var off12 = ((((((free & 3) | ((((grav & 3)) | 0) << (2))) | ((((cad & 7)) | 0) << (4))) | ((((rub & 3)) | 0) << (7))) | ((((dly & 3)) | 0) << (9))) | ((((lim & 1)) | 0) << (11)));
-return (VX1_BASE + off12);
+return cleanZero((VX1_BASE + off12));
 }
 function extractCleanPatchHex8(patchStr, pfxUpper) {
 var s = String((patchStr || "")).trim();
@@ -17049,10 +17284,7 @@ out += s.charAt(i);
 return out;
 }
 function decodeVx12(codeIn) {
-if ((((typeof (codeIn)) !== "number") || (!isSafeIntV3(codeIn)))) {
-throw new RangeError(("VX1 descriptor must be an integer in [40960..45055]: " + String(codeIn)));
-}
-var c = cleanZero(Math.trunc(codeIn));
+var c = assertSafeNonNegZeroInt(codeIn, "VX1.decode");
 if ((((c < VX1_BASE) || (c >= VX1_LIMIT)) || (c > CEIL_SQ53))) {
 throw new RangeError(("VX1 descriptor out of [40960..45055] range: " + c));
 }
@@ -17060,7 +17292,7 @@ var off = (c - VX1_BASE);
 return { "code": c, "freedomLevel": (off & 3), "gravityPull": ((((off) >>> 0) >>> (2)) & 3), "cadenceMode": ((((off) >>> 0) >>> (4)) & 7), "rubGuard": ((((off) >>> 0) >>> (7)) & 3), "delayEcho": ((((off) >>> 0) >>> (9)) & 3), "limiterLook": ((((off) >>> 0) >>> (11)) & 1) };
 }
 function packVx1Hex(code12In) {
-var c = ((((typeof (code12In)) === "object") && (code12In !== null)) ? encodeVx12(code12In) : cleanZero(Math.trunc(code12In)));
+var c = ((((typeof (code12In)) === "object") && (code12In !== null)) ? encodeVx12(code12In) : assertSafeNonNegZeroInt(code12In, "VX1.packVx1Hex"));
 if (((c < VX1_BASE) || (c >= VX1_LIMIT))) {
 throw new RangeError("packVx1Hex expects code in [40960..45055].");
 }
@@ -17073,10 +17305,14 @@ var t = (((((b[2]) | 0) << (8)) | b[3]) & 65535);
 return (((w >= VX1_BASE) && (w < VX1_LIMIT)) && (crc16Vx1(w) === t));
 }
 function healVx1Hex(patchStr) {
+if (((typeof (patchStr)) !== "string")) {
+throw new TypeError("VX1.healVx1Hex: expected string patch wire (CLASS-39).");
+}
 var _ctx_healVx1Hex = {};
 var clean = extractCleanPatchHex8(patchStr, "VX1");
 if ((clean.length !== 8)) {
-return { "ok": false, "code": VX1_BASE, "decoded": decodeVx12(VX1_BASE), "healedBit": (-1), "hex": "" };
+var dVx0 = decodeVx12(VX1_BASE);
+return { "ok": false, "valid": 0, "healed": false, "code": VX1_BASE, "spec": dVx0, "decoded": dVx0, "healedBit": (-1), "flippedBit": (-1), "hex": "" };
 }
 var buf = new Uint8Array(4);
 for (var i = 0; i < 4; i++) {
@@ -17123,7 +17359,8 @@ return mixLocalU32((folded ^ WEYL_STRIDE_U32));
 }
 function stepTakeFwd(stateIn) {
 if (((typeof (stateIn)) === "number")) {
-return (((typeof (prngPort.stepFwd)) === "function") ? prngPort.stepFwd(((stateIn) >>> 0)) : (((((stateIn) >>> 0) + WEYL_STRIDE_U32)) >>> 0));
+var rawN = assertSafeNonNegZeroInt(stateIn, "VX1.stepFwd");
+return (((typeof (prngPort.stepFwd)) === "function") ? prngPort.stepFwd(((rawN) >>> 0)) : (((((rawN) >>> 0) + WEYL_STRIDE_U32)) >>> 0));
 }
 var s = (stateIn || { "seedU32": WEYL_STRIDE_U32, "step": 0 });
 var nxt = (((typeof (prngPort.stepFwd)) === "function") ? prngPort.stepFwd(((s.seedU32) >>> 0)) : (((((s.seedU32) >>> 0) + WEYL_STRIDE_U32)) >>> 0));
@@ -17131,11 +17368,78 @@ return { "seedU32": nxt, "step": cleanZero((cleanZero(Math.trunc((s.step || 0)))
 }
 function stepTakeRev(stateIn) {
 if (((typeof (stateIn)) === "number")) {
-return (((typeof (prngPort.stepRev)) === "function") ? prngPort.stepRev(((stateIn) >>> 0)) : (((((stateIn) >>> 0) - WEYL_STRIDE_U32)) >>> 0));
+var rawR = assertSafeNonNegZeroInt(stateIn, "VX1.stepRev");
+return (((typeof (prngPort.stepRev)) === "function") ? prngPort.stepRev(((rawR) >>> 0)) : (((((rawR) >>> 0) - WEYL_STRIDE_U32)) >>> 0));
 }
 var s = (stateIn || { "seedU32": WEYL_STRIDE_U32, "step": 0 });
 var prv = (((typeof (prngPort.stepRev)) === "function") ? prngPort.stepRev(((s.seedU32) >>> 0)) : (((((s.seedU32) >>> 0) - WEYL_STRIDE_U32)) >>> 0));
 return { "seedU32": prv, "step": cleanZero((cleanZero(Math.trunc((s.step || 0))) - 1)) };
+}
+function isoFunnelFwd(pairIn, tritIn) {
+if (((!Array.isArray(pairIn)) || (pairIn.length !== 2))) {
+throw new TypeError("dqf.variation_gravity.isoFunnelFwd: expected [c, d] coordinate pair.");
+}
+var c = assertSafeNonNegZeroInt(pairIn[0], "VX1.isoFunnelFwd.c");
+var d = assertSafeNonNegZeroInt(pairIn[1], "VX1.isoFunnelFwd.d");
+var tau = assertSafeNonNegZeroInt(tritIn, "VX1.isoFunnelFwd.trit");
+if ((((c < 1) || (d < 1)) || ((c + d) > CEIL_FUNNEL_SUM))) {
+throw new RangeError("dqf.variation_gravity.isoFunnelFwd: require c>=1, d>=1, c+d<=11863283 (CLASS-10).");
+}
+if (((tau < (-1)) || (tau > 1))) {
+throw new RangeError("dqf.variation_gravity.isoFunnelFwd: trit must be -1, 0, or 1.");
+}
+return [cleanZero(((((8 * c) + (8 * d)) - 3) + tau)), cleanZero((((4 * c) + (8 * d)) - 2))];
+}
+function isoFunnelRev(pairIn) {
+if (((!Array.isArray(pairIn)) || (pairIn.length !== 2))) {
+throw new TypeError("dqf.variation_gravity.isoFunnelRev: expected [A, B] coordinate pair.");
+}
+var a = assertSafeNonNegZeroInt(pairIn[0], "VX1.isoFunnelRev.a");
+var b = assertSafeNonNegZeroInt(pairIn[1], "VX1.isoFunnelRev.b");
+if (((((a < 12) || (b < 10)) || (a > CEIL_SQ53)) || (b > CEIL_SQ53))) {
+throw new RangeError("dqf.variation_gravity.isoFunnelRev: [A, B] outside valid [S56] funnel range.");
+}
+var remA = (a % 8);
+if ((((remA < 4) || (remA > 6)) || ((b % 4) !== 2))) {
+throw new RangeError("dqf.variation_gravity.isoFunnelRev: [A, B] residue mismatch (not an F_tau image).");
+}
+var tau = cleanZero((remA - 5));
+var numC = (((a - tau) - b) + 1);
+if (((numC < 4) || ((numC % 4) !== 0))) {
+throw new RangeError("dqf.variation_gravity.isoFunnelRev: c-limb non-integral.");
+}
+var c = cleanZero(Math.trunc((numC) / 4));
+var numD = ((b + 2) - (4 * c));
+if (((numD < 8) || ((numD % 8) !== 0))) {
+throw new RangeError("dqf.variation_gravity.isoFunnelRev: d-limb non-integral.");
+}
+var d = cleanZero(Math.trunc((numD) / 8));
+return { "pair": [cleanZero(c), cleanZero(d)], "trit": tau };
+}
+function expandIsoLradPool(seedPairIn, depthKIn) {
+if (((!Array.isArray(seedPairIn)) || (seedPairIn.length !== 2))) {
+throw new TypeError("dqf.variation_gravity.expandIsoLradPool: expected [a, b] seed pair.");
+}
+var depthK = ((depthKIn === undefined) ? 2 : assertSafeNonNegZeroInt(depthKIn, "VX1.expandIsoLradPool.depthK"));
+if (((depthK < 1) || (depthK > 3))) {
+throw new RangeError("dqf.variation_gravity.expandIsoLradPool: depthK must be in [1..3].");
+}
+var rawA = assertSafeNonNegZeroInt(seedPairIn[0], "VX1.expandIsoLradPool.a");
+var rawB = assertSafeNonNegZeroInt(seedPairIn[1], "VX1.expandIsoLradPool.b");
+var c0 = Math.max(1, Math.abs(rawA));
+var d0 = Math.max(1, Math.abs(rawB));
+var curList = [[c0, d0]];
+for (var lv = 0; lv < depthK; lv++) {
+var nxtList = [];
+for (var idx = 0; idx < curList.length; idx++) {
+var basePair = curList[idx];
+nxtList.push(isoFunnelFwd(basePair, (-1)));
+nxtList.push(isoFunnelFwd(basePair, 0));
+nxtList.push(isoFunnelFwd(basePair, 1));
+}
+curList = nxtList;
+}
+return curList;
 }
 function hasRegisterRub(cand, ctx, rubGuard) {
 if ((rubGuard <= 0)) {
@@ -17154,37 +17458,58 @@ return true;
 }
 return false;
 }
-function preferredClausePulse(cfg, seedU32, beatIdx) {
+function slotToActIdx(beatIdx, totalBeats) {
+var tot = Math.max(1, cleanZero(Math.trunc((totalBeats || 3))));
+var b = clampInt(beatIdx, 0, (tot - 1));
+if ((tot <= 3)) {
+return clampInt(b, 0, 2);
+}
+if ((b < 2)) {
+return 0;
+}
+if ((b >= (tot - 1))) {
+return 2;
+}
+return 1;
+}
+function preferredClausePulse(cfg, seedU32, beatIdx, totalBeats) {
 var m = cfg.cadenceMode;
+var actIdx = slotToActIdx(beatIdx, totalBeats);
+if ((m === 0)) {
+return ((actIdx === 1) ? 1 : 0);
+}
+if ((m === 2)) {
+return ((actIdx <= 1) ? 1 : 0);
+}
 if ((m === 3)) {
 return 0;
 }
 if ((m === 4)) {
 return 1;
 }
-if ((m === 0)) {
-return ((beatIdx === 1) ? 1 : 0);
-}
 if ((m === 6)) {
-return ((beatIdx >= 1) ? 1 : 0);
+return ((actIdx >= 1) ? 1 : 0);
 }
 if ((m === 7)) {
-return ((beatIdx === 1) ? 0 : 1);
+return ((actIdx === 1) ? 0 : 1);
 }
-var aIdx = ((((seedU32) >>> 0) + (beatIdx * 17)) % prngPort.ops.AMMANN_239.length);
-return ((m === 5) ? ((prngPort.ops.AMMANN_239[aIdx] === 1) ? 0 : 1) : ((prngPort.ops.AMMANN_239[aIdx] === 1) ? 1 : 0));
+var amm = getAmmann239Vx();
+var aIdx = ((((seedU32) >>> 0) + (beatIdx * 17)) % amm.length);
+return ((m === 5) ? ((amm[aIdx] === 1) ? 0 : 1) : ((amm[aIdx] === 1) ? 1 : 0));
 }
 function selectWeightedSlot(candidates, contextIn, vxCode12In, seedU32In, beatIdxIn) {
 if (((!Array.isArray(candidates)) || (candidates.length === 0))) {
 return null;
 }
-var cfg = (((((typeof (vxCode12In)) === "number") && (vxCode12In >= VX1_BASE)) && (vxCode12In < VX1_LIMIT)) ? decodeVx12(vxCode12In) : decodeVx12(encodeVx12({})));
+var cfg = (((((typeof (vxCode12In)) === "number") && (vxCode12In >= VX1_BASE)) && (vxCode12In < VX1_LIMIT)) ? decodeVx12(vxCode12In) : decodeVx12(encodeVx12(vxCode12In)));
 var ctx = (contextIn || {});
 var beatIdx = clampInt((beatIdxIn || 0), 0, 15);
+var totalBeats = Math.max((beatIdx + 1), cleanZero(Math.trunc((ctx.totalBeats || 3))));
+var actIdx = slotToActIdx(beatIdx, totalBeats);
 var seed = mixLocalU32((((((seedU32In) >>> 0) + Math.imul((beatIdx + 1), 1640531527))) >>> 0));
 var wL01 = ((z2Port.ops && z2Port.ops.L01_WEIGHTS_BPS) ? z2Port.ops.L01_WEIGHTS_BPS : [5858, 2426, 1005, 711]);
 var pullScale = (1 + cfg.gravityPull);
-var wantLong = preferredClausePulse(cfg, seed, beatIdx);
+var wantLong = preferredClausePulse(cfg, seed, beatIdx, totalBeats);
 var usedSigs = (Array.isArray(ctx.usedSigs) ? ctx.usedSigs : []);
 var usedRoots = (Array.isArray(ctx.usedRoots) ? ctx.usedRoots : []);
 var act1Motif = String((ctx.act1Motif || ""));
@@ -17223,11 +17548,11 @@ var vRoot = (c.verbRoot ? String(c.verbRoot) : "");
 var hasRootEcho = Boolean((vRoot && (usedRoots.indexOf(vRoot) >= 0)));
 if (((usedSigs.indexOf(sig) >= 0) || hasRootEcho)) {
 gravScore = Math.max(100, (gravScore - 5858));
-} else if (((((cfg.delayEcho >= 1) && (beatIdx >= 2)) && act1Motif) && (c.motifFamily === act1Motif))) {
+} else if (((((cfg.delayEcho >= 1) && (actIdx >= 2)) && act1Motif) && (c.motifFamily === act1Motif))) {
 gravScore += (1716 * cfg.delayEcho);
 }
 var clueBps = clampInt((c.clueBps || 1600), 200, 6000);
-if ((((cfg.limiterLook === 1) && (prevClueBps >= 2500)) && (clueBps >= 2500))) {
+if ((((cfg.limiterLook === 1) && (prevClueBps >= SPOILER_KNEE_BPS)) && (clueBps >= SPOILER_KNEE_BPS))) {
 gravScore = Math.max(120, (gravScore - 3431));
 }
 scored.push({ "idx": item.idx, "cand": c, "weight": Math.max(64, gravScore), "sig": sig, "verbRoot": vRoot, "clueBps": clueBps });
@@ -17300,14 +17625,19 @@ contourMoves += 1;
 var rhythmBps = Math.min(3900, (2100 + (contourMoves * 850)));
 var spoilerSpike = 0;
 var peakClue = 0;
+var prevActiveClue = 0;
 for (var c = 0; c < clues.length; c++) {
-var cb = cleanZero(Math.trunc((clues[c] || 1600)));
-if ((cb > peakClue)) {
-peakClue = cb;
+var rawCb = cleanZero(Math.trunc(((clues[c] === undefined) ? 1600 : clues[c])));
+if ((rawCb <= 0)) {
+continue;
 }
-if ((((c > 0) && (cb >= 2600)) && (cleanZero(Math.trunc((clues[(c - 1)] || 0))) >= 2600))) {
+if ((rawCb > peakClue)) {
+peakClue = rawCb;
+}
+if (((prevActiveClue >= SPOILER_KNEE_BPS) && (rawCb >= SPOILER_KNEE_BPS))) {
 spoilerSpike += 1;
 }
+prevActiveClue = rawCb;
 }
 var clueContourBps = ((spoilerSpike > 0) ? 4800 : clampInt((peakClue + 900), 1800, 3800));
 var cadenceBps = ((n >= 3) ? 3400 : 2400);
@@ -17319,12 +17649,22 @@ rawScore = Math.max(rawScore, (CEILING_BPS + 450));
 var scoreBps = clampInt(rawScore, 0, 10000);
 return { "scoreBps": scoreBps, "cloneHits": cloneHits, "spoilerSpike": spoilerSpike, "inBand": ((((scoreBps >= FLOOR_BPS) && (scoreBps <= CEILING_BPS)) && (cloneHits === 0)) && (spoilerSpike === 0)) };
 }
+function isStructuralHingeSlot(slotPick, beatIdx, totalBeats) {
+if ((!slotPick)) {
+return false;
+}
+if ((slotPick.cand && (slotPick.cand.isHinge === 1))) {
+return true;
+}
+return ((((totalBeats >= 5) && (beatIdx === 2)) && (!slotPick.verbRoot)) && (slotPick.clueBps < 2000));
+}
 function stabilizeRiddlePlan(planSpec, vxCode12In, seedU32In) {
 var beats = ((planSpec && Array.isArray(planSpec.beats)) ? planSpec.beats : []);
 var baseCtx = ((planSpec && planSpec.context) || {});
-var vxCode = (((((typeof (vxCode12In)) === "number") && (vxCode12In >= VX1_BASE)) && (vxCode12In < VX1_LIMIT)) ? cleanZero(Math.trunc(vxCode12In)) : encodeVx12((vxCode12In || {})));
+var vxCode = encodeVx12(vxCode12In);
 var curState = { "seedU32": ((seedU32In === undefined) ? WEYL_STRIDE_U32 : ((seedU32In) >>> 0)), "step": 0 };
 var bestOut = null;
+var totalBeats = beats.length;
 for (var attempt = 0; attempt < 8; attempt++) {
 var picks = [];
 var sigs = [];
@@ -17333,18 +17673,22 @@ var lens = [];
 var clues = [];
 var act1Motif = "";
 var prevClue = 0;
-for (var b = 0; b < beats.length; b++) {
-var slotPick = selectWeightedSlot(beats[b], { "topoMask": (baseCtx.topoMask || 0), "castFlag": (baseCtx.castFlag || 0), "genreTag": (baseCtx.genreTag || ""), "usedSigs": sigs, "usedRoots": roots, "act1Motif": act1Motif, "prevClueBps": prevClue }, vxCode, curState.seedU32, b);
+for (var b = 0; b < totalBeats; b++) {
+var slotPick = selectWeightedSlot(beats[b], { "topoMask": (baseCtx.topoMask || 0), "castFlag": (baseCtx.castFlag || 0), "genreTag": (baseCtx.genreTag || ""), "totalBeats": totalBeats, "usedSigs": sigs, "usedRoots": roots, "act1Motif": act1Motif, "prevClueBps": prevClue }, vxCode, curState.seedU32, b);
 if (slotPick) {
 picks.push(slotPick.idx);
 sigs.push(slotPick.sig);
 roots.push((slotPick.verbRoot || ""));
 lens.push(cleanZero(Math.trunc(((slotPick.cand && slotPick.cand.wordCount) || ((b === 1) ? 10 : 7)))));
+if (isStructuralHingeSlot(slotPick, b, totalBeats)) {
+clues.push(0);
+} else {
 clues.push(slotPick.clueBps);
-if ((((b === 0) && slotPick.cand) && slotPick.cand.motifFamily)) {
+prevClue = slotPick.clueBps;
+}
+if (((((b <= 1) && (!act1Motif)) && slotPick.cand) && slotPick.cand.motifFamily)) {
 act1Motif = String(slotPick.cand.motifFamily);
 }
-prevClue = slotPick.clueBps;
 } else {
 picks.push(0);
 }
@@ -17354,12 +17698,55 @@ var candidateOut = { "picks": picks, "seedU32": curState.seedU32, "attemptsUsed"
 if (audit.inBand) {
 return candidateOut;
 }
-if (((!bestOut) || (audit.cloneHits < bestOut.audit.cloneHits))) {
+if (((!bestOut) || ((audit.cloneHits + audit.spoilerSpike) < (bestOut.audit.cloneHits + bestOut.audit.spoilerSpike)))) {
 bestOut = candidateOut;
 }
 curState = stepTakeFwd(curState);
 }
 return bestOut;
+}
+function auditionTakes(planSpec, vxCode12In, seedU32In, takeCountIn) {
+var wantTakes = ((takeCountIn === undefined) ? 4 : assertSafeNonNegZeroInt(takeCountIn, "VX1.auditionTakes.takeCount"));
+if (((wantTakes < 1) || (wantTakes > 4))) {
+throw new RangeError("dqf.variation_gravity.auditionTakes: takeCount must be in [1..4].");
+}
+var vxCode = encodeVx12(vxCode12In);
+var curState = { "seedU32": ((seedU32In === undefined) ? WEYL_STRIDE_U32 : ((seedU32In) >>> 0)), "step": 0 };
+var seenPicks = Object.create(null);
+var pool = [];
+for (var trial = 0; trial < 16; trial++) {
+if ((pool.length >= wantTakes)) {
+break;
+}
+var cand = stabilizeRiddlePlan(planSpec, vxCode, curState.seedU32);
+if ((cand && cand.picks)) {
+var pKey = cand.picks.join(",");
+if ((!seenPicks[pKey])) {
+seenPicks[pKey] = 1;
+var sBps = (cand.audit ? cand.audit.scoreBps : 3000);
+var fit = (((cand.audit && cand.audit.inBand) ? 5000 : 1000) - Math.abs((sBps - CUSHION_TARGET_BPS)));
+pool.push({ "plan": cand, "fitness": fit, "trialIdx": trial });
+}
+}
+curState = stepTakeFwd(curState);
+}
+for (var si = 1; si < pool.length; si++) {
+var curT = pool[si];
+var sj = (si - 1);
+var _wbCap_3 = 1024, _wbCnt_3 = 0;
+while (((sj >= 0) && ((pool[sj].fitness < curT.fitness) || ((pool[sj].fitness === curT.fitness) && (pool[sj].trialIdx > curT.trialIdx))))) {
+if (++_wbCnt_3 > _wbCap_3) { throw new RangeError("dqf.variation_gravity: WHILE_BOUNDED exceeded cap " + _wbCap_3); }
+pool[(sj + 1)] = pool[sj];
+sj -= 1;
+}
+pool[(sj + 1)] = curT;
+}
+var takes = [];
+for (var ti = 0; ti < pool.length; ti++) {
+var pl = pool[ti].plan;
+takes.push({ "takeIdx": ti, "takeLabel": TAKE_LABELS_4[ti], "picks": pl.picks, "seedU32": pl.seedU32, "scoreBps": (pl.audit ? pl.audit.scoreBps : 0), "inBand": Boolean((pl.audit && pl.audit.inBand)), "audit": pl.audit });
+}
+return { "vxCode12": vxCode, "vxHex": packVx1Hex(vxCode), "takeCount": takes.length, "activeTake": ((takes.length > 0) ? takes[0] : null), "takes": takes };
 }
 function decodeVx12OrHex(codeOrHex) {
 if (((typeof (codeOrHex)) === "string")) {
@@ -17376,6 +17763,8 @@ for (var c = VX1_BASE; c < VX1_LIMIT; c++) {
 var dec = decodeVx12(c);
 if (!((!((dec.code !== c) || (encodeVx12(dec) !== c))))) return false;
 }
+if (!((packVx1Hex({}) === "VX1AB1ABA1E"))) return false;
+if (!((encodeVx12({ "__brickId": "dqf.variation_gravity", "freedomLevel": 2, "gravityPull": 2, "cadenceMode": 1, "rubGuard": 2, "delayEcho": 1, "limiterLook": 1 }) === 43802))) return false;
 var refCode = (VX1_BASE + 2202);
 var refHex = packVx1Hex(refCode);
 var raw4 = new Uint8Array(4);
@@ -17398,39 +17787,80 @@ for (var r = 0; r < 16; r++) {
 cur = stepTakeRev(cur);
 }
 if (!((!((cur.seedU32 !== st0.seedU32) || (cur.step !== 0))))) return false;
+var cfgOdyssey = decodeVx12(encodeVx12({ "cadenceMode": 2 }));
+var cfgBuild = decodeVx12(encodeVx12({ "cadenceMode": 6 }));
+if (!(((preferredClausePulse(cfgOdyssey, st0.seedU32, 0, 5) === 1) && (preferredClausePulse(cfgOdyssey, st0.seedU32, 4, 5) === 0)))) return false;
+if (!(((preferredClausePulse(cfgBuild, st0.seedU32, 0, 5) === 0) && (preferredClausePulse(cfgBuild, st0.seedU32, 4, 5) === 1)))) return false;
+var hingeSpec = { "context": { "topoMask": 2, "castFlag": 1, "genreTag": "sci_fi" }, "beats": [[{ "id": "op", "sig": "op", "wordCount": 7, "clueBps": 1700, "genreTag": "sci_fi" }], [{ "id": "v1_hot", "sig": "v1_hot", "verbRoot": "press", "wordCount": 8, "clueBps": 2900, "genreTag": "sci_fi" }], [{ "id": "h_mid", "sig": "h_mid", "wordCount": 5, "clueBps": 1500 }], [{ "id": "v2_hot", "sig": "v2_hot", "verbRoot": "clamp", "topoMask": 2, "wordCount": 9, "clueBps": 2900, "genreTag": "sci_fi" }, { "id": "v2_safe", "sig": "v2_safe", "verbRoot": "pivot", "topoMask": 2, "wordCount": 9, "clueBps": 1800, "genreTag": "sci_fi" }], [{ "id": "tl", "sig": "tl", "verbRoot": "settle", "wordCount": 8, "clueBps": 1750, "genreTag": "sci_fi" }]] };
+var limPlan = stabilizeRiddlePlan(hingeSpec, encodeVx12({ "freedomLevel": 0, "rubGuard": 3, "limiterLook": 1 }), st0.seedU32);
+if (!((((limPlan.picks[3] === 1) && (limPlan.audit.spoilerSpike === 0)) && limPlan.audit.inBand))) return false;
+for (var tr = (-1); tr <= 1; tr++) {
+var fImg = isoFunnelFwd([7, 5], tr);
+var fUnw = isoFunnelRev(fImg);
+if (!((((fUnw.pair[0] === 7) && (fUnw.pair[1] === 5)) && (fUnw.trit === tr)))) return false;
+}
+var sib9 = expandIsoLradPool([7, 5], 2);
+if (!((sib9.length === 9))) return false;
+for (var sk = 0; sk < sib9.length; sk++) {
+var u1 = isoFunnelRev(sib9[sk]);
+var u0 = isoFunnelRev(u1.pair);
+if (!(((u0.pair[0] === 7) && (u0.pair[1] === 5)))) return false;
+}
 var rubPick = selectWeightedSlot([{ "id": "bench_vec", "sig": "vec", "registerTag": "bench", "topoMask": 2, "castMask": 2, "wordCount": 8, "clueBps": 1800 }, { "id": "human_path", "sig": "path", "registerTag": "physical", "topoMask": 2, "castMask": 2, "wordCount": 8, "clueBps": 1800 }], { "topoMask": 2, "castFlag": 1 }, encodeVx12({ "rubGuard": 2, "freedomLevel": 0 }), st0.seedU32, 0);
 if (!((!((!rubPick) || (rubPick.cand.id !== "human_path"))))) return false;
 var sampleSpec = { "context": { "topoMask": 2, "castFlag": 1 }, "beats": [[{ "id": "a0", "sig": "dup_open", "registerTag": "physical", "topoMask": 2, "wordCount": 7, "motifFamily": "road", "clueBps": 1700 }, { "id": "a1", "sig": "stride_open", "registerTag": "physical", "topoMask": 2, "wordCount": 7, "motifFamily": "road", "clueBps": 1700 }, { "id": "a2", "sig": "trail_open", "registerTag": "physical", "topoMask": 2, "wordCount": 6, "motifFamily": "road", "clueBps": 1650 }], [{ "id": "b0", "sig": "dup_open", "registerTag": "physical", "topoMask": 2, "wordCount": 11, "clueBps": 1900 }, { "id": "b1", "sig": "turn_mid", "registerTag": "physical", "topoMask": 2, "wordCount": 11, "clueBps": 1900 }, { "id": "b2", "sig": "miles_mid", "registerTag": "physical", "topoMask": 2, "wordCount": 10, "clueBps": 1850 }], [{ "id": "c0", "sig": "home_close", "registerTag": "physical", "topoMask": 34, "wordCount": 8, "motifFamily": "road", "clueBps": 1800 }, { "id": "c1", "sig": "horizon_close", "registerTag": "physical", "topoMask": 34, "wordCount": 9, "motifFamily": "road", "clueBps": 1750 }]] };
 var wideCode = encodeVx12({ "freedomLevel": 3, "gravityPull": 2, "cadenceMode": 1, "rubGuard": 2, "delayEcho": 1, "limiterLook": 1 });
-var planA = stabilizeRiddlePlan(sampleSpec, wideCode, st0.seedU32);
-if (!((!((((!planA) || (!planA.audit)) || (!planA.audit.inBand)) || (planA.audit.cloneHits !== 0))))) return false;
-var diverged = false;
-var walk = st0;
-for (var w = 0; w < 6; w++) {
-walk = stepTakeFwd(walk);
-var planB = stabilizeRiddlePlan(sampleSpec, wideCode, walk.seedU32);
-if (!((!(((!planB) || (!planB.audit)) || (!planB.audit.inBand))))) return false;
-if ((planB.picks.join(",") !== planA.picks.join(","))) {
-diverged = true;
-}
-}
+var trn = auditionTakes(sampleSpec, wideCode, st0.seedU32, 4);
+if (!((((trn.takeCount >= 2) && trn.activeTake) && trn.activeTake.inBand))) return false;
 var rootGuardPick = selectWeightedSlot([{ "id": "t2_dig", "sig": "t2_dig", "verbRoot": "dig_in", "registerTag": "physical", "topoMask": 12, "wordCount": 16, "clueBps": 1800 }, { "id": "t2_hold", "sig": "t2_hold", "verbRoot": "stand_locked", "registerTag": "physical", "topoMask": 12, "wordCount": 16, "clueBps": 1800 }], { "topoMask": 12, "castFlag": 3, "usedSigs": ["v02_rv"], "usedRoots": ["dig_in"] }, encodeVx12({ "freedomLevel": 0, "gravityPull": 2, "rubGuard": 2 }), st0.seedU32, 2);
 if (!((!((!rootGuardPick) || (rootGuardPick.cand.id !== "t2_hold"))))) return false;
-if (!(diverged)) return false;
+var badRange = false;
+try {
+encodeVx12(45056);
+} catch (e1) {
+badRange = (e1 instanceof RangeError);
+}
+if (!(badRange)) return false;
+var badField = false;
+try {
+encodeVx12({ "freedomLevel": 9 });
+} catch (e2) {
+badField = (e2 instanceof RangeError);
+}
+if (!(badField)) return false;
+var badForeign = false;
+try {
+encodeVx12({ "unknownDial": 1 });
+} catch (e3) {
+badForeign = (e3 instanceof TypeError);
+}
+if (!(badForeign)) return false;
+var badNegZ = false;
+try {
+decodeVx12((-1 * 0));
+} catch (e4) {
+badNegZ = (e4 instanceof RangeError);
+}
+if (!(badNegZ)) return false;
 return true;
 }
 var _opsObj = {
 VX1_BASE: VX1_BASE,
 VX1_SPAN: VX1_SPAN,
+TAKE_LABELS_4: TAKE_LABELS_4,
 PRESETS: PRESETS,
 encodeVx12: encodeVx12,
 decodeVx12: decodeVx12,
 packVx1Hex: packVx1Hex,
 healVx1Hex: healVx1Hex,
 deriveSeedU32: deriveSeedU32,
+isoFunnelFwd: isoFunnelFwd,
+isoFunnelRev: isoFunnelRev,
+expandIsoLradPool: expandIsoLradPool,
 selectWeightedSlot: selectWeightedSlot,
 scoreProseWindowBps: scoreProseWindowBps,
 stabilizeRiddlePlan: stabilizeRiddlePlan,
+auditionTakes: auditionTakes,
 packPatchHex: packVx1Hex,
 unpackAndHealPatchHex: healVx1Hex
 };
@@ -17460,7 +17890,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_variation_gravity: install_variation_gravity };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/bare_prose.js (134652 B) */
+/* @dqf-brick src/bare_prose.js (135684 B) */
 /* @dqf-generated-from src/dqf/bare_prose.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/bare_prose.cart.dqf) */
 (function initCompiledDqfModule(root) {
 "use strict";
@@ -17585,7 +18015,7 @@ doc: {
 summary: "Zero-echo Bare (-7,5)% kinematic narrative & 10-profile conjugate *(2,-1)\\ Domain/Genre prose synthesizer.",
 in: "15-opcode kinematic token stream (or raw passage)",
 out: "zero-echo Vessel A..D narrative prose & re-skinned domain/genre sentences",
-rosettaRef: ["KERNEL", "L01", "L02", "S17", "S20", "S23", "S38"],
+rosettaRef: ["KERNEL", "L01", "L02", "S17", "S20", "S23", "S38", "S71"],
 guards: ["Guarantee zero source-stem lexical echo in Bare (-7,5)% mode while preserving exact 15-opcode + T0..T3 kinematic circuit topology.", "Consume 180-deg Chiral16-sealed data.bare_prose Native Pack with zero closures and zero regexes."]
 },
 datum: function () { return [0, 0]; },
@@ -17738,7 +18168,7 @@ function evalComposeVxTakeEnv(env, optVxCode12, optSeedU32) {
 if ((env.tier === 0)) {
 return { "prose": env.cleanProse, "vxCode12": cleanZero(Math.trunc((optVxCode12 || 0))), "vxHex": "", "seedU32": ((optSeedU32 === undefined) ? ((env.seed16) >>> 0) : ((optSeedU32) >>> 0)), "engagementBps": 0 };
 }
-var rawVx = composeVxBareProse(BP_CACHE.data.VX_PROSE_BANKS, getVxOps(), { "tier": env.tier, "isQuestion": env.isQuestion, "vessel": env.vessel, "terminal": env.terminal, "t3Mode": env.t3Mode, "motionCodes": env.vxActCodes, "topoMask": env.topoMaskNum, "castFlag": env.castFlagNum, "midCastShift": env.midCastShift, "isIndoor": env.isIndoor, "hasTactileProp": env.hasTactileProp, "pursuitHits": env.pursuitHits, "vxCode12": ((optVxCode12 !== undefined) ? optVxCode12 : env.ctx.vxCode12), "seedU32": ((optSeedU32 !== undefined) ? optSeedU32 : env.ctx.seedU32), "regA": (((typeof (env.topoPair[0])) === "number") ? env.topoPair[0] : ((env.topoPair[0] && env.topoPair[0].toNumber) ? env.topoPair[0].toNumber() : env.seed16)), "regB": (((typeof (env.topoPair[1])) === "number") ? env.topoPair[1] : ((env.topoPair[1] && env.topoPair[1].toNumber) ? env.topoPair[1].toNumber() : env.seed16)), "tag16": env.seed16 });
+var rawVx = composeVxBareProse(BP_CACHE.data.VX_PROSE_BANKS, getVxOps(), { "tier": env.tier, "isQuestion": env.isQuestion, "vessel": env.vessel, "terminal": env.terminal, "t3Mode": env.t3Mode, "motionCodes": env.vxActCodes, "topoMask": env.topoMaskNum, "castFlag": env.castFlagNum, "midCastShift": env.midCastShift, "isIndoor": env.isIndoor, "hasTactileProp": env.hasTactileProp, "pursuitHits": env.pursuitHits, "genreTag": ((env.ctx && env.ctx.genreTag) ? String(env.ctx.genreTag) : ""), "vxCode12": ((optVxCode12 !== undefined) ? optVxCode12 : env.ctx.vxCode12), "seedU32": ((optSeedU32 !== undefined) ? optSeedU32 : env.ctx.seedU32), "regA": (((typeof (env.topoPair[0])) === "number") ? env.topoPair[0] : ((env.topoPair[0] && env.topoPair[0].toNumber) ? env.topoPair[0].toNumber() : env.seed16)), "regB": (((typeof (env.topoPair[1])) === "number") ? env.topoPair[1] : ((env.topoPair[1] && env.topoPair[1].toNumber) ? env.topoPair[1].toNumber() : env.seed16)), "tag16": env.seed16 });
 rawVx.prose = scrubBannedProse(dedupeSentences(rawVx.prose));
 return rawVx;
 }
@@ -18931,8 +19361,10 @@ i += 1;
 return { "tier": tier, "circuitIdx": cIdx, "vesselIdx": vIdx, "terminalIdx": tIdx, "circuit": CIRCUITS[cIdx], "vessel": VESSELS[vIdx], "terminal": TERMINALS[tIdx], "verbCodes": codes, "verbNames": verbNamesForCodes(codes) };
 }
 function stepRotor65537(rA, rB, g0, g1) {
-var nA = (((((rA * g0) + ((2 * rB) * g1)) % 65537) + 65537) % 65537);
-var nB = (((((rA * g1) + (rB * g0)) % 65537) + 65537) % 65537);
+var pA = ((rA + 1) % 65537);
+var pB = ((65537 - ((rB + 1) % 65537)) % 65537);
+var nA = (((((pA * g0) + ((2 * pB) * g1)) % 65537) + 65537) % 65537);
+var nB = (((((pA * g1) + (pB * g0)) % 65537) + 65537) % 65537);
 return [cleanZero(nA), cleanZero(nB)];
 }
 function encodeTopologySpec(specIn) {
@@ -18949,7 +19381,7 @@ rB = hStep[1];
 for (var i = 0; i < ns.verbCodes.length; i++) {
 var vc = ns.verbCodes[i];
 var gv = BP_CACHE.data.VERB_GENS[vc];
-var st = stepRotor65537(rA, rB, gv[0], gv[1]);
+var st = stepRotor65537(rA, rB, (gv[0] + vc), gv[1]);
 rA = st[0];
 rB = st[1];
 }
@@ -19037,8 +19469,9 @@ var hStep = stepRotor65537(rA, rB, ((hdr9 % 31) + 3), (((cIdx + 1) * 2) + vIdx))
 rA = hStep[0];
 rB = hStep[1];
 for (var i = 0; i < codesRev.length; i++) {
-var gv = BP_CACHE.data.VERB_GENS[codesRev[i]];
-var st = stepRotor65537(rA, rB, gv[0], gv[1]);
+var vcr = codesRev[i];
+var gv = BP_CACHE.data.VERB_GENS[vcr];
+var st = stepRotor65537(rA, rB, (gv[0] + vcr), gv[1]);
 rA = st[0];
 rB = st[1];
 }
@@ -19620,7 +20053,7 @@ return { "prose": (((((((((op0.lead + " ") + p1) + ". ") + hingePool[0].lead) + 
 }
 var baseSeed = ((s.seedU32 !== undefined) ? ((s.seedU32) >>> 0) : vxOps.deriveSeedU32((s.regA || 0), (s.regB || 0), (s.tag16 || 0)));
 var beatList = (v3 ? [openerPool, v1, hingePool, v2, v3, tailPool] : [openerPool, v1, hingePool, v2, tailPool]);
-var plan = vxOps.stabilizeRiddlePlan({ "context": { "topoMask": topoMask, "castFlag": effectiveCastFlag }, "beats": beatList }, ((vxCode12 > 0) ? vxCode12 : vxOps.encodeVx12({})), baseSeed);
+var plan = vxOps.stabilizeRiddlePlan({ "context": { "topoMask": topoMask, "castFlag": effectiveCastFlag, "genreTag": String((s.genreTag || "")) }, "beats": beatList }, ((vxCode12 > 0) ? vxCode12 : vxOps.encodeVx12({})), baseSeed);
 var picks = plan.picks;
 var op = openerPool[(picks[0] % openerPool.length)];
 var isPl = (op.plural === 1);
@@ -19781,6 +20214,20 @@ var encPair = encodeTopologySpec(s);
 var dec = decodeTopologyPair(encPair);
 if (!((!((((dec.tier !== s.tier) || (dec.circuit !== s.circuit)) || (dec.vessel !== s.vessel)) || (dec.terminal !== s.terminal))))) return false;
 if (!((!(dec.verbCodes.join(",") !== s.verbCodes.join(","))))) return false;
+}
+var seenSingleW = Object.create(null);
+for (var vc1 = 1; vc1 <= 18; vc1++) {
+var p1 = encodeTopologySpec({ "tier": 1, "circuit": "P0", "vessel": "A", "terminal": "T0", "verbCodes": [vc1] });
+var w1 = (((typeof (p1[1])) === "number") ? p1[1] : p1[1].toNumber());
+if (!((!seenSingleW[w1]))) return false;
+seenSingleW[w1] = 1;
+for (var vc2 = (vc1 + 1); vc2 <= 18; vc2++) {
+var pab = encodeTopologySpec({ "tier": 1, "circuit": "P0", "vessel": "A", "terminal": "T0", "verbCodes": [vc1, vc2] });
+var pba = encodeTopologySpec({ "tier": 1, "circuit": "P0", "vessel": "A", "terminal": "T0", "verbCodes": [vc2, vc1] });
+var wab = (((typeof (pab[1])) === "number") ? pab[1] : pab[1].toNumber());
+var wba = (((typeof (pba[1])) === "number") ? pba[1] : pba[1].toNumber());
+if (!((wab !== wba))) return false;
+}
 }
 var dirty = "He wanted a 90 degrees wedge and feared the manifold click hiss relief at 180 degrees.";
 var scrubbed = scrubBannedProse(dirty);
@@ -19970,7 +20417,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_bare_prose: install_bare_prose };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/kinematic_twin.js (38148 B) */
+/* @dqf-brick src/kinematic_twin.js (42493 B) */
 /* @dqf-generated-from src/dqf/kinematic_twin.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/kinematic_twin.cart.dqf) */
 (function initCompiledDqfModule(root) {
 "use strict";
@@ -20177,6 +20624,9 @@ var GENRE_LABELS = ["Comedy", "Comedy-Drama", "Action / Thriller", "Sci-Fi / Hor
 var WIKIPEDIA_BASE_URL = "https://en.wikipedia.org/wiki/";
 var CC_BY_SA_LICENSE_LABEL = "CC BY-SA 4.0";
 var CC_BY_SA_LICENSE_URL = "https://creativecommons.org/licenses/by-sa/4.0/";
+var KT1_ALLOWED_KEYS = {"code": 1, "__brickId": 1, "circuit": 1, "vessel": 1, "castFlag": 1, "terminal": 1, "genreIdx": 1, "circuitCode": 1, "vesselCode": 1, "terminalCode": 1, "genreLabel": 1, "castLabel": 1, "vesselLabel": 1};
+var KT_BOND_MOTION_MASK = 221699;
+var KT_SEVER_MOTION_MASK = 43032;
 var SEED_CATALOG = [{"id": "three_men_boat_1889", "title": "Three Men in a Boat", "year": 1889, "ktCode12": 45350, "ktHex": "KT1B12641B0", "topoMask": 44, "motions": [18, 17, 9, 2], "dcBond": 44, "dcStrain": 66, "propHint": "canvas cabin tarpaulin & stubborn tin-opener", "wikiSlug": "Three_Men_in_a_Boat"}, {"id": "war_worlds_1898", "title": "The War of the Worlds", "year": 1898, "ktCode12": 46886, "ktHex": "KT1B7264330", "topoMask": 44, "motions": [18, 17, 9, 2], "dcBond": 46, "dcStrain": 74, "propHint": "collapsed scullery wall & heat-ray cylinder", "wikiSlug": "The_War_of_the_Worlds"}, {"id": "eighty_days_1872", "title": "Around the World in Eighty Days", "year": 1872, "ktCode12": 45754, "ktHex": "KT1B2BA4099", "topoMask": 34, "motions": [3, 15, 18], "dcBond": 60, "dcStrain": 38, "propHint": "carpetbag bankroll & club reform wall-clock", "wikiSlug": "Around_the_World_in_Eighty_Days"}, {"id": "don_quixote_1605", "title": "Don Quixote", "year": 1605, "ktCode12": 45754, "ktHex": "KT1B2BA4099", "topoMask": 34, "motions": [3, 9, 15], "dcBond": 58, "dcStrain": 42, "propHint": "dented barber-basin helm & windmill sail", "wikiSlug": "Don_Quixote"}, {"id": "robin_hood_1883", "title": "The Merry Adventures of Robin Hood", "year": 1883, "ktCode12": 49012, "ktHex": "KT1BF74E50C", "topoMask": 28, "motions": [17, 2, 3], "dcBond": 30, "dcStrain": 62, "propHint": "quarterstaff footbridge & split yew arrow", "wikiSlug": "The_Merry_Adventures_of_Robin_Hood"}, {"id": "scarlet_pimpernel_1905", "title": "The Scarlet Pimpernel", "year": 1905, "ktCode12": 46209, "ktHex": "KT1B481720A", "topoMask": 13, "motions": [6, 7, 17], "dcBond": 36, "dcStrain": 72, "propHint": "wax signet blossom & disguised barricade cart", "wikiSlug": "The_Scarlet_Pimpernel"}, {"id": "importance_earnest_1895", "title": "The Importance of Being Earnest", "year": 1895, "ktCode12": 45217, "ktHex": "KT1B0A17112", "topoMask": 33, "motions": [6, 11, 15], "dcBond": 52, "dcStrain": 36, "propHint": "station cloakroom handbag & cucumber-sandwich tray", "wikiSlug": "The_Importance_of_Being_Earnest"}, {"id": "treasure_island_1883", "title": "Treasure Island", "year": 1883, "ktCode12": 47450, "ktHex": "KT1B95A4791", "topoMask": 22, "motions": [6, 3, 18], "dcBond": 26, "dcStrain": 68, "propHint": "oilskin sea-chest map & stockade blockhouse", "wikiSlug": "Treasure_Island"}, {"id": "hound_baskervilles_1902", "title": "The Hound of the Baskervilles", "year": 1902, "ktCode12": 48299, "ktHex": "KT1BCABD414", "topoMask": 19, "motions": [6, 11, 7], "dcBond": 34, "dcStrain": 70, "propHint": "missing hotel boot & mire stepping-stones", "wikiSlug": "The_Hound_of_the_Baskervilles"}, {"id": "monte_cristo_1844", "title": "The Count of Monte Cristo", "year": 1844, "ktCode12": 48037, "ktHex": "KT1BBA57651", "topoMask": 193, "motions": [14, 6, 16], "dcBond": 54, "dcStrain": 60, "propHint": "chiseled flagstone mortar & weighted canvas sack", "wikiSlug": "The_Count_of_Monte_Cristo"}, {"id": "christmas_carol_1843", "title": "A Christmas Carol", "year": 1843, "ktCode12": 47749, "ktHex": "KT1BA857689", "topoMask": 96, "motions": [5, 12, 15], "dcBond": 50, "dcStrain": 40, "propHint": "forged ledger chain & brass bedpost bell", "wikiSlug": "A_Christmas_Carol"}, {"id": "twenty_thousand_1870", "title": "Twenty Thousand Leagues Under the Sea", "year": 1870, "ktCode12": 46918, "ktHex": "KT1B7464318", "topoMask": 133, "motions": [4, 17, 16], "dcBond": 20, "dcStrain": 84, "propHint": "iron observation shutter & maelstrom skiff hatch", "wikiSlug": "Twenty_Thousand_Leagues_Under_the_Sea"}];
 function clampInt(v, lo, hi) {
 var n = cleanZero(Math.trunc((v || 0)));
@@ -20257,24 +20707,57 @@ inSpace = false;
 }
 return out;
 }
-function encodeKt12(specIn) {
-if (((((typeof (specIn)) === "number") && (specIn >= KT1_BASE)) && (specIn < KT1_LIMIT))) {
-return cleanZero(Math.trunc(specIn));
+function checkKtFieldInt(s, key, defVal, maxVal) {
+if (((!Object.prototype.hasOwnProperty.call(s, key)) || (s[key] === undefined))) {
+return defVal;
 }
-var s = (specIn || {});
-var cir = clampInt(s.circuit, 0, 7);
-var ves = clampInt(s.vessel, 0, 3);
-var cst = clampInt(s.castFlag, 0, 3);
-var trm = clampInt(s.terminal, 0, 3);
-var gen = clampInt(s.genreIdx, 0, 7);
+var n = assertSafeNonNegZeroInt(s[key], ("KT1." + key));
+if (((n < 0) || (n > maxVal))) {
+throw new RangeError((((((("dqf.kinematic_twin.encode: " + key) + "=") + n) + " outside [0..") + maxVal) + "]"));
+}
+return cleanZero(n);
+}
+function encodeKt12(specIn) {
+if (((typeof (specIn)) === "number")) {
+var cNum = assertSafeNonNegZeroInt(specIn, "KT1.encode");
+if (((cNum < KT1_BASE) || (cNum >= KT1_LIMIT))) {
+throw new RangeError((("dqf.kinematic_twin.encode: out-of-keyway KT1 code " + specIn) + " (expected 45056..49151)"));
+}
+return cleanZero(cNum);
+}
+if (((specIn === undefined) || (specIn === null))) {
+return 46234;
+}
+if ((((typeof (specIn)) !== "object") || Array.isArray(specIn))) {
+throw new TypeError("dqf.kinematic_twin.encode: expected KT1 spec object or integer code");
+}
+var ks = Object.keys(specIn);
+for (var ki = 0; ki < ks.length; ki++) {
+if ((!Object.prototype.hasOwnProperty.call(KT1_ALLOWED_KEYS, ks[ki]))) {
+throw new TypeError((("dqf.kinematic_twin.encode: unknown KT1 field '" + ks[ki]) + "'"));
+}
+}
+if (((ks.length === 1) && Object.prototype.hasOwnProperty.call(specIn, "code"))) {
+var cOnly = assertSafeNonNegZeroInt(specIn.code, "KT1.encode.code");
+if (((cOnly < KT1_BASE) || (cOnly >= KT1_LIMIT))) {
+throw new RangeError(("dqf.kinematic_twin.encode: out-of-keyway KT1 code " + cOnly));
+}
+return cleanZero(cOnly);
+}
+var cir = checkKtFieldInt(specIn, "circuit", 2, 7);
+var ves = checkKtFieldInt(specIn, "vessel", 3, 3);
+var cst = checkKtFieldInt(specIn, "castFlag", 1, 3);
+var trm = checkKtFieldInt(specIn, "terminal", 1, 3);
+var gen = checkKtFieldInt(specIn, "genreIdx", 1, 7);
 var off12 = (((((cir & 7) | ((((ves & 3)) | 0) << (3))) | ((((cst & 3)) | 0) << (5))) | ((((trm & 3)) | 0) << (7))) | ((((gen & 7)) | 0) << (9)));
-return (KT1_BASE + off12);
+return cleanZero((KT1_BASE + off12));
+}
+function encodeKtFromRow(rIn) {
+var r = (rIn || {});
+return encodeKt12({ "circuit": clampInt(r.circuit, 0, 7), "vessel": clampInt(r.vessel, 0, 3), "castFlag": clampInt(r.castFlag, 0, 3), "terminal": clampInt(r.terminal, 0, 3), "genreIdx": clampInt(r.genreIdx, 0, 7) });
 }
 function decodeKt12(codeIn) {
-if ((((typeof (codeIn)) !== "number") || (!isSafeIntV3(codeIn)))) {
-throw new RangeError(("KT1 descriptor must be an integer in [45056..49151]: " + String(codeIn)));
-}
-var c = cleanZero(Math.trunc(codeIn));
+var c = assertSafeNonNegZeroInt(codeIn, "KT1.decode");
 if ((((c < KT1_BASE) || (c >= KT1_LIMIT)) || (c > CEIL_SQ53))) {
 throw new RangeError(("KT1 descriptor out of [45056..49151] range: " + c));
 }
@@ -20300,6 +20783,9 @@ var t = (((((b[2]) | 0) << (8)) | b[3]) & 65535);
 return (((w >= KT1_BASE) && (w < KT1_LIMIT)) && (crc16Kt1(w) === t));
 }
 function healKt1Hex(patchStr) {
+if (((typeof (patchStr)) !== "string")) {
+throw new TypeError("KT1.healKt1Hex: expected string patch wire (CLASS-39).");
+}
 var _ctx_healKt1Hex = {};
 var clean = extractCleanPatchHex8Kt(patchStr, "KT1");
 if ((clean.length !== 8)) {
@@ -20347,7 +20833,7 @@ if ((((!r) || (!r.id)) || (!r.title))) {
 continue;
 }
 var healed = (r.ktHex ? healKt1Hex(r.ktHex) : { "ok": false });
-var code12 = (healed.ok ? healed.code : (((((typeof (r.ktCode12)) === "number") && (r.ktCode12 >= KT1_BASE)) && (r.ktCode12 < KT1_LIMIT)) ? cleanZero(Math.trunc(r.ktCode12)) : encodeKt12(r)));
+var code12 = (healed.ok ? healed.code : (((((typeof (r.ktCode12)) === "number") && (r.ktCode12 >= KT1_BASE)) && (r.ktCode12 < KT1_LIMIT)) ? cleanZero(Math.trunc(r.ktCode12)) : encodeKtFromRow(r)));
 out.push({ "id": String(r.id), "title": String(r.title), "year": cleanZero(Math.trunc((r.year || 1900))), "ktCode12": code12, "ktHex": packKt1Hex(code12), "topoMask": cleanZero(Math.trunc((r.topoMask || 2))), "motions": (Array.isArray(r.motions) ? r.motions.slice(0, 6) : [3, 15]), "dcBond": cleanZero(Math.trunc(((r.dcBond === undefined) ? 40 : r.dcBond))), "dcStrain": cleanZero(Math.trunc(((r.dcStrain === undefined) ? 50 : r.dcStrain))), "propHint": String((r.propHint || "shared anchor prop")), "wikiSlug": deriveWikiSlug(((r.wikiSlug !== undefined) ? r.wikiSlug : r.title)) });
 }
 return out;
@@ -20358,17 +20844,44 @@ return parseCatalogRows(optCatalog);
 }
 return SEED_CATALOG;
 }
-function motionOverlapCount(aArr, bArr) {
-if (((!Array.isArray(aArr)) || (!Array.isArray(bArr)))) {
+function motionBitmask18(arr) {
+if ((!Array.isArray(arr))) {
 return 0;
 }
-var hits = 0;
-for (var i = 0; i < aArr.length; i++) {
-if ((bArr.indexOf(aArr[i]) >= 0)) {
-hits += 1;
+var mask = 0;
+for (var i = 0; i < arr.length; i++) {
+var mv = cleanZero(Math.trunc((arr[i] || 0)));
+if (((mv >= 1) && (mv <= 18))) {
+mask = (mask | (((1) | 0) << ((mv - 1))));
 }
 }
-return hits;
+return mask;
+}
+function popcount32Kt(xIn) {
+var m = (xIn & 262143);
+var c = 0;
+var _wbCap_2 = 32, _wbCnt_2 = 0;
+while ((m !== 0)) {
+if (++_wbCnt_2 > _wbCap_2) { throw new RangeError("dqf.kinematic_twin: WHILE_BOUNDED exceeded cap " + _wbCap_2); }
+m = (m & (m - 1));
+c = (c + 1);
+}
+return c;
+}
+function motionArcPolarity(arr) {
+if (((!Array.isArray(arr)) || (arr.length === 0))) {
+return 0;
+}
+var firstV = clampInt(arr[0], 1, 18);
+var lastV = clampInt(arr[(arr.length - 1)], 1, 18);
+var firstBit = (((1) | 0) << ((firstV - 1)));
+var lastBit = (((1) | 0) << ((lastV - 1)));
+var openPol = (((KT_BOND_MOTION_MASK & firstBit) !== 0) ? 1 : (((KT_SEVER_MOTION_MASK & firstBit) !== 0) ? (-1) : 0));
+var closePol = (((KT_BOND_MOTION_MASK & lastBit) !== 0) ? 1 : (((KT_SEVER_MOTION_MASK & lastBit) !== 0) ? (-1) : 0));
+return cleanZero((closePol - openPol));
+}
+function motionOverlapCount(aArr, bArr) {
+return popcount32Kt((motionBitmask18(aArr) & motionBitmask18(bArr)));
 }
 function ellipticSim2Bps(a1In, b1In, a2In, b2In) {
 var a1 = assertSafeNonNegZeroInt(a1In, "dqf.kinematic_twin.ellipticSim2Bps.a1");
@@ -20388,8 +20901,8 @@ var cB = cleanZero(Math.trunc(((candRec && (candRec.dcBond !== undefined)) ? can
 return rosettaEllipticSim2Bps(qA, qB, cA, cB);
 }
 function scoreTwinPairBps(queryRec, candRec, axisMode) {
-var qCode = (((((typeof (queryRec.ktCode12)) === "number") && (queryRec.ktCode12 >= KT1_BASE)) && (queryRec.ktCode12 < KT1_LIMIT)) ? cleanZero(Math.trunc(queryRec.ktCode12)) : encodeKt12(queryRec));
-var cCode = (((((typeof (candRec.ktCode12)) === "number") && (candRec.ktCode12 >= KT1_BASE)) && (candRec.ktCode12 < KT1_LIMIT)) ? cleanZero(Math.trunc(candRec.ktCode12)) : encodeKt12(candRec));
+var qCode = (((((typeof (queryRec.ktCode12)) === "number") && (queryRec.ktCode12 >= KT1_BASE)) && (queryRec.ktCode12 < KT1_LIMIT)) ? cleanZero(Math.trunc(queryRec.ktCode12)) : encodeKtFromRow(queryRec));
+var cCode = (((((typeof (candRec.ktCode12)) === "number") && (candRec.ktCode12 >= KT1_BASE)) && (candRec.ktCode12 < KT1_LIMIT)) ? cleanZero(Math.trunc(candRec.ktCode12)) : encodeKtFromRow(candRec));
 var qDec = decodeKt12(qCode);
 var cDec = decodeKt12(cCode);
 var kinBps = 0;
@@ -20410,7 +20923,16 @@ kinBps += 1300;
 var topoOverlap = popcount8(((queryRec.topoMask || 0) & (candRec.topoMask || 0)));
 kinBps += Math.min(900, (topoOverlap * 450));
 var verbHits = motionOverlapCount(queryRec.motions, candRec.motions);
-kinBps += Math.min(900, (verbHits * 300));
+kinBps += Math.min(600, (verbHits * 200));
+var qPol = motionArcPolarity(queryRec.motions);
+var cPol = motionArcPolarity(candRec.motions);
+if ((qPol === cPol)) {
+kinBps += 300;
+} else if ((((qPol > 0) && (cPol < 0)) || ((qPol < 0) && (cPol > 0)))) {
+kinBps -= 300;
+}
+var ellBps = twinTensionSim2Bps(queryRec, candRec);
+kinBps += cleanZero(Math.trunc(((ellBps * 300)) / 10000));
 var dBond = Math.abs((cleanZero(Math.trunc(((queryRec.dcBond === undefined) ? 40 : queryRec.dcBond))) - cleanZero(Math.trunc(((candRec.dcBond === undefined) ? 40 : candRec.dcBond)))));
 var dStrain = Math.abs((cleanZero(Math.trunc(((queryRec.dcStrain === undefined) ? 50 : queryRec.dcStrain))) - cleanZero(Math.trunc(((candRec.dcStrain === undefined) ? 50 : candRec.dcStrain)))));
 var s20Penalty = Math.min(1400, ((dBond + dStrain) * 12));
@@ -20460,9 +20982,9 @@ out.push({ "id": item.id, "title": item.title, "year": item.year, "genreLabel": 
 for (var si = 1; si < out.length; si++) {
 var curItem = out[si];
 var sj = (si - 1);
-var _wbCap_2 = 1048576, _wbCnt_2 = 0;
+var _wbCap_3 = 1048576, _wbCnt_3 = 0;
 while (((sj >= 0) && ((out[sj].matchBps < curItem.matchBps) || ((out[sj].matchBps === curItem.matchBps) && (out[sj].id > curItem.id))))) {
-if (++_wbCnt_2 > _wbCap_2) { throw new RangeError("dqf.kinematic_twin: WHILE_BOUNDED exceeded cap " + _wbCap_2); }
+if (++_wbCnt_3 > _wbCap_3) { throw new RangeError("dqf.kinematic_twin: WHILE_BOUNDED exceeded cap " + _wbCap_3); }
 out[(sj + 1)] = out[sj];
 sj -= 1;
 }
@@ -20530,7 +21052,7 @@ function buildClueCard(entryIn, rungIn, optBareProse, optCatalog) {
 var cat = resolveCatalog(optCatalog);
 var ent = (entryIn || cat[0]);
 var rung = clampInt((rungIn || 1), 1, 4);
-var code12 = (((((typeof (ent.ktCode12)) === "number") && (ent.ktCode12 >= KT1_BASE)) && (ent.ktCode12 < KT1_LIMIT)) ? cleanZero(Math.trunc(ent.ktCode12)) : encodeKt12(ent));
+var code12 = (((((typeof (ent.ktCode12)) === "number") && (ent.ktCode12 >= KT1_BASE)) && (ent.ktCode12 < KT1_LIMIT)) ? cleanZero(Math.trunc(ent.ktCode12)) : encodeKtFromRow(ent));
 var dec = decodeKt12(code12);
 var yr = cleanZero(Math.trunc((ent.year || 1900)));
 var decade = (cleanZero(Math.trunc((yr) / 10)) * 10);
@@ -20644,6 +21166,27 @@ ellipticSim2Bps(94906266, 1, 1, 1);
 blockedSim = (eSim instanceof RangeError);
 }
 if (!(blockedSim)) return false;
+var recDup = { "ktCode12": 46234, "topoMask": 34, "motions": [3, 3, 3], "dcBond": 50, "dcStrain": 50 };
+var recOne = { "ktCode12": 46234, "topoMask": 34, "motions": [3], "dcBond": 50, "dcStrain": 50 };
+if (!((scoreTwinPairBps(recDup, recOne, "same_vibe") === scoreTwinPairBps(recOne, recDup, "same_vibe")))) return false;
+var arcTragic = { "ktCode12": 46234, "topoMask": 34, "motions": [1, 17, 16], "dcBond": 40, "dcStrain": 70 };
+var arcTragic2 = { "ktCode12": 46234, "topoMask": 34, "motions": [2, 17, 16], "dcBond": 40, "dcStrain": 70 };
+var arcRedeem = { "ktCode12": 46234, "topoMask": 34, "motions": [16, 17, 1], "dcBond": 40, "dcStrain": 70 };
+if (!((scoreTwinPairBps(arcTragic, arcTragic2, "same_vibe") > scoreTwinPairBps(arcTragic, arcRedeem, "same_vibe")))) return false;
+var badKtRange = false;
+try {
+encodeKt12(49152);
+} catch (ek1) {
+badKtRange = (ek1 instanceof RangeError);
+}
+if (!(badKtRange)) return false;
+var badKtKey = false;
+try {
+encodeKt12({ "foreignField": 1 });
+} catch (ek2) {
+badKtKey = (ek2 instanceof TypeError);
+}
+if (!(badKtKey)) return false;
 return true;
 }
 var _opsObj = {
@@ -28780,6 +29323,1263 @@ root.DQF.install_dc_manifold = install_dc_manifold;
 }
 if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_dc_manifold: install_dc_manifold };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/env_persona.js (37045 B) */
+/* @dqf-generated-from src/dqf/env_persona.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/env_persona.cart.dqf) */
+(function initCompiledDqfModule(root) {
+"use strict";
+function install_env_persona(DQF) {
+function cleanZero(x) {
+return x === 0 ? 0 : x;
+}
+var assertOrbitalPort = DQF.assertOrbitalPort;
+function floorShr1(x) {
+return ((x - (x & 1)) / 2) || 0;
+}
+function floorDivPow2V3(num, scalePow2) {
+var rem = scalePow2 <= 1073741824 ? (num & (scalePow2 - 1)) : (((num % scalePow2) + scalePow2) % scalePow2);
+return ((num - rem) / scalePow2) || 0;
+}
+function floorDivPosV3(num, divPos) {
+if (divPos <= 0) throw new RangeError('dqfc.v3 FLOOR_DIV requires positive divisor, got ' + divPos);
+var rem = num % divPos;
+if (rem < 0) rem += divPos;
+return ((num - rem) / divPos) || 0;
+}
+function truncDivV3(a, b) {
+if (b === 0) throw new RangeError('dqfc.v3 TRUNC_DIV division by zero');
+return cleanZero(Math.trunc(a / b));
+}
+function euclidModV3(a, m) {
+if (m <= 0) throw new RangeError('dqfc.v3 EUCLID_MOD requires positive modulus');
+if (m <= 1073741824 && (m & (m - 1)) === 0) return a & (m - 1);
+var r = a % m;
+return (r < 0 ? (r + m) : r) || 0;
+}
+function clampIntV3(v, lo, hi) {
+var n = Math.trunc(v || 0);
+return cleanZero(n < lo ? lo : (n > hi ? hi : n));
+}
+function isSafeIntV3(val) {
+return typeof val === "number" && Number.isSafeInteger(val) && !Object.is(val, -0);
+}
+function assertSafeNonNegZeroInt(val, label) {
+if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {
+throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");
+}
+return cleanZero(val);
+}
+function copyIntArray(vec) {
+var out = [];
+for (var i = 0; i < vec.length; i++) {
+out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));
+}
+return out;
+}
+function utf8EncodeV3(s) {
+var str = String(s === undefined || s === null ? "" : s);
+if (typeof TextEncoder !== "undefined") { return new TextEncoder().encode(str); }
+var bytes = [];
+for (var i = 0; i < str.length; i++) {
+var c = str.charCodeAt(i);
+if (c < 128) { bytes.push(c); }
+else if (c < 2048) { bytes.push(192 | (c >>> 6), 128 | (c & 63)); }
+else if (c >= 55296 && c <= 56319 && i + 1 < str.length) {
+var c2 = str.charCodeAt(i + 1);
+if (c2 >= 56320 && c2 <= 57343) {
+var cp = 65536 + ((c - 55296) << 10) + (c2 - 56320);
+bytes.push(240 | (cp >>> 18), 128 | ((cp >>> 12) & 63), 128 | ((cp >>> 6) & 63), 128 | (cp & 63));
+i++;
+} else { bytes.push(239, 191, 189); }
+} else if (c >= 56320 && c <= 57343) { bytes.push(239, 191, 189); }
+else { bytes.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63)); }
+}
+return new Uint8Array(bytes);
+}
+function utf8DecodeV3(u8, strict) {
+if (typeof TextDecoder !== "undefined") {
+return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
+}
+var out = "";
+var len = u8 ? u8.length : 0;
+var i = 0;
+while (i < len) {
+var b0 = u8[i] & 255;
+if (b0 < 128) { out += String.fromCharCode(b0); i++; }
+else if (b0 >= 194 && b0 <= 223) {
+if (i + 1 >= len || (u8[i + 1] & 192) !== 128) {
+if (strict) throw new TypeError("Invalid 2-byte UTF-8 sequence.");
+out += "\uFFFD"; i++;
+} else { out += String.fromCharCode(((b0 & 31) << 6) | (u8[i + 1] & 63)); i += 2; }
+} else if (b0 >= 224 && b0 <= 239) {
+var b1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
+var b2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
+if (i + 2 >= len || (b1 & 192) !== 128 || (b2 & 192) !== 128 || (b0 === 224 && b1 < 160) || (b0 === 237 && b1 >= 160)) {
+if (strict) throw new TypeError("Invalid 3-byte UTF-8 sequence.");
+out += "\uFFFD"; i++;
+} else { out += String.fromCharCode(((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)); i += 3; }
+} else if (b0 >= 240 && b0 <= 244) {
+var q1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
+var q2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
+var q3 = i + 3 < len ? (u8[i + 3] & 255) : 0;
+if (i + 3 >= len || (q1 & 192) !== 128 || (q2 & 192) !== 128 || (q3 & 192) !== 128 || (b0 === 240 && q1 < 144) || (b0 === 244 && q1 >= 144)) {
+if (strict) throw new TypeError("Invalid 4-byte UTF-8 sequence.");
+out += "\uFFFD"; i++;
+} else {
+var cp4 = (((b0 & 7) << 18) | ((q1 & 63) << 12) | ((q2 & 63) << 6) | (q3 & 63)) - 65536;
+out += String.fromCharCode(55296 + (cp4 >>> 10), 56320 + (cp4 & 1023)); i += 4;
+}
+} else {
+if (strict) throw new TypeError("Invalid UTF-8 lead byte.");
+out += "\uFFFD"; i++;
+}
+}
+return out;
+}
+(function registerCartridgeScope_0() {
+var _compiledOpsRef = null;
+var _registeredBrick = DQF.defineBrick({
+id: "dqf.env_persona_orbit",
+kind: "stepper",
+requires: ["z2.p0_quadrature", "dqf.s20_damper"],
+pins: { in: "env_persona_frame", out: "env_persona_frame" },
+doc: {
+summary: "Reversible Environment Persona lifestyle stepper folding hands-on craft and modularity observations through [S72] Line-4 u^8=(577,-408) 10-bit bounded [S20] dampers with 0-LSB delta receipts.",
+in: "ENV_PERSONA_FRAME { frameTag: 'ENV_PERSONA_FRAME', step, dcCraftA, dcCraftB, dcOrderA, dcOrderB, ex1Code, craftAmp, orderAmp, cushionHabit, voiceCadence, repairThreshold, metaphorPull }",
+out: "{ state: ENV_PERSONA_FRAME, receipt: ENV_PERSONA_RECEIPT } where stepRev(stepFwd(x)) === x to 0 LSB with compact delta receipts (0 state snapshots)",
+rosettaRef: ["KERNEL", "L01", "L04", "L12_EXT_4BAND", "S20", "S38", "S72"],
+guards: ["Fold S20 conjugate-rail growth via [S72] u^8=(577,-408) so lifestyle updates stay bounded inside [-310..310] x [-204..203] across unbounded photo batches and unwind to 0 LSB (CLASS-10/21).", "Enforce strict ASSERT_PORT RangeError/TypeError boundaries and pure dEx1Code delta receipts (CLASS-21 / CLASS-39)."]
+},
+datum: function () { return {"frameTag": "ENV_PERSONA_FRAME", "step": 0, "dcCraftA": 0, "dcCraftB": 0, "dcOrderA": 0, "dcOrderB": 0, "ex1Code": 124522, "craftAmp": 12, "orderAmp": 10, "cushionHabit": 2, "voiceCadence": -1, "repairThreshold": -1, "metaphorPull": -1}; },
+create: function (ports) {
+var z2Port = ports["z2.p0_quadrature"];
+var s20Port = ports["dqf.s20_damper"];
+var EX1_ORBIT_BASE = 122880;
+var EX1_ORBIT_LIMIT = 126975;
+var SCHEMA_ENV_PERSONA_FRAME = {"step": {"kind": "int", "min": 0, "max": 1048576, "required": true}, "dcCraftA": {"kind": "int", "min": -310, "max": 310, "required": true}, "dcCraftB": {"kind": "int", "min": -204, "max": 204, "required": true}, "dcOrderA": {"kind": "int", "min": -310, "max": 310, "required": true}, "dcOrderB": {"kind": "int", "min": -204, "max": 204, "required": true}, "ex1Code": {"kind": "int", "min": 122880, "max": 126975, "required": true}, "craftAmp": {"kind": "int", "min": -20, "max": 20, "required": true}, "orderAmp": {"kind": "int", "min": -20, "max": 20, "required": true}, "cushionHabit": {"kind": "int", "min": 0, "max": 3, "required": true}, "voiceCadence": {"kind": "int", "min": -1, "max": 3, "required": true}, "repairThreshold": {"kind": "int", "min": -1, "max": 3, "required": true}, "metaphorPull": {"kind": "int", "min": -1, "max": 3, "required": true}};
+var SCHEMA_ENV_PERSONA_RECEIPT = {"usedCraftAmp": {"kind": "int", "min": -20, "max": 20, "required": true}, "qCraft": {"kind": "int", "min": -5, "max": 5, "required": true}, "usedOrderAmp": {"kind": "int", "min": -20, "max": 20, "required": true}, "qOrder": {"kind": "int", "min": -5, "max": 5, "required": true}, "dEx1Code": {"kind": "int", "min": -4095, "max": 4095, "required": true}};
+function floorDiv408Ex(num) {
+var rem = (((num % 408) + 408) % 408);
+return cleanZero(cleanZero(Math.trunc(((num - rem)) / 408)));
+}
+function stepS20FoldedFwdEx(aIn, bIn, ampIn) {
+var na = cleanZero((((4 * bIn) - (2 * aIn)) + (3 * ampIn)));
+var nb = cleanZero((((2 * aIn) - (2 * bIn)) - (2 * ampIn)));
+var q = cleanZero((-floorDiv408Ex((nb + 204))));
+return { "a": cleanZero((na - (577 * q))), "b": cleanZero((nb + (408 * q))), "q": q };
+}
+function stepS20FoldedRevEx(faIn, fbIn, ampIn, qIn) {
+var na = cleanZero((faIn + (577 * qIn)));
+var nb = cleanZero((fbIn - (408 * qIn)));
+return [floorShr1(((na + (2 * nb)) + ampIn)), floorShr1(((na + nb) - ampIn))];
+}
+function dialFromS20PairEx(aIn, bIn) {
+var z2Ops = z2Port.ops;
+if ((z2Ops.cmpZ2(aIn, bIn, (-5), 0) < 0)) {
+return 0;
+}
+if ((z2Ops.cmpZ2(aIn, bIn, 2, 0) < 0)) {
+return 1;
+}
+if ((z2Ops.cmpZ2(aIn, bIn, 9, 0) < 0)) {
+return 2;
+}
+return 3;
+}
+function packOff12Ex(craft, ord, cush, cad, rep, met) {
+var off12 = ((((((craft & 3) | ((((ord & 3)) | 0) << (2))) | ((((cush & 3)) | 0) << (4))) | ((((cad & 3)) | 0) << (6))) | ((((rep & 3)) | 0) << (8))) | ((((met & 3)) | 0) << (10)));
+return cleanZero((EX1_ORBIT_BASE + off12));
+}
+function stepEnvOrbitFwd(frameIn) {
+assertOrbitalPort("dqf.env_persona_orbit", frameIn, "ENV_PERSONA_FRAME", SCHEMA_ENV_PERSONA_FRAME);
+var f = frameIn;
+var cStep = stepS20FoldedFwdEx(f.dcCraftA, f.dcCraftB, f.craftAmp);
+var oStep = stepS20FoldedFwdEx(f.dcOrderA, f.dcOrderB, f.orderAmp);
+var nextCraft = dialFromS20PairEx(cStep.a, cStep.b);
+var nextOrder = dialFromS20PairEx(oStep.a, oStep.b);
+var nextCad = ((f.voiceCadence >= 0) ? f.voiceCadence : ((nextOrder >= 2) ? 0 : 1));
+var nextRep = ((f.repairThreshold >= 0) ? f.repairThreshold : nextCraft);
+var nextMet = ((f.metaphorPull >= 0) ? f.metaphorPull : (((nextCraft >= 2) || (nextOrder >= 2)) ? 1 : 0));
+var nextCode = packOff12Ex(nextCraft, nextOrder, f.cushionHabit, nextCad, nextRep, nextMet);
+var dCode = cleanZero((nextCode - f.ex1Code));
+return { "state": { "frameTag": "ENV_PERSONA_FRAME", "step": cleanZero((f.step + 1)), "dcCraftA": cStep.a, "dcCraftB": cStep.b, "dcOrderA": oStep.a, "dcOrderB": oStep.b, "ex1Code": nextCode, "craftAmp": f.craftAmp, "orderAmp": f.orderAmp, "cushionHabit": f.cushionHabit, "voiceCadence": f.voiceCadence, "repairThreshold": f.repairThreshold, "metaphorPull": f.metaphorPull }, "receipt": { "frameTag": "ENV_PERSONA_RECEIPT", "usedCraftAmp": f.craftAmp, "qCraft": cStep.q, "usedOrderAmp": f.orderAmp, "qOrder": oStep.q, "dEx1Code": dCode } };
+}
+function stepEnvOrbitRev(bundleIn) {
+if (((((!bundleIn) || ((typeof (bundleIn)) !== "object")) || (!bundleIn.state)) || (!bundleIn.receipt))) {
+throw new TypeError("dqf.env_persona_orbit.stepRev expects { state, receipt }.");
+}
+assertOrbitalPort("dqf.env_persona_orbit", bundleIn.state, "ENV_PERSONA_FRAME", SCHEMA_ENV_PERSONA_FRAME);
+assertOrbitalPort("dqf.env_persona_orbit", bundleIn.receipt, "ENV_PERSONA_RECEIPT", SCHEMA_ENV_PERSONA_RECEIPT);
+var st = bundleIn.state;
+var rc = bundleIn.receipt;
+if ((st.step < 1)) {
+throw new RangeError("dqf.env_persona_orbit.stepRev: step is already at datum 0.");
+}
+var prevCraft = stepS20FoldedRevEx(st.dcCraftA, st.dcCraftB, rc.usedCraftAmp, rc.qCraft);
+var prevOrder = stepS20FoldedRevEx(st.dcOrderA, st.dcOrderB, rc.usedOrderAmp, rc.qOrder);
+var prevCode = cleanZero((st.ex1Code - rc.dEx1Code));
+if (((prevCode < EX1_ORBIT_BASE) || (prevCode > EX1_ORBIT_LIMIT))) {
+throw new RangeError("dqf.env_persona_orbit.stepRev: reconstructed ex1Code out of [122880..126975].");
+}
+return { "frameTag": "ENV_PERSONA_FRAME", "step": cleanZero((st.step - 1)), "dcCraftA": prevCraft[0], "dcCraftB": prevCraft[1], "dcOrderA": prevOrder[0], "dcOrderB": prevOrder[1], "ex1Code": prevCode, "craftAmp": rc.usedCraftAmp, "orderAmp": rc.usedOrderAmp, "cushionHabit": st.cushionHabit, "voiceCadence": st.voiceCadence, "repairThreshold": st.repairThreshold, "metaphorPull": st.metaphorPull };
+}
+function verifyCompiledBrick() {
+var f0 = { "frameTag": "ENV_PERSONA_FRAME", "step": 0, "dcCraftA": 0, "dcCraftB": 0, "dcOrderA": 0, "dcOrderB": 0, "ex1Code": 124522, "craftAmp": 18, "orderAmp": (-17), "cushionHabit": 2, "voiceCadence": (-1), "repairThreshold": (-1), "metaphorPull": (-1) };
+var cur = f0;
+var log = [];
+for (var t = 0; t < 64; t++) {
+cur = { "frameTag": "ENV_PERSONA_FRAME", "step": cur.step, "dcCraftA": cur.dcCraftA, "dcCraftB": cur.dcCraftB, "dcOrderA": cur.dcOrderA, "dcOrderB": cur.dcOrderB, "ex1Code": cur.ex1Code, "craftAmp": (((t & 1) === 0) ? 18 : (-18)), "orderAmp": (((t & 1) === 0) ? (-17) : 17), "cushionHabit": 2, "voiceCadence": (-1), "repairThreshold": (-1), "metaphorPull": (-1) };
+var nxt = stepEnvOrbitFwd(cur);
+cur = nxt.state;
+log.push(nxt.receipt);
+if (!(((Math.abs(cur.dcCraftA) <= 310) && (Math.abs(cur.dcCraftB) <= 204)))) return false;
+if (!(((Math.abs(cur.dcOrderA) <= 310) && (Math.abs(cur.dcOrderB) <= 204)))) return false;
+}
+for (var r = 63; r >= 0; r--) {
+cur = stepEnvOrbitRev({ "state": cur, "receipt": log[r] });
+}
+if (!(DQF.deepEq(cur, f0))) return false;
+return true;
+return true;
+}
+var _opsObj = {
+EX1_ORBIT_BASE: EX1_ORBIT_BASE,
+stepEnvOrbitFwd: stepEnvOrbitFwd,
+stepEnvOrbitRev: stepEnvOrbitRev
+};
+_compiledOpsRef = _opsObj;
+var _built = {
+stepFwd: stepEnvOrbitFwd,
+stepRev: stepEnvOrbitRev,
+verify: verifyCompiledBrick,
+ops: _opsObj
+};
+return _built;
+}
+}, install_env_persona);
+})();
+(function registerCartridgeScope_1() {
+var EX1_PRESETS = [
+{
+"id": "modular_fab_bench",
+"title": "Modular Fabrication & Diagnostic Bench (Quick-Disconnect + Scope/Drive + 2426 bps Headroom)",
+"label": "Modular Fabrication & Diagnostic Bench (Quick-Disconnect + Scope/Drive + 2426 bps Headroom)",
+"spec": {
+"craftBias": 2,
+"orderStyle": 2,
+"cushionHabit": 2,
+"voiceCadence": 1,
+"repairThreshold": 2,
+"metaphorPull": 1
+}
+},
+{
+"id": "turnkey_minimalist",
+"title": "Clean Turnkey Household (Zero Shop Jargon + Fast Assembly Swap + Crisp Direct Voice)",
+"label": "Clean Turnkey Household (Zero Shop Jargon + Fast Assembly Swap + Crisp Direct Voice)",
+"spec": {
+"craftBias": 0,
+"orderStyle": 3,
+"cushionHabit": 1,
+"voiceCadence": 0,
+"repairThreshold": 0,
+"metaphorPull": 0
+}
+},
+{
+"id": "field_rig_expedition",
+"title": "Mobile Field & Cargo Rig (High Spare Reserve + On-Hand Jury-Rig + Story Stride)",
+"label": "Mobile Field & Cargo Rig (High Spare Reserve + On-Hand Jury-Rig + Story Stride)",
+"spec": {
+"craftBias": 2,
+"orderStyle": 1,
+"cushionHabit": 3,
+"voiceCadence": 2,
+"repairThreshold": 3,
+"metaphorPull": 2
+}
+}
+];
+var EX1_SPEC_SCHEMA = {"code": {"kind": "int", "min": 122880, "max": 126975}, "craftBias": {"kind": "int", "min": 0, "max": 3}, "orderStyle": {"kind": "int", "min": 0, "max": 3}, "cushionHabit": {"kind": "int", "min": 0, "max": 3}, "voiceCadence": {"kind": "int", "min": 0, "max": 3}, "repairThreshold": {"kind": "int", "min": 0, "max": 3}, "metaphorPull": {"kind": "int", "min": 0, "max": 3}};
+var EX1_UI_SPEC = {
+"socketKind": "prose_shaper",
+"patchPrefix": "EX1",
+"controls": [
+{
+"key": "craftBias",
+"label": "Hands-On Depth",
+"kind": "select",
+"min": 0,
+"max": 3,
+"def": 2,
+"options": [
+[
+0,
+"0: Turnkey Outcome"
+],
+[
+1,
+"1: Everyday DIY"
+],
+[
+2,
+"2: Diagnostic Bench"
+],
+[
+3,
+"3: Full Fabrication"
+]
+]
+},
+{
+"key": "orderStyle",
+"label": "Seam Modularity",
+"kind": "select",
+"min": 0,
+"max": 3,
+"def": 2,
+"options": [
+[
+0,
+"0: Ad-Hoc Direct"
+],
+[
+1,
+"1: Grouped Zones"
+],
+[
+2,
+"2: Quick-Disconnect"
+],
+[
+3,
+"3: Indexed Datum"
+]
+]
+},
+{
+"key": "cushionHabit",
+"label": "Headroom Buffer",
+"kind": "select",
+"min": 0,
+"max": 3,
+"def": 2,
+"options": [
+[
+0,
+"0: 4142 bps Redline"
+],
+[
+1,
+"1: 3431 bps Cushion"
+],
+[
+2,
+"2: 2426 bps Laminar"
+],
+[
+3,
+"3: 1716 bps Pilot"
+]
+]
+},
+{
+"key": "voiceCadence",
+"label": "Native Cadence",
+"kind": "select",
+"min": 0,
+"max": 3,
+"def": 1,
+"options": [
+[
+0,
+"0: Shop-Floor Crisp"
+],
+[
+1,
+"1: Balanced Builder"
+],
+[
+2,
+"2: Step Walkthrough"
+],
+[
+3,
+"3: Dry Understated"
+]
+]
+},
+{
+"key": "repairThreshold",
+"label": "Fix vs Swap Bias",
+"kind": "select",
+"min": 0,
+"max": 3,
+"def": 2,
+"options": [
+[
+0,
+"0: Clean Swap (T3)"
+],
+[
+1,
+"1: Drop-In Adapter"
+],
+[
+2,
+"2: Re-Pin & Bypass (T1)"
+],
+[
+3,
+"3: Build & Invert (T0)"
+]
+]
+},
+{
+"key": "metaphorPull",
+"label": "Analogy Pull",
+"kind": "select",
+"min": 0,
+"max": 3,
+"def": 1,
+"options": [
+[
+0,
+"0: Cadence Only"
+],
+[
+1,
+"1: Light Physical"
+],
+[
+2,
+"2: Native Bench"
+],
+[
+3,
+"3: Rich Analogies"
+]
+]
+}
+],
+"title": "EX1 Environment Persona & On-Hand Solver"
+};
+var _compiledOpsRef = null;
+var _registeredBrick = DQF.defineBrick({
+id: "dqf.env_persona",
+kind: "codec",
+requires: ["z2.p0_quadrature", "dqf.s20_damper", "dqf.env_persona_orbit", "dqf.lattice_cover"],
+optional: ["dqf.variation_gravity", "dqf.domain_skin", "dqf.problem_solver"],
+pins: { in: "xx1_spec", out: "xx1_code" },
+doc: {
+summary: "Bijective 12-bit EX1 Environment Persona Brick (122880..126975): distills privacy-scrubbed workspace/home/yard/vehicle observations into reversible [S20]+u^8 behavioral habits, maps reachTier-0 nouns onto a 15-Op Native-Tongue overlay + VX1 cadence, and routes k<=3 on-hand tool coalitions via dqf.lattice_cover.",
+in: "12-bit EX1 spec { craftBias, orderStyle, cushionHabit, voiceCadence, repairThreshold, metaphorPull } or EX1XXXXXXXX patch hex",
+out: "Bijective EX1 code (122880..126975), 32/32 1-bit self-healing EX1XXXXXXXX patch hex, 15-Op Native-Tongue glosses & k<=3 on-hand coalition plan",
+rosettaRef: ["KERNEL", "L01", "L04", "L12_EXT_4BAND", "S20", "S23", "S38", "S47", "S72", "S74"],
+patch: {"prefix": "EX1", "base": 122880, "span": 4096, "fields": [["craftBias", 2], ["orderStyle", 2], ["cushionHabit", 2], ["voiceCadence", 2], ["repairThreshold", 2], ["metaphorPull", 2]]},
+guards: ["Scrub all proper-case names, digits, addresses, serials, and coordinates at ingress so zero PII enters local capability tables or EX1 wires (ESSENCE-01).", "Enforce disjoint EX1 122880..126975 XX1 keyway with 32/32 MSB-first 1-bit Chiral16 healing and RangeError/TypeError port firewalls (CLASS-34/35/39)."]
+},
+uiSpec: EX1_UI_SPEC,
+create: function (ports) {
+var UI_LAYOUT_L01 = {"mode": "L01_4TAP", "splitsBps4": [5858, 2426, 1005, 711], "bgHex8": "#050912FF", "fgHex8": "#E2E8F0FF"};
+var z2Port = ports["z2.p0_quadrature"];
+var orbitPort = ports["dqf.env_persona_orbit"];
+var coverPort = ports["dqf.lattice_cover"];
+var _optRef_vxPort = null;
+function _getOpt_vxPort() {
+if (_optRef_vxPort !== null) return _optRef_vxPort;
+_optRef_vxPort = ports.optional("dqf.variation_gravity");
+return _optRef_vxPort;
+}
+var vxPort = {
+get: _getOpt_vxPort,
+get ops() { var p = _getOpt_vxPort(); return p ? p.ops : null; },
+get encode() { var p = _getOpt_vxPort(); return p ? p.encode : null; },
+get decode() { var p = _getOpt_vxPort(); return p ? p.decode : null; },
+get stepFwd() { var p = _getOpt_vxPort(); return p ? p.stepFwd : null; },
+get stepRev() { var p = _getOpt_vxPort(); return p ? p.stepRev : null; }
+};
+var _optRef_skinPort = null;
+function _getOpt_skinPort() {
+if (_optRef_skinPort !== null) return _optRef_skinPort;
+_optRef_skinPort = ports.optional("dqf.domain_skin");
+return _optRef_skinPort;
+}
+var skinPort = {
+get: _getOpt_skinPort,
+get ops() { var p = _getOpt_skinPort(); return p ? p.ops : null; },
+get encode() { var p = _getOpt_skinPort(); return p ? p.encode : null; },
+get decode() { var p = _getOpt_skinPort(); return p ? p.decode : null; },
+get stepFwd() { var p = _getOpt_skinPort(); return p ? p.stepFwd : null; },
+get stepRev() { var p = _getOpt_skinPort(); return p ? p.stepRev : null; }
+};
+var _optRef_solverPort = null;
+function _getOpt_solverPort() {
+if (_optRef_solverPort !== null) return _optRef_solverPort;
+_optRef_solverPort = ports.optional("dqf.problem_solver");
+return _optRef_solverPort;
+}
+var solverPort = {
+get: _getOpt_solverPort,
+get ops() { var p = _getOpt_solverPort(); return p ? p.ops : null; },
+get encode() { var p = _getOpt_solverPort(); return p ? p.encode : null; },
+get decode() { var p = _getOpt_solverPort(); return p ? p.decode : null; },
+get stepFwd() { var p = _getOpt_solverPort(); return p ? p.stepFwd : null; },
+get stepRev() { var p = _getOpt_solverPort(); return p ? p.stepRev : null; }
+};
+var ROSETTA_L01_UNITY_BPS4 = [5858, 2426, 1005, 711];
+var ROSETTA_S47_CEIL4_53 = 562;
+function rosettaEllipticSim2Bps(a1In, b1In, a2In, b2In) {
+var a1 = Math.trunc(a1In || 0), b1 = Math.trunc(b1In || 0);
+var a2 = Math.trunc(a2In || 0), b2 = Math.trunc(b2In || 0);
+if ((a1 === 0 && b1 === 0) || (a2 === 0 && b2 === 0)) return 0;
+while ((a1 % 2 === 0) && (b1 % 2 === 0)) { a1 = a1 / 2; b1 = b1 / 2; }
+while ((a2 % 2 === 0) && (b2 % 2 === 0)) { a2 = a2 / 2; b2 = b2 / 2; }
+while (Math.abs(a1) > 562 || Math.abs(b1) > 562) { a1 = floorShr1(a1); b1 = floorShr1(b1); }
+while (Math.abs(a2) > 562 || Math.abs(b2) > 562) { a2 = floorShr1(a2); b2 = floorShr1(b2); }
+var e1 = a1 * a1 + 2 * b1 * b1;
+var e2 = a2 * a2 + 2 * b2 * b2;
+if (e1 <= 0 || e2 <= 0) return 0;
+var ep = a1 * a2 + 2 * b1 * b2;
+return cleanZero(Math.floor((10000 * ep * ep) / (e1 * e2)));
+}
+var MAX_CAP_MASK10 = 1023;
+var L01_REACH_WEIGHTS = [5858, 2426, 711];
+var L01_SETUP_COSTS = [711, 2426, 5858];
+var CUSHION_SETPOINTS_BPS = [4142, 3431, 2426, 1716];
+var CAP_GATE_LABELS_10 = ["G1:Power/Feed", "G2:Modular-Splice", "G3:Datum/Ground", "G4:Frame/Torque", "G5:Relief/Vent", "G6:Diag/Inspect", "G7:Drive/Control", "G8:Cargo/Transit", "G9:Weather/Seal", "G10:Spare/Buffer"];
+var PROBLEM_CUE_MASKS = {"power": 1, "feed": 1, "cord": 1, "supply": 1, "voltage": 1, "current": 1, "splice": 2, "connect": 2, "connector": 2, "junction": 2, "terminal": 2, "plug": 2, "ground": 4, "corridor": 4, "trench": 4, "bedplate": 4, "yard": 4, "sprinkler": 4, "weld": 8, "bracket": 8, "torque": 8, "gear": 8, "jam": 8, "mount": 8, "frame": 8, "vent": 16, "drain": 16, "bleed": 16, "heat": 16, "thermal": 16, "pressure": 16, "exhaust": 16, "inspect": 32, "probe": 32, "scope": 32, "measure": 32, "intermittent": 32, "fault": 32, "motor": 64, "stepper": 64, "drive": 64, "speed": 64, "frequency": 64, "servo": 64, "haul": 128, "hitch": 128, "cargo": 128, "camper": 128, "driveway": 128, "mobile": 128, "rain": 256, "weather": 256, "outdoor": 256, "exposed": 256, "seal": 256, "breaker": 256, "spare": 512, "backup": 512, "reserve": 512, "storage": 512, "buffer": 512};
+var DEFAULT_NATIVE_OPS_15 = {"1": "ground-corridor", "2": "layout-grid", "3": "bench-anchor", "4": "quick-adapter", "5": "load-climb", "6": "line-noise", "7": "feed-line", "8": "safety-breaker", "9": "junction-gate", "10": "relief-drain", "11": "LOCK-IN", "12": "STEP-UP", "13": "ROUTE", "14": "PROBE-CHECK", "15": "ISOLATE-VENT"};
+var S74_ASSET_COORDS_6 = [[17, 12], [24, 17], [3, 2], [4, 3], [7, 5], [10, 7]];
+var rawEX1Codec = DQF.createXx1Codec({
+prefix: "EX1",
+base: 122880,
+span: 4096,
+xorMask16: 58737,
+fields: [["craftBias", 2], ["orderStyle", 2], ["cushionHabit", 2], ["voiceCadence", 2], ["repairThreshold", 2], ["metaphorPull", 2]],
+defaults: {"craftBias": 2, "orderStyle": 2, "cushionHabit": 2, "voiceCadence": 1, "repairThreshold": 2, "metaphorPull": 1},
+presets: EX1_PRESETS
+});
+function encodeEX1Strict(input) {
+if (typeof input === "number") {
+var n = assertSafeNonNegZeroInt(input, "EX1.encode");
+if (n < 122880 || n > 126975) {
+throw new RangeError("EX1.encode: code " + n + " outside [122880..126975] (CLASS-35).");
+}
+return n;
+}
+if (input === undefined || input === null) {
+return rawEX1Codec.encode(EX1_PRESETS[0].spec);
+}
+if (typeof input !== "object" || Array.isArray(input)) {
+throw new TypeError("EX1.encode: expected spec object or integer code (CLASS-39).");
+}
+assertOrbitalPort("dqf.env_persona", input, "EX1_SPEC", EX1_SPEC_SCHEMA);
+if (typeof input.code === "number" && Object.keys(input).length === 1) {
+return cleanZero(input.code);
+}
+return rawEX1Codec.encode(input);
+}
+function unpackAndHealEX1Strict(hexIn) {
+if (typeof hexIn !== "string") {
+throw new TypeError("EX1.unpackAndHealPatchHex: expected string wire (CLASS-39).");
+}
+var trimmed = hexIn.trim().toUpperCase().replace(/[^0-9A-Z]/g, "");
+if (trimmed.slice(0, 3) !== "EX1" || trimmed.length !== 11) {
+throw new RangeError("EX1.unpackAndHealPatchHex: invalid EX1 prefix or frame length (CLASS-35/39).");
+}
+return rawEX1Codec.unpackAndHealPatchHex(trimmed);
+}
+function decodeEX1Strict(codeOrHex) {
+if (typeof codeOrHex === "string") {
+return unpackAndHealEX1Strict(codeOrHex).spec;
+}
+var c = assertSafeNonNegZeroInt(codeOrHex, "EX1.decode");
+if (c < 122880 || c > 126975) {
+throw new RangeError("EX1.decode: code " + c + " outside [122880..126975] (CLASS-35).");
+}
+return rawEX1Codec.decode(c);
+}
+function packEX1HexStrict(specOrCode) {
+return rawEX1Codec.packPatchHex(encodeEX1Strict(specOrCode));
+}
+function encodeEx12(specOrCode) {
+return encodeEX1Strict(specOrCode);
+}
+function decodeEx12(codeOrHex) {
+var d = decodeEX1Strict(codeOrHex);
+return { "code": d.code, "craftBias": d.craftBias, "orderStyle": d.orderStyle, "cushionHabit": d.cushionHabit, "voiceCadence": d.voiceCadence, "repairThreshold": d.repairThreshold, "metaphorPull": d.metaphorPull, "targetCushionBps": CUSHION_SETPOINTS_BPS[d.cushionHabit] };
+}
+function scrubAssetStem(rawStemIn) {
+if (((typeof (rawStemIn)) !== "string")) {
+return "";
+}
+var s = rawStemIn.trim();
+if (((s.length < 3) || (s.length > 28))) {
+return "";
+}
+var out = "";
+for (var i = 0; i < s.length; i++) {
+var cc = s.charCodeAt(i);
+if (((((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 90))) || (cc === 36)) || (cc === 64)) || (cc === 35))) {
+return "";
+}
+if ((((cc >= 97) && (cc <= 122)) || (cc === 45))) {
+out = (out + s.charAt(i));
+} else if (((cc === 32) || (cc === 95))) {
+out = (out + "-");
+} else {
+return "";
+}
+}
+if (((out.charAt(0) === "-") || (out.charAt((out.length - 1)) === "-"))) {
+return "";
+}
+return out;
+}
+function harvestObservations(obsListIn, optPrevFrame) {
+var rawObs = (Array.isArray(obsListIn) ? obsListIn : []);
+var inventory = [];
+var opBestStem = Object.create(null);
+var opBestWeight = Object.create(null);
+var fencedDropped = 0;
+var totalWeight = 0;
+var fabWeight = 0;
+var modWeight = 0;
+var spareWeight = 0;
+var unionCapMask = 0;
+for (var i = 0; i < rawObs.length; i++) {
+var item = (rawObs[i] || {});
+var cleanStem = scrubAssetStem((item.stem || ""));
+if ((!cleanStem)) {
+fencedDropped = (fencedDropped + 1);
+continue;
+}
+var tier = clampIntV3(cleanZero(Math.trunc(((item.reachTier === undefined) ? 1 : item.reachTier))), 0, 2);
+var wL01 = L01_REACH_WEIGHTS[tier];
+var costL01 = L01_SETUP_COSTS[tier];
+var opId = clampIntV3(cleanZero(Math.trunc((item.op || 3))), 1, 15);
+var subIdx = clampIntV3(cleanZero(Math.trunc((item.subRole || 0))), 0, 7);
+var cMask = (cleanZero(Math.trunc((item.capMask || 0))) & MAX_CAP_MASK10);
+var isMod = (item.modularFlag ? 1 : 0);
+totalWeight = (totalWeight + wL01);
+if (((cMask & 104) !== 0)) {
+fabWeight = (fabWeight + wL01);
+}
+if (((isMod === 1) || ((cMask & 262) !== 0))) {
+modWeight = (modWeight + wL01);
+}
+if ((((cMask & 640) !== 0) || (tier === 2))) {
+spareWeight = (spareWeight + wL01);
+}
+unionCapMask = (unionCapMask | cMask);
+if (((tier <= 1) && (wL01 > (opBestWeight[opId] || 0)))) {
+opBestWeight[opId] = wL01;
+opBestStem[opId] = cleanStem;
+}
+var s74Idx = ((((opId + tier) % 3) * 2) + ((isMod === 1) ? 0 : 1));
+var coord = S74_ASSET_COORDS_6[s74Idx];
+inventory.push({ "id": cleanStem, "op": opId, "subRole": subIdx, "a": coord[0], "b": coord[1], "mask": cMask, "reachTier": tier, "cost": costL01 });
+}
+var safeDen = Math.max(1, totalWeight);
+var craftAmp = clampIntV3((truncDivV3((fabWeight * 36), safeDen) - 10), (-20), 20);
+var orderAmp = clampIntV3((truncDivV3((modWeight * 32), safeDen) - 10), (-20), 20);
+var cushDial = clampIntV3(truncDivV3((spareWeight * 6), safeDen), 0, 3);
+var baseF = ((optPrevFrame && (optPrevFrame.frameTag === "ENV_PERSONA_FRAME")) ? optPrevFrame : orbitPort.datum());
+var stepped = orbitPort.stepFwd({ "frameTag": "ENV_PERSONA_FRAME", "step": baseF.step, "dcCraftA": baseF.dcCraftA, "dcCraftB": baseF.dcCraftB, "dcOrderA": baseF.dcOrderA, "dcOrderB": baseF.dcOrderB, "ex1Code": baseF.ex1Code, "craftAmp": craftAmp, "orderAmp": orderAmp, "cushionHabit": cushDial, "voiceCadence": (-1), "repairThreshold": (-1), "metaphorPull": (-1) });
+return { "state": stepped.state, "receipt": stepped.receipt, "ex1Code": stepped.state.ex1Code, "ex1Hex": packEX1HexStrict(stepped.state.ex1Code), "unionCapMask": unionCapMask, "fencedDropped": fencedDropped, "nativeOpGloss": opBestStem, "inventory": inventory };
+}
+function deriveVx1Spec(ex1In) {
+var d = (((ex1In === undefined) || (ex1In === null)) ? decodeEx12(encodeEX1Strict({})) : ((((typeof (ex1In)) === "string") || ((typeof (ex1In)) === "number")) ? decodeEx12(ex1In) : decodeEx12(encodeEX1Strict(ex1In))));
+var cadMap = [3, 1, 7, 0];
+var freeMap = [1, 2, 2, 1];
+var rub = ((d.metaphorPull === 0) ? 2 : ((d.craftBias >= 2) ? 1 : 2));
+var spec = { "freedomLevel": freeMap[d.voiceCadence], "gravityPull": clampIntV3((1 + cleanZero(Math.trunc((d.orderStyle) / 2))), 1, 3), "cadenceMode": cadMap[d.voiceCadence], "rubGuard": rub, "delayEcho": ((d.orderStyle >= 2) ? 1 : 0), "limiterLook": 1 };
+var vxOps = vxPort.ops;
+var code12 = ((vxOps && ((typeof (vxOps.encodeVx12)) === "function")) ? vxOps.encodeVx12(spec) : 43802);
+return { "spec": spec, "vxCode12": code12 };
+}
+function translateInNativeTongue(opsArr, ex1In, optNativeGlossMap) {
+var d = (((ex1In === undefined) || (ex1In === null)) ? decodeEx12(encodeEX1Strict({})) : ((((typeof (ex1In)) === "string") || ((typeof (ex1In)) === "number")) ? decodeEx12(ex1In) : decodeEx12(encodeEX1Strict(ex1In))));
+var ops = (Array.isArray(opsArr) ? opsArr : []);
+var customMap = (optNativeGlossMap || {});
+var skOps = skinPort.ops;
+var baseSkin = ((d.craftBias >= 2) ? "mech" : "simple");
+var out = [];
+for (var i = 0; i < ops.length; i++) {
+var opId = clampIntV3(cleanZero(Math.trunc((ops[i] || 3))), 1, 15);
+var useCustom = (((d.metaphorPull >= 1) && Object.prototype.hasOwnProperty.call(customMap, opId)) && customMap[opId]);
+var tok = "";
+if (useCustom) {
+tok = (("[" + String(customMap[opId])) + "]");
+} else if (((d.metaphorPull >= 2) && DEFAULT_NATIVE_OPS_15[opId])) {
+tok = ((opId >= 11) ? DEFAULT_NATIVE_OPS_15[opId] : (("[" + DEFAULT_NATIVE_OPS_15[opId]) + "]"));
+} else if ((skOps && ((typeof (skOps.opLabel)) === "function"))) {
+var lbl = skOps.opLabel(opId, ((d.metaphorPull === 0) ? "simple" : baseSkin));
+tok = ((opId >= 11) ? lbl.toUpperCase() : (("[" + lbl) + "]"));
+} else {
+tok = (DEFAULT_NATIVE_OPS_15[opId] || "anchor");
+}
+out.push(tok);
+}
+return out.join(" ");
+}
+function inferTargetCapMask(problemText) {
+var low = String((problemText || "")).toLowerCase();
+var mask = 0;
+var n = low.length;
+var i = 0;
+var _wbCap_1 = 65536, _wbCnt_1 = 0;
+while ((i < n)) {
+if (++_wbCnt_1 > _wbCap_1) { throw new RangeError("dqf.env_persona: WHILE_BOUNDED exceeded cap " + _wbCap_1); }
+var cc = low.charCodeAt(i);
+if ((((cc >= 97) && (cc <= 122)) || (cc === 45))) {
+var s0 = i;
+var _wbCap_2 = 256, _wbCnt_2 = 0;
+while (((i < n) && (((low.charCodeAt(i) >= 97) && (low.charCodeAt(i) <= 122)) || (low.charCodeAt(i) === 45)))) {
+if (++_wbCnt_2 > _wbCap_2) { throw new RangeError("dqf.env_persona: WHILE_BOUNDED exceeded cap " + _wbCap_2); }
+i = (i + 1);
+}
+var w = low.slice(s0, i);
+if (Object.prototype.hasOwnProperty.call(PROBLEM_CUE_MASKS, w)) {
+mask = (mask | PROBLEM_CUE_MASKS[w]);
+}
+} else {
+i = (i + 1);
+}
+}
+return ((mask > 0) ? mask : 7);
+}
+function solveWithEnvironment(problemText, ex1In, inventoryIn) {
+var d = (((ex1In === undefined) || (ex1In === null)) ? decodeEx12(encodeEX1Strict({})) : ((((typeof (ex1In)) === "string") || ((typeof (ex1In)) === "number")) ? decodeEx12(ex1In) : decodeEx12(encodeEX1Strict(ex1In))));
+var inv = (Array.isArray(inventoryIn) ? inventoryIn : []);
+var targetMask = inferTargetCapMask(problemText);
+var availMask = 0;
+for (var i = 0; i < inv.length; i++) {
+if ((inv[i] && (inv[i].mask > 0))) {
+availMask = (availMask | (cleanZero(Math.trunc(inv[i].mask)) & MAX_CAP_MASK10));
+}
+}
+var coveredMask = (targetMask & availMask);
+var missingMask = (targetMask & (MAX_CAP_MASK10 ^ availMask));
+var coverOps = coverPort.ops;
+var coalition = null;
+if (((coveredMask > 0) && (inv.length > 0))) {
+var rankMode = ((d.orderStyle >= 2) ? "rosetta" : "cost");
+var covRes = coverOps.solveBitmaskCover({ "targetMask": coveredMask, "candidates": inv, "maxK": 3, "rankMode": rankMode });
+if ((covRes.solutions.length > 0)) {
+coalition = covRes.solutions[0];
+}
+}
+var slvOps = solverPort.ops;
+var skinChoice = ((d.craftBias >= 2) ? "mech" : "simple");
+var baseSolve = ((slvOps && ((typeof (slvOps.solve)) === "function")) ? slvOps.solve(problemText, { "skin": skinChoice }) : { "recommendedGate": "T1", "beforeBps": 4800, "afterBps": 2400 });
+var recGate = baseSolve.recommendedGate;
+if (((((missingMask === 0) && coalition) && (d.repairThreshold >= 2)) && (recGate === "T3"))) {
+recGate = "T1";
+} else if (((d.repairThreshold === 0) && (missingMask !== 0))) {
+recGate = "T3";
+}
+var missingLabels = [];
+for (var b = 0; b < 10; b++) {
+if (((missingMask & (((1) | 0) << (b))) !== 0)) {
+missingLabels.push(CAP_GATE_LABELS_10[b]);
+}
+}
+return { "ex1Code": d.code, "ex1Hex": packEX1HexStrict(d.code), "targetCushionBps": d.targetCushionBps, "targetMask": targetMask, "coveredFull": ((missingMask === 0) && (coalition !== null)), "missingMask": missingMask, "missingGates": missingLabels, "onHandCoalition": (coalition ? coalition.ids : []), "coalitionStraddle": Boolean((coalition && coalition.straddle)), "recommendedGate": recGate, "baseAudit": baseSolve };
+}
+function verifyCompiledBrick() {
+if (!rawEX1Codec.verifyKeyspace()) return false;
+var firewallChecks = [
+function () { encodeEX1Strict(126976); },
+function () { decodeEX1Strict((122880 * 2 + 1) / 2); },
+function () { decodeEX1Strict(-1 * 0); },
+function () { unpackAndHealEX1Strict("ZZ900000000"); },
+function () { encodeEX1Strict({ foreignKey: 1 }); }
+];
+for (var fi = 0; fi < firewallChecks.length; fi++) {
+var threw = false;
+try { firewallChecks[fi](); } catch (e) { threw = (e instanceof RangeError) || (e instanceof TypeError); }
+if (!threw) return false;
+}
+for (var c = 122880; c < 126976; c++) {
+var dec = decodeEX1Strict(c);
+if (!(((dec.code === c) && (encodeEX1Strict(dec) === c)))) return false;
+}
+var refCode = encodeEX1Strict({});
+if (!((refCode === 124522))) return false;
+var refHex = packEX1HexStrict(refCode);
+var raw4 = new Uint8Array(4);
+for (var bi = 0; bi < 4; bi++) {
+raw4[bi] = (parseInt(refHex.slice((3 + (bi * 2)), (5 + (bi * 2))), 16) & 255);
+}
+for (var bit = 0; bit < 32; bit++) {
+var mut = Uint8Array.from(raw4);
+var bIdx = (((bit) >>> 0) >>> (3));
+mut[bIdx] = (mut[bIdx] ^ (((1) | 0) << ((7 - (bit & 7)))));
+var badHex = (((("EX1" + mut[0].toString(16).toUpperCase().padStart(2, "0")) + mut[1].toString(16).toUpperCase().padStart(2, "0")) + mut[2].toString(16).toUpperCase().padStart(2, "0")) + mut[3].toString(16).toUpperCase().padStart(2, "0"));
+var healed = unpackAndHealEX1Strict(badHex);
+if (!((healed.code === refCode))) return false;
+}
+if (!((scrubAssetStem("BryansAddress123") === ""))) return false;
+if (!((scrubAssetStem("Plate-7JQX99") === ""))) return false;
+if (!((scrubAssetStem("locking-cord") === "locking-cord"))) return false;
+if (!((scrubAssetStem("lever_nut") === "lever-nut"))) return false;
+var harv = harvestObservations([{ "stem": "Plate-8821", "op": 3, "capMask": 1, "reachTier": 0 }, { "stem": "locking-cord", "op": 7, "subRole": 2, "capMask": 1, "reachTier": 0, "modularFlag": 1 }, { "stem": "lever-nut", "op": 9, "subRole": 1, "capMask": 258, "reachTier": 0, "modularFlag": 1 }, { "stem": "ground-bar", "op": 1, "subRole": 0, "capMask": 4, "reachTier": 1, "modularFlag": 1 }, { "stem": "buried-cord", "op": 7, "subRole": 2, "capMask": 1, "reachTier": 2, "modularFlag": 0 }]);
+if (!(((harv.fencedDropped === 1) && (harv.inventory.length === 4)))) return false;
+var plan = solveWithEnvironment("Temporary outdoor power feed trips breaker when rain hits exposed splice without ground.", harv.ex1Code, harv.inventory);
+if (!((((plan.coveredFull && (plan.onHandCoalition.length === 3)) && (plan.onHandCoalition.indexOf("locking-cord") >= 0)) && (plan.onHandCoalition.indexOf("buried-cord") < 0)))) return false;
+var gloss = translateInNativeTongue([7, 9, 1, 14], harv.ex1Code, harv.nativeOpGloss);
+if (!(((gloss.indexOf("[locking-cord]") >= 0) && (gloss.indexOf("[lever-nut]") >= 0)))) return false;
+return true;
+return true;
+}
+var _opsObj = {
+UI_LAYOUT_L01: UI_LAYOUT_L01,
+MAX_CAP_MASK10: MAX_CAP_MASK10,
+CAP_GATE_LABELS_10: CAP_GATE_LABELS_10,
+EX1_BASE: 122880,
+EX1_SPAN: 4096,
+DATUM_CODE: encodeEX1Strict(EX1_PRESETS[0].spec),
+PRESETS: EX1_PRESETS,
+packPatchHex: packEX1HexStrict,
+unpackAndHealPatchHex: unpackAndHealEX1Strict,
+getPresetById: rawEX1Codec.getPresetById,
+EX_PRESETS_3: EX1_PRESETS,
+encodeEx12: encodeEx12,
+decodeEx12: decodeEx12,
+scrubAssetStem: scrubAssetStem,
+harvestObservations: harvestObservations,
+deriveVx1Spec: deriveVx1Spec,
+translateInNativeTongue: translateInNativeTongue,
+inferTargetCapMask: inferTargetCapMask,
+solveWithEnvironment: solveWithEnvironment
+};
+_compiledOpsRef = _opsObj;
+var _built = {
+datum: function () { return encodeEX1Strict(EX1_PRESETS[0].spec); },
+encode: encodeEX1Strict,
+decode: decodeEX1Strict,
+verify: verifyCompiledBrick,
+ops: _opsObj
+};
+return _built;
+}
+}, install_env_persona);
+})();
+return DQF;
+}
+install_env_persona._dqfInstallId = "install_env_persona";
+if (root && root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_env_persona);
+}
+if (root && root.DQF) {
+root.DQF.install_env_persona = install_env_persona;
+}
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_env_persona: install_env_persona };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/pressure_timelapse.js (21673 B) */
+/* @dqf-generated-from src/dqf/pressure_timelapse.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/pressure_timelapse.cart.dqf) */
+(function initCompiledDqfModule(root) {
+"use strict";
+function install_pressure_timelapse(DQF) {
+function cleanZero(x) {
+return x === 0 ? 0 : x;
+}
+var assertOrbitalPort = DQF.assertOrbitalPort;
+function floorShr1(x) {
+return ((x - (x & 1)) / 2) || 0;
+}
+function floorDivPow2V3(num, scalePow2) {
+var rem = scalePow2 <= 1073741824 ? (num & (scalePow2 - 1)) : (((num % scalePow2) + scalePow2) % scalePow2);
+return ((num - rem) / scalePow2) || 0;
+}
+function floorDivPosV3(num, divPos) {
+if (divPos <= 0) throw new RangeError('dqfc.v3 FLOOR_DIV requires positive divisor, got ' + divPos);
+var rem = num % divPos;
+if (rem < 0) rem += divPos;
+return ((num - rem) / divPos) || 0;
+}
+function truncDivV3(a, b) {
+if (b === 0) throw new RangeError('dqfc.v3 TRUNC_DIV division by zero');
+return cleanZero(Math.trunc(a / b));
+}
+function euclidModV3(a, m) {
+if (m <= 0) throw new RangeError('dqfc.v3 EUCLID_MOD requires positive modulus');
+if (m <= 1073741824 && (m & (m - 1)) === 0) return a & (m - 1);
+var r = a % m;
+return (r < 0 ? (r + m) : r) || 0;
+}
+function clampIntV3(v, lo, hi) {
+var n = Math.trunc(v || 0);
+return cleanZero(n < lo ? lo : (n > hi ? hi : n));
+}
+function isSafeIntV3(val) {
+return typeof val === "number" && Number.isSafeInteger(val) && !Object.is(val, -0);
+}
+function assertSafeNonNegZeroInt(val, label) {
+if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {
+throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");
+}
+return cleanZero(val);
+}
+function copyIntArray(vec) {
+var out = [];
+for (var i = 0; i < vec.length; i++) {
+out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));
+}
+return out;
+}
+function utf8EncodeV3(s) {
+var str = String(s === undefined || s === null ? "" : s);
+if (typeof TextEncoder !== "undefined") { return new TextEncoder().encode(str); }
+var bytes = [];
+for (var i = 0; i < str.length; i++) {
+var c = str.charCodeAt(i);
+if (c < 128) { bytes.push(c); }
+else if (c < 2048) { bytes.push(192 | (c >>> 6), 128 | (c & 63)); }
+else if (c >= 55296 && c <= 56319 && i + 1 < str.length) {
+var c2 = str.charCodeAt(i + 1);
+if (c2 >= 56320 && c2 <= 57343) {
+var cp = 65536 + ((c - 55296) << 10) + (c2 - 56320);
+bytes.push(240 | (cp >>> 18), 128 | ((cp >>> 12) & 63), 128 | ((cp >>> 6) & 63), 128 | (cp & 63));
+i++;
+} else { bytes.push(239, 191, 189); }
+} else if (c >= 56320 && c <= 57343) { bytes.push(239, 191, 189); }
+else { bytes.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63)); }
+}
+return new Uint8Array(bytes);
+}
+function utf8DecodeV3(u8, strict) {
+if (typeof TextDecoder !== "undefined") {
+return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
+}
+var out = "";
+var len = u8 ? u8.length : 0;
+var i = 0;
+while (i < len) {
+var b0 = u8[i] & 255;
+if (b0 < 128) { out += String.fromCharCode(b0); i++; }
+else if (b0 >= 194 && b0 <= 223) {
+if (i + 1 >= len || (u8[i + 1] & 192) !== 128) {
+if (strict) throw new TypeError("Invalid 2-byte UTF-8 sequence.");
+out += "\uFFFD"; i++;
+} else { out += String.fromCharCode(((b0 & 31) << 6) | (u8[i + 1] & 63)); i += 2; }
+} else if (b0 >= 224 && b0 <= 239) {
+var b1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
+var b2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
+if (i + 2 >= len || (b1 & 192) !== 128 || (b2 & 192) !== 128 || (b0 === 224 && b1 < 160) || (b0 === 237 && b1 >= 160)) {
+if (strict) throw new TypeError("Invalid 3-byte UTF-8 sequence.");
+out += "\uFFFD"; i++;
+} else { out += String.fromCharCode(((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)); i += 3; }
+} else if (b0 >= 240 && b0 <= 244) {
+var q1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
+var q2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
+var q3 = i + 3 < len ? (u8[i + 3] & 255) : 0;
+if (i + 3 >= len || (q1 & 192) !== 128 || (q2 & 192) !== 128 || (q3 & 192) !== 128 || (b0 === 240 && q1 < 144) || (b0 === 244 && q1 >= 144)) {
+if (strict) throw new TypeError("Invalid 4-byte UTF-8 sequence.");
+out += "\uFFFD"; i++;
+} else {
+var cp4 = (((b0 & 7) << 18) | ((q1 & 63) << 12) | ((q2 & 63) << 6) | (q3 & 63)) - 65536;
+out += String.fromCharCode(55296 + (cp4 >>> 10), 56320 + (cp4 & 1023)); i += 4;
+}
+} else {
+if (strict) throw new TypeError("Invalid UTF-8 lead byte.");
+out += "\uFFFD"; i++;
+}
+}
+return out;
+}
+(function registerCartridgeScope_0() {
+var _compiledOpsRef = null;
+var _registeredBrick = DQF.defineBrick({
+id: "dqf.pressure_timelapse",
+kind: "stepper",
+requires: ["z2.p0_quadrature", "dqf.s20_damper"],
+optional: ["wire.radix5_48", "dqf.env_persona"],
+legacyAlias: "pressureTimelapse",
+pins: { in: "pressure_zone_frame", out: "pressure_zone_frame" },
+doc: {
+summary: "Irregular-cadence [S20]+u^8 time-lapse zone pressure transducer, [S73] zero-div 4-band classifier, and L01 1716-bps flavor-pilot + reachTier habit inverter with compact 0-snapshot delta receipts.",
+in: "PRESSURE_ZONE_FRAME { frameTag: 'PRESSURE_ZONE_FRAME', tickCount, lastDayIdx, cadenceDays, dcA, dcB, band, loadUnits, capUnits, nextDayDelta, nextCadenceDays, nextBlocked, nextDepleted, nextCapUnits }",
+out: "{ state: PRESSURE_ZONE_FRAME, receipt: PRESSURE_ZONE_RECEIPT } with 0-LSB stepRev(stepFwd(s)) === s across irregular dayIdx gaps",
+rosettaRef: ["KERNEL", "L01", "L04", "L12_EXT_4BAND", "S20", "S38", "S51", "S72", "S73"],
+guards: ["BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, RAW_BLOCK == 0.", "Normalize irregular dayIdx intervals via bounded passive amp==0 coasting ticks (max 12) packed into a single base-8 33-bit coastPacked delta integer with zero full-state snapshot fields (CLASS-21 / CLASS-39).", "Keep habit prescriptions strictly environmental and culinary (preserve 1716 bps flavorMask pilot while swapping reachTier 0 and reachTier 2 setup friction; 0 medical/clinical claims)."]
+},
+datum: function () { return {"frameTag": "PRESSURE_ZONE_FRAME", "tickCount": 0, "lastDayIdx": 0, "cadenceDays": 7, "dcA": 0, "dcB": 0, "band": 0, "loadUnits": 0, "capUnits": 16, "nextDayDelta": 7, "nextCadenceDays": 7, "nextBlocked": 2, "nextDepleted": 1, "nextCapUnits": 16}; },
+create: function (ports) {
+var z2Port = ports["z2.p0_quadrature"];
+var s20Port = ports["dqf.s20_damper"];
+var _optRef_r5Port = null;
+function _getOpt_r5Port() {
+if (_optRef_r5Port !== null) return _optRef_r5Port;
+_optRef_r5Port = ports.optional("wire.radix5_48");
+return _optRef_r5Port;
+}
+var r5Port = {
+get: _getOpt_r5Port,
+get ops() { var p = _getOpt_r5Port(); return p ? p.ops : null; },
+get encode() { var p = _getOpt_r5Port(); return p ? p.encode : null; },
+get decode() { var p = _getOpt_r5Port(); return p ? p.decode : null; },
+get stepFwd() { var p = _getOpt_r5Port(); return p ? p.stepFwd : null; },
+get stepRev() { var p = _getOpt_r5Port(); return p ? p.stepRev : null; }
+};
+var _optRef_exPort = null;
+function _getOpt_exPort() {
+if (_optRef_exPort !== null) return _optRef_exPort;
+_optRef_exPort = ports.optional("dqf.env_persona");
+return _optRef_exPort;
+}
+var exPort = {
+get: _getOpt_exPort,
+get ops() { var p = _getOpt_exPort(); return p ? p.ops : null; },
+get encode() { var p = _getOpt_exPort(); return p ? p.encode : null; },
+get decode() { var p = _getOpt_exPort(); return p ? p.decode : null; },
+get stepFwd() { var p = _getOpt_exPort(); return p ? p.stepFwd : null; },
+get stepRev() { var p = _getOpt_exPort(); return p ? p.stepRev : null; }
+};
+var ROSETTA_L01_UNITY_BPS4 = [5858, 2426, 1005, 711];
+var ROSETTA_S51_MIN_WQ24 = 65536;
+var ROSETTA_S51_Q24 = 16777216;
+function rosettaFloorDivQ24(n) {
+var r = ((n % 16777216) + 16777216) % 16777216;
+return cleanZero((n - r) / 16777216);
+}
+function rosettaStepShellQ24FwdInto(wQ24, x, y, out2) {
+var nx = cleanZero(x - rosettaFloorDivQ24(wQ24 * y));
+var ny = cleanZero(y + rosettaFloorDivQ24(wQ24 * nx));
+out2[0] = nx; out2[1] = ny;
+return out2;
+}
+function rosettaStepShellQ24RevInto(wQ24, nx, ny, out2) {
+var py = cleanZero(ny - rosettaFloorDivQ24(wQ24 * nx));
+var px = cleanZero(nx + rosettaFloorDivQ24(wQ24 * py));
+out2[0] = px; out2[1] = py;
+return out2;
+}
+var MAX_COAST_TICKS = 12;
+var MAX_CAP_UNITS = 4096;
+var PILOT_BPS = 1716;
+var BUFFER_BPS = 2426;
+var BULK_BPS = 5858;
+var FLAVOR_PILOT_LABELS_6 = ["crisp-seared-edge", "chili-jalapeno-heat", "bright-pickled-acid", "sweet-heat-glaze", "savory-herb-umami", "toasted-crunch"];
+var BULK_CARRIER_SWAPS_6 = ["sheet-pan-roasted-protein-and-root-base", "charred-pepper-and-lean-skillet-bowl", "citrus-slaw-and-grilled-protein-fold", "spiced-honey-mustard-glazed-bake", "garlic-herb-broth-and-legume-skillet", "toasted-seed-and-crisp-veg-bed"];
+var SCHEMA_PRESSURE_FRAME = {"tickCount": {"kind": "int", "min": 0, "max": 1048576, "required": true}, "lastDayIdx": {"kind": "int", "min": 0, "max": 365000, "required": true}, "cadenceDays": {"kind": "int", "min": 1, "max": 365, "required": true}, "dcA": {"kind": "int", "min": -310, "max": 310, "required": true}, "dcB": {"kind": "int", "min": -204, "max": 204, "required": true}, "band": {"kind": "int", "min": 0, "max": 3, "required": true}, "loadUnits": {"kind": "int", "min": 0, "max": 4096, "required": true}, "capUnits": {"kind": "int", "min": 1, "max": 4096, "required": true}, "nextDayDelta": {"kind": "int", "min": 0, "max": 3650, "required": true}, "nextCadenceDays": {"kind": "int", "min": 1, "max": 365, "required": true}, "nextBlocked": {"kind": "int", "min": 0, "max": 512, "required": true}, "nextDepleted": {"kind": "int", "min": 0, "max": 512, "required": true}, "nextCapUnits": {"kind": "int", "min": 1, "max": 4096, "required": true}};
+var SCHEMA_PRESSURE_RECEIPT = {"dDay": {"kind": "int", "min": 0, "max": 3650, "required": true}, "dCadence": {"kind": "int", "min": -364, "max": 364, "required": true}, "dBand": {"kind": "int", "min": -3, "max": 3, "required": true}, "dLoad": {"kind": "int", "min": -4096, "max": 4096, "required": true}, "dCap": {"kind": "int", "min": -4095, "max": 4095, "required": true}, "usedAmp": {"kind": "int", "min": -20, "max": 20, "required": true}, "qAct": {"kind": "int", "min": -5, "max": 5, "required": true}, "coastCount": {"kind": "int", "min": 0, "max": 11, "required": true}, "coastPacked": {"kind": "int", "min": 0, "max": 8589934592, "required": true}};
+function floorDiv408Pt(num) {
+var rem = (((num % 408) + 408) % 408);
+return cleanZero(cleanZero(Math.trunc(((num - rem)) / 408)));
+}
+function stepS20Fold1Fwd(aIn, bIn, ampIn) {
+var na = cleanZero((((4 * bIn) - (2 * aIn)) + (3 * ampIn)));
+var nb = cleanZero((((2 * aIn) - (2 * bIn)) - (2 * ampIn)));
+var q = cleanZero((-floorDiv408Pt((nb + 204))));
+return { "a": cleanZero((na - (577 * q))), "b": cleanZero((nb + (408 * q))), "amp": ampIn, "q": q };
+}
+function stepS20Fold1Rev(faIn, fbIn, ampIn, qIn) {
+var na = cleanZero((faIn + (577 * qIn)));
+var nb = cleanZero((fbIn - (408 * qIn)));
+return [floorShr1(((na + (2 * nb)) + ampIn)), floorShr1(((na + nb) - ampIn))];
+}
+function classifyBandS73(loadIn, capIn) {
+var L = assertSafeNonNegZeroInt(loadIn, "PT.load");
+var K = assertSafeNonNegZeroInt(capIn, "PT.cap");
+if (((((L < 0) || (L > MAX_CAP_UNITS)) || (K < 1)) || (K > MAX_CAP_UNITS))) {
+throw new RangeError("dqf.pressure_timelapse.classifyBandS73: load in [0..4096], cap in [1..4096].");
+}
+if ((L <= 0)) {
+return 0;
+}
+if (((L >= K) || ((((L * L) + ((2 * L) * K)) - (K * K)) >= 0))) {
+return 3;
+}
+if (((((L * L) - ((12 * L) * K)) + ((4 * K) * K)) <= 0)) {
+return 2;
+}
+if (((((L * L) + ((8 * L) * K)) - ((2 * K) * K)) >= 0)) {
+return 1;
+}
+return 0;
+}
+function datumZoneState(optCadenceDays) {
+var cad = ((optCadenceDays === undefined) ? 7 : assertSafeNonNegZeroInt(optCadenceDays, "PT.cadence"));
+if (((cad < 1) || (cad > 365))) {
+throw new RangeError("dqf.pressure_timelapse.datumZoneState: cadenceDays must be in [1..365].");
+}
+return { "frameTag": "PRESSURE_ZONE_FRAME", "tickCount": 0, "lastDayIdx": 0, "cadenceDays": cad, "dcA": 0, "dcB": 0, "band": 0, "loadUnits": 0, "capUnits": 16, "nextDayDelta": cad, "nextCadenceDays": cad, "nextBlocked": 0, "nextDepleted": 0, "nextCapUnits": 16 };
+}
+function stepZoneFwd(frameIn) {
+assertOrbitalPort("dqf.pressure_timelapse", frameIn, "PRESSURE_ZONE_FRAME", SCHEMA_PRESSURE_FRAME);
+var f = frameIn;
+var cad = f.nextCadenceDays;
+var curDay = cleanZero((f.lastDayIdx + f.nextDayDelta));
+if ((curDay > 365000)) {
+throw new RangeError("dqf.pressure_timelapse.stepFwd: lastDayIdx ceiling 365000 exceeded.");
+}
+var loadNow = Math.min(MAX_CAP_UNITS, (f.nextBlocked + (f.nextDepleted * 2)));
+var cap = f.nextCapUnits;
+var elapsedTicks = ((f.tickCount === 0) ? 1 : clampIntV3(truncDivV3((f.nextDayDelta + floorShr1(cad)), cad), 1, MAX_COAST_TICKS));
+var coastCount = (elapsedTicks - 1);
+var curA = f.dcA;
+var curB = f.dcB;
+var coastPacked = 0;
+for (var c = 0; c < coastCount; c++) {
+var cRes = stepS20Fold1Fwd(curA, curB, 0);
+curA = cRes.a;
+curB = cRes.b;
+coastPacked = ((coastPacked * 8) + (cRes.q + 3));
+}
+var deltaLoad = (loadNow - f.loadUnits);
+var rawAmp = (truncDivV3(((loadNow * 16) + (deltaLoad * 8)), cap) - 4);
+var usedAmp = clampIntV3(rawAmp, (-20), 20);
+var actRes = stepS20Fold1Fwd(curA, curB, usedAmp);
+var bandNow = classifyBandS73(loadNow, cap);
+return { "state": { "frameTag": "PRESSURE_ZONE_FRAME", "tickCount": cleanZero((f.tickCount + 1)), "lastDayIdx": curDay, "cadenceDays": cad, "dcA": actRes.a, "dcB": actRes.b, "band": bandNow, "loadUnits": loadNow, "capUnits": cap, "nextDayDelta": f.nextDayDelta, "nextCadenceDays": f.nextCadenceDays, "nextBlocked": f.nextBlocked, "nextDepleted": f.nextDepleted, "nextCapUnits": f.nextCapUnits }, "receipt": { "frameTag": "PRESSURE_ZONE_RECEIPT", "dDay": f.nextDayDelta, "dCadence": cleanZero((cad - f.cadenceDays)), "dBand": cleanZero((bandNow - f.band)), "dLoad": cleanZero(deltaLoad), "dCap": cleanZero((cap - f.capUnits)), "usedAmp": usedAmp, "qAct": actRes.q, "coastCount": coastCount, "coastPacked": coastPacked } };
+}
+function stepZoneRev(bundleIn) {
+if (((((!bundleIn) || ((typeof (bundleIn)) !== "object")) || (!bundleIn.state)) || (!bundleIn.receipt))) {
+throw new TypeError("dqf.pressure_timelapse.stepRev expects { state, receipt }.");
+}
+assertOrbitalPort("dqf.pressure_timelapse", bundleIn.state, "PRESSURE_ZONE_FRAME", SCHEMA_PRESSURE_FRAME);
+assertOrbitalPort("dqf.pressure_timelapse", bundleIn.receipt, "PRESSURE_ZONE_RECEIPT", SCHEMA_PRESSURE_RECEIPT);
+var st = bundleIn.state;
+var rc = bundleIn.receipt;
+if ((st.tickCount < 1)) {
+throw new RangeError("dqf.pressure_timelapse.stepRev: tickCount is already at datum 0.");
+}
+var curDc = stepS20Fold1Rev(st.dcA, st.dcB, rc.usedAmp, rc.qAct);
+var remPack = rc.coastPacked;
+for (var i = 0; i < rc.coastCount; i++) {
+var qCoast = ((remPack % 8) - 3);
+remPack = cleanZero(Math.trunc((remPack) / 8));
+curDc = stepS20Fold1Rev(curDc[0], curDc[1], 0, qCoast);
+}
+var prevDay = cleanZero((st.lastDayIdx - rc.dDay));
+var prevCad = cleanZero((st.cadenceDays - rc.dCadence));
+var prevBand = cleanZero((st.band - rc.dBand));
+var prevLoad = cleanZero((st.loadUnits - rc.dLoad));
+var prevCap = cleanZero((st.capUnits - rc.dCap));
+if ((((((((prevDay < 0) || (prevCad < 1)) || (prevCad > 365)) || (prevBand < 0)) || (prevBand > 3)) || (prevLoad < 0)) || (prevCap < 1))) {
+throw new RangeError("dqf.pressure_timelapse.stepRev: delta receipt out of domain bounds.");
+}
+return { "frameTag": "PRESSURE_ZONE_FRAME", "tickCount": cleanZero((st.tickCount - 1)), "lastDayIdx": prevDay, "cadenceDays": prevCad, "dcA": curDc[0], "dcB": curDc[1], "band": prevBand, "loadUnits": prevLoad, "capUnits": prevCap, "nextDayDelta": rc.dDay, "nextCadenceDays": st.nextCadenceDays, "nextBlocked": st.nextBlocked, "nextDepleted": st.nextDepleted, "nextCapUnits": st.nextCapUnits };
+}
+function stepZoneObservation(prevStateIn, obsIn) {
+if ((((!obsIn) || ((typeof (obsIn)) !== "object")) || Array.isArray(obsIn))) {
+throw new TypeError("dqf.pressure_timelapse.stepZoneObservation: expected observation object.");
+}
+var cad = ((obsIn.cadenceDays !== undefined) ? assertSafeNonNegZeroInt(obsIn.cadenceDays, "PT.obs.cadenceDays") : 7);
+var base = ((prevStateIn && (prevStateIn.frameTag === "PRESSURE_ZONE_FRAME")) ? prevStateIn : datumZoneState(cad));
+var curDay = ((obsIn.dayIdx !== undefined) ? assertSafeNonNegZeroInt(obsIn.dayIdx, "PT.obs.dayIdx") : (base.lastDayIdx + cad));
+if (((curDay < base.lastDayIdx) || ((curDay - base.lastDayIdx) > 3650))) {
+throw new RangeError("dqf.pressure_timelapse.stepZoneObservation: dayIdx gap must be in [0..3650].");
+}
+var blk = ((obsIn.blockedCount !== undefined) ? assertSafeNonNegZeroInt(obsIn.blockedCount, "PT.obs.blocked") : 0);
+var dep = ((obsIn.depletedSpares !== undefined) ? assertSafeNonNegZeroInt(obsIn.depletedSpares, "PT.obs.depleted") : 0);
+var cap = ((obsIn.capacityCount !== undefined) ? assertSafeNonNegZeroInt(obsIn.capacityCount, "PT.obs.capacity") : 16);
+return stepZoneFwd({ "frameTag": "PRESSURE_ZONE_FRAME", "tickCount": base.tickCount, "lastDayIdx": base.lastDayIdx, "cadenceDays": base.cadenceDays, "dcA": base.dcA, "dcB": base.dcB, "band": base.band, "loadUnits": base.loadUnits, "capUnits": base.capUnits, "nextDayDelta": cleanZero((curDay - base.lastDayIdx)), "nextCadenceDays": cad, "nextBlocked": blk, "nextDepleted": dep, "nextCapUnits": cap });
+}
+function invertFlavorAndReach(specIn) {
+var s = (specIn || {});
+var rawMask = ((s.flavorMask === undefined) ? 11 : assertSafeNonNegZeroInt(s.flavorMask, "PT.flavorMask"));
+if (((rawMask < 0) || (rawMask > 63))) {
+throw new RangeError("dqf.pressure_timelapse.invertFlavorAndReach: flavorMask must be in [0..63].");
+}
+var fMask = (rawMask & 63);
+var tier0Friction = (Array.isArray(s.tier0Triggers) ? s.tier0Triggers : []);
+var tier2Assets = (Array.isArray(s.tier2WholeStock) ? s.tier2WholeStock : []);
+var keptPilots = [];
+var carrierSwaps = [];
+for (var b = 0; b < 6; b++) {
+if (((fMask & (((1) | 0) << (b))) !== 0)) {
+keptPilots.push(FLAVOR_PILOT_LABELS_6[b]);
+if ((carrierSwaps.length < 2)) {
+carrierSwaps.push(BULK_CARRIER_SWAPS_6[b]);
+}
+}
+}
+if ((keptPilots.length === 0)) {
+keptPilots.push(FLAVOR_PILOT_LABELS_6[0]);
+carrierSwaps.push(BULK_CARRIER_SWAPS_6[0]);
+}
+var demoteList = tier0Friction.slice(0, 3);
+var promoteList = tier2Assets.slice(0, 3);
+var wire48 = "";
+var r5Enc = r5Port.encode;
+if (((typeof (r5Enc)) === "function")) {
+wire48 = r5Enc([(PILOT_BPS + fMask), ((BUFFER_BPS + (demoteList.length * 16)) + promoteList.length)]);
+}
+return { "clash180Before": 1, "clash180After": 0, "unityBudgetBps": [BULK_BPS, BUFFER_BPS, 1005, 711], "preservedPilotBps": PILOT_BPS, "keptFlavorPilots": keptPilots, "recommendedBulkCarriers": carrierSwaps, "demoteToReachTier2": demoteList, "promoteToReachTier0": promoteList, "setupCostShift": [711, 5858], "wire48": wire48 };
+}
+function verifyCompiledBrick() {
+if (!((classifyBandS73(20, 100) === 0))) return false;
+if (!((classifyBandS73(30, 100) === 1))) return false;
+if (!((classifyBandS73(38, 100) === 2))) return false;
+if (!((classifyBandS73(42, 100) === 3))) return false;
+var st0 = datumZoneState(7);
+var cur = st0;
+var log = [];
+var prevCmds = [];
+var days = [7, 42, 56, 119, 126];
+var blocks = [2, 7, 5, 1, 0];
+var spares = [0, 3, 1, 0, 0];
+for (var i = 0; i < days.length; i++) {
+prevCmds.push([cur.nextDayDelta, cur.nextBlocked, cur.nextDepleted]);
+var stepOut = stepZoneObservation(cur, { "dayIdx": days[i], "cadenceDays": 7, "blockedCount": blocks[i], "depletedSpares": spares[i], "capacityCount": 16 });
+cur = stepOut.state;
+log.push(stepOut.receipt);
+if (!(((Math.abs(cur.dcA) <= 310) && (Math.abs(cur.dcB) <= 204)))) return false;
+}
+if (!((log[1].coastCount === 4))) return false;
+for (var r = (log.length - 1); r >= 0; r--) {
+cur = stepZoneRev({ "state": cur, "receipt": log[r] });
+cur = { "frameTag": "PRESSURE_ZONE_FRAME", "tickCount": cur.tickCount, "lastDayIdx": cur.lastDayIdx, "cadenceDays": cur.cadenceDays, "dcA": cur.dcA, "dcB": cur.dcB, "band": cur.band, "loadUnits": cur.loadUnits, "capUnits": cur.capUnits, "nextDayDelta": prevCmds[r][0], "nextCadenceDays": cur.nextCadenceDays, "nextBlocked": prevCmds[r][1], "nextDepleted": prevCmds[r][2], "nextCapUnits": cur.nextCapUnits };
+}
+if (!(DQF.deepEq(cur, st0))) return false;
+var hab = invertFlavorAndReach({ "flavorMask": 11, "tier0Triggers": ["counter-pastry-box", "front-shelf-soda"], "tier2WholeStock": ["cast-iron-skillet", "pickled-jalapeno-jar", "prepped-protein-bin"] });
+if (!((((hab.clash180Before === 1) && (hab.clash180After === 0)) && (hab.preservedPilotBps === 1716)))) return false;
+if (!(((hab.keptFlavorPilots.length === 3) && (hab.promoteToReachTier0.length === 3)))) return false;
+return true;
+return true;
+}
+var _opsObj = {
+PILOT_BPS: PILOT_BPS,
+BUFFER_BPS: BUFFER_BPS,
+BULK_BPS: BULK_BPS,
+FLAVOR_PILOT_LABELS_6: FLAVOR_PILOT_LABELS_6,
+BULK_CARRIER_SWAPS_6: BULK_CARRIER_SWAPS_6,
+classifyBandS73: classifyBandS73,
+datumZoneState: datumZoneState,
+stepZoneFwd: stepZoneFwd,
+stepZoneRev: stepZoneRev,
+stepZoneObservation: stepZoneObservation,
+invertFlavorAndReach: invertFlavorAndReach
+};
+_compiledOpsRef = _opsObj;
+var _built = {
+stepFwd: stepZoneFwd,
+stepRev: stepZoneRev,
+verify: verifyCompiledBrick,
+ops: _opsObj
+};
+return _built;
+}
+}, install_pressure_timelapse);
+})();
+return DQF;
+}
+install_pressure_timelapse._dqfInstallId = "install_pressure_timelapse";
+if (root && root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_pressure_timelapse);
+}
+if (root && root.DQF) {
+root.DQF.install_pressure_timelapse = install_pressure_timelapse;
+}
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_pressure_timelapse: install_pressure_timelapse };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
 /* @dqf-brick src/music_core.js (23464 B) */
@@ -61654,7 +63454,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_lattice: install_music_lattice };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_gravity.js (31180 B) */
+/* @dqf-brick src/music_gravity.js (31527 B) */
 /* @dqf-generated-from src/dqf/music_gravity.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/music_gravity.cart.dqf) */
 (function initCompiledDqfModule(root) {
 "use strict";
@@ -61796,7 +63596,7 @@ var PULL_Q10_4 = [256, 512, 768, 1024];
 var BAL_WEIGHTS_4 = [[5858, 4142], [5000, 5000], [7500, 2500], [2500, 7500]];
 var GRAVITY_WELLS_8 = [{"id": 0, "key": "neutral", "title": "0 - Neutral L02 (Raw Orbit)"}, {"id": 1, "key": "anthem_hook", "title": "1 - Anthem Hook (3rd/5th + Sustain)"}, {"id": 2, "key": "pedal_drone", "title": "2 - Pedal Drone (1:1 / 3:2 Anchor)"}, {"id": 3, "key": "dream_add9", "title": "3 - Dream Add9 / Sus (9:8 & 5:3)"}, {"id": 4, "key": "phrygian_dark", "title": "4 - Phrygian Tension (16:15 & #11)"}, {"id": 5, "key": "pell_arch", "title": "5 - Climbing Pell Arch (*(1,1) Lift)"}, {"id": 6, "key": "sync_push", "title": "6 - Syncopated Push (1p Early Lean)"}, {"id": 7, "key": "sparse_breath", "title": "7 - Sparse Breathing (Open Space)"}];
 var GRAVITY_PRESETS_8 = [{"id": "seattle_quiet_loud", "title": "Seattle Quiet/Loud (Verse Drone | Chorus Hook + Stop-Time)", "spec": {"wellA": 2, "pullA": 2, "wellB": 1, "pullB": 3, "topology": 3, "balance": 0, "transitionMode": 0}}, {"id": "siamese_dream_swell", "title": "Siamese Dream Swell (Add9 || Pell Arch + Psi_d Rev Cymbal)", "spec": {"wellA": 3, "pullA": 3, "wellB": 5, "pullB": 2, "topology": 1, "balance": 0, "transitionMode": 1}}, {"id": "ammann_hemiola_shear", "title": "Polyrhythm Shear (Drone || Phrygian + AMMANN 3:2 Stabs)", "spec": {"wellA": 2, "pullA": 3, "wellB": 4, "pullB": 2, "topology": 1, "balance": 2, "transitionMode": 2}}, {"id": "cascade_push_hook", "title": "Series Push -> Hook (Sync Push -> Anthem + L01 Accel Slide)", "spec": {"wellA": 6, "pullA": 2, "wellB": 1, "pullB": 3, "topology": 2, "balance": 0, "transitionMode": 3}}, {"id": "sludge_phrygian_well", "title": "Dark Sludge Cascade (Phrygian -> Drone + AMMANN 3:2 Stabs)", "spec": {"wellA": 4, "pullA": 3, "wellB": 2, "pullB": 2, "topology": 2, "balance": 0, "transitionMode": 2}}, {"id": "unplugged_ballad_air", "title": "Unplugged Air (Sparse Verse | Add9 Chorus + Psi_d Rev Swell)", "spec": {"wellA": 7, "pullA": 3, "wellB": 3, "pullB": 2, "topology": 3, "balance": 1, "transitionMode": 1}}, {"id": "outrun_riser_arch", "title": "Horizon Riser (Sync Push || Pell Arch + L01 Geometric Roll)", "spec": {"wellA": 6, "pullA": 2, "wellB": 5, "pullB": 3, "topology": 1, "balance": 1, "transitionMode": 3}}, {"id": "neutral_raw_l02", "title": "Bypass / Neutral Raw L02 (#@(0,0) Zero Extra Gravity)", "spec": {"wellA": 0, "pullA": 0, "wellB": 0, "pullB": 0, "topology": 0, "balance": 0, "transitionMode": 0}}];
-var GX1_ALLOWED_KEYS = {"code": 1, "wellA": 1, "pullA": 1, "wellB": 1, "pullB": 1, "topology": 1, "balance": 1, "transitionMode": 1};
+var GX1_ALLOWED_KEYS = {"code": 1, "__brickId": 1, "wellA": 1, "pullA": 1, "wellB": 1, "pullB": 1, "topology": 1, "balance": 1, "transitionMode": 1};
 function fromPayload16(u16) {
 return cleanZero((GX1_BASE + (cleanZero(Math.trunc((u16 || 0))) & 65535)));
 }
@@ -62072,6 +63872,7 @@ return out;
 }
 if ((f.mode === "series")) {
 applySinglePocketBias(out, f.wellA, f.pullA10, barInCycle, barLen, isFillBar, seedA, seedB);
+applySinglePocketBias(out, f.wellB, f.pullB10, barInCycle, barLen, isFillBar, seedA, seedB);
 return out;
 }
 if ((f.mode === "parallel")) {
@@ -62305,12 +64106,15 @@ var pBA = resolveActiveField({ "wellA": 3, "pullA": 3, "wellB": 2, "pullB": 3, "
 for (var pd = 0; pd < mockDegs.length; pd++) {
 if (!((pullScaleDegreeStep(mockDegs, pd, 0, 1, 8, 0, chMaj, pAB) === pullScaleDegreeStep(mockDegs, pd, 0, 1, 8, 0, chMaj, pBA)))) return false;
 }
-var sPushFirst = resolveActiveField({ "wellA": 6, "pullA": 3, "wellB": 1, "pullB": 3, "topology": 2, "balance": 0, "transitionMode": 0 }, "verse1", false);
-var sHookFirst = resolveActiveField({ "wellA": 1, "pullA": 3, "wellB": 6, "pullB": 3, "topology": 2, "balance": 0, "transitionMode": 0 }, "verse1", false);
-var basePock = [1, 1, 0, 0, 1, 0, 1, 0];
-var pockA = biasRhythmPocket(basePock, sPushFirst, 0, 8, false, 7, 5);
-var pockB = biasRhythmPocket(basePock, sHookFirst, 0, 8, false, 7, 5);
+var sPedalPush = resolveActiveField({ "wellA": 2, "pullA": 3, "wellB": 6, "pullB": 3, "topology": 2, "balance": 0, "transitionMode": 0 }, "verse1", false);
+var sPushPedal = resolveActiveField({ "wellA": 6, "pullA": 3, "wellB": 2, "pullB": 3, "topology": 2, "balance": 0, "transitionMode": 0 }, "verse1", false);
+var basePock = [1, 1, 0, 0, 0, 0, 1, 0];
+var pockA = biasRhythmPocket(basePock, sPedalPush, 0, 8, false, 7, 5);
+var pockB = biasRhythmPocket(basePock, sPushPedal, 0, 8, false, 7, 5);
 if (!((pockA.join(",") !== pockB.join(",")))) return false;
+var fSludge = resolveActiveField(GRAVITY_PRESETS_8[4].spec, "verse1", false);
+var pockSludge = biasRhythmPocket([0, 0, 1, 0, 0, 0, 1, 0], fSludge, 0, 8, false, 7, 5);
+if (!(((pockSludge[0] === 1) && (pockSludge[4] === 1)))) return false;
 if (!((getAmmannHemiolaMask(8).join(",") === "1,0,0,1,0,0,1,0"))) return false;
 var badCode = false;
 try {
@@ -74275,7 +76079,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_music_tone_forge: install_music_tone_forge };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/music_writers_room.js (42396 B) */
+/* @dqf-brick src/music_writers_room.js (47035 B) */
 /* @dqf-generated-from src/dqf/music_writers_room.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/music_writers_room.cart.dqf) */
 (function initCompiledDqfModule(root) {
 "use strict";
@@ -74399,7 +76203,7 @@ doc: {
 summary: "Symbolic < 2 ms Z[sqrt(2)] riff/melody tournament engine (WX1 36864..40959): auditions 4..16 candidate hooks via 4-role Band Coalition voting, harmonizes CX1 chords & call-and-response rhythm pockets around a winning top-line melody, derives Verse DNA via L02 contraction, and exposes Take A..D finalists + Hook/Verse locks.",
 in: "12-bit WX1 descriptor (36864..40959), spec { writingMode, poolSizeIdx, activeTakeIdx, contrastStrictness, melodyContourBias, lockMask2 }, or tournament request { seedU32, writersRoomCode12, genreCode29, barLen, ... }",
 out: "Bijective WX1 descriptor / 32-bit 1-bit self-healing WX1XXXXXXXX patch hex & WritersRoomPlan { takes, chorusSeed, verseSeed, prechorusSeed, bridgeSeed, melodyProgCode16, verseProgCode16, pocketMask8, summary }",
-rosettaRef: ["KERNEL", "L01", "L02", "S17", "S23", "S38"],
+rosettaRef: ["KERNEL", "L01", "L02", "S17", "S23", "S38", "S56"],
 title: "12-Bit Songwriters' Room, 4-Role Band Jam & Melody-First Harmonizer (WX1)",
 specRef: "PROC-02",
 patch: {"prefix": "WX1", "base": 36864, "span": 4096, "fields": [["writingMode", 2], ["poolSizeIdx", 2], ["activeTakeIdx", 2], ["contrastStrictness", 2], ["melodyContourBias", 2], ["lockMask2", 2]]},
@@ -74418,7 +76222,9 @@ var interestPort = ports["dqf.interest_scanner"];
 var CEIL_SQ53 = 94906265;
 var WX_BASE = 36864;
 var WX_SPAN = 4096;
+var WX_LIMIT = 40960;
 var WX_CRC_XOR = 39449;
+var WX1_ALLOWED_KEYS = {"code": 1, "__brickId": 1, "writingMode": 1, "poolSizeIdx": 1, "activeTakeIdx": 1, "contrastStrictness": 1, "melodyContourBias": 1, "lockMask2": 1, "modeName": 1, "modeLabel": 1, "poolSize": 1, "takeLabel": 1, "minContrastBits": 1, "contourName": 1, "lockChorus": 1, "lockVerse": 1};
 var MODE_NAMES_4 = ["off", "band_coalition", "chorus_first", "melody_first"];
 var MODE_LABELS_4 = ["Off (Single Riff Seed)", "4-Role Band Riff Jam", "Chorus-First -> L02 Verse DNA", "Melody-First -> Write Band Around Hook"];
 var POOL_SIZES_4 = [4, 8, 12, 16];
@@ -74438,6 +76244,17 @@ while ((m !== 0)) {
 if (++_wbCnt_1 > _wbCap_1) { throw new RangeError("dqf.writers_room: WHILE_BOUNDED exceeded cap " + _wbCap_1); }
 c += (m & 1);
 m = (((m) >>> 0) >>> (1));
+}
+return c;
+}
+function popcount16(maskIn) {
+var m = (maskIn & 65535);
+var c = 0;
+var _wbCap_2 = 64, _wbCnt_2 = 0;
+while ((m !== 0)) {
+if (++_wbCnt_2 > _wbCap_2) { throw new RangeError("dqf.writers_room: WHILE_BOUNDED exceeded cap " + _wbCap_2); }
+m = (m & (m - 1));
+c = (c + 1);
 }
 return c;
 }
@@ -74480,22 +76297,54 @@ return unpackAndHealPatchHex(codeOrHex).spec;
 }
 return decodeWx12(codeOrHex);
 }
-function encodeWx12(specIn) {
-if ((((((typeof (specIn)) === "number") && isSafeIntV3(specIn)) && (specIn >= WX_BASE)) && (specIn < (WX_BASE + WX_SPAN)))) {
-return specIn;
+function checkWxFieldInt(s, key, defVal, maxVal) {
+if (((!Object.prototype.hasOwnProperty.call(s, key)) || (s[key] === undefined))) {
+return defVal;
 }
-var s = (specIn || {});
-var mode = clampInt(((s.writingMode === undefined) ? 3 : s.writingMode), 0, 3);
-var pool = clampInt(((s.poolSizeIdx === undefined) ? 2 : s.poolSizeIdx), 0, 3);
-var take = clampInt(((s.activeTakeIdx === undefined) ? 0 : s.activeTakeIdx), 0, 3);
-var cont = clampInt(((s.contrastStrictness === undefined) ? 2 : s.contrastStrictness), 0, 3);
-var arch = clampInt(((s.melodyContourBias === undefined) ? 0 : s.melodyContourBias), 0, 3);
-var lock = clampInt(((s.lockMask2 === undefined) ? 0 : s.lockMask2), 0, 3);
-return ((((((WX_BASE | mode) | (((pool) | 0) << (2))) | (((take) | 0) << (4))) | (((cont) | 0) << (6))) | (((arch) | 0) << (8))) | (((lock) | 0) << (10)));
+var n = assertSafeNonNegZeroInt(s[key], ("WX1." + key));
+if (((n < 0) || (n > maxVal))) {
+throw new RangeError((((((("dqf.writers_room.encode: " + key) + "=") + n) + " outside [0..") + maxVal) + "]"));
+}
+return cleanZero(n);
+}
+function encodeWx12(specIn) {
+if (((typeof (specIn)) === "number")) {
+var cNum = assertSafeNonNegZeroInt(specIn, "WX1.encode");
+if (((cNum < WX_BASE) || (cNum >= WX_LIMIT))) {
+throw new RangeError((("dqf.writers_room.encode: out-of-keyway WX1 code " + specIn) + " (expected 36864..40959)"));
+}
+return cleanZero(cNum);
+}
+if (((specIn === undefined) || (specIn === null))) {
+return 37011;
+}
+if ((((typeof (specIn)) !== "object") || Array.isArray(specIn))) {
+throw new TypeError("dqf.writers_room.encode: expected WX1 spec object or integer code");
+}
+var ks = Object.keys(specIn);
+for (var ki = 0; ki < ks.length; ki++) {
+if ((!Object.prototype.hasOwnProperty.call(WX1_ALLOWED_KEYS, ks[ki]))) {
+throw new TypeError((("dqf.writers_room.encode: unknown WX1 field '" + ks[ki]) + "'"));
+}
+}
+if (((ks.length === 1) && Object.prototype.hasOwnProperty.call(specIn, "code"))) {
+var cOnly = assertSafeNonNegZeroInt(specIn.code, "WX1.encode.code");
+if (((cOnly < WX_BASE) || (cOnly >= WX_LIMIT))) {
+throw new RangeError(("dqf.writers_room.encode: out-of-keyway WX1 code " + cOnly));
+}
+return cleanZero(cOnly);
+}
+var mode = checkWxFieldInt(specIn, "writingMode", 3, 3);
+var pool = checkWxFieldInt(specIn, "poolSizeIdx", 2, 3);
+var take = checkWxFieldInt(specIn, "activeTakeIdx", 0, 3);
+var cont = checkWxFieldInt(specIn, "contrastStrictness", 2, 3);
+var arch = checkWxFieldInt(specIn, "melodyContourBias", 0, 3);
+var lock = checkWxFieldInt(specIn, "lockMask2", 0, 3);
+return cleanZero(((((((WX_BASE | mode) | (((pool) | 0) << (2))) | (((take) | 0) << (4))) | (((cont) | 0) << (6))) | (((arch) | 0) << (8))) | (((lock) | 0) << (10))));
 }
 function decodeWx12(codeIn) {
-var w = cleanZero(Math.trunc(codeIn));
-if ((((!isSafeIntV3(w)) || (w < WX_BASE)) || (w >= (WX_BASE + WX_SPAN)))) {
+var w = assertSafeNonNegZeroInt(codeIn, "WX1.decode");
+if ((((w < WX_BASE) || (w >= WX_LIMIT)) || (w > CEIL_SQ53))) {
 throw new RangeError(("Invalid 12-bit WX1 Writers' Room code: " + codeIn));
 }
 var raw = (w - WX_BASE);
@@ -74525,10 +76374,13 @@ var expTag = crc16WxBytes(arr, 2);
 return ((gotTag === expTag) ? code : null);
 }
 function unpackAndHealPatchHex(hexIn) {
+if (((typeof (hexIn)) !== "string")) {
+throw new TypeError("WX1.unpackAndHealPatchHex: expected string wire (CLASS-39).");
+}
 var _ctx_unpackAndHealPatchHex = {};
 var s = String((hexIn || "")).trim().toUpperCase();
 if ((((s.slice(0, 3) !== "WX1") || (s.length !== 11)) || (!isHex8UpperWx(s.slice(3))))) {
-throw new Error(("Malformed WX1 patch hex: " + hexIn));
+throw new RangeError(("Malformed WX1 patch hex: " + hexIn));
 }
 var buf = new Uint8Array(4);
 for (var i = 0; i < 4; i++) {
@@ -74548,7 +76400,34 @@ var dSpecH = decodeWx12(healedCode);
 return { "ok": true, "valid": 1, "healed": true, "code": healedCode, "spec": dSpecH, "decoded": dSpecH, "alreadyValid": false, "healedBit": bit, "flippedBit": bit, "hex": packPatchHex(healedCode) };
 }
 }
-throw new Error(("Unrecoverable multi-bit fault in WX1 patch hex: " + hexIn));
+throw new RangeError(("Unrecoverable multi-bit fault in WX1 patch hex: " + hexIn));
+}
+function expandIsoLradSiblings(seedPairIn, depthKIn) {
+if (((!Array.isArray(seedPairIn)) || (seedPairIn.length < 2))) {
+throw new TypeError("dqf.writers_room.expandIsoLradSiblings: expected [a, b] pair.");
+}
+var depthK = ((depthKIn === undefined) ? 1 : assertSafeNonNegZeroInt(depthKIn, "WX1.expandIsoLradSiblings.depthK"));
+if (((depthK < 1) || (depthK > 3))) {
+throw new RangeError("dqf.writers_room.expandIsoLradSiblings: depthK must be in [1..3].");
+}
+var c0 = Math.max(1, Math.abs(assertSafeNonNegZeroInt(seedPairIn[0], "WX1.isoA")));
+var d0 = Math.max(1, Math.abs(assertSafeNonNegZeroInt(seedPairIn[1], "WX1.isoB")));
+var cur = [[c0, d0]];
+for (var lv = 0; lv < depthK; lv++) {
+var nxt = [];
+for (var idx = 0; idx < cur.length; idx++) {
+var bp = cur[idx];
+var ca = bp[0];
+var cb = bp[1];
+if (((ca + cb) <= 11863283)) {
+nxt.push([cleanZero((((8 * ca) + (8 * cb)) - 4)), cleanZero((((4 * ca) + (8 * cb)) - 2))]);
+nxt.push([cleanZero((((8 * ca) + (8 * cb)) - 3)), cleanZero((((4 * ca) + (8 * cb)) - 2))]);
+nxt.push([cleanZero((((8 * ca) + (8 * cb)) - 2)), cleanZero((((4 * ca) + (8 * cb)) - 2))]);
+}
+}
+cur = nxt;
+}
+return cur;
 }
 function selectHookArchetype(contourBias, barLen, seedU32) {
 if ((barLen === 7)) {
@@ -74614,9 +76493,9 @@ buildCandidatePool__pushUnique(_ctx_buildCandidatePool, z2Port.ops.conj(sanitize
 }
 var cur = ((seedU32In === undefined) ? 2654435769 : ((seedU32In) >>> 0));
 var guard = 0;
-var _wbCap_2 = 1048576, _wbCnt_2 = 0;
+var _wbCap_3 = 1048576, _wbCnt_3 = 0;
 while (((out.length < poolSize) && (guard < 64))) {
-if (++_wbCnt_2 > _wbCap_2) { throw new RangeError("dqf.writers_room: WHILE_BOUNDED exceeded cap " + _wbCap_2); }
+if (++_wbCnt_3 > _wbCap_3) { throw new RangeError("dqf.writers_room: WHILE_BOUNDED exceeded cap " + _wbCap_3); }
 cur = prngPort.stepFwd(cur);
 var h = prngPort.ops.mixU32(cur);
 var magA = (3 + (h % 47));
@@ -74667,16 +76546,17 @@ var bar1 = genrePort.ops.buildRiffBarNotes(seedPair, code29, 1, riffSec, pocket8
 var bar2 = genrePort.ops.buildRiffBarNotes(seedPair, code29, 2, riffSec, pocket8, [8, 5], barLen, grav16, refCh);
 var bar3 = genrePort.ops.buildRiffBarNotes(seedPair, code29, 3, riffSec, pocket8, [1, 1], barLen, grav16, refCh);
 var notes01 = bar0.notes.concat(bar1.notes);
-var gate8 = 0;
+var gate16 = 0;
 var activePulses0 = 0;
 for (var i = 0; i < bar0.notes.length; i++) {
 var rn0 = bar0.notes[i];
-var rp = clampInt((rn0.relPulse || 0), 0, 7);
-gate8 = (gate8 | (((1) | 0) << (rp)));
+var rp16 = clampInt((rn0.relPulse || 0), 0, 15);
+gate16 = (gate16 | (((1) | 0) << (rp16)));
 if ((!rn0.palm)) {
 activePulses0 += Math.max(1, cleanZero(Math.trunc((rn0.durPulses || 1))));
 }
 }
+var gate8 = (gate16 & 255);
 var pitchCents = [];
 var uniqMap = Object.create(null);
 var uniqCount = 0;
@@ -74739,10 +76619,11 @@ var hookArch = (opts.hookArchetype || HARVESTED_HOOK_ARCHETYPES_12[0]);
 var archGateMatch = (8 - popcount8(((gate8 ^ hookArch.gateMask8) & 255)));
 var archFitBonus = Math.min(750, (((archGateMatch * 75) + ((leapCount > 0) ? cleanZero(Math.trunc((hookArch.leapBonus) / 4)) : 0)) + ((stepCount > 0) ? cleanZero(Math.trunc((hookArch.stepBonus) / 4)) : 0)));
 var melodyHookBps = clampInt(((((varietyScore + breathScore) + archScore) + contourBonus) + archFitBonus), 0, 10000);
-var onsets = popcount8(gate8);
-var hasDownbeatOrPush = (((gate8 & 1) !== 0) || ((gate8 & 8) !== 0));
-var backbeatClutter = ((((gate8 & 4) !== 0) && ((gate8 & 64) !== 0)) && (onsets >= 7));
-var pocketOverlap = popcount8((gate8 & pocket8));
+var pocket16 = (((opts.pocketMask16 !== undefined) ? (cleanZero(Math.trunc(opts.pocketMask16)) & 65535) : ((barLen > 8) ? (pocket8 | (((pocket8) | 0) << (8))) : pocket8)) & ((((1) | 0) << (Math.min(16, barLen))) - 1));
+var onsets = ((barLen > 8) ? popcount16(gate16) : popcount8(gate8));
+var hasDownbeatOrPush = (((gate16 & 1) !== 0) || ((gate16 & 8) !== 0));
+var backbeatClutter = ((((gate16 & 4) !== 0) && ((gate16 & 64) !== 0)) && (onsets >= (barLen - 1)));
+var pocketOverlap = ((barLen > 8) ? popcount16((gate16 & pocket16)) : popcount8((gate8 & pocket8)));
 var pocketLockBps = clampInt(((((hasDownbeatOrPush ? 3600 : 1400) + (((onsets >= 3) && (onsets <= 6)) ? 3200 : 1500)) + Math.min(2400, (pocketOverlap * 600))) - (backbeatClutter ? 1600 : 0)), 0, 10000);
 var harmonicColorBps = clampInt(((2400 + (nonRootLong * 1450)) + (Math.min(3, uniqCount) * 950)), 0, 10000);
 var eng0 = interestPort.ops.scanBarEngagementBps({ "pulses": barLen, "isFillBar": false, "loud": (secRole === "chorus") }, bar0.notes, "", (secRole === "chorus"));
@@ -74761,7 +76642,7 @@ var w = (opts.melodyFirst ? [5858, 1716, 1421, 1005] : [2426, 3431, 1717, 2426])
 var hookAdj = Math.max(0, (melodyHookBps + cleanZero(Math.trunc((opts.hookBonusBps || 0)))));
 var pockAdj = Math.max(0, (pocketLockBps + cleanZero(Math.trunc((opts.pocketBonusBps || 0)))));
 var totalBps = cleanZero(Math.trunc((((((hookAdj * w[0]) + (pockAdj * w[1])) + (harmonicColorBps * w[2])) + (sectionEnvelopeBps * w[3]))) / 10000));
-return { "seed": [seedPair[0], seedPair[1]], "totalBps": totalBps, "melodyHookBps": melodyHookBps, "pocketLockBps": pocketLockBps, "harmonicColorBps": harmonicColorBps, "sectionEnvelopeBps": sectionEnvelopeBps, "gateMask8": (gate8 & 255), "anchors4": anchors4 };
+return { "seed": [seedPair[0], seedPair[1]], "totalBps": totalBps, "melodyHookBps": melodyHookBps, "pocketLockBps": pocketLockBps, "harmonicColorBps": harmonicColorBps, "sectionEnvelopeBps": sectionEnvelopeBps, "gateMask8": (gate8 & 255), "gateMask16": (gate16 & 65535), "anchors4": anchors4 };
 }
 function harmonizeMelodyToRoman4(anchors4, scaleMask18, seedU32) {
 var pal = progPort.ops.ROMAN_PALETTE_16;
@@ -74875,11 +76756,12 @@ return (resp & 255);
 }
 function runWritersRoomTournament(optsIn) {
 var o = (optsIn || {});
-var cfg = decodeWx12(((o.writersRoomCode12 !== undefined) ? o.writersRoomCode12 : encodeWx12(o)));
+var cfg = decodeWx12(((o.writersRoomCode12 !== undefined) ? o.writersRoomCode12 : encodeWx12({ "writingMode": o.writingMode, "poolSizeIdx": o.poolSizeIdx, "activeTakeIdx": o.activeTakeIdx, "contrastStrictness": o.contrastStrictness, "melodyContourBias": o.melodyContourBias, "lockMask2": o.lockMask2 })));
 var baseRiff = sanitizeCandidatePair((((o.baseRiffSeed && o.baseRiffSeed[0]) !== undefined) ? o.baseRiffSeed[0] : 7), (((o.baseRiffSeed && o.baseRiffSeed[1]) !== undefined) ? o.baseRiffSeed[1] : 5));
 var basePocket8 = (((o.pocketMask8 === undefined) ? 181 : cleanZero(Math.trunc(o.pocketMask8))) & 255);
 if ((cfg.writingMode === 0)) {
-return { "active": false, "code": cfg.code, "wx1Hex": packPatchHex(cfg.code), "modeName": cfg.modeName, "takes": [{ "takeIdx": 0, "takeLabel": "Take A", "seed": baseRiff, "scoreBps": 0, "gateMask8": basePocket8 }], "activeTakeIdx": 0, "chorusSeed": baseRiff, "verseSeed": baseRiff, "prechorusSeed": baseRiff, "bridgeSeed": sanitizeCandidatePair((baseRiff[0] + baseRiff[1]), (baseRiff[0] + baseRiff[1])), "pocketMask8": basePocket8, "melodyProgCode16": (-1), "melodyProgIndices4": null, "verseProgCode16": (-1), "verseProgIndices4": null, "melodyProgSummary": "", "summary": "Writers' Room Off (Direct Seed)" };
+var pellOff = z2Port.ops.mul(baseRiff, [1, 1]);
+return { "active": false, "code": cfg.code, "wx1Hex": packPatchHex(cfg.code), "modeName": cfg.modeName, "takes": [{ "takeIdx": 0, "takeLabel": "Take A", "seed": baseRiff, "scoreBps": 0, "gateMask8": basePocket8, "gateMask16": basePocket8 }], "activeTakeIdx": 0, "chorusSeed": baseRiff, "verseSeed": baseRiff, "prechorusSeed": baseRiff, "bridgeSeed": sanitizeCandidatePair(pellOff[0], pellOff[1]), "pocketMask8": basePocket8, "melodyProgCode16": (-1), "melodyProgIndices4": null, "verseProgCode16": (-1), "verseProgIndices4": null, "melodyProgSummary": "", "summary": "Writers' Room Off (Direct Seed)" };
 }
 var code29 = cleanZero(Math.trunc((o.genreCode29 || 271092897)));
 var genreCfg = ((code29 > 0) ? genrePort.ops.decodeCartridge29(code29) : { "scaleMask18": 36001, "voicingMode": 1 });
@@ -74903,9 +76785,9 @@ chorusRanked.push(evC);
 for (var cri = 1; cri < chorusRanked.length; cri++) {
 var curCr = chorusRanked[cri];
 var crj = (cri - 1);
-var _wbCap_3 = 1048576, _wbCnt_3 = 0;
+var _wbCap_4 = 1048576, _wbCnt_4 = 0;
 while (((crj >= 0) && ((chorusRanked[crj].totalBps < curCr.totalBps) || ((chorusRanked[crj].totalBps === curCr.totalBps) && (Math.abs(chorusRanked[crj].seed[0]) > Math.abs(curCr.seed[0])))))) {
-if (++_wbCnt_3 > _wbCap_3) { throw new RangeError("dqf.writers_room: WHILE_BOUNDED exceeded cap " + _wbCap_3); }
+if (++_wbCnt_4 > _wbCap_4) { throw new RangeError("dqf.writers_room: WHILE_BOUNDED exceeded cap " + _wbCap_4); }
 chorusRanked[(crj + 1)] = chorusRanked[crj];
 crj -= 1;
 }
@@ -75013,6 +76895,26 @@ var sNext = prngPort.stepFwd(2654435769);
 var codeLockHook = encodeWx12({ "writingMode": 3, "poolSizeIdx": 2, "activeTakeIdx": 0, "contrastStrictness": 2, "melodyContourBias": 0, "lockMask2": 1 });
 var trnLocked = runWritersRoomTournament({ "seedU32": sNext, "writersRoomCode12": codeLockHook, "genreCode29": gCode, "barLen": 8, "lockedChorusSeed": trnA.chorusSeed });
 if (!(Boolean((((((HARVESTED_HOOK_ARCHETYPES_12.length === 12) && Boolean(trnA.hookArchetypeId)) && (trnLocked.chorusSeed[0] === trnA.chorusSeed[0])) && (trnLocked.chorusSeed[1] === trnA.chorusSeed[1])) && (CEIL_SQ53 === 94906265))))) return false;
+var trnOff = runWritersRoomTournament({ "writingMode": 0, "baseRiffSeed": [7, 5] });
+if (!(((trnOff.bridgeSeed[0] === 17) && (trnOff.bridgeSeed[1] === 12)))) return false;
+var trn128 = runWritersRoomTournament({ "seedU32": 2654435769, "writersRoomCode12": sampleCode, "genreCode29": gCode, "barLen": 12, "baseRiffSeed": [7, 5], "pocketMask8": 181 });
+if (!((trn128.active && (trn128.takes.length >= 3)))) return false;
+var isoSibs = expandIsoLradSiblings([3, 2], 1);
+if (!((((((isoSibs.length === 3) && (isoSibs[0][0] === 36)) && (isoSibs[1][0] === 37)) && (isoSibs[2][0] === 38)) && (isoSibs[0][1] === 26)))) return false;
+var badWxRange = false;
+try {
+encodeWx12(40960);
+} catch (ew1) {
+badWxRange = (ew1 instanceof RangeError);
+}
+if (!(badWxRange)) return false;
+var badWxForeign = false;
+try {
+encodeWx12({ "unknownDial": 1 });
+} catch (ew2) {
+badWxForeign = (ew2 instanceof TypeError);
+}
+if (!(badWxForeign)) return false;
 return true;
 }
 var _opsObj = {
@@ -75024,6 +76926,7 @@ encodeWx12: encodeWx12,
 decodeWx12: decodeWx12,
 packPatchHex: packPatchHex,
 unpackAndHealPatchHex: unpackAndHealPatchHex,
+expandIsoLradSiblings: expandIsoLradSiblings,
 getPresetById: getPresetById,
 harmonizeMelodyToRoman4: harmonizeMelodyToRoman4,
 buildCallResponsePocket8: buildCallResponsePocket8,
