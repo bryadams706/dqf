@@ -132,15 +132,15 @@
         id: "dqf.prime_wire",
         kind: "codec",
         requires: ["zint.uleb128", "z2.p0_quadrature", "dqf.nafrho"],
-        optional: ["dqf.s20_damper", "host.storage"],
+        optional: ["dqf.s20_damper", "wire.fermat_ecc48", "host.storage"],
         legacyAlias: "primeWire",
         pins: { in: "prime_wire_spec", out: "u8_wire" },
         doc: {
-          summary: "Stateless 0x00..0x56 special-form prime wire framer (L05 Pell, Solinas BLS75, Pocklington/Lucas/Proth, 56/56 Chiral16 heal).",
-          in: "{ kVal, nExp } or 0x00..0x56 prime candidate descriptor",
-          out: "Chiral16-sealed hex wire descriptor with deterministic primality certificate & 1-bit repair",
-          rosettaRef: ["KERNEL", "L03", "L04", "L05", "L06", "L11", "L12", "L04_EXT_PROTH_Z2", "S09", "S10", "S11", "S16", "S23", "S26", "S34", "S35", "S37", "S39"],
-          guards: ["Keep sieve wheels <= 94,906,265 before WasmALU limb promotion and preserve 56/56 single-bit Chiral16 repair across 0x00..0x56."]
+          summary: "Stateless 0x00..0x4F & 0x57 special-form prime wire framer (L05 Pell/Twin-Pell, Solinas Phi_8..Phi_1536 & Ba^-k BLS75, Lemniscate 0x4F, Mobius-Chebyshev 8M, Shared-Cofactor Pocklington/Chebyshev-Lucas, Chiral16 + SEC-DAEC48 Burst-2 heal).",
+          in: "{ kVal, nExp } or 0x00..0x4F / 0x57 prime candidate descriptor",
+          out: "Chiral16 / Fermat-65537 sealed hex wire descriptor with deterministic primality certificate & 1-bit / 2-bit burst repair",
+          rosettaRef: ["KERNEL", "L03", "L04", "L05", "L06", "L11", "L12", "L04_EXT_PROTH_Z2", "S09", "S10", "S11", "S16", "S23", "S26", "S34", "S35", "S37", "S39", "S42", "S45", "S49", "S54", "S55", "S58", "S59", "S60", "S61", "S62", "S63"],
+          guards: ["Keep sieve wheels <= 94,906,265 before WasmALU limb promotion, keep 0x50..0x56 reserved for Primorial Constellations, and preserve 100% single-bit Chiral16 repair across 0x00..0x4F plus 48/48 1-bit & 47/47 2-bit burst SEC-DAEC repair on 0x57."]
         },
         datum: function () { return [0, 0]; },
         create: function (ports) {
@@ -161,6 +161,20 @@
             get stepFwd() { var p = _getOpt_s20Port(); return p ? p.stepFwd : null; },
             get stepRev() { var p = _getOpt_s20Port(); return p ? p.stepRev : null; }
           };
+          var _optRef_ecc48Port = null;
+          function _getOpt_ecc48Port() {
+            if (_optRef_ecc48Port !== null) return _optRef_ecc48Port;
+            _optRef_ecc48Port = ports.optional("wire.fermat_ecc48");
+            return _optRef_ecc48Port;
+          }
+          var ecc48Port = {
+            get: _getOpt_ecc48Port,
+            get ops() { var p = _getOpt_ecc48Port(); return p ? p.ops : null; },
+            get encode() { var p = _getOpt_ecc48Port(); return p ? p.encode : null; },
+            get decode() { var p = _getOpt_ecc48Port(); return p ? p.decode : null; },
+            get stepFwd() { var p = _getOpt_ecc48Port(); return p ? p.stepFwd : null; },
+            get stepRev() { var p = _getOpt_ecc48Port(); return p ? p.stepRev : null; }
+          };
           var _optRef_storePort = null;
           function _getOpt_storePort() {
             if (_optRef_storePort !== null) return _optRef_storePort;
@@ -178,11 +192,18 @@
           var ROSETTA_CEIL_SQ53 = 94906265;
           var ROSETTA_CEIL_B_NORM53 = 67108863;
           var ROSETTA_CEIL_MUL53 = 54794158;
+          /* Rosetta clause bound: S58.ProthTripleNexus */
+          /* Rosetta clause bound: S59.Phi8JacobiTwinPell */
+          /* Rosetta clause bound: S60.CoModulusSparseLift */
+          /* Rosetta clause bound: S61.Lemniscate0x4F */
+          /* Rosetta clause bound: S62.MobiusChebyshev8M */
+          /* Rosetta clause bound: S63.TagPopcountRhoSkip */
           var TWO32 = 4294967296;
           var DRUM_PRIMES = [7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73];
           var ORTH_DRUM_PRIMES = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73];
           var PHASE_LABELS = ["8'_0deg_Fwd(+P_drum)", "8'_180deg_Rev(-P_drum)", "&,_90deg_Orth+(Fermat_z)", "&,_270deg_Orth-(Mersenne_z)"];
           var SMALL_PRIMES_64_NUM = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61];
+          var QR_SCREEN_PRIMES = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97];
           var DET_MR64_BASES_NUM = [2, 325, 9375, 28178, 450775, 9780504, 1795265022];
           var PRIM_CHUNKS_61 = [255255, 1758203, 888939, 146969];
           var L05_AR = [-1, 1, -3, 3, -7, 7, -17, 17, -41, 41];
@@ -190,26 +211,26 @@
           var L05_LBL = ["(1,1)-", "(1,1)+", "(3,2)-", "(3,2)+", "(7,5)-", "(7,5)+", "(17,12)-", "(17,12)+", "(41,29)-", "(41,29)+"];
           var PK_STATE = {"init": 0, "hook": null, "cycMaxLimit": 0, "cycData": null, "cycCount": 0};
           function computeChiral16Tag(aIn, bIn) {
-            /* @dqf:L113 [= MESH] */
+            /* @dqf:L128 [= MESH] */
             return nafPort.ops.tag16(aIn, bIn);
           }
           function nafFromZIntPair(a, b) {
-            /* @dqf:L119 [= MESH] */
+            /* @dqf:L134 [= MESH] */
             return nafPort.ops.encode([a, b]);
           }
           function setWorkerHook(fn) {
-            /* @dqf:L125 [= MESH] */
+            /* @dqf:L140 [= MESH] */
             PK_STATE.hook = fn;
           }
           function emitHook(step, mrs, sec, ringMasksHex) {
-            /* @dqf:L131 [= MESH] */
+            /* @dqf:L146 [= MESH] */
             var hk = PK_STATE.hook;
             if (hk) {
               hk(step, mrs, sec, ringMasksHex);
             }
           }
           function stripHexPrefix(rawIn) {
-            /* @dqf:L140 [= MESH] */
+            /* @dqf:L155 [= MESH] */
             var s = String((rawIn || "")).trim();
             if ((((s.length >= 2) && (s.charAt(0) === "0")) && ((s.charAt(1) === "x") || (s.charAt(1) === "X")))) {
               return s.slice(2);
@@ -217,11 +238,11 @@
             return s;
           }
           function u64ToHex16(lo, hi) {
-            /* @dqf:L150 [= MESH] */
+            /* @dqf:L165 [= MESH] */
             return (((hi) >>> 0).toString(16).padStart(8, "0") + ((lo) >>> 0).toString(16).padStart(8, "0"));
           }
           function hex64ToPair(hex) {
-            /* @dqf:L156 [= MESH] */
+            /* @dqf:L171 [= MESH] */
             var h = stripHexPrefix((hex || "0")).padStart(16, "0");
             if ((h.length > 16)) {
               h = h.slice((h.length - 16));
@@ -229,30 +250,30 @@
             return [((parseInt(h.slice(8, 16), 16)) >>> 0), ((parseInt(h.slice(0, 8), 16)) >>> 0)];
           }
           function pairBit64(pair, s) {
-            /* @dqf:L166 [= MESH] */
+            /* @dqf:L181 [= MESH] */
             if (((s < 0) || (s >= 64))) {
               return false;
             }
             return ((s < 32) ? (((((pair[0]) >>> 0) >>> (s)) & 1) === 1) : (((((pair[1]) >>> 0) >>> ((s - 32))) & 1) === 1));
           }
           function hex64Bit(hex, s) {
-            /* @dqf:L175 [= MESH] */
+            /* @dqf:L190 [= MESH] */
             return pairBit64(hex64ToPair(hex), s);
           }
           function pyMod(a, m) {
-            /* @dqf:L181 [= MESH] */
+            /* @dqf:L196 [= MESH] */
             return zintPort.ops.from(a).pyMod(m);
           }
           function bitLength(n) {
-            /* @dqf:L187 [= MESH] */
+            /* @dqf:L202 [= MESH] */
             return zintPort.ops.from(n).bitLength();
           }
           function ctzBig(n) {
-            /* @dqf:L193 [= MESH] */
+            /* @dqf:L208 [= MESH] */
             return zintPort.ops.from(n).ctz();
           }
           function isqrt(nIn) {
-            /* @dqf:L199 [= MESH] */
+            /* @dqf:L214 [= MESH] */
             var Z = zintPort.ops;
             var n = Z.from(nIn);
             if (n.lt(Z.Z2)) {
@@ -271,7 +292,7 @@
             return x;
           }
           function gcdNum32(aIn, bIn) {
-            /* @dqf:L218 [= MESH] */
+            /* @dqf:L233 [= MESH] */
             var a = ((Math.abs(aIn)) | 0);
             var b = ((Math.abs(bIn)) | 0);
             var _wbCap_2 = 128, _wbCnt_2 = 0;
@@ -284,7 +305,7 @@
             return a;
           }
           function gcdBig(aIn, bIn) {
-            /* @dqf:L231 [= MESH] */
+            /* @dqf:L246 [= MESH] */
             var Z = zintPort.ops;
             var a = Z.from(aIn).abs();
             var b = Z.from(bIn).abs();
@@ -380,7 +401,7 @@
             return ((sh > 0) ? a.shl(sh) : a);
           }
           function modInv(aIn, mIn) {
-            /* @dqf:L321 [= MESH] */
+            /* @dqf:L336 [= MESH] */
             var Z = zintPort.ops;
             var m = Z.from(mIn);
             var t = Z.Z0;
@@ -404,7 +425,7 @@
             return (t.isNeg() ? t.add(m) : t);
           }
           function modPowSlow(baseIn, expIn, modIn) {
-            /* @dqf:L345 [= MESH] */
+            /* @dqf:L360 [= MESH] */
             var Z = zintPort.ops;
             var m = Z.from(modIn);
             if (m.eq(Z.Z1)) {
@@ -427,7 +448,7 @@
             return res;
           }
           function montWriteModulus(c, u) {
-            /* @dqf:L368 [= MESH] */
+            /* @dqf:L383 [= MESH] */
             u.fill(0, 0, (c.L + 1));
             u.set(c.n.d, 0);
             if (c.spTbl) {
@@ -437,7 +458,7 @@
             }
           }
           function montWriteLimbs(L, u, off, z) {
-            /* @dqf:L380 [= MESH] */
+            /* @dqf:L395 [= MESH] */
             u.fill(0, off, (off + L));
             var d = z.d;
             var m = Math.min(L, d.length);
@@ -446,46 +467,46 @@
             }
           }
           function montReadLimbs(L, u, off) {
-            /* @dqf:L391 [= MESH] */
+            /* @dqf:L406 [= MESH] */
             return new (zintPort.ops).ZInt(1, u.slice(off, (off + L)));
           }
           function montEvenAdd(a, b) {
-            /* @dqf:L397 [= MESH] */
+            /* @dqf:L412 [= MESH] */
             var c = (this);
             var s = a.add(b);
             return (s.ge(c.n) ? s.sub(c.n) : s);
           }
           function montEvenSub(a, b) {
-            /* @dqf:L405 [= MESH] */
+            /* @dqf:L420 [= MESH] */
             var c = (this);
             return (a.ge(b) ? a.sub(b) : a.add(c.n).sub(b));
           }
           function montEvenMul(a, b) {
-            /* @dqf:L412 [= MESH] */
+            /* @dqf:L427 [= MESH] */
             var c = (this);
             return a.mul(b).mod(c.n);
           }
           function montEvenSqr(a) {
-            /* @dqf:L419 [= MESH] */
+            /* @dqf:L434 [= MESH] */
             var c = (this);
             return a.sqr().mod(c.n);
           }
           function montEvenToMont(a) {
-            /* @dqf:L426 [= MESH] */
+            /* @dqf:L441 [= MESH] */
             var c = (this);
             return zintPort.ops.from(a).pyMod(c.n);
           }
           function montEvenFromMont(a) {
-            /* @dqf:L433 [= MESH] */
+            /* @dqf:L448 [= MESH] */
             return a;
           }
           function montEvenPow(baseIn, expIn) {
-            /* @dqf:L439 [= MESH] */
+            /* @dqf:L454 [= MESH] */
             var c = (this);
             return modPowSlow(baseIn, expIn, c.n);
           }
           function montOddMul(a, b) {
-            /* @dqf:L446 [= MESH] */
+            /* @dqf:L461 [= MESH] */
             var c = (this);
             var WASM = zintPort.ops.wasmAlu;
             var u = WASM.u32;
@@ -503,7 +524,7 @@
             return montReadLimbs(L, u, outO);
           }
           function montOddSqr(a) {
-            /* @dqf:L466 [= MESH] */
+            /* @dqf:L481 [= MESH] */
             var c = (this);
             var WASM = zintPort.ops.wasmAlu;
             var u = WASM.u32;
@@ -519,12 +540,12 @@
             return montReadLimbs(L, u, outO);
           }
           function montOddToMont(aIn) {
-            /* @dqf:L484 [= MESH] */
+            /* @dqf:L499 [= MESH] */
             var c = (this);
             return zintPort.ops.from(aIn).pyMod(c.n).shl(c.rBits).mod(c.n);
           }
           function montOddFromMont(aM) {
-            /* @dqf:L491 [= MESH] */
+            /* @dqf:L506 [= MESH] */
             var c = (this);
             var WASM = zintPort.ops.wasmAlu;
             var u = WASM.u32;
@@ -544,7 +565,7 @@
             return montReadLimbs(L, u, outO);
           }
           function montOddPowMont(bM, expIn, isBaseTwo) {
-            /* @dqf:L513 [= MESH] */
+            /* @dqf:L528 [= MESH] */
             var c = (this);
             var Z = zintPort.ops;
             var expZ = Z.from(expIn);
@@ -590,14 +611,14 @@
             return montReadLimbs(L, u, outO);
           }
           function montOddPowSmall(baseIn, expIn) {
-            /* @dqf:L559 [= MESH] */
+            /* @dqf:L574 [= MESH] */
             var c = (this);
             var Z = zintPort.ops;
             var isTwo = (((typeof (baseIn)) === "number") ? (baseIn === 2) : Z.from(baseIn).eq(Z.Z2));
             return c.powMont((isTwo ? c.twoM : c.toMont(baseIn)), expIn, isTwo);
           }
           function montOddSqrChain(xMont, iters, tapZeta8) {
-            /* @dqf:L568 [= MESH] */
+            /* @dqf:L583 [= MESH] */
             var c = (this);
             var Z = zintPort.ops;
             if ((iters <= 0)) {
@@ -632,7 +653,7 @@
             return { "resM": montReadLimbs(L, u, xO), "prev1M": (tapZeta8 ? montReadLimbs(L, u, p1O) : Z.Z0), "prev2M": (tapZeta8 ? montReadLimbs(L, u, p2O) : Z.Z0) };
           }
           function montOddLucasChainPairFromM(pM, expIn) {
-            /* @dqf:L607 [= MESH] */
+            /* @dqf:L622 [= MESH] */
             var c = (this);
             var Z = zintPort.ops;
             var expZ = Z.from(expIn);
@@ -675,12 +696,12 @@
             return [montReadLimbs(L, u, vkO), montReadLimbs(L, u, vk1O)];
           }
           function montOddLucasVFromM(pM, expIn) {
-            /* @dqf:L650 [= MESH] */
+            /* @dqf:L665 [= MESH] */
             var c = (this);
             return c.lucasChainPairFromM(pM, expIn)[0];
           }
           function createMontCtx(nIn) {
-            /* @dqf:L657 [= MESH] */
+            /* @dqf:L672 [= MESH] */
             var Z = zintPort.ops;
             var n = Z.from(nIn);
             if ((!n.isOdd())) {
@@ -732,7 +753,7 @@
             return { "n": n, "L": L, "rBits": rBits, "np0": np0, "nSpan": nSpan, "spTbl": spTbl, "oneM": oneM, "twoM": twoM, "negOneM": negOneM, "add": montEvenAdd, "sub": montEvenSub, "mul": montOddMul, "sqr": montOddSqr, "toMont": montOddToMont, "fromMont": montOddFromMont, "powSmall": montOddPowSmall, "powMont": montOddPowMont, "sqrChain": montOddSqrChain, "lucasChainPairFromM": montOddLucasChainPairFromM, "lucasVFromM": montOddLucasVFromM };
           }
           function modPow(baseIn, expIn, modIn) {
-            /* @dqf:L747 [= MESH] */
+            /* @dqf:L762 [= MESH] */
             var Z = zintPort.ops;
             var m = Z.from(modIn);
             if (m.eq(Z.Z1)) {
@@ -745,14 +766,14 @@
             return modPowSlow(baseIn, expIn, m);
           }
           function approxDecimalDigits53(bits) {
-            /* @dqf:L762 [= MESH] */
+            /* @dqf:L777 [= MESH] */
             var b = Math.max(1, ((Number(bits)) | 0));
             var hi = cleanZero(Math.trunc((b) / 10000));
             var lo = (b - (hi * 10000));
             return (cleanZero(Math.trunc((((hi * 3010299957) + cleanZero(Math.trunc(((lo * 301030)) / 1000)))) / 1000000)) + 1);
           }
           function fastOddPrimesUpto(limit) {
-            /* @dqf:L771 [= MESH] */
+            /* @dqf:L786 [= MESH] */
             var half = (((limit) | 0) >> (1));
             var sv = new Uint8Array((half + 1));
             var i = 1;
@@ -780,7 +801,7 @@
             return out;
           }
           function prodTree(arr) {
-            /* @dqf:L797 [= MESH] */
+            /* @dqf:L812 [= MESH] */
             var Z = zintPort.ops;
             if (((!arr) || (!arr.length))) {
               return Z.Z1;
@@ -804,7 +825,7 @@
             return cur[0];
           }
           function sqrtModPNum(aIn, p) {
-            /* @dqf:L821 [= MESH] */
+            /* @dqf:L836 [= MESH] */
             var mp = zintPort.ops.modPowSafe53;
             var a = euclidModV3(aIn, p);
             if ((a === 0)) {
@@ -864,7 +885,7 @@
             return r;
           }
           function mulZ2(u, v) {
-            /* @dqf:L875 [= MESH] */
+            /* @dqf:L890 [= MESH] */
             var Z = zintPort.ops;
             var u0 = Z.from(u[0]);
             var u1 = Z.from(u[1]);
@@ -873,14 +894,14 @@
             return [u0.mul(v0).add(u1.mul(v1).shl(1)), u0.mul(v1).add(u1.mul(v0))];
           }
           function normZ2(u) {
-            /* @dqf:L886 [= MESH] */
+            /* @dqf:L901 [= MESH] */
             var Z = zintPort.ops;
             var u0 = Z.from(u[0]);
             var u1 = Z.from(u[1]);
             return u0.sqr().sub(u1.sqr().shl(1));
           }
           function normSplitQuat(q) {
-            /* @dqf:L895 [= MESH] */
+            /* @dqf:L910 [= MESH] */
             var Z = zintPort.ops;
             var q0 = Z.from(q[0]);
             var q1 = Z.from(q[1]);
@@ -889,7 +910,7 @@
             return q0.sqr().add(q1.sqr()).sub(q2.sqr().add(q3.sqr()).shl(1));
           }
           function reduceToTrack(aIn, bIn) {
-            /* @dqf:L906 [= MESH] */
+            /* @dqf:L921 [= MESH] */
             var Z = zintPort.ops;
             var a = Z.from(aIn);
             var b = Z.from(bIn);
@@ -925,7 +946,7 @@
             return [a, (b.isNeg() ? b.neg() : b)];
           }
           function divmodZ2(u, v) {
-            /* @dqf:L940 [= MESH] */
+            /* @dqf:L955 [= MESH] */
             var u0 = zintPort.ops.from(u[0]);
             var u1 = zintPort.ops.from(u[1]);
             var v0 = zintPort.ops.from(v[0]);
@@ -945,16 +966,16 @@
             return [[q0, q1], [u0.sub(qv[0]), u1.sub(qv[1])]];
           }
           function setBit96(arr, r) {
-            /* @dqf:L962 [= MESH] */
+            /* @dqf:L977 [= MESH] */
             var idx = (((r) >>> 0) >>> (5));
             arr[idx] = (arr[idx] | (((1) | 0) << ((r & 31))));
           }
           function hasBit96(arr, r) {
-            /* @dqf:L969 [= MESH] */
+            /* @dqf:L984 [= MESH] */
             return (((((arr[(((r) >>> 0) >>> (5))]) >>> 0) >>> ((r & 31))) & 1) !== 0);
           }
           function ensurePrimeTables(frameIn) {
-            /* @dqf:L975 [= MESH] */
+            /* @dqf:L990 [= MESH] */
             if ((PK_STATE.init !== 0)) {
               return PK_STATE;
             }
@@ -1071,14 +1092,14 @@
             return PK_STATE;
           }
           function beamBaseX(halfB, oddT, seedOffset) {
-            /* @dqf:L1112 [= MESH] */
+            /* @dqf:L1127 [= MESH] */
             var Z = zintPort.ops;
             var st = ensurePrimeTables();
             var base = (oddT ? Z.fromNum(43).shl((halfB - 5)).add(Z.Z1) : Z.fromNum(3).shl((halfB - 2)).add(Z.fromNum(3)));
             return (seedOffset ? base.add(st.totalPDrum.mulSmall(seedOffset).shl(6)) : base);
           }
           function spinLockAxial(xBase) {
-            /* @dqf:L1121 [= MESH] */
+            /* @dqf:L1136 [= MESH] */
             var Z = zintPort.ops;
             var axial = ensurePrimeTables().axialTumblers;
             var x = Z.from(xBase);
@@ -1106,7 +1127,7 @@
             return x;
           }
           function spinLockOrthZ(xOrth, zInit) {
-            /* @dqf:L1149 [= MESH] */
+            /* @dqf:L1164 [= MESH] */
             var Z = zintPort.ops;
             var xo = Z.from(xOrth);
             var z = Z.from(zInit);
@@ -1155,7 +1176,7 @@
             return [z, stride];
           }
           function spinPinKeystone(xBase, qPin, rModQ2) {
-            /* @dqf:L1198 [= MESH] */
+            /* @dqf:L1213 [= MESH] */
             var Z = zintPort.ops;
             var st = ensurePrimeTables();
             var preSplit = st.preSplitTumblers;
@@ -1194,7 +1215,7 @@
             return { "xp": x, "stK": st.totalPDrum.mulSmall(qPin) };
           }
           function encodeUleb128(val) {
-            /* @dqf:L1237 [= MESH] */
+            /* @dqf:L1252 [= MESH] */
             var v = cleanZero(Math.trunc((Number(val) || 0)));
             var out = [];
             if ((v < 0)) {
@@ -1215,7 +1236,7 @@
             return out;
           }
           function decodeUleb128(bytes, pos) {
-            /* @dqf:L1258 [= MESH] */
+            /* @dqf:L1273 [= MESH] */
             var p = (pos || 0);
             var val = 0;
             var mult = 1;
@@ -1236,7 +1257,7 @@
             return [val, p];
           }
           function bytesToHex(arr) {
-            /* @dqf:L1279 [= MESH] */
+            /* @dqf:L1294 [= MESH] */
             var s = "";
             for (var i = 0; i < arr.length; i++) {
               s = (s + (arr[i] & 255).toString(16).padStart(2, "0"));
@@ -1244,7 +1265,7 @@
             return s;
           }
           function hexToBytes(hexStr) {
-            /* @dqf:L1289 [= MESH] */
+            /* @dqf:L1304 [= MESH] */
             var raw = stripHexPrefix(hexStr);
             var clean = "";
             for (var i = 0; i < raw.length; i++) {
@@ -1267,13 +1288,25 @@
             return out;
           }
           function packDescriptor(phaseOrKey, sectorOrDir, isKeystone, targetBits, tStep, tag16) {
-            /* @dqf:L1314 [= MESH] */
+            /* @dqf:L1329 [= MESH] */
             var hdr = (isKeystone ? ((16 | ((((sectorOrDir ? 1 : 0)) | 0) << (3))) | (phaseOrKey & 7)) : ((((((((sectorOrDir) | 0) >> (1)) & 3)) | 0) << (2)) | (phaseOrKey & 3)));
             return new Uint8Array([((((tag16) | 0) >> (8)) & 255), (tag16 & 255), hdr].concat(encodeUleb128(targetBits), encodeUleb128(tStep)));
           }
           function decodeDescriptor(blob, seedOffset) {
-            /* @dqf:L1323 [= MESH] */
+            /* @dqf:L1338 [= MESH] */
             var Z = zintPort.ops;
+            if (((blob.length === 4) && (blob[2] === 79))) {
+              var tag4F = ((((blob[0]) | 0) << (8)) | blob[1]);
+              var nLem = blob[3];
+              if ((((nLem < 3) || (nLem > 27)) || ((nLem & 1) === 0))) {
+                throw new Error("Invalid Lemniscate 0x4F n_odd");
+              }
+              var lem = evalLemniscateOdd(nLem);
+              if ((computeChiral16Tag(lem.s, lem.v) !== tag4F)) {
+                throw new Error("Chiral16 Mismatch");
+              }
+              return { "prime": lem.s, "dualPrimeV": lem.v, "rParam": lem.r, "targetBits": lem.s.bitLength(), "tStep": nLem, "tag16": tag4F, "frameType": (("Lemniscate_DualPrime_E" + nLem) + "(0x4f)"), "coords": [lem.s, lem.v.sqr()], "is2D": true };
+            }
             if ((blob.length < 5)) {
               throw new Error("Descriptor < 5 bytes");
             }
@@ -1328,6 +1361,44 @@
               }
               var pL05 = normZ2([aL05, bL05]);
               return { "prime": pL05, "targetBits": pL05.bitLength(), "tStep": qValL, "tag16": tag16, "frameType": (((("Rosetta_L05_" + L05_LBL[rIdxL]) + "(0x") + hdr.toString(16)) + ")"), "coords": [aL05, bL05], "is2D": true };
+            }
+            if ((hdr === 78)) {
+              var rPairT = (targetBits & 7);
+              var mExpT = (((targetBits) >>> 0) >>> (3));
+              var qValT = tStep;
+              if ((((((rPairT > 4) || (mExpT < 4)) || (mExpT > 65536)) || (qValT < 1)) || ((qValT & 1) === 0))) {
+                throw new Error("Invalid Twin-Pell 0x4E params");
+              }
+              var aRT = Math.abs(L05_AR[((rPairT * 2) + 1)]);
+              var bRT = L05_BR[((rPairT * 2) + 1)];
+              var xmT = Z.fromNum((3 * qValT)).shl(mExpT);
+              var aMinT = xmT.sub(aRT);
+              var aPlsT = xmT.add(aRT);
+              var bZT = Z.fromNum(bRT);
+              var expTagT = ((computeChiral16Tag(aMinT, bZT) ^ ((Math.imul(computeChiral16Tag(aPlsT, bZT), 257) + (rPairT * 40503)) & 65535)) & 65535);
+              if ((expTagT !== tag16)) {
+                throw new Error("Chiral16 Mismatch");
+              }
+              var pMinT = normZ2([aMinT, bZT]);
+              var pPlsT = normZ2([aPlsT, bZT]);
+              return { "prime": pMinT, "twinPrime": pPlsT, "targetBits": pMinT.bitLength(), "tStep": qValT, "mExp": mExpT, "rPairIdx": rPairT, "tag16": tag16, "frameType": (((("TwinPell_L05_(" + aRT) + ",") + bRT) + ")+-(0x4e)"), "coords": [aMinT, bZT], "twinCoords": [aPlsT, bZT], "is2D": true };
+            }
+            if ((hdr === 57)) {
+              var aExp8 = targetBits;
+              var st8 = tStep;
+              if (((aExp8 < 1) || (aExp8 > 32768))) {
+                throw new Error("Out-of-cone Phi8 aExp");
+              }
+              var kVal8 = (513 + (2 * st8));
+              var Y8 = Z.fromNum(kVal8).shl(aExp8);
+              var y2_8 = Y8.sqr();
+              var phi8 = y2_8.sqr().add(Z.Z1);
+              var trA8 = y2_8.add(Z.Z1);
+              var trB8 = Y8;
+              if ((computeChiral16Tag(trA8, trB8) !== tag16)) {
+                throw new Error("Chiral16 Mismatch");
+              }
+              return { "prime": phi8, "targetBits": phi8.bitLength(), "tStep": st8, "kVal": kVal8, "tag16": tag16, "frameType": (((("GenFermat_Phi8_" + kVal8) + "*2^") + aExp8) + "(0x39)"), "coords": [trA8, trB8], "is2D": true };
             }
             if ((hdr === 56)) {
               var aExp38 = targetBits;
@@ -1550,7 +1621,7 @@
             return { "prime": normSplitQuat(q4), "targetBits": targetBits, "tStep": tStep, "tag16": tag16, "frameType": ((("Sector_" + secId) + "_") + PHASE_LABELS[phId]), "coords": q4, "is2D": false };
           }
           function packMersenneMode3(P) {
-            /* @dqf:L1704 [= MESH] */
+            /* @dqf:L1800 [= MESH] */
             var exp = Number(P);
             if ((((!Number.isInteger(exp)) || (exp < 3)) || ((exp & 1) === 0))) {
               throw new Error("Exponent P must be odd >= 3");
@@ -1559,7 +1630,7 @@
             return { "exponent": exp, "hex": bytesToHex(bytes), "payloadBits": (((bytes.length - 1) * 8) - 1), "wireBytes": bytes.length, "approxDigits": approxDecimalDigits53(exp) };
           }
           function decodeMersenneMode3(blob) {
-            /* @dqf:L1721 [= MESH] */
+            /* @dqf:L1817 [= MESH] */
             if (((blob.length < 4) || (blob[0] !== 3))) {
               throw new Error("Not Mode-3 (0x03)");
             }
@@ -1572,7 +1643,7 @@
             return { "exponent": P, "payloadBits": (((blob.length - 1) * 8) - 1), "approxDigits": approxDecimalDigits53(P) };
           }
           function jacobiSym(aIn, nIn) {
-            /* @dqf:L1740 [= MESH] */
+            /* @dqf:L1836 [= MESH] */
             var Z = zintPort.ops;
             var n = Z.from(nIn);
             var a = Z.from(aIn).pyMod(n);
@@ -1625,12 +1696,12 @@
             return (n.eq(Z.Z1) ? res : 0);
           }
           function solinasTrinomialPow(baseSmall, expIn, pIn) {
-            /* @dqf:L1791 [= MESH] */
+            /* @dqf:L1887 [= MESH] */
             var ctx = createMontCtx(pIn);
             return ctx.fromMont(ctx.powSmall(baseSmall, expIn));
           }
           function certifyPrime(nIn, fastSpp2Only) {
-            /* @dqf:L1798 [= MESH] */
+            /* @dqf:L1894 [= MESH] */
             var Z = zintPort.ops;
             var n = Z.from(nIn);
             if (n.lt(Z.Z2)) {
@@ -1757,20 +1828,47 @@
             return false;
           }
           function healSisoWireBlob(rawBytes) {
-            /* @dqf:L1925 [? DAMPER] */
+            /* @dqf:L2021 [? DAMPER] */
             var Z = zintPort.ops;
             var s0Max = (((rawBytes.length >= 3) && (rawBytes[2] >= 32)) ? 1 : 16);
+            var sawTagMismatch = false;
             for (var s0 = 0; s0 < s0Max; s0++) {
               var ok0 = false;
               var d0 = null;
               try {
                 d0 = decodeDescriptor(rawBytes, s0);
-                ok0 = certifyPrime(d0.prime, (d0.targetBits >= 4096));
+                var aux0 = (((!d0.twinPrime) || certifyPrime(d0.twinPrime, (d0.targetBits >= 4096))) && ((!d0.dualPrimeV) || certifyPrime(d0.dualPrimeV, false)));
+                ok0 = (aux0 && certifyPrime(d0.prime, (d0.targetBits >= 4096)));
               } catch (err0) {
+                if (((((s0 === 0) && err0) && err0.message) && (String(err0.message).indexOf("Chiral16 Mismatch") >= 0))) {
+                  sawTagMismatch = true;
+                }
                 ok0 = false;
               }
               if (ok0) {
                 return { "healedBytes": new Uint8Array(rawBytes), "decoded": d0, "flippedByte": (-1), "flippedBit": (-1) };
+              }
+            }
+            if ((sawTagMismatch && (rawBytes.length >= 4))) {
+              for (var tbIdx = 0; tbIdx < 2; tbIdx++) {
+                for (var tBit = 0; tBit < 8; tBit++) {
+                  var tTrial = new Uint8Array(rawBytes);
+                  tTrial[tbIdx] = (tTrial[tbIdx] ^ (((1) | 0) << (tBit)));
+                  var tOk = false;
+                  var tDec = null;
+                  try {
+                    tDec = decodeDescriptor(tTrial, 0);
+                    var tAux = (((!tDec.twinPrime) || certifyPrime(tDec.twinPrime, (tDec.targetBits >= 4096))) && ((!tDec.dualPrimeV) || certifyPrime(tDec.dualPrimeV, false)));
+                    if (((tDec.prime.gt(Z.Z2) && tAux) && certifyPrime(tDec.prime, (tDec.targetBits >= 4096)))) {
+                      tOk = true;
+                    }
+                  } catch (errT) {
+                    tOk = false;
+                  }
+                  if (tOk) {
+                    return { "healedBytes": tTrial, "decoded": tDec, "flippedByte": tbIdx, "flippedBit": tBit, "fastTagHeal": true };
+                  }
+                }
               }
             }
             for (var sTry = 0; sTry < 4; sTry++) {
@@ -1786,9 +1884,10 @@
                   try {
                     dec = decodeDescriptor(trial, sTry);
                     var pBits = dec.prime.bitLength();
-                    var isKs = (((((trial[2]) | 0) >> (4)) & 1) === 1);
+                    var isKs = ((((((trial[2]) | 0) >> (4)) & 1) === 1) && (trial[2] < 32));
                     var bitsOk = (isKs ? ((pBits >= (dec.targetBits - 8)) && (pBits <= dec.targetBits)) : (pBits === dec.targetBits));
-                    if (((dec.prime.gt(Z.Z2) && bitsOk) && certifyPrime(dec.prime, (dec.targetBits >= 4096)))) {
+                    var auxH = (((!dec.twinPrime) || certifyPrime(dec.twinPrime, (dec.targetBits >= 4096))) && ((!dec.dualPrimeV) || certifyPrime(dec.dualPrimeV, false)));
+                    if ((((dec.prime.gt(Z.Z2) && bitsOk) && auxH) && certifyPrime(dec.prime, (dec.targetBits >= 4096)))) {
                       okH = true;
                     }
                   } catch (errH) {
@@ -1803,7 +1902,7 @@
             throw new Error("No valid 1-bit Chiral16 + prime neighbor found.");
           }
           function fractalProdRemFilter(cands, primGuardIn) {
-            /* @dqf:L1973 [= MESH] */
+            /* @dqf:L2097 [= MESH] */
             var Z = zintPort.ops;
             var n = cands.length;
             var primGuard = Z.from(primGuardIn);
@@ -1862,7 +1961,7 @@
             return out;
           }
           function resolveCycSieveLimit(bits, gearOverride) {
-            /* @dqf:L2032 [= MESH] */
+            /* @dqf:L2156 [= MESH] */
             var g = (Number(gearOverride) || 0);
             if ((g >= 16384)) {
               return Math.min(67108864, cleanZero(Math.trunc(g)));
@@ -1885,7 +1984,7 @@
             return 33554432;
           }
           function injectSharedCyc24Pack(limit, uint32Data) {
-            /* @dqf:L2057 [= MESH] */
+            /* @dqf:L2181 [= MESH] */
             if (((!uint32Data) || (PK_STATE.cycMaxLimit >= limit))) {
               return;
             }
@@ -1894,7 +1993,7 @@
             PK_STATE.cycCount = cleanZero(Math.trunc((uint32Data.length) / 5));
           }
           function getCyc24RootPack(targetLimit) {
-            /* @dqf:L2068 [= MESH] */
+            /* @dqf:L2192 [= MESH] */
             var mp = zintPort.ops.modPowSafe53;
             var lim = clampIntV3((Number(targetLimit) || 131072), 131072, 67108864);
             if ((PK_STATE.cycData && (PK_STATE.cycMaxLimit >= lim))) {
@@ -1973,7 +2072,7 @@
             return { "data": pack, "count": pList.length, "limit": lim };
           }
           function extract6RingMasksFromBlk(blk, segBase, st) {
-            /* @dqf:L2141 [= MESH] */
+            /* @dqf:L2265 [= MESH] */
             var winOrbit = cleanZero(Math.trunc((st) / 64));
             var out = [];
             for (var r = 0; r < 6; r++) {
@@ -1997,7 +2096,7 @@
             return out;
           }
           function factorSmallOddInt(kVal) {
-            /* @dqf:L2167 [= MESH] */
+            /* @dqf:L2291 [= MESH] */
             var qs = [];
             var d = 3;
             var n = kVal;
@@ -2020,11 +2119,11 @@
             return qs;
           }
           function cmpZ2Num(a, b, c, d) {
-            /* @dqf:L2188 [= MESH] */
+            /* @dqf:L2312 [= MESH] */
             return z2Port.ops.cmpZ2(a, b, c, d);
           }
           function satAtLeastPreload(used, cap) {
-            /* @dqf:L2194 [= MESH] */
+            /* @dqf:L2318 [= MESH] */
             var PllOps = s20Port.ops;
             if ((PllOps && ((typeof (PllOps.satAtLeastPreload)) === "function"))) {
               return PllOps.satAtLeastPreload(used, cap);
@@ -2041,7 +2140,7 @@
             return ((s * s) >= ((2 * c) * c));
           }
           function satAtLeastGearUp(used, cap) {
-            /* @dqf:L2213 [= MESH] */
+            /* @dqf:L2337 [= MESH] */
             var PllOps = s20Port.ops;
             if ((PllOps && ((typeof (PllOps.satAtLeastGearUp)) === "function"))) {
               return PllOps.satAtLeastGearUp(used, cap);
@@ -2058,7 +2157,7 @@
             return (((32 * c) * c) >= (d * d));
           }
           function dcZ2ToCenti(dcA, dcB) {
-            /* @dqf:L2232 [= MESH] */
+            /* @dqf:L2356 [= MESH] */
             var PllOps = s20Port.ops;
             if ((PllOps && ((typeof (PllOps.dcZ2ToCenti)) === "function"))) {
               return PllOps.dcZ2ToCenti(dcA, dcB);
@@ -2083,7 +2182,7 @@
             return lo;
           }
           function stepZ2DcFwdZ(dcPair, amp20) {
-            /* @dqf:L2257 [% LEVER] */
+            /* @dqf:L2381 [% LEVER] */
             var Z = zintPort.ops;
             var PllOps = s20Port.ops;
             if ((PllOps && ((typeof (PllOps.stepDcFwd)) === "function"))) {
@@ -2096,7 +2195,7 @@
             return [b.shl(2).sub(a.shl(1)).add(ampZ.mulSmall(3)), a.shl(1).sub(b.shl(1)).sub(ampZ.shl(1))];
           }
           function stepZ2DcRevZ(dcPair, amp20) {
-            /* @dqf:L2272 [% LEVER] */
+            /* @dqf:L2396 [% LEVER] */
             var Z = zintPort.ops;
             var PllOps = s20Port.ops;
             if ((PllOps && ((typeof (PllOps.stepDcRev)) === "function"))) {
@@ -2109,7 +2208,7 @@
             return [na.add(nb.shl(1)).add(ampZ).shr(1), na.add(nb).sub(ampZ).shr(1)];
           }
           function encodePrimeWireSpec(spec) {
-            /* @dqf:L2287 [% LEVER] */
+            /* @dqf:L2411 [% LEVER] */
             var kVal = spec.kVal;
             var nExp = spec.nExp;
             var st = cleanZero(Math.trunc(((kVal - 513)) / 2));
@@ -2120,16 +2219,651 @@
             return new Uint8Array([((((tag) | 0) >> (8)) & 255), (tag & 255), 64].concat(encodeUleb128(nExp), encodeUleb128(st)));
           }
           function decodePrimeWireBytes(wireBytes) {
-            /* @dqf:L2300 [% LEVER] */
+            /* @dqf:L2424 [% LEVER] */
             var d = decodeDescriptor(wireBytes, 0);
             return { "kVal": d.kVal, "nExp": d.coords[1].ctz(), "prime": d.prime, "tag16": d.tag16 };
           }
-          function packSpecialFormWire(hdrIn, expIn, stepIn) {
-            /* @dqf:L2307 [= MESH] */
+          function selectQrNonResidue(pIn) {
+            /* @dqf:L2431 [= MESH] */
+            var Z = zintPort.ops;
+            var p = Z.from(pIn);
+            if (((!p.isOdd()) || p.le(Z.Z2))) {
+              return 2;
+            }
+            var m8 = p.mod8();
+            if (((m8 === 3) || (m8 === 5))) {
+              return 2;
+            }
+            if (((m8 & 3) === 1)) {
+              var mp = Z.modPowSafe53;
+              for (var qi = 0; qi < QR_SCREEN_PRIMES.length; qi++) {
+                var q = QR_SCREEN_PRIMES[qi];
+                var r = p.modSmall(q);
+                if (((r !== 0) && (mp(r, ((((q - 1)) >>> 0) >>> (1)), q) === (q - 1)))) {
+                  return q;
+                }
+              }
+            }
+            for (var qj = 0; qj < QR_SCREEN_PRIMES.length; qj++) {
+              var q2 = QR_SCREEN_PRIMES[qj];
+              if ((jacobiSym(q2, p) === (-1))) {
+                return q2;
+              }
+            }
+            return 3;
+          }
+          function cornacchiaDecompose(pIn, rootIn, dValIn) {
+            /* @dqf:L2462 [= MESH] */
+            var Z = zintPort.ops;
+            var p = Z.from(pIn);
+            var dVal = assertSafeNonNegZeroInt(dValIn, "cornacchiaDecompose.dVal");
+            if (((dVal !== 1) && (dVal !== 2))) {
+              throw new RangeError("cornacchiaDecompose: dVal must be 1 or 2.");
+            }
+            var lim = isqrt(p);
+            var r0 = p;
+            var r1 = Z.from(rootIn).pyMod(p);
+            var _wbCap_37 = 131072, _wbCnt_37 = 0;
+            while (r1.gt(lim)) {
+              if (++_wbCnt_37 > _wbCap_37) { throw new RangeError("dqf.prime_wire: WHILE_BOUNDED exceeded cap " + _wbCap_37); }
+              var rem = r0.mod(r1);
+              r0 = r1;
+              r1 = rem;
+            }
+            var diff = p.sub(r1.sqr());
+            if (diff.isNeg()) {
+              return null;
+            }
+            if ((dVal === 2)) {
+              if (diff.isOdd()) {
+                return null;
+              }
+              diff = diff.shr(1);
+            }
+            var y = isqrt(diff);
+            if ((!y.sqr().eq(diff))) {
+              return null;
+            }
+            if (((dVal === 1) && r1.lt(y))) {
+              return [y, r1];
+            }
+            return [r1, y];
+          }
+          function extractProthTripleNexus(kValIn, nExpIn) {
+            /* @dqf:L2499 [= MESH] */
+            var Z = zintPort.ops;
+            var kVal = assertSafeNonNegZeroInt(kValIn, "extractProthTripleNexus.kVal");
+            var nExp = assertSafeNonNegZeroInt(nExpIn, "extractProthTripleNexus.nExp");
+            if ((((kVal < 1) || ((kVal & 1) === 0)) || (nExp < 3))) {
+              throw new RangeError("extractProthTripleNexus: expected odd kVal >= 1 and nExp >= 3.");
+            }
+            var twoN = Z.shl1(nExp);
+            var kZ = Z.fromNum(kVal);
+            if ((!kZ.lt(twoN))) {
+              throw new RangeError("extractProthTripleNexus: Proth theorem requires k < 2^n.");
+            }
+            var p = kZ.shl(nExp).add(Z.Z1);
+            for (var si = 0; si < SMALL_PRIMES_64_NUM.length; si++) {
+              var sp = SMALL_PRIMES_64_NUM[si];
+              if ((p.gt(sp) && (p.modSmall(sp) === 0))) {
+                return { "proven": false, "prime": p, "witness": sp, "reason": ("Divisible by " + sp) };
+              }
+            }
+            var w = selectQrNonResidue(p);
+            var ctx = createMontCtx(p);
+            var x0M = ctx.powSmall(w, kZ);
+            var ch = ctx.sqrChain(x0M, (nExp - 1), true);
+            if ((!ch.resM.eq(ctx.negOneM))) {
+              return { "proven": false, "prime": p, "witness": w, "reason": "Proth half-order check != -1" };
+            }
+            var rtI = ctx.fromMont(ch.prev1M);
+            var xPrev2 = ctx.fromMont(ch.prev2M);
+            var rt2 = xPrev2.mul(p.add(Z.Z1).sub(rtI)).mod(p);
+            var rtM2 = xPrev2.mul(Z.Z1.add(rtI)).mod(p);
+            var ga = [p, Z.Z0];
+            var gb = [rt2, Z.Z1];
+            var _wbCap_38 = 131072, _wbCnt_38 = 0;
+            while (((!gb[0].isZero()) || (!gb[1].isZero()))) {
+              if (++_wbCnt_38 > _wbCap_38) { throw new RangeError("dqf.prime_wire: WHILE_BOUNDED exceeded cap " + _wbCap_38); }
+              var dm = divmodZ2(ga, gb);
+              ga = gb;
+              gb = dm[1];
+              if (normZ2(ga).abs().eq(p)) {
+                break;
+              }
+            }
+            if (normZ2(ga).isNeg()) {
+              ga = mulZ2(ga, [Z.Z1, Z.Z1]);
+            }
+            var trZ2 = reduceToTrack(ga[0].abs(), ga[1].abs());
+            var gZi = cornacchiaDecompose(p, rtI, 1);
+            var pZm2 = cornacchiaDecompose(p, rtM2, 2);
+            return { "proven": true, "prime": p, "witness": w, "sqrtMinus1": rtI, "sqrt2": rt2, "sqrtMinus2": rtM2, "trackZ2": trZ2, "gaussZi": gZi, "pellZsqrtM2": pZm2 };
+          }
+          function provePhi8Pepin(xEvenIn) {
+            /* @dqf:L2560 [= MESH] */
+            var Z = zintPort.ops;
+            var X = Z.from(xEvenIn);
+            if ((X.le(Z.Z0) || X.isOdd())) {
+              throw new RangeError("provePhi8Pepin: X must be positive even.");
+            }
+            var x2 = X.sqr();
+            var fb = x2.sqr().add(Z.Z1);
+            for (var si = 0; si < SMALL_PRIMES_64_NUM.length; si++) {
+              var sp = SMALL_PRIMES_64_NUM[si];
+              if ((fb.gt(sp) && (fb.modSmall(sp) === 0))) {
+                return { "proven": false, "prime": fb, "witness": Z.fromNum(sp), "freeSqrt2": Z.Z0, "sqrtMinus1": Z.Z0, "trackZ2": [x2.add(Z.Z1), X] };
+              }
+            }
+            var sFree = x2.mul(X).sub(X).pyMod(fb);
+            var wMinus = Z.fromNum(3).sub(sFree).pyMod(fb);
+            var wPlus = Z.fromNum(3).add(sFree).pyMod(fb);
+            var m7 = fb.modSmall(7);
+            var wUse = (((m7 === 3) || (m7 === 5)) ? ((jacobiSym(wMinus, fb) === (-1)) ? wMinus : wPlus) : Z.fromNum(selectQrNonResidue(fb)));
+            var ctx = createMontCtx(fb);
+            var halfExp = fb.sub(Z.Z1).shr(1);
+            var resM = ctx.powMont(ctx.toMont(wUse), halfExp, false);
+            var ok = resM.eq(ctx.negOneM);
+            return { "proven": ok, "prime": fb, "witness": wUse, "usedZeroSearchS59": Boolean(((m7 === 3) || (m7 === 5))), "freeSqrt2": sFree, "trackZ2": [x2.add(Z.Z1), X] };
+          }
+          function coModulusPowSolinasBa(kDepthIn, yValIn, baseIn, expIn) {
+            /* @dqf:L2597 [= MESH] */
+            var Z = zintPort.ops;
+            var k = assertSafeNonNegZeroInt(kDepthIn, "coModulusPowSolinasBa.kDepth");
+            if (((k < 1) || (k > 64))) {
+              throw new RangeError("coModulusPowSolinasBa: kDepth must be in [1..64].");
+            }
+            var Y = Z.from(yValIn);
+            if ((Y.lt(Z.Z2) || Y.isOdd())) {
+              throw new RangeError("coModulusPowSolinasBa: Y must be even >= 2.");
+            }
+            var y2 = Y.sqr();
+            var uK = Z.Z1;
+            var vK = Z.Z0;
+            var curEven = Z.Z1;
+            for (var j = 0; j < k; j++) {
+              var curOdd = curEven.mul(Y);
+              vK = vK.add(curOdd);
+              curEven = curEven.mul(y2);
+              uK = uK.add(curEven);
+            }
+            var nK = normZ2([uK, vK]);
+            var ym1Sq = y2.sub(Z.Z1).sqr();
+            var mK = ym1Sq.mul(nK);
+            var ctxM = createMontCtx(mK);
+            var resM = ctxM.fromMont(ctxM.powSmall(baseIn, expIn));
+            return { "value": resM.mod(nK), "modulusNk": nK, "coModulusMk": mK, "trackUkVk": [uK, vK] };
+          }
+          function dedupeSortedSmallPrimes(arrIn) {
+            /* @dqf:L2632 [= MESH] */
+            var seen = Object.create(null);
+            var out = [];
+            var list = (Array.isArray(arrIn) ? arrIn : []);
+            for (var i = 0; i < list.length; i++) {
+              var v = cleanZero(Math.trunc(list[i]));
+              if (((v >= 2) && (!seen[v]))) {
+                seen[v] = 1;
+                out.push(v);
+              }
+            }
+            for (var a = 0; a < out.length; a++) {
+              for (var b = (a + 1); b < out.length; b++) {
+                if ((out[b] < out[a])) {
+                  var tmp = out[a];
+                  out[a] = out[b];
+                  out[b] = tmp;
+                }
+              }
+            }
+            return out;
+          }
+          function provePocklingtonShared(pIn, fDivIn, primeFactorsIn) {
+            /* @dqf:L2657 [= MESH] */
+            var Z = zintPort.ops;
+            var p = Z.from(pIn);
+            var F = Z.from(fDivIn);
+            var pm1 = p.sub(Z.Z1);
+            if (((p.le(Z.Z2) || (!p.isOdd())) || (!pm1.mod(F).isZero()))) {
+              return { "proven": false, "reason": "F | (p - 1) precondition failed", "sharedCofactorCalls": 0, "witnesses": [] };
+            }
+            var f2 = F.sqr();
+            var f2GtP = f2.gt(p);
+            var blsCubicOk = false;
+            if ((!f2GtP)) {
+              var f3 = f2.mul(F);
+              var capR = pm1.div(F);
+              if (((((!F.isOdd()) && capR.isOdd()) && f3.gt(p)) && gcdBig(F, capR).eq(Z.Z1))) {
+                var twoF = F.shl(1);
+                var sBls = capR.div(twoF);
+                var rBls = capR.mod(twoF);
+                var deltaBls = rBls.sqr().sub(sBls.shl(3));
+                if (deltaBls.isNeg()) {
+                  blsCubicOk = true;
+                } else {
+                  var rtDelta = isqrt(deltaBls);
+                  blsCubicOk = (!rtDelta.sqr().eq(deltaBls));
+                }
+              }
+            }
+            if (((!f2GtP) && (!blsCubicOk))) {
+              return { "proven": false, "reason": "Neither F^2 > p nor BLS75 Thm. 5 (F^3 > p, non-square r^2 - 8s) satisfied", "sharedCofactorCalls": 0, "witnesses": [] };
+            }
+            var rList = dedupeSortedSmallPrimes(primeFactorsIn);
+            if ((rList.length === 0)) {
+              return { "proven": false, "reason": "Empty prime factor list for F", "sharedCofactorCalls": 0, "witnesses": [] };
+            }
+            var rRad = Z.Z1;
+            for (var ri = 0; ri < rList.length; ri++) {
+              rRad = rRad.mulSmall(rList[ri]);
+            }
+            var cof = pm1.div(rRad);
+            var ctx = createMontCtx(p);
+            var a0 = selectQrNonResidue(p);
+            var gM = ctx.powSmall(a0, cof);
+            var fullM = ctx.powMont(gM, rRad, false);
+            if ((!fullM.eq(ctx.oneM))) {
+              return { "proven": false, "reason": (("Fermat witness " + a0) + " rejected composite"), "sharedCofactorCalls": 1, "witnesses": [] };
+            }
+            var prodDiff = Z.Z1;
+            var witList = [];
+            var extraCalls = 0;
+            for (var fi = 0; fi < rList.length; fi++) {
+              var r = rList[fi];
+              var subExp = rRad.div(Z.fromNum(r));
+              var bRM = ctx.powMont(gM, subExp, false);
+              if ((r === 2)) {
+                if (bRM.eq(ctx.negOneM)) {
+                  witList.push({ "r": 2, "a": a0 });
+                  continue;
+                }
+                return { "proven": false, "reason": "QR witness failed half-order -1 check", "sharedCofactorCalls": 1, "witnesses": witList };
+              }
+              if ((!bRM.eq(ctx.oneM))) {
+                var bStd = ctx.fromMont(bRM);
+                var diff0 = (bStd.gt(Z.Z0) ? bStd.sub(Z.Z1) : p.sub(Z.Z1));
+                prodDiff = prodDiff.mul(diff0).mod(p);
+                witList.push({ "r": r, "a": a0 });
+              } else {
+                var foundAlt = 0;
+                for (var bi = 0; bi < QR_SCREEN_PRIMES.length; bi++) {
+                  var aTry = QR_SCREEN_PRIMES[bi];
+                  if ((aTry === a0)) {
+                    continue;
+                  }
+                  extraCalls = (extraCalls + 1);
+                  var arM = ctx.powSmall(aTry, pm1.div(Z.fromNum(r)));
+                  if (arM.eq(ctx.oneM)) {
+                    continue;
+                  }
+                  if ((!ctx.powMont(arM, Z.fromNum(r), false).eq(ctx.oneM))) {
+                    return { "proven": false, "reason": (("Fermat witness " + aTry) + " rejected composite"), "sharedCofactorCalls": (1 + extraCalls), "witnesses": witList };
+                  }
+                  var arStd = ctx.fromMont(arM);
+                  var diffA = (arStd.gt(Z.Z0) ? arStd.sub(Z.Z1) : p.sub(Z.Z1));
+                  prodDiff = prodDiff.mul(diffA).mod(p);
+                  foundAlt = aTry;
+                  witList.push({ "r": r, "a": aTry });
+                  break;
+                }
+                if ((foundAlt === 0)) {
+                  return { "proven": false, "reason": ("No non-r-th power witness found for r=" + r), "sharedCofactorCalls": (1 + extraCalls), "witnesses": witList };
+                }
+              }
+            }
+            if ((!gcdBig(prodDiff, p).eq(Z.Z1))) {
+              return { "proven": false, "reason": "Batched Pocklington GCD split composite", "sharedCofactorCalls": (1 + extraCalls), "witnesses": witList };
+            }
+            return { "proven": true, "reason": (blsCubicOk ? "Unconditional Shared-Cofactor BLS75 Thm. 5 (F^3 > p, non-square r^2 - 8s) Proof" : "Unconditional Shared-Cofactor Pocklington Proof"), "primaryBase": a0, "f2GtP": f2GtP, "blsCubicUsed": blsCubicOk, "sharedCofactorCalls": (1 + extraCalls), "witnesses": witList };
+          }
+          function proveMorrisonLucasShared(pIn, fDivIn, primeFactorsIn) {
+            /* @dqf:L2765 [= MESH] */
+            var Z = zintPort.ops;
+            var p = Z.from(pIn);
+            var F = Z.from(fDivIn);
+            var pp1 = p.add(Z.Z1);
+            if ((((p.le(Z.Z2) || (!p.isOdd())) || (!pp1.mod(F).isZero())) || (!F.sqr().gt(p)))) {
+              return { "proven": false, "reason": "F | (p + 1) or F^2 > p precondition failed", "sharedCofactorCalls": 0, "witnesses": [] };
+            }
+            var rList = dedupeSortedSmallPrimes(primeFactorsIn);
+            if ((rList.length === 0)) {
+              return { "proven": false, "reason": "Empty prime factor list for F", "sharedCofactorCalls": 0, "witnesses": [] };
+            }
+            var ctx = createMontCtx(p);
+            if ((!ctx.powSmall(2, p.sub(Z.Z1)).eq(ctx.oneM))) {
+              return { "proven": false, "reason": "Fermat base-2 pre-screen rejected composite", "sharedCofactorCalls": 1, "witnesses": [] };
+            }
+            var chosenP = 0;
+            for (var pTry = 3; pTry < 160; pTry++) {
+              if (((jacobiSym((pTry - 2), p) === 1) && (jacobiSym((pTry + 2), p) === (-1)))) {
+                chosenP = pTry;
+                break;
+              }
+            }
+            if ((chosenP === 0)) {
+              return { "proven": false, "reason": "No Jacobi(-1) Lucas parameter P found", "sharedCofactorCalls": 1, "witnesses": [] };
+            }
+            var deltaVal = ((chosenP * chosenP) - 4);
+            if ((!gcdBig(Z.fromNum(deltaVal), p).eq(Z.Z1))) {
+              return { "proven": false, "reason": "gcd(Delta, p) > 1", "sharedCofactorCalls": 1, "witnesses": [] };
+            }
+            var rRad = Z.Z1;
+            for (var ri = 0; ri < rList.length; ri++) {
+              rRad = rRad.mulSmall(rList[ri]);
+            }
+            var cof = pp1.div(rRad);
+            var pMont = ctx.toMont(chosenP);
+            var wPair = ctx.lucasChainPairFromM(pMont, cof);
+            var wM = wPair[0];
+            var negTwoStd = p.sub(Z.Z2);
+            var prodDiff = Z.Z1;
+            var witList = [];
+            var extraCalls = 0;
+            for (var fi = 0; fi < rList.length; fi++) {
+              var r = rList[fi];
+              var subExp = rRad.div(Z.fromNum(r));
+              var subPair = ctx.lucasChainPairFromM(wM, subExp);
+              var vrStd = ctx.fromMont(subPair[0]);
+              if ((r === 2)) {
+                if ((!vrStd.eq(negTwoStd))) {
+                  return { "proven": false, "reason": "Lucas half-order V_((p+1)/2) != -2", "sharedCofactorCalls": 1, "witnesses": witList };
+                }
+                witList.push({ "r": 2, "P": chosenP });
+                continue;
+              }
+              if ((!vrStd.eq(Z.Z2))) {
+                var diffL = (vrStd.ge(Z.Z2) ? vrStd.sub(Z.Z2) : vrStd.add(p).sub(Z.Z2));
+                prodDiff = prodDiff.mul(diffL).mod(p);
+                witList.push({ "r": r, "P": chosenP });
+              } else {
+                var foundAltP = 0;
+                for (var pAlt = (chosenP + 1); pAlt < 200; pAlt++) {
+                  var dAlt = ((pAlt * pAlt) - 4);
+                  if (((jacobiSym(dAlt, p) !== (-1)) || (!gcdBig(Z.fromNum(dAlt), p).eq(Z.Z1)))) {
+                    continue;
+                  }
+                  extraCalls = (extraCalls + 1);
+                  var pAltM = ctx.toMont(pAlt);
+                  var fullAlt = ctx.lucasChainPairFromM(pAltM, pp1);
+                  if ((!ctx.fromMont(fullAlt[0]).eq(Z.Z2))) {
+                    return { "proven": false, "reason": "Lucas full-order V_(p+1) != 2", "sharedCofactorCalls": (1 + extraCalls), "witnesses": witList };
+                  }
+                  var rAlt = ctx.lucasChainPairFromM(pAltM, pp1.div(Z.fromNum(r)));
+                  var vrAltStd = ctx.fromMont(rAlt[0]);
+                  if (vrAltStd.eq(Z.Z2)) {
+                    continue;
+                  }
+                  var diffAlt = (vrAltStd.ge(Z.Z2) ? vrAltStd.sub(Z.Z2) : vrAltStd.add(p).sub(Z.Z2));
+                  prodDiff = prodDiff.mul(diffAlt).mod(p);
+                  foundAltP = pAlt;
+                  witList.push({ "r": r, "P": pAlt });
+                  break;
+                }
+                if ((foundAltP === 0)) {
+                  return { "proven": false, "reason": ("No non-r-th Lucas witness found for r=" + r), "sharedCofactorCalls": (1 + extraCalls), "witnesses": witList };
+                }
+              }
+            }
+            if ((!gcdBig(prodDiff, p).eq(Z.Z1))) {
+              return { "proven": false, "reason": "Batched Lucas GCD split composite", "sharedCofactorCalls": (1 + extraCalls), "witnesses": witList };
+            }
+            return { "proven": true, "reason": "Unconditional Shared-Cofactor Chebyshev-Lucas Proof", "chosenP": chosenP, "delta": deltaVal, "sharedCofactorCalls": (1 + extraCalls), "witnesses": witList };
+          }
+          function lemProjDouble(pt) {
+            /* @dqf:L2867 [= MESH] */
+            var x = pt[0];
+            var z = pt[1];
+            var x2 = x.sqr();
+            var tz2 = z.sqr().shl(1);
+            var capA = x2.add(tz2);
+            var capB = x.mul(z).shl(1);
+            var capN = x2.sub(tz2);
+            return [capA.sqr(), capB.mul(capN).shl(1)];
+          }
+          function lemProjDiffAdd(pm, pn, pd) {
+            /* @dqf:L2880 [= MESH] */
+            var mp = pm[0].mul(pn[0]).add(pm[1].mul(pn[1]).shl(1));
+            var dl = pm[0].mul(pn[1]).sub(pm[1].mul(pn[0]));
+            return [pd[1].mul(mp.sqr()), pd[0].mul(dl.sqr())];
+          }
+          function evalLemniscateOdd(nOddIn) {
+            /* @dqf:L2888 [= MESH] */
+            var Z = zintPort.ops;
+            var nOdd = assertSafeNonNegZeroInt(nOddIn, "evalLemniscateOdd.nOdd");
+            if ((((nOdd < 1) || (nOdd > 31)) || ((nOdd & 1) === 0))) {
+              throw new RangeError("evalLemniscateOdd: nOdd must be odd in [1..31].");
+            }
+            if ((nOdd === 1)) {
+              return { "n": 1, "s": Z.Z1, "v": Z.Z1, "r": Z.Z1 };
+            }
+            var p1 = [Z.fromNum((-1)), Z.Z1];
+            var bits = [];
+            var c = nOdd;
+            var _wbCap_39 = 32, _wbCnt_39 = 0;
+            while ((c > 0)) {
+              if (++_wbCnt_39 > _wbCap_39) { throw new RangeError("dqf.prime_wire: WHILE_BOUNDED exceeded cap " + _wbCap_39); }
+              bits.push((c & 1));
+              c = (((c) >>> 0) >>> (1));
+            }
+            var r0 = p1;
+            var r1 = lemProjDouble(p1);
+            for (var i = (bits.length - 2); i >= 1; i--) {
+              if ((bits[i] === 0)) {
+                r1 = lemProjDiffAdd(r0, r1, p1);
+                r0 = lemProjDouble(r0);
+              } else {
+                r0 = lemProjDiffAdd(r0, r1, p1);
+                r1 = lemProjDouble(r1);
+              }
+            }
+            var rN = r0[0].mul(r1[0]).add(r0[1].mul(r1[1]).shl(1)).abs();
+            var vN = r0[0].mul(r1[1]).sub(r0[1].mul(r1[0])).abs();
+            var sN = isqrt(vN.sqr().sqr().shl(1).sub(rN.sqr().sqr()));
+            return { "n": nOdd, "s": sN, "v": vN, "r": rN };
+          }
+          function polyZ2MulTrinom(poly, d, chi) {
+            /* @dqf:L2923 [= MESH] */
+            var Z = zintPort.ops;
+            var outLen = (poly.length + (2 * d));
+            var out = [];
+            for (var k = 0; k < outLen; k++) {
+              out.push([Z.Z0, Z.Z0]);
+            }
+            var midPair = [Z.Z0, Z.fromNum((-chi))];
+            for (var i = 0; i < poly.length; i++) {
+              var c = poly[i];
+              if ((c[0].isZero() && c[1].isZero())) {
+                continue;
+              }
+              out[i] = [out[i][0].add(c[0]), out[i][1].add(c[1])];
+              var mid = mulZ2(c, midPair);
+              out[(i + d)] = [out[(i + d)][0].add(mid[0]), out[(i + d)][1].add(mid[1])];
+              out[(i + (2 * d))] = [out[(i + (2 * d))][0].add(c[0]), out[(i + (2 * d))][1].add(c[1])];
+            }
+            return out;
+          }
+          function polyZ2DivTrinom(poly, d, chi) {
+            /* @dqf:L2946 [= MESH] */
+            var Z = zintPort.ops;
+            var degNum = (poly.length - 1);
+            if ((degNum < (2 * d))) {
+              throw new Error("polyZ2DivTrinom: degree < 2*d.");
+            }
+            var rem = [];
+            for (var i = 0; i < poly.length; i++) {
+              rem.push([poly[i][0], poly[i][1]]);
+            }
+            var qLen = ((degNum - (2 * d)) + 1);
+            var quo = [];
+            for (var qk = 0; qk < qLen; qk++) {
+              quo.push([Z.Z0, Z.Z0]);
+            }
+            var midPair = [Z.Z0, Z.fromNum((-chi))];
+            for (var deg = degNum; deg >= (2 * d); deg--) {
+              var lead = rem[deg];
+              var qi = (deg - (2 * d));
+              quo[qi] = lead;
+              if (((!lead[0].isZero()) || (!lead[1].isZero()))) {
+                rem[qi] = [rem[qi][0].sub(lead[0]), rem[qi][1].sub(lead[1])];
+                var mid = mulZ2(lead, midPair);
+                rem[(qi + d)] = [rem[(qi + d)][0].sub(mid[0]), rem[(qi + d)][1].sub(mid[1])];
+                rem[deg] = [Z.Z0, Z.Z0];
+              }
+            }
+            for (var r = 0; r < (2 * d); r++) {
+              if (((!rem[r][0].isZero()) || (!rem[r][1].isZero()))) {
+                throw new Error("polyZ2DivTrinom: non-zero cyclotomic remainder.");
+              }
+            }
+            return quo;
+          }
+          function mobiusOddInt(nIn) {
+            /* @dqf:L2983 [= MESH] */
+            var n = cleanZero(Math.trunc(nIn));
+            if ((n === 1)) {
+              return 1;
+            }
+            var cnt = 0;
+            var d = 3;
+            var _wbCap_40 = 1024, _wbCnt_40 = 0;
+            while (((d * d) <= n)) {
+              if (++_wbCnt_40 > _wbCap_40) { throw new RangeError("dqf.prime_wire: WHILE_BOUNDED exceeded cap " + _wbCap_40); }
+              if (((n % d) === 0)) {
+                n = truncDivV3(n, d);
+                if (((n % d) === 0)) {
+                  return 0;
+                }
+                cnt = (cnt + 1);
+              }
+              d = (d + 2);
+            }
+            if ((n > 1)) {
+              cnt = (cnt + 1);
+            }
+            return (((cnt & 1) === 0) ? 1 : (-1));
+          }
+          function synthesizePsi8M(mOddIn) {
+            /* @dqf:L3008 [= MESH] */
+            var Z = zintPort.ops;
+            var mOdd = assertSafeNonNegZeroInt(mOddIn, "synthesizePsi8M.mOdd");
+            if ((((mOdd < 1) || (mOdd > 105)) || ((mOdd & 1) === 0))) {
+              throw new RangeError("synthesizePsi8M: mOdd must be odd in [1..105].");
+            }
+            var poly = [[Z.Z1, Z.Z0]];
+            var denDivs = [];
+            for (var d = 1; d <= mOdd; d += 2) {
+              if (((mOdd % d) !== 0)) {
+                continue;
+              }
+              var mu = mobiusOddInt(truncDivV3(mOdd, d));
+              if ((mu === 0)) {
+                continue;
+              }
+              var r8 = (d & 7);
+              var chi = (((r8 === 1) || (r8 === 7)) ? 1 : (-1));
+              if ((mu === 1)) {
+                poly = polyZ2MulTrinom(poly, d, chi);
+              } else {
+                denDivs.push([d, chi]);
+              }
+            }
+            for (var di = 0; di < denDivs.length; di++) {
+              poly = polyZ2DivTrinom(poly, denDivs[di][0], denDivs[di][1]);
+            }
+            return { "mOdd": mOdd, "cycOrder": (8 * mOdd), "degPsi": (poly.length - 1), "degPhi": (2 * (poly.length - 1)), "coeffs": poly };
+          }
+          function evalPhi8M(mOddIn, yValIn) {
+            /* @dqf:L3046 [= MESH] */
+            var Z = zintPort.ops;
+            var syn = synthesizePsi8M(mOddIn);
+            var Y = Z.from(yValIn);
+            var aAcc = Z.Z0;
+            var bAcc = Z.Z0;
+            var yPow = Z.Z1;
+            for (var k = 0; k < syn.coeffs.length; k++) {
+              var c = syn.coeffs[k];
+              if ((!c[0].isZero())) {
+                aAcc = aAcc.add(c[0].mul(yPow));
+              }
+              if ((!c[1].isZero())) {
+                bAcc = bAcc.add(c[1].mul(yPow));
+              }
+              if (((k + 1) < syn.coeffs.length)) {
+                yPow = yPow.mul(Y);
+              }
+            }
+            aAcc = aAcc.abs();
+            bAcc = bAcc.abs();
+            var phiVal = normZ2([aAcc, bAcc]);
+            return { "mOdd": syn.mOdd, "cycOrder": syn.cycOrder, "degPhi": syn.degPhi, "trackA": aAcc, "trackB": bAcc, "phi": phiVal, "inCanonicalCone": Boolean((bAcc.gt(Z.Z0) && bAcc.shl(1).lt(aAcc))) };
+          }
+          function packSecDaecPrime48(innerHdrIn, exp13In, step12In) {
+            /* @dqf:L3081 [= MESH] */
+            var Ecc = ecc48Port.ops;
+            if (((!Ecc) || ((typeof (Ecc.packSecDaec48)) !== "function"))) {
+              throw new Error("packSecDaecPrime48 requires wire.fermat_ecc48 brick.");
+            }
+            var innerHdr = assertSafeNonNegZeroInt(innerHdrIn, "packSecDaecPrime48.innerHdr");
+            var exp13 = assertSafeNonNegZeroInt(exp13In, "packSecDaecPrime48.exp13");
+            var step12 = assertSafeNonNegZeroInt(step12In, "packSecDaecPrime48.step12");
+            if (((((((innerHdr < 48) || (innerHdr > 78)) || (exp13 < 1)) || (exp13 > 8191)) || (step12 < 0)) || (step12 > 4095))) {
+              throw new RangeError("packSecDaecPrime48: innerHdr in [0x30..0x4E], exp13 in [1..8191], step12 in [0..4095].");
+            }
+            var hdr6 = ((innerHdr - 48) & 63);
+            var payload31 = (((hdr6 * 33554432) + (((exp13) | 0) << (12))) + step12);
+            return Ecc.packSecDaec48(payload31);
+          }
+          function decodeSecDaecPayload31(payload31) {
+            /* @dqf:L3099 [= MESH] */
+            var p31 = assertSafeNonNegZeroInt(payload31, "decodeSecDaecPayload31.payload31");
+            var hdr6 = (cleanZero(Math.trunc((p31) / 33554432)) & 63);
+            var rem25 = (p31 - (hdr6 * 33554432));
+            var exp13 = ((((rem25) >>> 0) >>> (12)) & 8191);
+            var step12 = (rem25 & 4095);
+            var innerHdr = (48 + hdr6);
+            var innerWire = packSpecialFormWire(innerHdr, exp13, step12, 1);
+            var dec = decodeDescriptor(innerWire, 0);
+            return { "innerHdr": innerHdr, "exp13": exp13, "step12": step12, "decoded": dec };
+          }
+          function decodeSecDaecPrime48(raw6) {
+            /* @dqf:L3118 [= MESH] */
+            var h = healSecDaecPrime48(raw6);
+            if ((!h.clean)) {
+              throw new Error("0x57 SEC-DAEC48 syndrome mismatch");
+            }
+            return h.decoded;
+          }
+          function healSecDaecPrime48(raw6) {
+            /* @dqf:L3128 [? DAMPER] */
+            var Ecc = ecc48Port.ops;
+            if (((!Ecc) || ((typeof (Ecc.healSecDaec48)) !== "function"))) {
+              throw new Error("healSecDaecPrime48 requires wire.fermat_ecc48 brick.");
+            }
+            var res = Ecc.healSecDaec48(raw6);
+            if ((!res.ok)) {
+              throw new Error("Unrecoverable >2-bit burst fault on 0x57 SEC-DAEC48 wire.");
+            }
+            var unpack = decodeSecDaecPayload31(res.payload31);
+            return { "ok": true, "clean": res.clean, "healed": res.healed, "status": res.status, "burstWidth": res.width, "bitPos": res.pos, "healedBytes": res.frame, "innerHdr": unpack.innerHdr, "exp13": unpack.exp13, "step12": unpack.step12, "decoded": unpack.decoded };
+          }
+          function packSpecialFormWire(hdrIn, expIn, stepIn, optExtra) {
+            /* @dqf:L3155 [= MESH] */
             var Z = zintPort.ops;
             var hdr = (cleanZero(Math.trunc(hdrIn)) & 255);
+            if ((hdr === 79)) {
+              var nLem = cleanZero(Math.trunc(((expIn >= 3) ? expIn : stepIn)));
+              if ((((nLem < 3) || (nLem > 27)) || ((nLem & 1) === 0))) {
+                throw new RangeError("packSpecialFormWire(0x4F): nOdd must be odd in [3..27].");
+              }
+              var lem = evalLemniscateOdd(nLem);
+              var tag4F = computeChiral16Tag(lem.s, lem.v);
+              return new Uint8Array([((((tag4F) | 0) >> (8)) & 255), (tag4F & 255), 79, nLem]);
+            }
+            if ((hdr === 87)) {
+              var innerH = ((optExtra !== undefined) ? cleanZero(Math.trunc(optExtra)) : 49);
+              return packSecDaecPrime48(innerH, cleanZero(Math.trunc(expIn)), cleanZero(Math.trunc(stepIn)));
+            }
             var exp = Math.max(1, cleanZero(Math.trunc(expIn)));
-            var step = Math.max(1, cleanZero(Math.trunc(stepIn)));
+            var step = Math.max(0, cleanZero(Math.trunc(stepIn)));
             if ((hdr === 64)) {
               var kVal = (513 + (2 * step));
               var tagP = computeChiral16Tag(kVal, exp);
@@ -2148,16 +2882,85 @@
               var tagL = computeChiral16Tag(aL, bL);
               return new Uint8Array([((((tagL) | 0) >> (8)) & 255), (tagL & 255), hdr].concat(encodeUleb128(exp), encodeUleb128(qOdd)));
             }
-            if ((hdr === 49)) {
-              var kSol = (513 + (2 * step));
+            if ((hdr === 78)) {
+              var rPair = ((optExtra !== undefined) ? clampIntV3(cleanZero(Math.trunc(optExtra)), 0, 4) : 1);
+              var qOddT = (((step & 1) === 1) ? step : (step + 1));
+              var aRT = Math.abs(L05_AR[((rPair * 2) + 1)]);
+              var bRT = L05_BR[((rPair * 2) + 1)];
+              var xmT = Z.fromNum((3 * qOddT)).shl(exp);
+              var aMinT = xmT.sub(aRT);
+              var aPlsT = xmT.add(aRT);
+              var bZT = Z.fromNum(bRT);
+              var tagT = ((computeChiral16Tag(aMinT, bZT) ^ ((Math.imul(computeChiral16Tag(aPlsT, bZT), 257) + (rPair * 40503)) & 65535)) & 65535);
+              var packedExp = ((((exp) | 0) << (3)) | rPair);
+              return new Uint8Array([((((tagT) | 0) >> (8)) & 255), (tagT & 255), 78].concat(encodeUleb128(packedExp), encodeUleb128(qOddT)));
+            }
+            if ((((hdr === 49) || (hdr === 52)) || (hdr === 53))) {
+              var mSol = ((hdr === 49) ? 0 : ((hdr === 52) ? 4 : 6));
+              var kBase = ((hdr === 49) ? 513 : 3);
+              var kSol = (kBase + (2 * step));
               var Y = Z.fromNum(kSol).shl(exp);
+              for (var sq = 0; sq < mSol; sq++) {
+                Y = Y.sqr();
+              }
               var y2 = Y.sqr();
               var y3 = y2.mul(Y);
               var y4 = y2.sqr();
               var aSol = y4.add(y2).add(Z.Z1);
               var bSol = y3.add(Y);
               var tagS = computeChiral16Tag(aSol, bSol);
-              return new Uint8Array([((((tagS) | 0) >> (8)) & 255), (tagS & 255), 49].concat(encodeUleb128(exp), encodeUleb128(step)));
+              return new Uint8Array([((((tagS) | 0) >> (8)) & 255), (tagS & 255), hdr].concat(encodeUleb128(exp), encodeUleb128(step)));
+            }
+            if ((hdr === 54)) {
+              var k40 = (513 + (2 * step));
+              var Y40 = Z.fromNum(k40).shl(exp);
+              var y2_40 = Y40.sqr();
+              var y4_40 = y2_40.sqr();
+              var y6_40 = y4_40.mul(y2_40);
+              var y7_40 = y6_40.mul(Y40);
+              var y8_40 = y4_40.sqr();
+              var trA40 = y8_40.add(y6_40).sub(y4_40).add(y2_40).add(Z.Z1);
+              var trB40 = y7_40.add(Y40);
+              var tag40 = computeChiral16Tag(trA40, trB40);
+              return new Uint8Array([((((tag40) | 0) >> (8)) & 255), (tag40 & 255), 54].concat(encodeUleb128(exp), encodeUleb128(step)));
+            }
+            if ((hdr === 55)) {
+              var k120 = (513 + (2 * step));
+              var Y120 = Z.fromNum(k120).shl(exp);
+              var y2_12 = Y120.sqr();
+              var y4_12 = y2_12.sqr();
+              var y6_12 = y4_12.mul(y2_12);
+              var y8_12 = y4_12.sqr();
+              var y10_12 = y8_12.mul(y2_12);
+              var y12_12 = y8_12.mul(y4_12);
+              var y14_12 = y12_12.mul(y2_12);
+              var y16_12 = y8_12.sqr();
+              var trA120 = y16_12.add(y14_12).add(y12_12.shl(1)).add(y10_12.mulSmall(3)).add(y8_12.mulSmall(3)).add(y6_12.mulSmall(3)).add(y4_12.shl(1)).add(y2_12).add(Z.Z1);
+              var trB120 = y14_12.add(y12_12).add(y10_12.shl(1)).add(y8_12.shl(1)).add(y6_12.shl(1)).add(y4_12.shl(1)).add(y2_12).add(Z.Z1).mul(Y120);
+              var tag120 = computeChiral16Tag(trA120, trB120);
+              return new Uint8Array([((((tag120) | 0) >> (8)) & 255), (tag120 & 255), 55].concat(encodeUleb128(exp), encodeUleb128(step)));
+            }
+            if ((hdr === 56)) {
+              var k38 = (513 + (2 * step));
+              var Y38 = Z.fromNum(k38).shl(exp);
+              var y2_38 = Y38.sqr();
+              var y3_38 = y2_38.mul(Y38);
+              var y4_38 = y2_38.sqr();
+              var y5_38 = y4_38.mul(Y38);
+              var y6_38 = y4_38.mul(y2_38);
+              var u3_38 = y6_38.add(y4_38).add(y2_38).add(Z.Z1);
+              var v3_38 = y5_38.add(y3_38).add(Y38);
+              var tag38 = computeChiral16Tag(u3_38, v3_38);
+              return new Uint8Array([((((tag38) | 0) >> (8)) & 255), (tag38 & 255), 56].concat(encodeUleb128(exp), encodeUleb128(step)));
+            }
+            if ((hdr === 57)) {
+              var k8 = (513 + (2 * step));
+              var Y8 = Z.fromNum(k8).shl(exp);
+              var y2_8 = Y8.sqr();
+              var trA8 = y2_8.add(Z.Z1);
+              var trB8 = Y8;
+              var tag8 = computeChiral16Tag(trA8, trB8);
+              return new Uint8Array([((((tag8) | 0) >> (8)) & 255), (tag8 & 255), 57].concat(encodeUleb128(exp), encodeUleb128(step)));
             }
             throw new RangeError(("packSpecialFormWire: unsupported header 0x" + hdr.toString(16)));
           }
@@ -2184,6 +2987,46 @@
             var dcR = stepZ2DcRevZ(dcF, 17);
             if (!(((dcR && dcR[0].isZero()) && dcR[1].isZero()))) return false;
             if (!(((healed.flippedByte === (w.length - 1)) && (healed.decoded.kVal === foundK)))) return false;
+            var nex97 = extractProthTripleNexus(3, 5);
+            if (!((((((((nex97.proven && (nex97.witness === 5)) && nex97.trackZ2[0].eq(13)) && nex97.trackZ2[1].eq(6)) && nex97.gaussZi[0].eq(9)) && nex97.gaussZi[1].eq(4)) && nex97.pellZsqrtM2[0].eq(5)) && nex97.pellZsqrtM2[1].eq(6)))) return false;
+            var pep257 = provePhi8Pepin(4);
+            if (!(((pep257.proven && pep257.usedZeroSearchS59) && pep257.prime.eq(257)))) return false;
+            var co3 = coModulusPowSolinasBa(3, 4, 7, 19);
+            if (!(co3.value.eq(modPow(7, 19, co3.modulusNk)))) return false;
+            var wN3 = packSpecialFormWire(56, 33, 34, 0);
+            var badTagN3 = Uint8Array.from(wN3);
+            badTagN3[0] = (badTagN3[0] ^ 16);
+            var healTagN3 = healSisoWireBlob(badTagN3);
+            if (!(((healTagN3.fastTagHeal && (healTagN3.flippedByte === 0)) && (healTagN3.flippedBit === 4)))) return false;
+            var kN3 = (513 + (2 * 34));
+            var fN3 = Z.fromNum(kN3).shl(33).sqr().sqr();
+            var pockN3 = provePocklingtonShared(healTagN3.decoded.prime, fN3, [2].concat(factorSmallOddInt(kN3)));
+            if (!((pockN3.proven && (pockN3.sharedCofactorCalls === 1)))) return false;
+            var wLuc = packSpecialFormWire(72, 246, 63, 0);
+            var dLuc = decodeDescriptor(wLuc, 0);
+            var fLuc = Z.fromNum((3 * 63)).shl(247);
+            var lucRes = proveMorrisonLucasShared(dLuc.prime, fLuc, [2, 3].concat(factorSmallOddInt(63)));
+            if (!((lucRes.proven && (lucRes.sharedCofactorCalls === 1)))) return false;
+            var wTwin = packSpecialFormWire(78, 118, 225, 1);
+            var badTwin = Uint8Array.from(wTwin);
+            badTwin[3] = (badTwin[3] ^ 4);
+            var healTwin = healSisoWireBlob(badTwin);
+            if (!((healTwin.decoded.twinPrime && (healTwin.decoded.tStep === 225)))) return false;
+            var wLem7 = packSpecialFormWire(79, 7, 7, 0);
+            if (!((wLem7.length === 4))) return false;
+            var badLem7 = Uint8Array.from(wLem7);
+            badLem7[2] = (badLem7[2] ^ 2);
+            var healLem7 = healSisoWireBlob(badLem7);
+            if (!(healLem7.decoded.dualPrimeV.eq(2165017))) return false;
+            var phi56 = evalPhi8M(7, 2);
+            if (!((((phi56.trackA.eq(4789) && phi56.trackB.eq(1890)) && phi56.phi.eq(15790321)) && phi56.inCanonicalCone))) return false;
+            if (ecc48Port.ops) {
+              var w57 = packSpecialFormWire(87, 54, 20, 49);
+              var burst57 = Uint8Array.from(w57);
+              burst57[1] = (burst57[1] ^ 12);
+              var h57 = healSecDaecPrime48(burst57);
+              if (!(((((h57.ok && h57.healed) && (h57.burstWidth === 2)) && (h57.exp13 === 54)) && (h57.step12 === 20)))) return false;
+            }
             return true;
           }
           var _opsObj = {
@@ -2237,6 +3080,19 @@
             dcZ2ToCenti: dcZ2ToCenti,
             stepZ2DcFwdZ: stepZ2DcFwdZ,
             stepZ2DcRevZ: stepZ2DcRevZ,
+            selectQrNonResidue: selectQrNonResidue,
+            cornacchiaDecompose: cornacchiaDecompose,
+            extractProthTripleNexus: extractProthTripleNexus,
+            provePhi8Pepin: provePhi8Pepin,
+            coModulusPowSolinasBa: coModulusPowSolinasBa,
+            provePocklingtonShared: provePocklingtonShared,
+            proveMorrisonLucasShared: proveMorrisonLucasShared,
+            evalLemniscateOdd: evalLemniscateOdd,
+            synthesizePsi8M: synthesizePsi8M,
+            evalPhi8M: evalPhi8M,
+            packSecDaecPrime48: packSecDaecPrime48,
+            decodeSecDaecPrime48: decodeSecDaecPrime48,
+            healSecDaecPrime48: healSecDaecPrime48,
             packSpecialFormWire: packSpecialFormWire,
             WasmALU: ensurePrimeTables().wasmAlu,
             ProthNTT: ensurePrimeTables().prothNtt,
@@ -2341,6 +3197,20 @@
       if (_compiledOpsRef && _compiledOpsRef["getCyc24RootPack"] !== undefined) DQF["getCyc24RootPack"] = _compiledOpsRef["getCyc24RootPack"];
       if (_compiledOpsRef && _compiledOpsRef["injectSharedCyc24Pack"] !== undefined) DQF["injectSharedCyc24Pack"] = _compiledOpsRef["injectSharedCyc24Pack"];
       if (_compiledOpsRef && _compiledOpsRef["factorSmallOddInt"] !== undefined) DQF["factorSmallOddInt"] = _compiledOpsRef["factorSmallOddInt"];
+      if (_compiledOpsRef && _compiledOpsRef["packSpecialFormWire"] !== undefined) DQF["packSpecialFormWire"] = _compiledOpsRef["packSpecialFormWire"];
+      if (_compiledOpsRef && _compiledOpsRef["selectQrNonResidue"] !== undefined) DQF["selectQrNonResidue"] = _compiledOpsRef["selectQrNonResidue"];
+      if (_compiledOpsRef && _compiledOpsRef["cornacchiaDecompose"] !== undefined) DQF["cornacchiaDecompose"] = _compiledOpsRef["cornacchiaDecompose"];
+      if (_compiledOpsRef && _compiledOpsRef["extractProthTripleNexus"] !== undefined) DQF["extractProthTripleNexus"] = _compiledOpsRef["extractProthTripleNexus"];
+      if (_compiledOpsRef && _compiledOpsRef["provePhi8Pepin"] !== undefined) DQF["provePhi8Pepin"] = _compiledOpsRef["provePhi8Pepin"];
+      if (_compiledOpsRef && _compiledOpsRef["coModulusPowSolinasBa"] !== undefined) DQF["coModulusPowSolinasBa"] = _compiledOpsRef["coModulusPowSolinasBa"];
+      if (_compiledOpsRef && _compiledOpsRef["provePocklingtonShared"] !== undefined) DQF["provePocklingtonShared"] = _compiledOpsRef["provePocklingtonShared"];
+      if (_compiledOpsRef && _compiledOpsRef["proveMorrisonLucasShared"] !== undefined) DQF["proveMorrisonLucasShared"] = _compiledOpsRef["proveMorrisonLucasShared"];
+      if (_compiledOpsRef && _compiledOpsRef["evalLemniscateOdd"] !== undefined) DQF["evalLemniscateOdd"] = _compiledOpsRef["evalLemniscateOdd"];
+      if (_compiledOpsRef && _compiledOpsRef["synthesizePsi8M"] !== undefined) DQF["synthesizePsi8M"] = _compiledOpsRef["synthesizePsi8M"];
+      if (_compiledOpsRef && _compiledOpsRef["evalPhi8M"] !== undefined) DQF["evalPhi8M"] = _compiledOpsRef["evalPhi8M"];
+      if (_compiledOpsRef && _compiledOpsRef["packSecDaecPrime48"] !== undefined) DQF["packSecDaecPrime48"] = _compiledOpsRef["packSecDaecPrime48"];
+      if (_compiledOpsRef && _compiledOpsRef["decodeSecDaecPrime48"] !== undefined) DQF["decodeSecDaecPrime48"] = _compiledOpsRef["decodeSecDaecPrime48"];
+      if (_compiledOpsRef && _compiledOpsRef["healSecDaecPrime48"] !== undefined) DQF["healSecDaecPrime48"] = _compiledOpsRef["healSecDaecPrime48"];
       if (_compiledOpsRef && _compiledOpsRef["isqrt53"] !== undefined) DQF["isqrt53"] = _compiledOpsRef["isqrt53"];
       if (_compiledOpsRef && _compiledOpsRef["cmpZ2Num"] !== undefined) DQF["cmpZ2Num"] = _compiledOpsRef["cmpZ2Num"];
       if (_compiledOpsRef && _compiledOpsRef["satAtLeastPreload"] !== undefined) DQF["satAtLeastPreload"] = _compiledOpsRef["satAtLeastPreload"];

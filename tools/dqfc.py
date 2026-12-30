@@ -207,6 +207,12 @@ VALID_ROSETTA_CLAUSES: Dict[str, str] = {
     "S62.MobiusChebyshev8M": "S62",
     "S63.TagPopcountRhoSkip": "S63",
     "S64.TwoImpulseDeconv": "S64",
+    "S65.CliffordT_SO3_P0": "S65",
+    "S66.RotaryS44_PellVernier": "S66",
+    "S67.KawaharaTalbot12_M24": "S67",
+    "S68.InverseL12_Sizing": "S68",
+    "S69.Mod3Tuple_F4Erasure": "S69",
+    "S70.AffineGalois_0xDB": "S70",
 }
 
 HEX_RGBA8_RE = re.compile(r"^#[0-9A-Fa-f]{8}$")

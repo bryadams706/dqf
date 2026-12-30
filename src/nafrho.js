@@ -136,11 +136,11 @@
         legacyAlias: "nafrho",
         pins: { in: "z2_pair", out: "nafrho_packet" },
         doc: {
-          summary: "Bidirectional sparse non-adjacent radix-sqrt(2) NafRho shell codec & canonical Chiral16 tagger.",
+          summary: "Bidirectional sparse non-adjacent radix-sqrt(2) NafRho shell codec, O(1) ctz v_rho zero-shell jumper & canonical Chiral16 tagger.",
           in: "[a, b] integer or ZInt pair in Z[sqrt(2)]",
           out: "{ shells: Int32Array, signs: Int8Array } non-adjacent rho=(0,1) expansion",
-          rosettaRef: ["KERNEL", "L01", "L02", "L10"],
-          guards: ["Enforce non-adjacency (no two consecutive non-zero rho=(0,1) shells) and support both 53-bit Number and optional ZInt pairs."]
+          rosettaRef: ["KERNEL", "L01", "L02", "L10", "S49", "S63"],
+          guards: ["Enforce non-adjacency (no two consecutive non-zero rho=(0,1) shells) and support both 53-bit Number and optional ZInt pairs.", "Preserve bit-exact Chiral16 tag parity while skipping trailing zero Uint32 limbs and leading rho=(0,1) zero-shells in O(1) via ctz ([S49]/[S63])."]
         },
         datum: function () { return [0, 0]; },
         create: function (ports) {
@@ -158,11 +158,12 @@
             get stepFwd() { var p = _getOpt_zintPort(); return p ? p.stepFwd : null; },
             get stepRev() { var p = _getOpt_zintPort(); return p ? p.stepRev : null; }
           };
+          /* Rosetta clause bound: S63.TagPopcountRhoSkip */
           var TWO32 = 4294967296;
           var MAX_SAFE_INT = 9007199254740991;
           var RHO_BUF = {"cap": 0};
           function ensureRhoScratch(minCap) {
-            /* @dqf:L35 [= MESH] */
+            /* @dqf:L37 [= MESH] */
             if ((RHO_BUF.cap < minCap)) {
               var cap = Math.max(4096, ((minCap * 2) + 64));
               RHO_BUF.shA = new Int32Array(cap);
@@ -174,7 +175,7 @@
             return RHO_BUF;
           }
           function norm1DStrand(buf, lenA, parity, outSh, outSg, outPosIn) {
-            /* @dqf:L49 [= MESH] */
+            /* @dqf:L51 [= MESH] */
             var shA = buf.shA;
             var sgA = buf.sgA;
             var shB = buf.shB;
@@ -223,7 +224,7 @@
             return outPos;
           }
           function canonicalizePairs(rawSh, rawSg, rawLen) {
-            /* @dqf:L98 [= MESH] */
+            /* @dqf:L100 [= MESH] */
             if ((rawLen === 0)) {
               return { "shells": new Int32Array(0), "signs": new Int8Array(0) };
             }
@@ -315,7 +316,7 @@
             return { "shells": resSh, "signs": resSg };
           }
           function push53Bits(valNum, parity, rSh, rSg, nIn) {
-            /* @dqf:L181 [= MESH] */
+            /* @dqf:L183 [= MESH] */
             var n = nIn;
             var v = cleanZero(Math.trunc(valNum));
             if ((v === 0)) {
@@ -349,7 +350,7 @@
             return n;
           }
           function pushZIntBits(z, parity, rSh, rSg, nIn) {
-            /* @dqf:L213 [= MESH] */
+            /* @dqf:L215 [= MESH] */
             var n = nIn;
             if (z.isZero()) {
               return n;
@@ -358,6 +359,9 @@
             var d = z.d;
             for (var i = 0; i < d.length; i++) {
               var w = ((d[i]) >>> 0);
+              if ((w === 0)) {
+                continue;
+              }
               var baseM = (i * 32);
               var _wbCap_10 = 64, _wbCnt_10 = 0;
               while ((w !== 0)) {
@@ -372,7 +376,7 @@
             return n;
           }
           function encode(pair) {
-            /* @dqf:L236 [% LEVER] */
+            /* @dqf:L241 [% LEVER] */
             var aIn = pair[0];
             var bIn = pair[1];
             var Z = zintPort.ops;
@@ -398,7 +402,7 @@
             return canonicalizePairs(rSh53, rSg53, n53);
           }
           function decode(naf) {
-            /* @dqf:L264 [% LEVER] */
+            /* @dqf:L269 [% LEVER] */
             var Z = zintPort.ops;
             if (Z) {
               var aZ = Z.Z0;
@@ -438,7 +442,7 @@
             return [cleanZero(a), cleanZero(b)];
           }
           function chiral16(z0) {
-            /* @dqf:L306 [= MESH] */
+            /* @dqf:L311 [= MESH] */
             var nafA = 0;
             var nafB = 0;
             var a65 = 0;
@@ -554,11 +558,82 @@
             return ((((((((h & 16383)) | 0) << (2)) | ((((lspin & 1)) | 0) << (1))) | (p0 & 1))) >>> 0);
           }
           function tag16(aIn, bIn) {
-            /* @dqf:L428 [= MESH] */
+            /* @dqf:L433 [= MESH] */
             return chiral16(encode([aIn, bIn]));
           }
+          function ctz53Num(valIn) {
+            /* @dqf:L439 [= MESH] */
+            var v = cleanZero(Math.trunc(valIn));
+            if ((v === 0)) {
+              return 1073741823;
+            }
+            var mag = ((v < 0) ? (-v) : v);
+            if ((mag > MAX_SAFE_INT)) {
+              throw new RangeError("53-bit integer range exceeded in ctz53Num \u2014 attach zint_wasm brick.");
+            }
+            var lo = ((mag) >>> 0);
+            if ((lo !== 0)) {
+              return (31 - Math.clz32((lo & (-lo))));
+            }
+            var hi = ((truncDivV3(mag, TWO32)) >>> 0);
+            return (32 + (31 - Math.clz32((hi & (-hi)))));
+          }
+          function vRho(pair) {
+            /* @dqf:L458 [= MESH] */
+            if (((!Array.isArray(pair)) || (pair.length < 2))) {
+              throw new TypeError("dqf.nafrho.vRho: expected [a, b] pair.");
+            }
+            var aIn = pair[0];
+            var bIn = pair[1];
+            var Z = zintPort.ops;
+            if ((Z && (((typeof (aIn)) !== "number") || ((typeof (bIn)) !== "number")))) {
+              var az = Z.from(aIn);
+              var bz = Z.from(bIn);
+              if ((az.isZero() && bz.isZero())) {
+                return (-1);
+              }
+              var va = (az.isZero() ? 1073741823 : (2 * az.ctz()));
+              var vb = (bz.isZero() ? 1073741823 : ((2 * bz.ctz()) + 1));
+              return Math.min(va, vb);
+            }
+            if ((((((typeof (aIn)) !== "number") || ((typeof (bIn)) !== "number")) || (!isSafeIntV3(aIn))) || (!isSafeIntV3(bIn)))) {
+              throw new RangeError("dqf.nafrho.vRho: non-53-bit input requires zint_wasm brick.");
+            }
+            if (((aIn === 0) && (bIn === 0))) {
+              return (-1);
+            }
+            var ca = ((aIn === 0) ? 1073741823 : (2 * ctz53Num(aIn)));
+            var cb = ((bIn === 0) ? 1073741823 : ((2 * ctz53Num(bIn)) + 1));
+            return Math.min(ca, cb);
+          }
+          function stripZeroShells(pair) {
+            /* @dqf:L488 [= MESH] */
+            var kSkip = vRho(pair);
+            var Z = zintPort.ops;
+            var aIn = pair[0];
+            var bIn = pair[1];
+            if ((kSkip <= 0)) {
+              if ((Z && (((typeof (aIn)) !== "number") || ((typeof (bIn)) !== "number")))) {
+                return { "kSkip": ((kSkip < 0) ? 0 : 0), "core": [Z.from(aIn), Z.from(bIn)] };
+              }
+              return { "kSkip": 0, "core": [cleanZero(cleanZero(Math.trunc(aIn))), cleanZero(cleanZero(Math.trunc(bIn)))] };
+            }
+            var m = (((kSkip) >>> 0) >>> (1));
+            if ((Z && (((typeof (aIn)) !== "number") || ((typeof (bIn)) !== "number")))) {
+              var az = Z.from(aIn);
+              var bz = Z.from(bIn);
+              var coreZ = (((kSkip & 1) === 0) ? [az.shr(m), bz.shr(m)] : [bz.shr(m), az.shr((m + 1))]);
+              return { "kSkip": kSkip, "core": coreZ };
+            }
+            var p2m = ((m === 0) ? 1 : ((m < 31) ? (((1) | 0) << (m)) : ((((1) | 0) << ((m - 30))) * 1073741824)));
+            if (((kSkip & 1) === 0)) {
+              return { "kSkip": kSkip, "core": [cleanZero(truncDivV3(aIn, p2m)), cleanZero(truncDivV3(bIn, p2m))] };
+            }
+            var p2m1 = (((m + 1) < 31) ? (((1) | 0) << ((m + 1))) : ((((1) | 0) << ((m - 29))) * 1073741824));
+            return { "kSkip": kSkip, "core": [cleanZero(truncDivV3(bIn, p2m)), cleanZero(truncDivV3(aIn, p2m1))] };
+          }
           function format(naf) {
-            /* @dqf:L434 [= MESH] */
+            /* @dqf:L516 [= MESH] */
             if (((!naf) || (naf.shells.length === 0))) {
               return "0";
             }
@@ -595,6 +670,14 @@
             }
             var t16 = tag16(17, 4);
             if (!(((t16 >= 0) && (t16 <= 65535)))) return false;
+            var j53 = stripZeroShells([24, 16]);
+            if (!((((j53.kSkip === 6) && (j53.core[0] === 3)) && (j53.core[1] === 2)))) return false;
+            var j53Odd = stripZeroShells([24, 17]);
+            if (!((((j53Odd.kSkip === 1) && (j53Odd.core[0] === 17)) && (j53Odd.core[1] === 12)))) return false;
+            if (Z) {
+              var spZ = stripZeroShells([Z.fromNum(3).shl(250), Z.shl1(120)]);
+              if (!((((spZ.kSkip === 241) && spZ.core[0].eq(Z.Z1)) && spZ.core[1].eq(Z.fromNum(3).shl(129))))) return false;
+            }
             return true;
           }
           var _opsObj = {
@@ -603,6 +686,8 @@
             decode: decode,
             chiral16: chiral16,
             tag16: tag16,
+            vRho: vRho,
+            stripZeroShells: stripZeroShells,
             format: format
           };
           _compiledOpsRef = _opsObj;
@@ -612,6 +697,8 @@
             canonicalizePairs: canonicalizePairs,
             chiral16: chiral16,
             tag16: tag16,
+            vRho: vRho,
+            stripZeroShells: stripZeroShells,
             format: format,
             verify: verifyCompiledBrick,
             ops: _opsObj

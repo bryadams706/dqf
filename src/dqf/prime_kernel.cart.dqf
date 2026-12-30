@@ -58,22 +58,29 @@ CARTRIDGE dqf.prime_wire (
     "jacobiSym", "createMontCtx", "solinasTrinomialPow",
     "certifyPrime", "healSisoWireBlob", "fractalProdRemFilter",
     "resolveCycSieveLimit", "getCyc24RootPack", "injectSharedCyc24Pack",
-    "factorSmallOddInt",
+    "factorSmallOddInt", "packSpecialFormWire",
+    "selectQrNonResidue", "cornacchiaDecompose", "extractProthTripleNexus",
+    "provePhi8Pepin", "coModulusPowSolinasBa",
+    "provePocklingtonShared", "proveMorrisonLucasShared",
+    "evalLemniscateOdd", "synthesizePsi8M", "evalPhi8M",
+    "packSecDaecPrime48", "decodeSecDaecPrime48", "healSecDaecPrime48",
     "isqrt53", "cmpZ2Num", "satAtLeastPreload", "satAtLeastGearUp",
     "silverStepExact", "dcZ2ToCenti", "stepZ2DcFwdZ", "stepZ2DcRevZ"
   ],
   rosetta: [
     "KERNEL", "L03", "L04", "L05", "L06", "L11", "L12",
     "L04_EXT_PROTH_Z2", "S09", "S10", "S11", "S16",
-    "S23", "S26", "S34", "S35", "S37", "S39"
+    "S23", "S26", "S34", "S35", "S37", "S39",
+    "S42", "S45", "S49", "S54", "S55",
+    "S58", "S59", "S60", "S61", "S62", "S63"
   ]
 ) {
   doc {
-    summary: "Stateless 0x00..0x56 special-form prime wire framer (L05 Pell, Solinas BLS75, Pocklington/Lucas/Proth, 56/56 Chiral16 heal).",
-    in: "{ kVal, nExp } or 0x00..0x56 prime candidate descriptor",
-    out: "Chiral16-sealed hex wire descriptor with deterministic primality certificate & 1-bit repair",
+    summary: "Stateless 0x00..0x4F & 0x57 special-form prime wire framer (L05 Pell/Twin-Pell, Solinas Phi_8..Phi_1536 & Ba^-k BLS75, Lemniscate 0x4F, Mobius-Chebyshev 8M, Shared-Cofactor Pocklington/Chebyshev-Lucas, Chiral16 + SEC-DAEC48 Burst-2 heal).",
+    in: "{ kVal, nExp } or 0x00..0x4F / 0x57 prime candidate descriptor",
+    out: "Chiral16 / Fermat-65537 sealed hex wire descriptor with deterministic primality certificate & 1-bit / 2-bit burst repair",
     guards: [
-      "Keep sieve wheels <= 94,906,265 before WasmALU limb promotion and preserve 56/56 single-bit Chiral16 repair across 0x00..0x56."
+      "Keep sieve wheels <= 94,906,265 before WasmALU limb promotion, keep 0x50..0x56 reserved for Primorial Constellations, and preserve 100% single-bit Chiral16 repair across 0x00..0x4F plus 48/48 1-bit & 47/47 2-bit burst SEC-DAEC repair on 0x57."
     ]
   }
 
@@ -81,8 +88,15 @@ CARTRIDGE dqf.prime_wire (
   / wedge z2Port    = bind("z2.p0_quadrature");
   / wedge nafPort   = bind("dqf.nafrho");
   / wedge s20Port   = bind("dqf.s20_damper", optional: true);
+  / wedge ecc48Port = bind("wire.fermat_ecc48", optional: true);
   / wedge storePort = bind("host.storage", optional: true);
   / wedge rKernel   = rosetta_bind(KERNEL.Ceilings53);
+  / wedge rS58      = rosetta_bind(S58.ProthTripleNexus);
+  / wedge rS59      = rosetta_bind(S59.Phi8JacobiTwinPell);
+  / wedge rS60      = rosetta_bind(S60.CoModulusSparseLift);
+  / wedge rS61      = rosetta_bind(S61.Lemniscate0x4F);
+  / wedge rS62      = rosetta_bind(S62.MobiusChebyshev8M);
+  / wedge rS63      = rosetta_bind(S63.TagPopcountRhoSkip);
 
   @ anchor datum #@(0, 0) [0, 0]
 
@@ -96,6 +110,7 @@ CARTRIDGE dqf.prime_wire (
     "&,_270deg_Orth-(Mersenne_z)"
   ];
   ^ incline SMALL_PRIMES_64_NUM : intList = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61];
+  ^ incline QR_SCREEN_PRIMES : intList = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97];
   ^ incline DET_MR64_BASES_NUM : intList = [2, 325, 9375, 28178, 450775, 9780504, 1795265022];
   ^ incline PRIM_CHUNKS_61 : intList = [255255, 1758203, 888939, 146969];
   ^ incline L05_AR : intList = [-1, 1, -3, 3, -7, 7, -17, 17, -41, 41];
@@ -1322,6 +1337,28 @@ CARTRIDGE dqf.prime_wire (
   > gradient decodeDescriptor (params: ["blob", "seedOffset"], role: "diverge_view") {
     = MESH {
       LET Z = zintPort.ops;
+      IF (blob.length == 4 && blob[2] == 79) {
+        LET tag4F = SHL_I32(blob[0], 8) | blob[1];
+        LET nLem = blob[3];
+        IF (nLem < 3 || nLem > 27 || (nLem & 1) == 0) {
+          RAISE_ERR("Invalid Lemniscate 0x4F n_odd");
+        }
+        LET lem = evalLemniscateOdd(nLem);
+        IF (computeChiral16Tag(lem.s, lem.v) != tag4F) {
+          RAISE_ERR("Chiral16 Mismatch");
+        }
+        RETURN {
+          prime: lem.s,
+          dualPrimeV: lem.v,
+          rParam: lem.r,
+          targetBits: lem.s.bitLength(),
+          tStep: nLem,
+          tag16: tag4F,
+          frameType: "Lemniscate_DualPrime_E" + nLem + "(0x4f)",
+          coords: [lem.s, lem.v.sqr()],
+          is2D: true
+        };
+      }
       IF (blob.length < 5) {
         RAISE_ERR("Descriptor < 5 bytes");
       }
@@ -1400,6 +1437,65 @@ CARTRIDGE dqf.prime_wire (
           tag16: tag16,
           frameType: "Rosetta_L05_" + L05_LBL[rIdxL] + "(0x" + hdr.toString(16) + ")",
           coords: [aL05, bL05],
+          is2D: true
+        };
+      }
+      IF (hdr == 78) {
+        LET rPairT = targetBits & 7;
+        LET mExpT = SHR_U32(targetBits, 3);
+        LET qValT = tStep;
+        IF (rPairT > 4 || mExpT < 4 || mExpT > 65536 || qValT < 1 || (qValT & 1) == 0) {
+          RAISE_ERR("Invalid Twin-Pell 0x4E params");
+        }
+        LET aRT = ABS_INT(L05_AR[rPairT * 2 + 1]);
+        LET bRT = L05_BR[rPairT * 2 + 1];
+        LET xmT = Z.fromNum(3 * qValT).shl(mExpT);
+        LET aMinT = xmT.sub(aRT);
+        LET aPlsT = xmT.add(aRT);
+        LET bZT = Z.fromNum(bRT);
+        LET expTagT = (computeChiral16Tag(aMinT, bZT) ^ ((IMUL32(computeChiral16Tag(aPlsT, bZT), 257) + rPairT * 40503) & 65535)) & 65535;
+        IF (expTagT != tag16) {
+          RAISE_ERR("Chiral16 Mismatch");
+        }
+        LET pMinT = normZ2([aMinT, bZT]);
+        LET pPlsT = normZ2([aPlsT, bZT]);
+        RETURN {
+          prime: pMinT,
+          twinPrime: pPlsT,
+          targetBits: pMinT.bitLength(),
+          tStep: qValT,
+          mExp: mExpT,
+          rPairIdx: rPairT,
+          tag16: tag16,
+          frameType: "TwinPell_L05_(" + aRT + "," + bRT + ")+-(0x4e)",
+          coords: [aMinT, bZT],
+          twinCoords: [aPlsT, bZT],
+          is2D: true
+        };
+      }
+      IF (hdr == 57) {
+        LET aExp8 = targetBits;
+        LET st8 = tStep;
+        IF (aExp8 < 1 || aExp8 > 32768) {
+          RAISE_ERR("Out-of-cone Phi8 aExp");
+        }
+        LET kVal8 = 513 + 2 * st8;
+        LET Y8 = Z.fromNum(kVal8).shl(aExp8);
+        LET y2_8 = Y8.sqr();
+        LET phi8 = y2_8.sqr().add(Z.Z1);
+        LET trA8 = y2_8.add(Z.Z1);
+        LET trB8 = Y8;
+        IF (computeChiral16Tag(trA8, trB8) != tag16) {
+          RAISE_ERR("Chiral16 Mismatch");
+        }
+        RETURN {
+          prime: phi8,
+          targetBits: phi8.bitLength(),
+          tStep: st8,
+          kVal: kVal8,
+          tag16: tag16,
+          frameType: "GenFermat_Phi8_" + kVal8 + "*2^" + aExp8 + "(0x39)",
+          coords: [trA8, trB8],
           is2D: true
         };
       }
@@ -1925,17 +2021,44 @@ CARTRIDGE dqf.prime_wire (
     ? DAMPER {
       LET Z = zintPort.ops;
       LET s0Max = (rawBytes.length >= 3 && rawBytes[2] >= 32) ? 1 : 16;
+      LET sawTagMismatch = false;
       FOR s0 IN 0 ..< s0Max {
         LET ok0 = false;
         LET d0 = null;
         TRY {
           SET d0 = decodeDescriptor(rawBytes, s0);
-          SET ok0 = certifyPrime(d0.prime, d0.targetBits >= 4096);
+          LET aux0 = (!d0.twinPrime || certifyPrime(d0.twinPrime, d0.targetBits >= 4096)) && (!d0.dualPrimeV || certifyPrime(d0.dualPrimeV, false));
+          SET ok0 = aux0 && certifyPrime(d0.prime, d0.targetBits >= 4096);
         } CATCH (err0) {
+          IF (s0 == 0 && err0 && err0.message && STR_VAL(err0.message).indexOf("Chiral16 Mismatch") >= 0) {
+            SET sawTagMismatch = true;
+          }
           SET ok0 = false;
         }
         IF (ok0) {
           RETURN { healedBytes: NEW_U8(rawBytes), decoded: d0, flippedByte: -1, flippedBit: -1 };
+        }
+      }
+      IF (sawTagMismatch && rawBytes.length >= 4) {
+        FOR tbIdx IN 0 ..< 2 {
+          FOR tBit IN 0 ..< 8 {
+            LET tTrial = NEW_U8(rawBytes);
+            SET tTrial[tbIdx] = tTrial[tbIdx] ^ SHL_I32(1, tBit);
+            LET tOk = false;
+            LET tDec = null;
+            TRY {
+              SET tDec = decodeDescriptor(tTrial, 0);
+              LET tAux = (!tDec.twinPrime || certifyPrime(tDec.twinPrime, tDec.targetBits >= 4096)) && (!tDec.dualPrimeV || certifyPrime(tDec.dualPrimeV, false));
+              IF (tDec.prime.gt(Z.Z2) && tAux && certifyPrime(tDec.prime, tDec.targetBits >= 4096)) {
+                SET tOk = true;
+              }
+            } CATCH (errT) {
+              SET tOk = false;
+            }
+            IF (tOk) {
+              RETURN { healedBytes: tTrial, decoded: tDec, flippedByte: tbIdx, flippedBit: tBit, fastTagHeal: true };
+            }
+          }
         }
       }
       FOR sTry IN 0 ..< 4 {
@@ -1951,9 +2074,10 @@ CARTRIDGE dqf.prime_wire (
             TRY {
               SET dec = decodeDescriptor(trial, sTry);
               LET pBits = dec.prime.bitLength();
-              LET isKs = (SAR_I32(trial[2], 4) & 1) == 1;
+              LET isKs = (SAR_I32(trial[2], 4) & 1) == 1 && trial[2] < 32;
               LET bitsOk = isKs ? (pBits >= dec.targetBits - 8 && pBits <= dec.targetBits) : (pBits == dec.targetBits);
-              IF (dec.prime.gt(Z.Z2) && bitsOk && certifyPrime(dec.prime, dec.targetBits >= 4096)) {
+              LET auxH = (!dec.twinPrime || certifyPrime(dec.twinPrime, dec.targetBits >= 4096)) && (!dec.dualPrimeV || certifyPrime(dec.dualPrimeV, false));
+              IF (dec.prime.gt(Z.Z2) && bitsOk && auxH && certifyPrime(dec.prime, dec.targetBits >= 4096)) {
                 SET okH = true;
               }
             } CATCH (errH) {
@@ -2303,12 +2427,749 @@ CARTRIDGE dqf.prime_wire (
     }
   }
 
-  > gradient packSpecialFormWire (params: ["hdrIn", "expIn", "stepIn"], role: "diverge_view") {
+  > gradient selectQrNonResidue (params: ["pIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET p = Z.from(pIn);
+      IF (!p.isOdd() || p.le(Z.Z2)) {
+        RETURN 2;
+      }
+      LET m8 = p.mod8();
+      IF (m8 == 3 || m8 == 5) {
+        RETURN 2;
+      }
+      IF ((m8 & 3) == 1) {
+        LET mp = Z.modPowSafe53;
+        FOR qi IN 0 ..< QR_SCREEN_PRIMES.length {
+          LET q = QR_SCREEN_PRIMES[qi];
+          LET r = p.modSmall(q);
+          IF (r != 0 && mp(r, SHR_U32(q - 1, 1), q) == (q - 1)) {
+            RETURN q;
+          }
+        }
+      }
+      FOR qj IN 0 ..< QR_SCREEN_PRIMES.length {
+        LET q2 = QR_SCREEN_PRIMES[qj];
+        IF (jacobiSym(q2, p) == -1) {
+          RETURN q2;
+        }
+      }
+      RETURN 3;
+    }
+  }
+
+  > gradient cornacchiaDecompose (params: ["pIn", "rootIn", "dValIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET p = Z.from(pIn);
+      LET dVal = ASSERT_SAFE_INT(dValIn, "cornacchiaDecompose.dVal");
+      IF (dVal != 1 && dVal != 2) {
+        RAISE_RANGE("cornacchiaDecompose: dVal must be 1 or 2.");
+      }
+      LET lim = isqrt(p);
+      LET r0 = p;
+      LET r1 = Z.from(rootIn).pyMod(p);
+      WHILE_BOUNDED(r1.gt(lim), 131072) {
+        LET rem = r0.mod(r1);
+        SET r0 = r1;
+        SET r1 = rem;
+      }
+      LET diff = p.sub(r1.sqr());
+      IF (diff.isNeg()) {
+        RETURN null;
+      }
+      IF (dVal == 2) {
+        IF (diff.isOdd()) {
+          RETURN null;
+        }
+        SET diff = diff.shr(1);
+      }
+      LET y = isqrt(diff);
+      IF (!y.sqr().eq(diff)) {
+        RETURN null;
+      }
+      IF (dVal == 1 && r1.lt(y)) {
+        RETURN [y, r1];
+      }
+      RETURN [r1, y];
+    }
+  }
+
+  > gradient extractProthTripleNexus (params: ["kValIn", "nExpIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET kVal = ASSERT_SAFE_INT(kValIn, "extractProthTripleNexus.kVal");
+      LET nExp = ASSERT_SAFE_INT(nExpIn, "extractProthTripleNexus.nExp");
+      IF (kVal < 1 || (kVal & 1) == 0 || nExp < 3) {
+        RAISE_RANGE("extractProthTripleNexus: expected odd kVal >= 1 and nExp >= 3.");
+      }
+      LET twoN = Z.shl1(nExp);
+      LET kZ = Z.fromNum(kVal);
+      IF (!kZ.lt(twoN)) {
+        RAISE_RANGE("extractProthTripleNexus: Proth theorem requires k < 2^n.");
+      }
+      LET p = kZ.shl(nExp).add(Z.Z1);
+      FOR si IN 0 ..< SMALL_PRIMES_64_NUM.length {
+        LET sp = SMALL_PRIMES_64_NUM[si];
+        IF (p.gt(sp) && p.modSmall(sp) == 0) {
+          RETURN { proven: false, prime: p, witness: sp, reason: "Divisible by " + sp };
+        }
+      }
+      LET w = selectQrNonResidue(p);
+      LET ctx = createMontCtx(p);
+      LET x0M = ctx.powSmall(w, kZ);
+      LET ch = ctx.sqrChain(x0M, nExp - 1, true);
+      IF (!ch.resM.eq(ctx.negOneM)) {
+        RETURN { proven: false, prime: p, witness: w, reason: "Proth half-order check != -1" };
+      }
+      LET rtI = ctx.fromMont(ch.prev1M);
+      LET xPrev2 = ctx.fromMont(ch.prev2M);
+      LET rt2 = xPrev2.mul(p.add(Z.Z1).sub(rtI)).mod(p);
+      LET rtM2 = xPrev2.mul(Z.Z1.add(rtI)).mod(p);
+      LET ga = [p, Z.Z0];
+      LET gb = [rt2, Z.Z1];
+      WHILE_BOUNDED(!gb[0].isZero() || !gb[1].isZero(), 131072) {
+        LET dm = divmodZ2(ga, gb);
+        SET ga = gb;
+        SET gb = dm[1];
+        IF (normZ2(ga).abs().eq(p)) {
+          BREAK;
+        }
+      }
+      IF (normZ2(ga).isNeg()) {
+        SET ga = mulZ2(ga, [Z.Z1, Z.Z1]);
+      }
+      LET trZ2 = reduceToTrack(ga[0].abs(), ga[1].abs());
+      LET gZi = cornacchiaDecompose(p, rtI, 1);
+      LET pZm2 = cornacchiaDecompose(p, rtM2, 2);
+      RETURN {
+        proven: true,
+        prime: p,
+        witness: w,
+        sqrtMinus1: rtI,
+        sqrt2: rt2,
+        sqrtMinus2: rtM2,
+        trackZ2: trZ2,
+        gaussZi: gZi,
+        pellZsqrtM2: pZm2
+      };
+    }
+  }
+
+  > gradient provePhi8Pepin (params: ["xEvenIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET X = Z.from(xEvenIn);
+      IF (X.le(Z.Z0) || X.isOdd()) {
+        RAISE_RANGE("provePhi8Pepin: X must be positive even.");
+      }
+      LET x2 = X.sqr();
+      LET fb = x2.sqr().add(Z.Z1);
+      FOR si IN 0 ..< SMALL_PRIMES_64_NUM.length {
+        LET sp = SMALL_PRIMES_64_NUM[si];
+        IF (fb.gt(sp) && fb.modSmall(sp) == 0) {
+          RETURN { proven: false, prime: fb, witness: Z.fromNum(sp), freeSqrt2: Z.Z0, sqrtMinus1: Z.Z0, trackZ2: [x2.add(Z.Z1), X] };
+        }
+      }
+      LET sFree = x2.mul(X).sub(X).pyMod(fb);
+      LET wMinus = Z.fromNum(3).sub(sFree).pyMod(fb);
+      LET wPlus = Z.fromNum(3).add(sFree).pyMod(fb);
+      LET m7 = fb.modSmall(7);
+      LET wUse = (m7 == 3 || m7 == 5)
+        ? (jacobiSym(wMinus, fb) == -1 ? wMinus : wPlus)
+        : Z.fromNum(selectQrNonResidue(fb));
+      LET ctx = createMontCtx(fb);
+      LET halfExp = fb.sub(Z.Z1).shr(1);
+      LET resM = ctx.powMont(ctx.toMont(wUse), halfExp, false);
+      LET ok = resM.eq(ctx.negOneM);
+      RETURN {
+        proven: ok,
+        prime: fb,
+        witness: wUse,
+        usedZeroSearchS59: BOOL_VAL(m7 == 3 || m7 == 5),
+        freeSqrt2: sFree,
+        trackZ2: [x2.add(Z.Z1), X]
+      };
+    }
+  }
+
+  > gradient coModulusPowSolinasBa (params: ["kDepthIn", "yValIn", "baseIn", "expIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET k = ASSERT_SAFE_INT(kDepthIn, "coModulusPowSolinasBa.kDepth");
+      IF (k < 1 || k > 64) {
+        RAISE_RANGE("coModulusPowSolinasBa: kDepth must be in [1..64].");
+      }
+      LET Y = Z.from(yValIn);
+      IF (Y.lt(Z.Z2) || Y.isOdd()) {
+        RAISE_RANGE("coModulusPowSolinasBa: Y must be even >= 2.");
+      }
+      LET y2 = Y.sqr();
+      LET uK = Z.Z1;
+      LET vK = Z.Z0;
+      LET curEven = Z.Z1;
+      FOR j IN 0 ..< k {
+        LET curOdd = curEven.mul(Y);
+        SET vK = vK.add(curOdd);
+        SET curEven = curEven.mul(y2);
+        SET uK = uK.add(curEven);
+      }
+      LET nK = normZ2([uK, vK]);
+      LET ym1Sq = y2.sub(Z.Z1).sqr();
+      LET mK = ym1Sq.mul(nK);
+      LET ctxM = createMontCtx(mK);
+      LET resM = ctxM.fromMont(ctxM.powSmall(baseIn, expIn));
+      RETURN {
+        value: resM.mod(nK),
+        modulusNk: nK,
+        coModulusMk: mK,
+        trackUkVk: [uK, vK]
+      };
+    }
+  }
+
+  > gradient dedupeSortedSmallPrimes (params: ["arrIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET seen = EMPTY_MAP();
+      LET out = [];
+      LET list = IS_ARRAY(arrIn) ? arrIn : [];
+      FOR i IN 0 ..< list.length {
+        LET v = TRUNC_INT(list[i]);
+        IF (v >= 2 && !seen[v]) {
+          SET seen[v] = 1;
+          CALL out.push(v);
+        }
+      }
+      FOR a IN 0 ..< out.length {
+        FOR b IN (a + 1) ..< out.length {
+          IF (out[b] < out[a]) {
+            LET tmp = out[a];
+            SET out[a] = out[b];
+            SET out[b] = tmp;
+          }
+        }
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient provePocklingtonShared (params: ["pIn", "fDivIn", "primeFactorsIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET p = Z.from(pIn);
+      LET F = Z.from(fDivIn);
+      LET pm1 = p.sub(Z.Z1);
+      IF (p.le(Z.Z2) || !p.isOdd() || !pm1.mod(F).isZero()) {
+        RETURN { proven: false, reason: "F | (p - 1) precondition failed", sharedCofactorCalls: 0, witnesses: [] };
+      }
+      LET f2 = F.sqr();
+      LET f2GtP = f2.gt(p);
+      LET blsCubicOk = false;
+      IF (!f2GtP) {
+        LET f3 = f2.mul(F);
+        LET capR = pm1.div(F);
+        IF (!F.isOdd() && capR.isOdd() && f3.gt(p) && gcdBig(F, capR).eq(Z.Z1)) {
+          LET twoF = F.shl(1);
+          LET sBls = capR.div(twoF);
+          LET rBls = capR.mod(twoF);
+          LET deltaBls = rBls.sqr().sub(sBls.shl(3));
+          IF (deltaBls.isNeg()) {
+            SET blsCubicOk = true;
+          } ELSE {
+            LET rtDelta = isqrt(deltaBls);
+            SET blsCubicOk = !rtDelta.sqr().eq(deltaBls);
+          }
+        }
+      }
+      IF (!f2GtP && !blsCubicOk) {
+        RETURN { proven: false, reason: "Neither F^2 > p nor BLS75 Thm. 5 (F^3 > p, non-square r^2 - 8s) satisfied", sharedCofactorCalls: 0, witnesses: [] };
+      }
+      LET rList = dedupeSortedSmallPrimes(primeFactorsIn);
+      IF (rList.length == 0) {
+        RETURN { proven: false, reason: "Empty prime factor list for F", sharedCofactorCalls: 0, witnesses: [] };
+      }
+      LET rRad = Z.Z1;
+      FOR ri IN 0 ..< rList.length {
+        SET rRad = rRad.mulSmall(rList[ri]);
+      }
+      LET cof = pm1.div(rRad);
+      LET ctx = createMontCtx(p);
+      LET a0 = selectQrNonResidue(p);
+      LET gM = ctx.powSmall(a0, cof);
+      LET fullM = ctx.powMont(gM, rRad, false);
+      IF (!fullM.eq(ctx.oneM)) {
+        RETURN { proven: false, reason: "Fermat witness " + a0 + " rejected composite", sharedCofactorCalls: 1, witnesses: [] };
+      }
+      LET prodDiff = Z.Z1;
+      LET witList = [];
+      LET extraCalls = 0;
+      FOR fi IN 0 ..< rList.length {
+        LET r = rList[fi];
+        LET subExp = rRad.div(Z.fromNum(r));
+        LET bRM = ctx.powMont(gM, subExp, false);
+        IF (r == 2) {
+          IF (bRM.eq(ctx.negOneM)) {
+            CALL witList.push({ r: 2, a: a0 });
+            CONTINUE;
+          }
+          RETURN { proven: false, reason: "QR witness failed half-order -1 check", sharedCofactorCalls: 1, witnesses: witList };
+        }
+        IF (!bRM.eq(ctx.oneM)) {
+          LET bStd = ctx.fromMont(bRM);
+          LET diff0 = bStd.gt(Z.Z0) ? bStd.sub(Z.Z1) : p.sub(Z.Z1);
+          SET prodDiff = prodDiff.mul(diff0).mod(p);
+          CALL witList.push({ r: r, a: a0 });
+        } ELSE {
+          LET foundAlt = 0;
+          FOR bi IN 0 ..< QR_SCREEN_PRIMES.length {
+            LET aTry = QR_SCREEN_PRIMES[bi];
+            IF (aTry == a0) {
+              CONTINUE;
+            }
+            SET extraCalls = extraCalls + 1;
+            LET arM = ctx.powSmall(aTry, pm1.div(Z.fromNum(r)));
+            IF (arM.eq(ctx.oneM)) {
+              CONTINUE;
+            }
+            IF (!ctx.powMont(arM, Z.fromNum(r), false).eq(ctx.oneM)) {
+              RETURN { proven: false, reason: "Fermat witness " + aTry + " rejected composite", sharedCofactorCalls: 1 + extraCalls, witnesses: witList };
+            }
+            LET arStd = ctx.fromMont(arM);
+            LET diffA = arStd.gt(Z.Z0) ? arStd.sub(Z.Z1) : p.sub(Z.Z1);
+            SET prodDiff = prodDiff.mul(diffA).mod(p);
+            SET foundAlt = aTry;
+            CALL witList.push({ r: r, a: aTry });
+            BREAK;
+          }
+          IF (foundAlt == 0) {
+            RETURN { proven: false, reason: "No non-r-th power witness found for r=" + r, sharedCofactorCalls: 1 + extraCalls, witnesses: witList };
+          }
+        }
+      }
+      IF (!gcdBig(prodDiff, p).eq(Z.Z1)) {
+        RETURN { proven: false, reason: "Batched Pocklington GCD split composite", sharedCofactorCalls: 1 + extraCalls, witnesses: witList };
+      }
+      RETURN {
+        proven: true,
+        reason: blsCubicOk ? "Unconditional Shared-Cofactor BLS75 Thm. 5 (F^3 > p, non-square r^2 - 8s) Proof" : "Unconditional Shared-Cofactor Pocklington Proof",
+        primaryBase: a0,
+        f2GtP: f2GtP,
+        blsCubicUsed: blsCubicOk,
+        sharedCofactorCalls: 1 + extraCalls,
+        witnesses: witList
+      };
+    }
+  }
+
+  > gradient proveMorrisonLucasShared (params: ["pIn", "fDivIn", "primeFactorsIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET p = Z.from(pIn);
+      LET F = Z.from(fDivIn);
+      LET pp1 = p.add(Z.Z1);
+      IF (p.le(Z.Z2) || !p.isOdd() || !pp1.mod(F).isZero() || !F.sqr().gt(p)) {
+        RETURN { proven: false, reason: "F | (p + 1) or F^2 > p precondition failed", sharedCofactorCalls: 0, witnesses: [] };
+      }
+      LET rList = dedupeSortedSmallPrimes(primeFactorsIn);
+      IF (rList.length == 0) {
+        RETURN { proven: false, reason: "Empty prime factor list for F", sharedCofactorCalls: 0, witnesses: [] };
+      }
+      LET ctx = createMontCtx(p);
+      IF (!ctx.powSmall(2, p.sub(Z.Z1)).eq(ctx.oneM)) {
+        RETURN { proven: false, reason: "Fermat base-2 pre-screen rejected composite", sharedCofactorCalls: 1, witnesses: [] };
+      }
+      LET chosenP = 0;
+      FOR pTry IN 3 ..< 160 {
+        IF (jacobiSym(pTry - 2, p) == 1 && jacobiSym(pTry + 2, p) == -1) {
+          SET chosenP = pTry;
+          BREAK;
+        }
+      }
+      IF (chosenP == 0) {
+        RETURN { proven: false, reason: "No Jacobi(-1) Lucas parameter P found", sharedCofactorCalls: 1, witnesses: [] };
+      }
+      LET deltaVal = chosenP * chosenP - 4;
+      IF (!gcdBig(Z.fromNum(deltaVal), p).eq(Z.Z1)) {
+        RETURN { proven: false, reason: "gcd(Delta, p) > 1", sharedCofactorCalls: 1, witnesses: [] };
+      }
+      LET rRad = Z.Z1;
+      FOR ri IN 0 ..< rList.length {
+        SET rRad = rRad.mulSmall(rList[ri]);
+      }
+      LET cof = pp1.div(rRad);
+      LET pMont = ctx.toMont(chosenP);
+      LET wPair = ctx.lucasChainPairFromM(pMont, cof);
+      LET wM = wPair[0];
+      LET negTwoStd = p.sub(Z.Z2);
+      LET prodDiff = Z.Z1;
+      LET witList = [];
+      LET extraCalls = 0;
+      FOR fi IN 0 ..< rList.length {
+        LET r = rList[fi];
+        LET subExp = rRad.div(Z.fromNum(r));
+        LET subPair = ctx.lucasChainPairFromM(wM, subExp);
+        LET vrStd = ctx.fromMont(subPair[0]);
+        IF (r == 2) {
+          IF (!vrStd.eq(negTwoStd)) {
+            RETURN { proven: false, reason: "Lucas half-order V_((p+1)/2) != -2", sharedCofactorCalls: 1, witnesses: witList };
+          }
+          CALL witList.push({ r: 2, P: chosenP });
+          CONTINUE;
+        }
+        IF (!vrStd.eq(Z.Z2)) {
+          LET diffL = vrStd.ge(Z.Z2) ? vrStd.sub(Z.Z2) : vrStd.add(p).sub(Z.Z2);
+          SET prodDiff = prodDiff.mul(diffL).mod(p);
+          CALL witList.push({ r: r, P: chosenP });
+        } ELSE {
+          LET foundAltP = 0;
+          FOR pAlt IN (chosenP + 1) ..< 200 {
+            LET dAlt = pAlt * pAlt - 4;
+            IF (jacobiSym(dAlt, p) != -1 || !gcdBig(Z.fromNum(dAlt), p).eq(Z.Z1)) {
+              CONTINUE;
+            }
+            SET extraCalls = extraCalls + 1;
+            LET pAltM = ctx.toMont(pAlt);
+            LET fullAlt = ctx.lucasChainPairFromM(pAltM, pp1);
+            IF (!ctx.fromMont(fullAlt[0]).eq(Z.Z2)) {
+              RETURN { proven: false, reason: "Lucas full-order V_(p+1) != 2", sharedCofactorCalls: 1 + extraCalls, witnesses: witList };
+            }
+            LET rAlt = ctx.lucasChainPairFromM(pAltM, pp1.div(Z.fromNum(r)));
+            LET vrAltStd = ctx.fromMont(rAlt[0]);
+            IF (vrAltStd.eq(Z.Z2)) {
+              CONTINUE;
+            }
+            LET diffAlt = vrAltStd.ge(Z.Z2) ? vrAltStd.sub(Z.Z2) : vrAltStd.add(p).sub(Z.Z2);
+            SET prodDiff = prodDiff.mul(diffAlt).mod(p);
+            SET foundAltP = pAlt;
+            CALL witList.push({ r: r, P: pAlt });
+            BREAK;
+          }
+          IF (foundAltP == 0) {
+            RETURN { proven: false, reason: "No non-r-th Lucas witness found for r=" + r, sharedCofactorCalls: 1 + extraCalls, witnesses: witList };
+          }
+        }
+      }
+      IF (!gcdBig(prodDiff, p).eq(Z.Z1)) {
+        RETURN { proven: false, reason: "Batched Lucas GCD split composite", sharedCofactorCalls: 1 + extraCalls, witnesses: witList };
+      }
+      RETURN {
+        proven: true,
+        reason: "Unconditional Shared-Cofactor Chebyshev-Lucas Proof",
+        chosenP: chosenP,
+        delta: deltaVal,
+        sharedCofactorCalls: 1 + extraCalls,
+        witnesses: witList
+      };
+    }
+  }
+
+  > gradient lemProjDouble (params: ["pt"], role: "diverge_view", export: false) {
+    = MESH {
+      LET x = pt[0];
+      LET z = pt[1];
+      LET x2 = x.sqr();
+      LET tz2 = z.sqr().shl(1);
+      LET capA = x2.add(tz2);
+      LET capB = x.mul(z).shl(1);
+      LET capN = x2.sub(tz2);
+      RETURN [capA.sqr(), capB.mul(capN).shl(1)];
+    }
+  }
+
+  > gradient lemProjDiffAdd (params: ["pm", "pn", "pd"], role: "diverge_view", export: false) {
+    = MESH {
+      LET mp = pm[0].mul(pn[0]).add(pm[1].mul(pn[1]).shl(1));
+      LET dl = pm[0].mul(pn[1]).sub(pm[1].mul(pn[0]));
+      RETURN [pd[1].mul(mp.sqr()), pd[0].mul(dl.sqr())];
+    }
+  }
+
+  > gradient evalLemniscateOdd (params: ["nOddIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET nOdd = ASSERT_SAFE_INT(nOddIn, "evalLemniscateOdd.nOdd");
+      IF (nOdd < 1 || nOdd > 31 || (nOdd & 1) == 0) {
+        RAISE_RANGE("evalLemniscateOdd: nOdd must be odd in [1..31].");
+      }
+      IF (nOdd == 1) {
+        RETURN { n: 1, s: Z.Z1, v: Z.Z1, r: Z.Z1 };
+      }
+      LET p1 = [Z.fromNum(-1), Z.Z1];
+      LET bits = [];
+      LET c = nOdd;
+      WHILE_BOUNDED(c > 0, 32) {
+        CALL bits.push(c & 1);
+        SET c = SHR_U32(c, 1);
+      }
+      LET r0 = p1;
+      LET r1 = lemProjDouble(p1);
+      FOR i DOWN (bits.length - 2) ..= 1 {
+        IF (bits[i] == 0) {
+          SET r1 = lemProjDiffAdd(r0, r1, p1);
+          SET r0 = lemProjDouble(r0);
+        } ELSE {
+          SET r0 = lemProjDiffAdd(r0, r1, p1);
+          SET r1 = lemProjDouble(r1);
+        }
+      }
+      LET rN = r0[0].mul(r1[0]).add(r0[1].mul(r1[1]).shl(1)).abs();
+      LET vN = r0[0].mul(r1[1]).sub(r0[1].mul(r1[0])).abs();
+      LET sN = isqrt(vN.sqr().sqr().shl(1).sub(rN.sqr().sqr()));
+      RETURN { n: nOdd, s: sN, v: vN, r: rN };
+    }
+  }
+
+  > gradient polyZ2MulTrinom (params: ["poly", "d", "chi"], role: "diverge_view", export: false) {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET outLen = poly.length + 2 * d;
+      LET out = [];
+      FOR k IN 0 ..< outLen {
+        CALL out.push([Z.Z0, Z.Z0]);
+      }
+      LET midPair = [Z.Z0, Z.fromNum(-chi)];
+      FOR i IN 0 ..< poly.length {
+        LET c = poly[i];
+        IF (c[0].isZero() && c[1].isZero()) {
+          CONTINUE;
+        }
+        SET out[i] = [out[i][0].add(c[0]), out[i][1].add(c[1])];
+        LET mid = mulZ2(c, midPair);
+        SET out[i + d] = [out[i + d][0].add(mid[0]), out[i + d][1].add(mid[1])];
+        SET out[i + 2 * d] = [out[i + 2 * d][0].add(c[0]), out[i + 2 * d][1].add(c[1])];
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient polyZ2DivTrinom (params: ["poly", "d", "chi"], role: "diverge_view", export: false) {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET degNum = poly.length - 1;
+      IF (degNum < 2 * d) {
+        RAISE_ERR("polyZ2DivTrinom: degree < 2*d.");
+      }
+      LET rem = [];
+      FOR i IN 0 ..< poly.length {
+        CALL rem.push([poly[i][0], poly[i][1]]);
+      }
+      LET qLen = degNum - 2 * d + 1;
+      LET quo = [];
+      FOR qk IN 0 ..< qLen {
+        CALL quo.push([Z.Z0, Z.Z0]);
+      }
+      LET midPair = [Z.Z0, Z.fromNum(-chi)];
+      FOR deg DOWN degNum ..= (2 * d) {
+        LET lead = rem[deg];
+        LET qi = deg - 2 * d;
+        SET quo[qi] = lead;
+        IF (!lead[0].isZero() || !lead[1].isZero()) {
+          SET rem[qi] = [rem[qi][0].sub(lead[0]), rem[qi][1].sub(lead[1])];
+          LET mid = mulZ2(lead, midPair);
+          SET rem[qi + d] = [rem[qi + d][0].sub(mid[0]), rem[qi + d][1].sub(mid[1])];
+          SET rem[deg] = [Z.Z0, Z.Z0];
+        }
+      }
+      FOR r IN 0 ..< (2 * d) {
+        IF (!rem[r][0].isZero() || !rem[r][1].isZero()) {
+          RAISE_ERR("polyZ2DivTrinom: non-zero cyclotomic remainder.");
+        }
+      }
+      RETURN quo;
+    }
+  }
+
+  > gradient mobiusOddInt (params: ["nIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = TRUNC_INT(nIn);
+      IF (n == 1) {
+        RETURN 1;
+      }
+      LET cnt = 0;
+      LET d = 3;
+      WHILE_BOUNDED(d * d <= n, 1024) {
+        IF (n % d == 0) {
+          SET n = TRUNC_DIV(n, d);
+          IF (n % d == 0) {
+            RETURN 0;
+          }
+          SET cnt = cnt + 1;
+        }
+        SET d = d + 2;
+      }
+      IF (n > 1) {
+        SET cnt = cnt + 1;
+      }
+      RETURN (cnt & 1) == 0 ? 1 : -1;
+    }
+  }
+
+  > gradient synthesizePsi8M (params: ["mOddIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET mOdd = ASSERT_SAFE_INT(mOddIn, "synthesizePsi8M.mOdd");
+      IF (mOdd < 1 || mOdd > 105 || (mOdd & 1) == 0) {
+        RAISE_RANGE("synthesizePsi8M: mOdd must be odd in [1..105].");
+      }
+      LET poly = [[Z.Z1, Z.Z0]];
+      LET denDivs = [];
+      FOR d IN 1 ..= mOdd STEP 2 {
+        IF (mOdd % d != 0) {
+          CONTINUE;
+        }
+        LET mu = mobiusOddInt(TRUNC_DIV(mOdd, d));
+        IF (mu == 0) {
+          CONTINUE;
+        }
+        LET r8 = d & 7;
+        LET chi = (r8 == 1 || r8 == 7) ? 1 : -1;
+        IF (mu == 1) {
+          SET poly = polyZ2MulTrinom(poly, d, chi);
+        } ELSE {
+          CALL denDivs.push([d, chi]);
+        }
+      }
+      FOR di IN 0 ..< denDivs.length {
+        SET poly = polyZ2DivTrinom(poly, denDivs[di][0], denDivs[di][1]);
+      }
+      RETURN {
+        mOdd: mOdd,
+        cycOrder: 8 * mOdd,
+        degPsi: poly.length - 1,
+        degPhi: 2 * (poly.length - 1),
+        coeffs: poly
+      };
+    }
+  }
+
+  > gradient evalPhi8M (params: ["mOddIn", "yValIn"], role: "diverge_view") {
+    = MESH {
+      LET Z = zintPort.ops;
+      LET syn = synthesizePsi8M(mOddIn);
+      LET Y = Z.from(yValIn);
+      LET aAcc = Z.Z0;
+      LET bAcc = Z.Z0;
+      LET yPow = Z.Z1;
+      FOR k IN 0 ..< syn.coeffs.length {
+        LET c = syn.coeffs[k];
+        IF (!c[0].isZero()) {
+          SET aAcc = aAcc.add(c[0].mul(yPow));
+        }
+        IF (!c[1].isZero()) {
+          SET bAcc = bAcc.add(c[1].mul(yPow));
+        }
+        IF (k + 1 < syn.coeffs.length) {
+          SET yPow = yPow.mul(Y);
+        }
+      }
+      SET aAcc = aAcc.abs();
+      SET bAcc = bAcc.abs();
+      LET phiVal = normZ2([aAcc, bAcc]);
+      RETURN {
+        mOdd: syn.mOdd,
+        cycOrder: syn.cycOrder,
+        degPhi: syn.degPhi,
+        trackA: aAcc,
+        trackB: bAcc,
+        phi: phiVal,
+        inCanonicalCone: BOOL_VAL(bAcc.gt(Z.Z0) && bAcc.shl(1).lt(aAcc))
+      };
+    }
+  }
+
+  > gradient packSecDaecPrime48 (params: ["innerHdrIn", "exp13In", "step12In"], role: "diverge_view") {
+    = MESH {
+      LET Ecc = ecc48Port.ops;
+      IF (!Ecc || TYPEOF(Ecc.packSecDaec48) != "function") {
+        RAISE_ERR("packSecDaecPrime48 requires wire.fermat_ecc48 brick.");
+      }
+      LET innerHdr = ASSERT_SAFE_INT(innerHdrIn, "packSecDaecPrime48.innerHdr");
+      LET exp13 = ASSERT_SAFE_INT(exp13In, "packSecDaecPrime48.exp13");
+      LET step12 = ASSERT_SAFE_INT(step12In, "packSecDaecPrime48.step12");
+      IF (innerHdr < 48 || innerHdr > 78 || exp13 < 1 || exp13 > 8191 || step12 < 0 || step12 > 4095) {
+        RAISE_RANGE("packSecDaecPrime48: innerHdr in [0x30..0x4E], exp13 in [1..8191], step12 in [0..4095].");
+      }
+      LET hdr6 = (innerHdr - 48) & 63;
+      LET payload31 = hdr6 * 33554432 + SHL_I32(exp13, 12) + step12;
+      RETURN Ecc.packSecDaec48(payload31);
+    }
+  }
+
+  > gradient decodeSecDaecPayload31 (params: ["payload31"], role: "diverge_view", export: false) {
+    = MESH {
+      LET p31 = ASSERT_SAFE_INT(payload31, "decodeSecDaecPayload31.payload31");
+      LET hdr6 = TRUNC_DIV(p31, 33554432) & 63;
+      LET rem25 = p31 - hdr6 * 33554432;
+      LET exp13 = SHR_U32(rem25, 12) & 8191;
+      LET step12 = rem25 & 4095;
+      LET innerHdr = 48 + hdr6;
+      LET innerWire = packSpecialFormWire(innerHdr, exp13, step12, 1);
+      LET dec = decodeDescriptor(innerWire, 0);
+      RETURN {
+        innerHdr: innerHdr,
+        exp13: exp13,
+        step12: step12,
+        decoded: dec
+      };
+    }
+  }
+
+  > gradient decodeSecDaecPrime48 (params: ["raw6"], role: "diverge_view") {
+    = MESH {
+      LET h = healSecDaecPrime48(raw6);
+      IF (!h.clean) {
+        RAISE_ERR("0x57 SEC-DAEC48 syndrome mismatch");
+      }
+      RETURN h.decoded;
+    }
+  }
+
+  > gradient healSecDaecPrime48 (params: ["raw6"], role: "ecc_healer") {
+    ? DAMPER {
+      LET Ecc = ecc48Port.ops;
+      IF (!Ecc || TYPEOF(Ecc.healSecDaec48) != "function") {
+        RAISE_ERR("healSecDaecPrime48 requires wire.fermat_ecc48 brick.");
+      }
+      LET res = Ecc.healSecDaec48(raw6);
+      IF (!res.ok) {
+        RAISE_ERR("Unrecoverable >2-bit burst fault on 0x57 SEC-DAEC48 wire.");
+      }
+      LET unpack = decodeSecDaecPayload31(res.payload31);
+      RETURN {
+        ok: true,
+        clean: res.clean,
+        healed: res.healed,
+        status: res.status,
+        burstWidth: res.width,
+        bitPos: res.pos,
+        healedBytes: res.frame,
+        innerHdr: unpack.innerHdr,
+        exp13: unpack.exp13,
+        step12: unpack.step12,
+        decoded: unpack.decoded
+      };
+    }
+  }
+
+  > gradient packSpecialFormWire (params: ["hdrIn", "expIn", "stepIn", "optExtra"], role: "diverge_view") {
     = MESH {
       LET Z = zintPort.ops;
       LET hdr = TRUNC_INT(hdrIn) & 255;
+      IF (hdr == 79) {
+        LET nLem = TRUNC_INT(expIn >= 3 ? expIn : stepIn);
+        IF (nLem < 3 || nLem > 27 || (nLem & 1) == 0) {
+          RAISE_RANGE("packSpecialFormWire(0x4F): nOdd must be odd in [3..27].");
+        }
+        LET lem = evalLemniscateOdd(nLem);
+        LET tag4F = computeChiral16Tag(lem.s, lem.v);
+        RETURN NEW_U8([SAR_I32(tag4F, 8) & 255, tag4F & 255, 79, nLem]);
+      }
+      IF (hdr == 87) {
+        LET innerH = optExtra != undefined ? TRUNC_INT(optExtra) : 49;
+        RETURN packSecDaecPrime48(innerH, TRUNC_INT(expIn), TRUNC_INT(stepIn));
+      }
       LET exp = MAX_INT(1, TRUNC_INT(expIn));
-      LET step = MAX_INT(1, TRUNC_INT(stepIn));
+      LET step = MAX_INT(0, TRUNC_INT(stepIn));
       IF (hdr == 64) {
         LET kVal = 513 + 2 * step;
         LET tagP = computeChiral16Tag(kVal, exp);
@@ -2327,16 +3188,85 @@ CARTRIDGE dqf.prime_wire (
         LET tagL = computeChiral16Tag(aL, bL);
         RETURN NEW_U8([SAR_I32(tagL, 8) & 255, tagL & 255, hdr].concat(encodeUleb128(exp), encodeUleb128(qOdd)));
       }
-      IF (hdr == 49) {
-        LET kSol = 513 + 2 * step;
+      IF (hdr == 78) {
+        LET rPair = optExtra != undefined ? CLAMP_INT(TRUNC_INT(optExtra), 0, 4) : 1;
+        LET qOddT = (step & 1) == 1 ? step : (step + 1);
+        LET aRT = ABS_INT(L05_AR[rPair * 2 + 1]);
+        LET bRT = L05_BR[rPair * 2 + 1];
+        LET xmT = Z.fromNum(3 * qOddT).shl(exp);
+        LET aMinT = xmT.sub(aRT);
+        LET aPlsT = xmT.add(aRT);
+        LET bZT = Z.fromNum(bRT);
+        LET tagT = (computeChiral16Tag(aMinT, bZT) ^ ((IMUL32(computeChiral16Tag(aPlsT, bZT), 257) + rPair * 40503) & 65535)) & 65535;
+        LET packedExp = SHL_I32(exp, 3) | rPair;
+        RETURN NEW_U8([SAR_I32(tagT, 8) & 255, tagT & 255, 78].concat(encodeUleb128(packedExp), encodeUleb128(qOddT)));
+      }
+      IF (hdr == 49 || hdr == 52 || hdr == 53) {
+        LET mSol = hdr == 49 ? 0 : (hdr == 52 ? 4 : 6);
+        LET kBase = hdr == 49 ? 513 : 3;
+        LET kSol = kBase + 2 * step;
         LET Y = Z.fromNum(kSol).shl(exp);
+        FOR sq IN 0 ..< mSol {
+          SET Y = Y.sqr();
+        }
         LET y2 = Y.sqr();
         LET y3 = y2.mul(Y);
         LET y4 = y2.sqr();
         LET aSol = y4.add(y2).add(Z.Z1);
         LET bSol = y3.add(Y);
         LET tagS = computeChiral16Tag(aSol, bSol);
-        RETURN NEW_U8([SAR_I32(tagS, 8) & 255, tagS & 255, 49].concat(encodeUleb128(exp), encodeUleb128(step)));
+        RETURN NEW_U8([SAR_I32(tagS, 8) & 255, tagS & 255, hdr].concat(encodeUleb128(exp), encodeUleb128(step)));
+      }
+      IF (hdr == 54) {
+        LET k40 = 513 + 2 * step;
+        LET Y40 = Z.fromNum(k40).shl(exp);
+        LET y2_40 = Y40.sqr();
+        LET y4_40 = y2_40.sqr();
+        LET y6_40 = y4_40.mul(y2_40);
+        LET y7_40 = y6_40.mul(Y40);
+        LET y8_40 = y4_40.sqr();
+        LET trA40 = y8_40.add(y6_40).sub(y4_40).add(y2_40).add(Z.Z1);
+        LET trB40 = y7_40.add(Y40);
+        LET tag40 = computeChiral16Tag(trA40, trB40);
+        RETURN NEW_U8([SAR_I32(tag40, 8) & 255, tag40 & 255, 54].concat(encodeUleb128(exp), encodeUleb128(step)));
+      }
+      IF (hdr == 55) {
+        LET k120 = 513 + 2 * step;
+        LET Y120 = Z.fromNum(k120).shl(exp);
+        LET y2_12 = Y120.sqr();
+        LET y4_12 = y2_12.sqr();
+        LET y6_12 = y4_12.mul(y2_12);
+        LET y8_12 = y4_12.sqr();
+        LET y10_12 = y8_12.mul(y2_12);
+        LET y12_12 = y8_12.mul(y4_12);
+        LET y14_12 = y12_12.mul(y2_12);
+        LET y16_12 = y8_12.sqr();
+        LET trA120 = y16_12.add(y14_12).add(y12_12.shl(1)).add(y10_12.mulSmall(3)).add(y8_12.mulSmall(3)).add(y6_12.mulSmall(3)).add(y4_12.shl(1)).add(y2_12).add(Z.Z1);
+        LET trB120 = y14_12.add(y12_12).add(y10_12.shl(1)).add(y8_12.shl(1)).add(y6_12.shl(1)).add(y4_12.shl(1)).add(y2_12).add(Z.Z1).mul(Y120);
+        LET tag120 = computeChiral16Tag(trA120, trB120);
+        RETURN NEW_U8([SAR_I32(tag120, 8) & 255, tag120 & 255, 55].concat(encodeUleb128(exp), encodeUleb128(step)));
+      }
+      IF (hdr == 56) {
+        LET k38 = 513 + 2 * step;
+        LET Y38 = Z.fromNum(k38).shl(exp);
+        LET y2_38 = Y38.sqr();
+        LET y3_38 = y2_38.mul(Y38);
+        LET y4_38 = y2_38.sqr();
+        LET y5_38 = y4_38.mul(Y38);
+        LET y6_38 = y4_38.mul(y2_38);
+        LET u3_38 = y6_38.add(y4_38).add(y2_38).add(Z.Z1);
+        LET v3_38 = y5_38.add(y3_38).add(Y38);
+        LET tag38 = computeChiral16Tag(u3_38, v3_38);
+        RETURN NEW_U8([SAR_I32(tag38, 8) & 255, tag38 & 255, 56].concat(encodeUleb128(exp), encodeUleb128(step)));
+      }
+      IF (hdr == 57) {
+        LET k8 = 513 + 2 * step;
+        LET Y8 = Z.fromNum(k8).shl(exp);
+        LET y2_8 = Y8.sqr();
+        LET trA8 = y2_8.add(Z.Z1);
+        LET trB8 = Y8;
+        LET tag8 = computeChiral16Tag(trA8, trB8);
+        RETURN NEW_U8([SAR_I32(tag8, 8) & 255, tag8 & 255, 57].concat(encodeUleb128(exp), encodeUleb128(step)));
       }
       RAISE_RANGE("packSpecialFormWire: unsupported header 0x" + hdr.toString(16));
     }
@@ -2366,7 +3296,56 @@ CARTRIDGE dqf.prime_wire (
       LET dcR = stepZ2DcRevZ(dcF, 17);
       ASSERT dcR && dcR[0].isZero() && dcR[1].isZero();
       ASSERT healed.flippedByte == (w.length - 1) && healed.decoded.kVal == foundK;
+
+      LET nex97 = extractProthTripleNexus(3, 5);
+      ASSERT nex97.proven && nex97.witness == 5 && nex97.trackZ2[0].eq(13) && nex97.trackZ2[1].eq(6) && nex97.gaussZi[0].eq(9) && nex97.gaussZi[1].eq(4) && nex97.pellZsqrtM2[0].eq(5) && nex97.pellZsqrtM2[1].eq(6);
+
+      LET pep257 = provePhi8Pepin(4);
+      ASSERT pep257.proven && pep257.usedZeroSearchS59 && pep257.prime.eq(257);
+
+      LET co3 = coModulusPowSolinasBa(3, 4, 7, 19);
+      ASSERT co3.value.eq(modPow(7, 19, co3.modulusNk));
+
+      LET wN3 = packSpecialFormWire(56, 33, 34, 0);
+      LET badTagN3 = FROM_U8(wN3);
+      SET badTagN3[0] = badTagN3[0] ^ 16;
+      LET healTagN3 = healSisoWireBlob(badTagN3);
+      ASSERT healTagN3.fastTagHeal && healTagN3.flippedByte == 0 && healTagN3.flippedBit == 4;
+      LET kN3 = 513 + 2 * 34;
+      LET fN3 = Z.fromNum(kN3).shl(33).sqr().sqr();
+      LET pockN3 = provePocklingtonShared(healTagN3.decoded.prime, fN3, [2].concat(factorSmallOddInt(kN3)));
+      ASSERT pockN3.proven && pockN3.sharedCofactorCalls == 1;
+
+      LET wLuc = packSpecialFormWire(72, 246, 63, 0);
+      LET dLuc = decodeDescriptor(wLuc, 0);
+      LET fLuc = Z.fromNum(3 * 63).shl(247);
+      LET lucRes = proveMorrisonLucasShared(dLuc.prime, fLuc, [2, 3].concat(factorSmallOddInt(63)));
+      ASSERT lucRes.proven && lucRes.sharedCofactorCalls == 1;
+
+      LET wTwin = packSpecialFormWire(78, 118, 225, 1);
+      LET badTwin = FROM_U8(wTwin);
+      SET badTwin[3] = badTwin[3] ^ 4;
+      LET healTwin = healSisoWireBlob(badTwin);
+      ASSERT healTwin.decoded.twinPrime && healTwin.decoded.tStep == 225;
+
+      LET wLem7 = packSpecialFormWire(79, 7, 7, 0);
+      ASSERT wLem7.length == 4;
+      LET badLem7 = FROM_U8(wLem7);
+      SET badLem7[2] = badLem7[2] ^ 2;
+      LET healLem7 = healSisoWireBlob(badLem7);
+      ASSERT healLem7.decoded.dualPrimeV.eq(2165017);
+
+      LET phi56 = evalPhi8M(7, 2);
+      ASSERT phi56.trackA.eq(4789) && phi56.trackB.eq(1890) && phi56.phi.eq(15790321) && phi56.inCanonicalCone;
+
+      IF (ecc48Port.ops) {
+        LET w57 = packSpecialFormWire(87, 54, 20, 49);
+        LET burst57 = FROM_U8(w57);
+        SET burst57[1] = burst57[1] ^ 12;
+        LET h57 = healSecDaecPrime48(burst57);
+        ASSERT h57.ok && h57.healed && h57.burstWidth == 2 && h57.exp13 == 54 && h57.step12 == 20;
+      }
     }
   }
-  SEAL LEN:71911 | BLK:256 | CRC16:0xCC85 | F257:248 | F65537:20782 | ECC62:0UJ3ME9AC9x7Cqf6a6BmPDcJBbf7ub2Jk5kWBuH3rHD7IF2e1KG7A8G6Z3DG98bCjO07XAwM5yfActE7BEMg6tSAXgBlgEegEB37112BAFQo8q9DWB6YMCFRCjtD6k3FwFqm5pp0GnCtxCm417pBeK28S2Ky4Uq5k97eN7cdATK8y3Gn0A1B8lHC1a5oc9Og2HB2ZdFYeFAv5qRBNt6IPCaH0FAG3E80Y36CAbmE4iGjo6FGCmLCpXCtpDD2A748Ii5QD2nEB7o6jr0Z42i38159Cq1xIA2N7suH1qE1cAfNABjFFR7VNEQo0UIASyEs6GwhCAeDPs99b5Bi0ysG2086Y3so0N34cu7lQ6hSFrmD1w8f1AbeFB95GD8Wl3MO4Tn9q09I50UCGzU66O55AEJV0hB5wZ6wmBNYGRwAoqH1v8Z94CL5NG8SC4d79byAy8C0eDON8k720fFT69kQ6OG2xmB1iGqSDbEAmbEQM0tn9IQ0hS5p216fAMl6q32al3xwEPSAcRFofAnhFvH5fP0tXE7w0t37JcBUAD5Z3PT5OrD4uDRf1yg2nF87o7OJ3oVGGE7rt7QE5cuGnXCx8GmqCNt4kCAZ36jQDpM2r068E6Eh2lQ2W66EZDygB8Z5M79YtAIL3fvEbg9gK8kPCT80xeCba7vC0otFfz0wpFdx9E832XDIf888Bt3C52FtKBCz5hq79oBYvGZn5A823T0njAxv70wGE39QXAxT8da0I58042tnCqy1uX0xRGxjEmIDEmG26FyuA0m0BH2JWCAw91IEDLAigARq8ec1SbBlq5PjEXHC7Q23Q9KjCQ7D8rGtIAPM7Fw
+  SEAL LEN:108064 | BLK:256 | CRC16:0x6D86 | F257:220 | F65537:30173 | ECC62:0UJ3ME9AC9x7Cqf6a6BmPDcJBbf7ubAqA9J7EBz8k44uo2Cl3Or5Dl0cR4wI8g5BCbFpo8p7EbV766BiD3NS0oJ0NY0Et1Z20UX484Elx76C35T5XV2xY1hs7E94TKAayEyzGQzCRZ0yMDY2A19GJWCodF4K580FBk4l2C3ZF3P67O3Rf8Eu3ia2o3Fz38YuDImAFh59t246FC97vmEYy9PsEIZ4tF0AjERU1Hg89F3YBCZLCPRAoNCla92K4ozAogGFN2mq0Iv61BCf19xb8ES9iP34B4Jj2LBD5s6Fm4jbDjBAIKAV67g09hN0TG1ttCGYBKA5fSCUW3bX5Ak5Hs4SY3ERAjtC9J6LC6Uw8nV5bm0KQCWu71gCxSDRy0zW6LH2PJEUq4Y2C3R8LN4dm1NO140Gaw4oS25g6mi9Qm8o79HS8QdDrnAYO9JW6xQBpoFDeCOhFbP0qg9UPECM0xw0Qu0Uy617CCHAsF6lZ7xG0TnGFJ0tR6L2CR66TH25l4Tj2OR8fr8OtA59CRN6Tc90f2tf2QC6OADMV7auCFjDL9Cg0FrbDAr0JgAYR9mS0My0Zn98L8k8H1qAxt630BDf4mj0us2iG83F02oFKaERB4SW0KU3Me27pANj93D7103hP4km2Zc3o2F7i9S39Ju3NkFMY1Cs0Lj4QwA9yByZ2Yp3D82xjG9jFciAPTAPqEcI9lQ7I530O9X93Eg9qFBnLDs7D1UFJNF3x12RCmh9Ek3gIGfMANJBD7CO08y71DUD6l3k88gEFS1BGlD9q11h18j3P5BiUFHB0c77jo2l3DiPB0x8Sa1onBtu4rL7Zw8EeBHm5fT5HQGfT23s0IsDWfAtV1RY1xG3k7G1S0nr6W1DBi86JBrj5DhGpP7QQFNM1Av5Fj6D50dyD834UWFINArVBZhGEi53iGzF86I073GHvFLL1IzEULCXJ5JbGcZ9QD1Ih2no2Mr4SaDZb4co5Cb9Ov8ES7TZ0W8Gg2BqfEdoFisFbWGAx5pA4A25Gc9Qb6IW5Gs82W7dU4Gz0wFEkk70mDx25FRBSy9o88cj6aoFA4Bm8EGM5CyGEu8lQCl5EHb6Ze4J16pX4sX7uBE5BGK35EICQUGW88o0BwF8TT1ynAyZCodBXY6OW57a4bC5bC9P7D8W9NU6LC09uA6b3X501jGgHDDrFVuD2K49UAIs14xA5HAS1FRZBYN0g11ZQGVY9GH70C8oUGVq1fKECXDhx2hd1FH3ZPG5I4msCWfCVG0VS
 }

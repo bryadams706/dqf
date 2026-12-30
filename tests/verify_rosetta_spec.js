@@ -860,9 +860,210 @@ function main() {
   }
   proofs++;
 
+  // 13. [S65..S70] SO(3, Z[1/sqrt(2)]) P0 Codec, Rotary S44 + Pell Vernier CRT + Wave Focus, Kawahara-KdV 12-Tick Talbot, Inverse L12 Sizing, Mod-3 F4 Erasure & Affine-Galois 0xDB Rotor
+  {
+    for (const secTag of ["[S65 ::", "[S66 ::", "[S67 ::", "[S68 ::", "[S69 ::", "[S70 ::"]) {
+      assert(rosettaTxt.includes(secTag), "Rosetta.txt missing section " + secTag);
+    }
+
+    // S65: SO(3, Z[1/sqrt(2)]) exact counts Count_1 == 72, Count_2 == 144, unique even-a row r0 & P_{r0} bijection
+    function vRho53(p) {
+      let a = Math.abs(p[0]), b = Math.abs(p[1]);
+      if (a === 0 && b === 0) return 999;
+      let va = 999, vb = 999;
+      if (a > 0) { va = 0; while ((a & 1) === 0) { a = a >>> 1; va++; } }
+      if (b > 0) { vb = 0; while ((b & 1) === 0) { b = b >>> 1; vb++; } }
+      return Math.min(2 * va, 2 * vb + 1);
+    }
+    const so3Z = [];
+    const perms3 = [[0, 1, 2, 1], [0, 2, 1, -1], [1, 0, 2, -1], [1, 2, 0, 1], [2, 0, 1, 1], [2, 1, 0, -1]];
+    for (let pi = 0; pi < perms3.length; pi++) {
+      const pm = perms3[pi];
+      for (const s0 of [-1, 1]) for (const s1 of [-1, 1]) for (const s2 of [-1, 1]) {
+        if (pm[3] * s0 * s1 * s2 === 1) {
+          const mat = [[[0, 0], [0, 0], [0, 0]], [[0, 0], [0, 0], [0, 0]], [[0, 0], [0, 0], [0, 0]]];
+          mat[0][pm[0]] = [s0, 0]; mat[1][pm[1]] = [s1, 0]; mat[2][pm[2]] = [s2, 0];
+          so3Z.push(mat);
+        }
+      }
+    }
+    assert(so3Z.length === 24, "S65 |SO(3, Z)| == 24");
+    function expandSo3(mPrev, r0) {
+      const r1 = r0 === 0 ? 1 : 0, r2 = r0 === 2 ? 1 : 2;
+      const out = [null, null, null];
+      out[r0] = mPrev[r0].map((p) => [2 * p[1], p[0]]);
+      out[r1] = [0, 1, 2].map((c) => [mPrev[r1][c][0] - mPrev[r2][c][0], mPrev[r1][c][1] - mPrev[r2][c][1]]);
+      out[r2] = [0, 1, 2].map((c) => [mPrev[r1][c][0] + mPrev[r2][c][0], mPrev[r1][c][1] + mPrev[r2][c][1]]);
+      return out;
+    }
+    function reduceSo3(mCur) {
+      let r0 = -1, hits = 0;
+      for (let r = 0; r < 3; r++) {
+        if (((mCur[r][0][0] | mCur[r][1][0] | mCur[r][2][0]) & 1) === 0) { r0 = r; hits++; }
+      }
+      assert(hits === 1, "S65 unique all-even-a row r0");
+      const r1 = r0 === 0 ? 1 : 0, r2 = r0 === 2 ? 1 : 2;
+      const out = [null, null, null];
+      out[r0] = mCur[r0].map((p) => [p[1], p[0] >> 1]);
+      out[r1] = [0, 1, 2].map((c) => [(mCur[r1][c][0] + mCur[r2][c][0]) >> 1, (mCur[r1][c][1] + mCur[r2][c][1]) >> 1]);
+      out[r2] = [0, 1, 2].map((c) => [(mCur[r2][c][0] - mCur[r1][c][0]) >> 1, (mCur[r2][c][1] - mCur[r1][c][1]) >> 1]);
+      return { r0: r0, mat: out };
+    }
+    const mapK1 = new Map(), mapK2 = new Map();
+    for (let i = 0; i < so3Z.length; i++) {
+      for (let r0 = 0; r0 < 3; r0++) {
+        const m1 = expandSo3(so3Z[i], r0);
+        let minV = 999;
+        for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) minV = Math.min(minV, vRho53(m1[a][b]));
+        if (minV === 0) mapK1.set(JSON.stringify(m1), m1);
+      }
+    }
+    assert(mapK1.size === 72, "S65 Count_1 == 72");
+    for (const m1 of mapK1.values()) {
+      const red1 = reduceSo3(m1);
+      assert(JSON.stringify(expandSo3(red1.mat, red1.r0)) === JSON.stringify(m1), "S65 K=1 P_{r0} bijection");
+      for (let r0 = 0; r0 < 3; r0++) {
+        const m2 = expandSo3(m1, r0);
+        let minV2 = 999;
+        for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) minV2 = Math.min(minV2, vRho53(m2[a][b]));
+        if (minV2 === 0) mapK2.set(JSON.stringify(m2), m2);
+      }
+    }
+    assert(mapK2.size === 144, "S65 Count_2 == 144 == 72*2^1");
+
+    // S66: Rotary S44 Period-4 Law, Adjacent-Pell Vernier CRT (M_3=20213, M_4=4830907, C_239=82*M_3) & 0-LSB Backward Wave Focus
+    const dlt4 = [1, 1, 0, 0];
+    function stepH4(q, t) {
+      const s = q[0] + q[1] + q[2] + q[3];
+      return [0, 1, 2, 3].map((i) => Math.floor((s + dlt4[(t + i) & 3]) / 2) - q[i]);
+    }
+    const qTest = [19, -7, 3, -12];
+    const qRot4 = stepH4(stepH4(stepH4(stepH4(qTest, 0), 1), 2), 3);
+    assert(qRot4[0] === 19 && qRot4[1] === -7 && qRot4[2] === 3 && qRot4[3] === -12, "S66 Rotary S44 Period-4 identity");
+    let hpPrev = [1, 1], hpEv = [3, 2];
+    for (let nOdd = 3; nOdd <= 11; nOdd += 2) {
+      const hpOdd = z2.mul(hpEv, [1, 1]);
+      const hN = hpOdd[0], pN = hpOdd[1], hM = hpEv[0], pM = hpEv[1];
+      assert((pN * hM) % hN === 1 && (hM * pM) % pN === 1 && (pN * hN) % hM === hM - 1, "S66 Adjacent-Pell CRT inverses");
+      hpPrev = hpOdd;
+      hpEv = z2.mul(hpPrev, [1, 1]);
+    }
+    const M3_66 = 17 * 29 * 41, M4_66 = M3_66 * 239;
+    assert(M3_66 === 20213 && (M3_66 - 1) % 4 === 0 && M4_66 === 4830907 && (82 * M3_66) % 239 === 1, "S66 Vernier_{17,29,41} x Gear_239");
+    const xTarget66 = 3719405;
+    const r17 = xTarget66 % 17, r29 = xTarget66 % 29, r41 = xTarget66 % 41, r239 = xTarget66 % 239;
+    const x3Rec = (((-29 * 41 * r17 + 17 * 41 * r29 + 17 * 29 * r41) % M3_66) + M3_66) % M3_66;
+    const x4Rec = x3Rec + ((((r239 - x3Rec) * 82) % 239 + 239) % 239) * M3_66;
+    assert(x4Rec === xTarget66, "S66 2-stage zero-search Garner CRT lift");
+    assert(208063 * 208063 * 208063 <= 9007199254740991, "S66 53-bit cubic ceiling 208,063");
+    function fCubic4(u) {
+      const j = [0, 1, 2, 3].map((i) => {
+        const d = u[i] - u[(i + 1) & 3];
+        assert(Math.abs(d) <= 208063, "S66 |Delta_i| <= 208063 53-bit cube guard");
+        return Math.floor((d * d * d) / 256);
+      });
+      return [0, 1, 2, 3].map((i) => j[(i + 3) & 3] - j[i]);
+    }
+    let wCur = [6, -2, -2, -2], wNext = [0, 0, 0, 0];
+    for (let t = 15; t >= 0; t--) {
+      const u = stepH4(wCur, t), f = fCubic4(u);
+      const wPrev = [0, 1, 2, 3].map((i) => u[i] - wNext[i] + f[i]);
+      wNext = wCur; wCur = wPrev;
+    }
+    let fPrev = wCur, fCur = wNext;
+    for (let t = 0; t < 16; t++) {
+      const u = stepH4(fCur, t), f = fCubic4(u);
+      const fNxt = [0, 1, 2, 3].map((i) => u[i] - fPrev[i] + f[i]);
+      fPrev = fCur; fCur = fNxt;
+    }
+    assert(fPrev[0] === 6 && fPrev[1] === -2 && fCur[0] === 0 && fCur[3] === 0, "S66 0-LSB nonlinear backward wave focus");
+
+    // S67: Kawahara-KdV 12-Tick Talbot Collapse & Chiral M_24 Split
+    const M24 = 16773121, e1_67 = 8638351, e2_67 = 8134771, J_67 = 16269541;
+    assert(M24 === 433 * 38737 && (e1_67 + e2_67) % M24 === 1 && (e1_67 * e2_67) % M24 === 0, "S67 M_24 CRT idempotents");
+    assert(((e2_67 - e1_67 + M24) % M24) === J_67 && (J_67 * J_67) % M24 === 1, "S67 Chiral involution J^2 == 1 mod M_24");
+    for (let k = 0; k < 72; k++) {
+      const k3 = k * k * k, k5 = k3 * k * k;
+      assert((3 * (k5 - k3)) % 72 === 0 && (12 * (k5 - k)) % 72 === 0 && (6 * (k5 - k)) % 72 === (k % 4 === 2 ? 36 : 0), "S67 mod-72 Talbot collapse");
+    }
+    assert(zint.modPowSafe53(228, 6, 433) === zint.modPowSafe53(2, 41, 433), "S67 (1+227)^6 == 2^41 mod 433");
+    const inv2M24 = 8386561;
+    function applyQ4(arr) {
+      const out = new Int32Array(72);
+      for (let x = 0; x < 72; x++) {
+        const s = arr[x] + arr[(x + 18) % 72] - arr[(x + 36) % 72] + arr[(x + 54) % 72];
+        out[x] = (((s % M24) + M24) * inv2M24) % M24;
+      }
+      return out;
+    }
+    const u72 = new Int32Array(72);
+    for (let x = 0; x < 72; x++) u72[x] = (x * x * 137 + 19) % M24;
+    const u72Q2 = applyQ4(applyQ4(u72));
+    for (let x = 0; x < 72; x++) assert(u72Q2[x] === u72[x], "S67 Q_4^2 == D_Kawahara^12 == I_72 (0 NTT)");
+
+    // S68: Inverse L12_EXT_4BAND Pell-Ceiling Sizing Law (exact 0-LSB bottleneck setpoints)
+    for (const L of [1, 7, 41, 239, 31635421]) {
+      const K_p6 = L + z2.isqrt53(2 * L * L) + 1;
+      assert((K_p6 - L) * (K_p6 - L) > 2 * L * L && (K_p6 - 1 - L) * (K_p6 - 1 - L) <= 2 * L * L, "S68 (-1,1) K setpoint");
+      const K_sat = Math.floor((3 * L + z2.isqrt53(8 * L * L) + 2) / 2);
+      assert((2 * K_sat - 3 * L) * (2 * K_sat - 3 * L) > 8 * L * L && (2 * (K_sat - 1) - 3 * L <= 0 || (2 * (K_sat - 1) - 3 * L) * (2 * (K_sat - 1) - 3 * L) <= 8 * L * L), "S68 (6,-4) K setpoint");
+      const K_buf = 2 * L + z2.isqrt53(Math.floor((9 * L * L) / 2)) + 1;
+      assert(2 * (K_buf - 2 * L) * (K_buf - 2 * L) > 9 * L * L && 2 * (K_buf - 1 - 2 * L) * (K_buf - 1 - 2 * L) <= 9 * L * L, "S68 (-4,3)? K setpoint");
+    }
+    for (const K of [3, 29, 985, 22369621]) {
+      const L_p6 = z2.isqrt53(2 * K * K - 1) - K;
+      assert((L_p6 + K) * (L_p6 + K) < 2 * K * K && (L_p6 + 1 + K) * (L_p6 + 1 + K) >= 2 * K * K, "S68 (-1,1) L setpoint");
+      const L_buf = z2.isqrt53(18 * K * K - 1) - 4 * K;
+      assert((L_buf + 4 * K) * (L_buf + 4 * K) < 18 * K * K && (L_buf + 1 + 4 * K) * (L_buf + 1 + 4 * K) >= 18 * K * K, "S68 (-4,3)? L setpoint");
+    }
+
+    // S69: ZLQ-12 Mod-3 Tuple Syndrome & O(1) Fermat-65537 Erasure Recovery
+    const F4_69 = 65537;
+    assert((3 * 21846) % F4_69 === 1, "S69 3^-1 mod 65537 == 21846");
+    const words69 = [12345, 54321, 65535, 0, 27182, 31415];
+    let tF4 = 0;
+    for (let i = 0; i < words69.length; i++) {
+      const u0 = words69[i] >>> 8, u1 = words69[i] & 255;
+      const tupA = u0 + 2 * u1, tupB = u0 - u1;
+      assert(((tupA - tupB) % 3) === 0, "S69 clean tuple mod-3 invariant");
+      for (let bit = 0; bit < 16; bit++) {
+        assert((((tupA ^ (1 << bit)) - tupB) % 3) !== 0, "S69 100% 1-bit flip detection via mod 3");
+      }
+      tF4 = (tF4 + words69[i] * zint.modPowSafe53(3, i + 1, F4_69)) % F4_69;
+    }
+    const eraseIdx = 2;
+    let partial69 = 0;
+    for (let k = 0; k < words69.length; k++) {
+      if (k !== eraseIdx) partial69 = (partial69 + words69[k] * zint.modPowSafe53(3, k + 1, F4_69)) % F4_69;
+    }
+    const wHealed = (((tF4 - partial69 + F4_69) % F4_69) * zint.modPowSafe53(21846, eraseIdx + 1, F4_69)) % F4_69;
+    assert(wHealed === words69[eraseIdx], "S69 O(1) Fermat-65537 erasure heal");
+
+    // S70: Non-Abelian Affine-Galois 0xDB Rotor (all 6 permutations distinct + HD1 g_10 != g_14) & S47 Zero-Crosstalk Coalition
+    function stepAffGal(r, g) {
+      const cB = (F4_69 - (r[1] % F4_69)) % F4_69;
+      return [(r[0] * g[0] + 2 * cB * g[1] + 1) % F4_69, (r[0] * g[1] + cB * g[0] + 1) % F4_69];
+    }
+    function runAffGal(seq) {
+      let r = [1, 0];
+      for (let i = 0; i < seq.length; i++) r = stepAffGal(r, seq[i]);
+      return r[0] + "," + r[1];
+    }
+    const gA70 = [17, 12], gB70 = [41, 29], gC70 = [13, 6];
+    const permSet70 = new Set([
+      runAffGal([gA70, gB70, gC70]), runAffGal([gA70, gC70, gB70]),
+      runAffGal([gB70, gA70, gC70]), runAffGal([gB70, gC70, gA70]),
+      runAffGal([gC70, gA70, gB70]), runAffGal([gC70, gB70, gA70])
+    ]);
+    assert(permSet70.size === 6, "S70 all 6 permutations distinct under affine-Galois rotor");
+    assert(runAffGal([[-4, 3]]) !== runAffGal([[10, -7]]), "S70 HD1 g_10=(-4,3) != g_14=(10,-7)");
+    assert(17 * 24 - 2 * 12 * 17 === 0 && z2.norm([17 + 24, 12 + 17]) === z2.norm([17, 12]) + z2.norm([24, 17]), "S70 S47 zero-crosstalk P0 coalition");
+  }
+  proofs++;
+
   const elapsedMs = Date.now() - t0;
   assert(elapsedMs <= 5500, "CLASS-29 budget exceeded: " + elapsedMs + " ms > 5500 ms");
-  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/12 constructive [L01..L12] + [S08..S64] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
+  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/13 constructive [L01..L12] + [S08..S70] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
 }
 
 main();
