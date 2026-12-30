@@ -1,4 +1,4 @@
-[_dqf 6.3 :: Self-Terminating Bidirectional Z[sqrt(2)] Codec & Primality/Factoring Specification]
+[_dqf 6.4 :: Self-Terminating Bidirectional Z[sqrt(2)] Codec & Primality/Factoring Specification]
 
 [_(a,b)*(c,d)==(a*c+2*b*d,a*d+b*c)&(a,b)~(a^2-2*b^2)&(a,b)*(-1,1)~(-N)&(-1,1)~(0.4142):*0(a,b)*(0,1)==*1(2*b,a)~(-2*N)&*0(a,b)*(2,0)==*2(2*a,2*b)~(4*N):(-1,1)*(0,1)==(2,-1)\->(-4,3)?->(10,-7)?:(3,-2)%==(10,-7)?+(-7,5)%&(1,0)==(2,-1)\+(-4,3)?+(3,-2)%==3*(3,-2)%+2*(-4,3)?==*0'(3,2)*(3,-2)%]
 [_*0(2*k,b)/(0,1)==(b,k)~(-N/2)<=>P0_inv(b,k)==(b,k)*(0,1)&a%2!=0=>s==1-2*((a<0)^(b<=0))&d_0==(a^b)&1&*1(a,b)*(-1,s)+(1,d_0)==*2(2*c,2*d)<=>Psi_d(c,d,s,d_0)==(2*c-1,2*d-d_0)*(1,s)==(a,b)&Phi_s(a,b)==(s*b-(a>>1),(s*a-b+1)>>1)&Step(a,b)=={a%2==0=>(P0,(b,a>>1))|a%2!=0=>(P_{1+(1-s)+d_0},Phi_s(a,b))}&Tape(a,b)==[op_i|->#@(0,0)]:(0.1464,0)+(0.8536,0)==(1,0)&(10,8)/(7,0)~(3.0448):(7,0)*(20,-12)==(140,-84)<(10,8)&(10,8)-(140,-84)==(-130,92)~(-28)<(0.25,0):@(-14,12),(-2,2)->(2,-1)\->(-1,1)->(4,-2),(0,1),(0,0)]
@@ -139,3 +139,18 @@ Unit (1,0) = (2,-1)\[58.58% primary] + (-4,3)?[24.26% buffer] + (10,-7)?[10.05% 
 
 [S44 :: Stateless 0-Bit Sum-Conserving Z^4 Householder Involution]
 [_forall_d in Z^4 & s==d_0+d_1+d_2+d_3 & delta==(1,1,0,0) & d'_i==floor((s+delta_{(t+i)&3})/2)-d_i => d'_0+d'_1+d'_2+d'_3==s & floor((s+delta_{(t+i)&3})/2)-d'_i==d_i & H4_inv(0,0,0,0)==(0,0,0,0).]
+
+[S45 :: Fermat-65537 Dyadic Coset SEC-DAEC Burst-2 Self-Healing Wire Law]
+[_F_4==65537 & (257,16)~(F_4) => (2^12-2^4)^2%F_4==2 & 3^1024%F_4==2^13+2^5 & 3^2048%F_4==F_4-8 : log_3(2)==55296 & log_3(4)==45056 (mod 65536) => Cosets_{mod 32768}{1Bit:0,Burst2_Same:12288,Burst2_Opp:22528}_MinDist==10240 & Seam31_32_Mod32768=={10721,14346} & Tag16_Cols(3^(j+2),0<=j<=478)=>SEC_DAEC_ZeroScan_48_47.]
+
+[S46 :: Octagonal Z[sqrt(2)] CNC Arc-Length Metric & Zero-Buffer Reversible Retract]
+[_Path_8Way(a_axial,b_diag)==>(a_axial,b_diag) in Z[sqrt(2)] & ExactFeedCmp==cmpZ2 : (A_{t>T}==0 & r_{-1}==0 => Sum_{t=0..T+3}(Phi_s_L01_FIR4(A_t))==Sum_{t=0..T}(A_t) & r_{T+3}==0) & FeedHold_Breaker => stepRev(S27_Arc x S38_Damper)->#@(0,0)_ZeroPathBuffer.]
+
+[S47 :: Twin Hyperbolic-Elliptic Polarization, P0 Minkowski Orthogonality & Null-Safe Similarity]
+[_forall_(a_1,b_1),(a_2,b_2) & Delta==a_1*b_2-a_2*b_1 : (a_1*a_2-2*b_1*b_2)^2-2*Delta^2==(a_1^2-2*b_1^2)*(a_2^2-2*b_2^2) & (a_1*a_2+2*b_1*b_2)^2+2*Delta^2==(a_1^2+2*b_1^2)*(a_2^2+2*b_2^2) : (a_1*a_2-2*b_1*b_2==0 <=> (a_2,b_2)//(0,1)*(a_1,b_1)) & (|a_i|,|b_i|<=562 => Sim2_bps==floor(10000*(a_1*a_2+2*b_1*b_2)^2/((a_1^2+2*b_1^2)*(a_2^2+2*b_2^2)))).]
+
+[S48 :: Out-of-Order O(1) Delayed S20 Packet Merge & Homomorphic Multi-Agent Excision]
+[_d>=0 & (1,1)^n==(H_n,P_n) & W_d==(3,-2)*(-2,2)^d==2^d*(-1,1)^(d+2)==(-1)^d*2^d*(H_{d+2},-P_{d+2}) & W_8==(860928,-608768) => LateMerge(DC_T,Delta_A,d)==DC_T+Delta_A*W_d & Excision(DC_joint,DC_fault)==DC_joint-DC_fault.]
+
+[S49 :: O(1) Rho-Valuation Law, Clifford+T Exact sde & Reversed-L02 Spatial Trie]
+[_forall_(a,b)!=(0,0) & v_2(0)==+inf => v_rho(a,b)==leadP0(a,b)==min(2*v_2(a),2*v_2(b)+1) & sde((a,b)/(0,1)^K)==max(0,K-v_rho(a,b)) : Reverse(Tape(a,b))==SpatialPrefixTrie_Z2(#@(0,0)->(a,b)).]

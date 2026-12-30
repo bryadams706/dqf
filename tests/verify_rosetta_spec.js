@@ -374,9 +374,103 @@ function main() {
   }
   proofs++;
 
+  // 9. [S45..S49] Fermat-65537 SEC-DAEC Burst-2 Cosets, Octagonal L01 FIR4 Conservation, Hyperbolic-Elliptic Polarization, Out-of-Order S20 Merge & O(1) Rho-Valuation
+  {
+    // S45: (2^12 - 2^4)^2 % 65537 == 2, 3^1024 % 65537 == 8224, 3^2048 % 65537 == 65529, log_3(2)==55296, log_3(4)==45056
+    const F4 = 65537;
+    assert((4080 * 4080) % F4 === 2, "S45 (2^12 - 2^4)^2 % 65537 == 2");
+    function powF4(base, exp) {
+      let r = 1, b = base % F4, e = exp;
+      while (e > 0) {
+        if ((e & 1) !== 0) r = (r * b) % F4;
+        b = (b * b) % F4;
+        e = Math.trunc(e / 2);
+      }
+      return r;
+    }
+    assert(powF4(3, 1024) === 8224 && powF4(3, 2048) === F4 - 8, "S45 3^1024 & 3^2048 mod 65537");
+    assert(powF4(3, 55296) === 2 && powF4(3, 45056) === 4, "S45 log_3(2)==55296 & log_3(4)==45056");
+
+    // S46: L01 [5858, 2426, 1005, 711] FIR4 with Euclidean Phi_s carry conserves exact step count & flushes r_{T+3} == 0
+    const feed = [14, -7, 33, 25, -19, 0, 41, -11];
+    let sumIn = 0, sumOut = 0, rem = 0;
+    const h = [0, 0, 0, 0];
+    for (let t = 0; t < feed.length + 3; t++) {
+      const x = t < feed.length ? feed[t] : 0;
+      if (t < feed.length) sumIn += x;
+      h[3] = h[2]; h[2] = h[1]; h[1] = h[0]; h[0] = x;
+      const acc = 5858 * h[0] + 2426 * h[1] + 1005 * h[2] + 711 * h[3] + rem;
+      const q = Math.floor(acc / 10000);
+      rem = acc - q * 10000;
+      sumOut += q;
+    }
+    assert(sumOut === sumIn && rem === 0, "S46 L01 FIR4 exact pulse conservation & 0 remainder flush");
+
+    // S47: Twin hyperbolic-elliptic polarization, P0 Minkowski orthogonality & 562 4th-degree ceiling
+    for (let a1 = -17; a1 <= 17; a1 += 8) {
+      for (let b1 = -13; b1 <= 13; b1 += 6) {
+        if (a1 === 0 && b1 === 0) continue;
+        assert(a1 * (2 * b1) - 2 * b1 * a1 === 0, "S47 P0_inv Minkowski orthogonality");
+        for (let a2 = -19; a2 <= 19; a2 += 9) {
+          for (let b2 = -11; b2 <= 11; b2 += 5) {
+            if (a2 === 0 && b2 === 0) continue;
+            const d = a1 * b2 - a2 * b1;
+            const mm = a1 * a2 - 2 * b1 * b2;
+            const ep = a1 * a2 + 2 * b1 * b2;
+            assert(mm * mm - 2 * d * d === (a1 * a1 - 2 * b1 * b1) * (a2 * a2 - 2 * b2 * b2), "S47 hyperbolic polarization");
+            assert(ep * ep + 2 * d * d === (a1 * a1 + 2 * b1 * b1) * (a2 * a2 + 2 * b2 * b2), "S47 elliptic polarization");
+            const sim = Math.floor((10000 * ep * ep) / ((a1 * a1 + 2 * b1 * b1) * (a2 * a2 + 2 * b2 * b2)));
+            assert(sim >= 0 && sim <= 10000, "S47 Sim2_bps in [0..10000]");
+          }
+        }
+      }
+    }
+
+    // S48: Delayed S20 impulse W_d = (-1)^d * 2^d * (H_{d+2}, -P_{d+2}), W_8 == (860928, -608768) & O(1) late merge + agent excision
+    function wLag(lag) {
+      let p0 = 1, p1 = 2, h0 = 1, h1 = 3, pw = 1, sg = 1;
+      for (let d = 0; d < lag; d++) {
+        const pn = 2 * p1 + p0; p0 = p1; p1 = pn;
+        const hn = 2 * h1 + h0; h0 = h1; h1 = hn;
+        pw *= 2; sg = -sg;
+      }
+      return [sg * pw * h1, -sg * pw * p1];
+    }
+    const w8 = wLag(8);
+    assert(w8[0] === 860928 && w8[1] === -608768, "S48 W_8 == (860928, -608768)");
+    const amps = [7, -5, 11, -3, 8, 4];
+    let dcTruth = [0, 0], dcDrop = [0, 0];
+    for (let t = 0; t < amps.length; t++) {
+      const aT = amps[t], aD = (t === 1) ? 0 : amps[t];
+      dcTruth = [4 * dcTruth[1] - 2 * dcTruth[0] + 3 * aT, 2 * dcTruth[0] - 2 * dcTruth[1] - 2 * aT];
+      dcDrop = [4 * dcDrop[1] - 2 * dcDrop[0] + 3 * aD, 2 * dcDrop[0] - 2 * dcDrop[1] - 2 * aD];
+    }
+    const w4 = wLag(4);
+    assert(dcDrop[0] + (-5) * w4[0] === dcTruth[0] && dcDrop[1] + (-5) * w4[1] === dcTruth[1], "S48 O(1) late-packet merge");
+
+    // S49: O(1) v_rho(a,b) == leadP0(a,b) == min(2*v_2(a), 2*v_2(b)+1) across axes & quadrants
+    function v2_53(x) {
+      const ax = Math.abs(x), lo = ax | 0;
+      if (lo !== 0) return 31 - Math.clz32(lo & -lo);
+      const hi = Math.trunc(ax / 4294967296) | 0;
+      return 32 + (31 - Math.clz32(hi & -hi));
+    }
+    for (let a = -16; a <= 16; a += 2) {
+      for (let b = -16; b <= 16; b += 3) {
+        if (a === 0 && b === 0) continue;
+        const tp = l02.encode([a, b]);
+        let gotLead = 0;
+        while (gotLead < tp.length && tp[gotLead] === 0) gotLead++;
+        const expLead = (a === 0) ? (2 * v2_53(b) + 1) : ((b === 0) ? (2 * v2_53(a)) : Math.min(2 * v2_53(a), 2 * v2_53(b) + 1));
+        assert(gotLead === expLead, "S49 O(1) leadP0 law at (" + a + "," + b + ")");
+      }
+    }
+  }
+  proofs++;
+
   const elapsedMs = Date.now() - t0;
   assert(elapsedMs <= 5500, "CLASS-29 budget exceeded: " + elapsedMs + " ms > 5500 ms");
-  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/8 constructive [L01..L12] + [S08..S44] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
+  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/9 constructive [L01..L12] + [S08..S49] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
 }
 
 main();

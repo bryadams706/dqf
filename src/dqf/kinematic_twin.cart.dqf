@@ -1,4 +1,4 @@
-CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "kinematicTwin", extraOps: { packPatchHex: "packKt1Hex", unpackAndHealPatchHex: "healKt1Hex" }, rosetta: ["KERNEL", "L01", "L02", "S20", "S23", "S38"]) {
+CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "kinematicTwin", extraOps: { packPatchHex: "packKt1Hex", unpackAndHealPatchHex: "healKt1Hex" }, rosetta: ["KERNEL", "L01", "L02", "S20", "S23", "S38", "S47", "S49"]) {
   doc {
     title: "12-Bit Progressive 3-Clue Riddle Stepper & Two-Axis Kinematic Story Twin Matcher (KT1)",
     summary: "Bijective 12-bit KT1 Progressive 3-Clue Riddle Stepper & Two-Axis Kinematic Story/Movie Twin Matcher (45056..49151) with 32/32 1-bit Chiral16 self-healing, Rule-11 trademark-free Public-Domain Classics core index, and external optCatalog support.",
@@ -71,6 +71,8 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
   / wedge z2Port = bind("z2.p0_quadrature");
   / wedge bareProsePort = bind("dqf.bare_prose", optional: true);
   / wedge vxPort = bind("dqf.variation_gravity", optional: true);
+  / wedge rS47 = rosetta_bind(S47.EllipticSim2);
+  / wedge rS49 = rosetta_bind(S49.LeadP0_O1);
 
   ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
   ^ incline KT1_BASE : int[45056..45056] (export: true) = 45056;
@@ -466,6 +468,27 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
       RETURN hits;
     }
   }
+  > gradient ellipticSim2Bps (params: ["a1In", "b1In", "a2In", "b2In"], role: "diverge_view") {
+    = MESH {
+      LET a1 = ASSERT_SAFE_INT(a1In, "dqf.kinematic_twin.ellipticSim2Bps.a1");
+      LET b1 = ASSERT_SAFE_INT(b1In, "dqf.kinematic_twin.ellipticSim2Bps.b1");
+      LET a2 = ASSERT_SAFE_INT(a2In, "dqf.kinematic_twin.ellipticSim2Bps.a2");
+      LET b2 = ASSERT_SAFE_INT(b2In, "dqf.kinematic_twin.ellipticSim2Bps.b2");
+      IF (ABS_INT(a1) > CEIL_SQ53 || ABS_INT(b1) > CEIL_SQ53 || ABS_INT(a2) > CEIL_SQ53 || ABS_INT(b2) > CEIL_SQ53) {
+        RAISE_RANGE("dqf.kinematic_twin.ellipticSim2Bps: vector component exceeds 53-bit square ceiling 94,906,265.");
+      }
+      RETURN rosettaEllipticSim2Bps(a1, b1, a2, b2);
+    }
+  }
+  > gradient twinTensionSim2Bps (params: ["queryRec", "candRec"], role: "diverge_view") {
+    = MESH {
+      LET qA = TRUNC_INT(((queryRec && queryRec.dcStrain != undefined) ? queryRec.dcStrain : 50));
+      LET qB = TRUNC_INT(((queryRec && queryRec.dcBond != undefined) ? queryRec.dcBond : 40));
+      LET cA = TRUNC_INT(((candRec && candRec.dcStrain != undefined) ? candRec.dcStrain : 50));
+      LET cB = TRUNC_INT(((candRec && candRec.dcBond != undefined) ? candRec.dcBond : 40));
+      RETURN rosettaEllipticSim2Bps(qA, qB, cA, cB);
+    }
+  }
   > gradient scoreTwinPairBps (params: ["queryRec", "candRec", "axisMode"], role: "diverge_view") {
     = MESH {
       LET qCode = ((((TYPEOF(queryRec.ktCode12) == "number") && (queryRec.ktCode12 >= KT1_BASE)) && (queryRec.ktCode12 < KT1_LIMIT)) ? TRUNC_INT(queryRec.ktCode12) : encodeKt12(queryRec));
@@ -535,8 +558,9 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
           CONTINUE;
         }
         LET bps = scoreTwinPairBps(query, item, mode);
+        LET ellBps = twinTensionSim2Bps(query, item);
         LET dec = decodeKt12(item.ktCode12);
-        CALL out.push({ id: item.id, title: item.title, year: item.year, genreLabel: dec.genreLabel, ktHex: item.ktHex, propHint: item.propHint, topologyTag: (((((("[" + dec.circuitCode) + " | Vessel ") + dec.vesselCode) + " | ") + dec.terminalCode) + "]"), matchBps: bps });
+        CALL out.push({ id: item.id, title: item.title, year: item.year, genreLabel: dec.genreLabel, ktHex: item.ktHex, propHint: item.propHint, topologyTag: (((((("[" + dec.circuitCode) + " | Vessel ") + dec.vesselCode) + " | ") + dec.terminalCode) + "]"), matchBps: bps, ellipticTensionBps: ellBps });
       }
       FOR si IN 1 ..< out.length {
         LET curItem = out[si];
@@ -728,7 +752,17 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
       ASSERT(!(((!freshTwins.length) || (freshTwins[0].id != "war_worlds_1898"))));
       LET vibeTwins = rankTwins("eighty_days_1872", "same_vibe", 3);
       ASSERT(BOOL_VAL((vibeTwins.length && (vibeTwins[0].id == "don_quixote_1605"))));
+      ASSERT (vibeTwins[0].ellipticTensionBps > 9800 && vibeTwins[0].ellipticTensionBps <= 10000);
+      ASSERT (ellipticSim2Bps(99, 70, 239, 169) == 9999 && ellipticSim2Bps(17, 12, 34, 24) == 10000 && ellipticSim2Bps(17, 12, -24, 17) == 0);
+      ASSERT (ellipticSim2Bps(54794158, 38745320, 54794158, 38745320) == 10000);
+      LET blockedSim = false;
+      TRY {
+        CALL ellipticSim2Bps(94906266, 1, 1, 1);
+      } CATCH (eSim) {
+        SET blockedSim = eSim INSTANCEOF RangeError;
+      }
+      ASSERT (blockedSim);
     }
   }
-  SEAL LEN:32260 | BLK:256 | CRC16:0xF5AA | F257:218 | F65537:29535 | ECC62:5lz3cg8OY1X2FRdDQw1Tk2lL5qbEu9Clv7o5EDr8NS5XlBpQ9AcFIq8boGBO89iFa4652AXHFtc3CtE7fATP9Yh7Ic4yn0x85au2gu4dR9KTGlkEIE4nj5uA2aq5kf71E4ICEk38tg5Cl2kICNp4gB4qZ2Ay8HM7BR5vw5JIFev1c29ii4Rn46h6RH7Bx6GhE6V1ZG36I8Cy3KrBOcEIFEBM2jfGo7CvyAAo86H3g8AedGaECNlCxFH1YB7s83U1B10gGFWSFpj2w11aTDecFFX0VHCGcDjJ3MX4xi8AsDOZ6sk4Uv9zu1cqAX56V7F22FCi3To9qjADWBwdDuIAe5EK4ES19oSEUcFCG2DBDBjDahDvlBnN8PY3bw95r
+  SEAL LEN:34257 | BLK:256 | CRC16:0x9331 | F257:255 | F65537:8309 | ECC62:5lz7To3Zq2Xi7LM7x03PkFvzBL62DPCZsFeI9mYDO2GcJ4aVAAzGYN7kACXp1xb6ww5ek3iFE8uCaI0Tx2el2L5Bcj9Rf8APEXN2lR4xZ0um7naC2p6484Ct3g68Mf5ei59yGis7R379NEfz5iA20DEXR9caARC4X90G45jV1DDEkO0qW3jS1OTEKM28p9voFAa7B28Uh8mOGCk0zD0zrAP04kH1Xe6E76WT8g04o3D4VB0P3ZU78hEffFx84Pj9FA1p51Z45102Fz5Gu2ltBNU3hHFzEF65Bhh9TS8Eq08m3iy3iqAADFsI7LWD6h43v2r07aL3Sx23aEUsAHQ5Bo1mV6o399G48R88W08N86x7vX9Nc8Nd5JOFteCN3Cm85QfElW0HHAunEuu45I
 }

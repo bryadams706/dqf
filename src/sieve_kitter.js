@@ -342,7 +342,7 @@
           summary: "SB1 (106496..110591) 4-tier unsigned-rail [S20]+[S38] reversible 2-port & [S32] 4-port parity sieve, reverse Becklin ($) BOM project kitter, F_11 d_min=2 chiral 4-band tool codec, and [S08]/[S38] geometry classifier.",
           in: "12-bit SB1 spec/code, [1..65535] mixed item stream, BOM tool list, 4-band F_11 observation, or (a, b) tool geometry",
           out: "Chiral16-healed SB1 code, sorted even/odd Becklin ($) bins on enclosed Uint32Array u27_mul_rail bus, dispensed BOM tray + pulledSlots delta, orientation/erasure-healed tool ID, or Zone-II' tumble audit",
-          rosettaRef: ["KERNEL", "L01", "L02", "L04", "L12_EXT_4BAND", "S08", "S20", "S28", "S32", "S38"],
+          rosettaRef: ["KERNEL", "L01", "L02", "L04", "L12_EXT_4BAND", "S08", "S20", "S28", "S32", "S38", "S49"],
           patch: {"prefix": "SB1", "base": 106496, "span": 4096, "fields": [["sieveMode", 2], ["unitSystem", 2], ["preloadBand", 2], ["kitProfile", 3], ["tumbleGuard", 1], ["driveAnchor", 1], ["recircAuto", 1]]},
           guards: ["Execute [S20]+[S38] parity stepping across the enclosed Uint32Array u27_mul_rail b3 chamber (R = 54,794,158, 0..109,588,316, FUSE = 0xFFFFFFFF -> outer RangeError) with 8-tick (860928, -608768) sliding cancellation and 0 route-bitmask arrays.", "Normalize Line-4 Pell (665857, 470832) preload against primary real rail 10,362,900 so [L12_EXT_4BAND] Bands 0..3 (2426/3431/4142 bps) are 100% reachable.", "Preserve exact LIFO parity stack across dispenseBomKit <-> restockBomKit via compact $ becklin pulledSlots index deltas (0 state snapshots, CLASS-21).", "Restrict F_11 free-roll 180-deg flip acceptance (driveAnchor === 0) to b2 in {4..10} (d_min == 2) so single-band grease smudges never false-flip.", "Enforce strict DQF.assertOrbitalPort RangeError/TypeError boundaries across all SB1 operational ports and XX1 keyways (CLASS-35/39)."]
         },
@@ -641,6 +641,22 @@
           function rosettaCStemCarry(s1, s2, r2) {
             return cleanZero(((s1 & s2) | ((s1 ^ s2) & r2)) & 1);
           }
+          function rosettaV2Int53(xIn) {
+            var ax = Math.abs(Math.trunc(xIn));
+            var lo = ax | 0;
+            if (lo !== 0) return 31 - Math.clz32(lo & -lo);
+            var hi = Math.trunc(ax / 4294967296) | 0;
+            return 32 + (31 - Math.clz32(hi & -hi));
+          }
+          function rosettaLeadP0(aIn, bIn) {
+            var a = Math.trunc(aIn || 0), b = Math.trunc(bIn || 0);
+            if (a === 0 && b === 0) return 0;
+            if (a === 0) return cleanZero(2 * rosettaV2Int53(b) + 1);
+            if (b === 0) return cleanZero(2 * rosettaV2Int53(a));
+            var va = 2 * rosettaV2Int53(a);
+            var vb = 2 * rosettaV2Int53(b) + 1;
+            return cleanZero(va < vb ? va : vb);
+          }
           var INT24_MAX = 8388607;
           var F11_PALETTE_NAMES = ["Black", "Brown", "Red", "Orange", "Yellow", "Green", "Blue", "Violet", "Slate", "White", "Cyan"];
           var UNIT_MODE_LABELS = ["Metric_mm", "Metric_tenth_mm", "SAE_16th_in", "SAE_32nd_in"];
@@ -710,11 +726,11 @@
           var FEED_BAND_SCHEMA = {"loadBps": {"kind": "int", "min": 0, "max": 10000, "required": true}};
           var S32_CARRY_SCHEMA = {"s1": {"kind": "int", "min": 0, "max": 1, "required": true}, "s2": {"kind": "int", "min": 0, "max": 1, "required": true}, "r2": {"kind": "int", "min": 0, "max": 1, "required": true}};
           function itemToParityAmp20(itemVal) {
-            /* @dqf:L155 [= MESH] */
+            /* @dqf:L156 [= MESH] */
             return cleanZero((((itemVal - 1) % 20) + 1));
           }
           function computeLine4PreloadBps(dcA, dcB) {
-            /* @dqf:L161 [| interface] */
+            /* @dqf:L162 [| interface] */
             var a = assertSafeNonNegZeroInt(dcA, "dqf.sieve_kitter.computeLine4PreloadBps.dcA");
             var b = assertSafeNonNegZeroInt(dcB, "dqf.sieve_kitter.computeLine4PreloadBps.dcB");
             var realScaled = Math.abs(((ROSETTA_L04_PELL_A * a) + (ROSETTA_L04_TWO_PELL_B * b)));
@@ -723,7 +739,7 @@
           }
           function stepSieveSplitFwd(frameIn) {
             assertOrbitalPort("dqf.sieve_kitter", frameIn, "SIEVE_SPLIT_IN", SIEVE_SPLIT_IN_SCHEMA);
-            /* @dqf:L173 [= MESH] */
+            /* @dqf:L174 [= MESH] */
             var evenIn = copyIntArray(frameIn.evenBin);
             var oddIn = copyIntArray(frameIn.oddBin);
             var evenOut = evenIn.slice();
@@ -736,16 +752,16 @@
               evenOut.push(itemVal);
             }
             var amp = itemToParityAmp20(itemVal);
-            /* @dqf:L187 [+ TORQUE] */
+            /* @dqf:L188 [+ TORQUE] */
             SB1_SCRATCH3[0] = frameIn.dcA;
             SB1_SCRATCH3[1] = frameIn.dcB;
             SB1_SCRATCH3[2] = amp;
             stepBlockFwd_conveyor(chamber_conveyor, SB1_SCRATCH3, SB1_SCRATCH3, 1);
             var nextA = SB1_SCRATCH3[0];
             var nextB = SB1_SCRATCH3[1];
-            /* @dqf:L195 [$ becklin] */
+            /* @dqf:L196 [$ becklin] */
             var evictedAmp = 0;
-            /* @dqf:L198 [? DAMPER] */
+            /* @dqf:L199 [? DAMPER] */
             if (((evenIn.length + oddIn.length) >= 8)) {
               var eTmp = evenIn.slice();
               var oTmp = oddIn.slice();
@@ -793,7 +809,7 @@
           }
           function stepSieveSplitRev(frameOut) {
             assertOrbitalPort("dqf.sieve_kitter", frameOut, "SIEVE_SPLIT_OUT", SIEVE_SPLIT_OUT_SCHEMA);
-            /* @dqf:L256 [= MESH] */
+            /* @dqf:L257 [= MESH] */
             var evenPrev = copyIntArray(frameOut.evenBin);
             var oddPrev = copyIntArray(frameOut.oddBin);
             var evAmp = ((frameOut.evictedAmp !== undefined) ? frameOut.evictedAmp : 0);
@@ -801,7 +817,7 @@
             var workB = cleanZero((frameOut.dcB + (ROSETTA_S20_CANCEL8_B * evAmp)));
             var pullOdd = (((workA & 1) !== 0) ? 1 : 0);
             var itemVal = 0;
-            /* @dqf:L265 [| interface] */
+            /* @dqf:L266 [| interface] */
             if ((pullOdd === 1)) {
               if ((oddPrev.length === 0)) {
                 throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: oddBin empty on odd dcA parity.");
@@ -819,7 +835,7 @@
                 throw new RangeError("dqf.sieve_kitter.stepSieveSplitRev: corrupted odd item inside evenBin.");
               }
             }
-            /* @dqf:L284 [+ TORQUE] */
+            /* @dqf:L285 [+ TORQUE] */
             var amp = itemToParityAmp20(itemVal);
             SB1_SCRATCH3[0] = workA;
             SB1_SCRATCH3[1] = workB;
@@ -829,7 +845,7 @@
           }
           function splitStreamZeroMask(cmdIn) {
             assertOrbitalPort("dqf.sieve_kitter", cmdIn, "SIEVE_STREAM_IN", STREAM_SPLIT_SCHEMA);
-            /* @dqf:L302 [+ TORQUE] */
+            /* @dqf:L303 [+ TORQUE] */
             var items = copyIntArray(cmdIn.items);
             var evenBin = [];
             var oddBin = [];
@@ -870,7 +886,7 @@
             return { "frameTag": "SIEVE_STREAM_SPLIT", "evenBin": evenBin, "oddBin": oddBin, "dcFramesFlat": dcFramesFlat, "totalCount": cleanZero(n), "peakPreloadBps": cleanZero(peakPreloadBps), "peakBand": classifyPreloadBand4(peakPreloadBps) };
           }
           function rejoinStreamZeroMask(splitIn) {
-            /* @dqf:L351 [| interface] */
+            /* @dqf:L352 [| interface] */
             var probe = { "evenBin": (splitIn && splitIn.evenBin), "oddBin": (splitIn && splitIn.oddBin), "dcFramesFlat": (splitIn && splitIn.dcFramesFlat), "totalCount": (splitIn && splitIn.totalCount) };
             if ((splitIn && (splitIn.frameTag !== undefined))) {
               probe.frameTag = splitIn.frameTag;
@@ -887,7 +903,7 @@
             if ((dcFlat.length !== (expectedWins * 2))) {
               throw new RangeError("dqf.sieve_kitter.rejoinStreamZeroMask: dcFramesFlat length mismatch.");
             }
-            /* @dqf:L374 [+ TORQUE] */
+            /* @dqf:L375 [+ TORQUE] */
             var out = new Array(total);
             for (var w = (expectedWins - 1); w >= 0; w--) {
               var winStart = (w * 8);
@@ -924,7 +940,7 @@
           }
           function dispenseBomKit(cmdIn) {
             assertOrbitalPort("dqf.sieve_kitter", cmdIn, "BOM_KIT_CMD", BOM_DISPENSE_SCHEMA);
-            /* @dqf:L412 [$ becklin] */
+            /* @dqf:L413 [$ becklin] */
             var evenPool = copyIntArray(cmdIn.evenBin);
             var oddPool = copyIntArray(cmdIn.oddBin);
             var reqs = copyIntArray(cmdIn.requiredItems);
@@ -932,7 +948,7 @@
             var kitTray = [];
             var pulledSlots = [];
             var missingItems = [];
-            /* @dqf:L421 [% LEVER] */
+            /* @dqf:L422 [% LEVER] */
             for (var i = 0; i < reqs.length; i++) {
               var reqId = reqs[i];
               if (((reqId < 1) || (reqId > 65535))) {
@@ -952,7 +968,7 @@
           }
           function restockBomKit(trayIn) {
             assertOrbitalPort("dqf.sieve_kitter", trayIn, "BOM_KIT_TRAY", BOM_RESTOCK_SCHEMA);
-            /* @dqf:L451 [$ becklin] */
+            /* @dqf:L452 [$ becklin] */
             var evenOut = copyIntArray(trayIn.evenBinRem);
             var oddOut = copyIntArray(trayIn.oddBinRem);
             var kit = copyIntArray(trayIn.kitTray);
@@ -960,7 +976,7 @@
             if (((slots !== null) && (slots.length !== kit.length))) {
               throw new RangeError("dqf.sieve_kitter.restockBomKit: pulledSlots length mismatch (CLASS-39).");
             }
-            /* @dqf:L460 [% LEVER] */
+            /* @dqf:L461 [% LEVER] */
             if ((slots !== null)) {
               for (var r = (kit.length - 1); r >= 0; r--) {
                 var tid = kit[r];
@@ -990,12 +1006,12 @@
             return { "frameTag": "BOM_RESTOCK_OUT", "evenBin": evenOut, "oddBin": oddOut, "restockedCount": cleanZero(kit.length), "totalItems": cleanZero((evenOut.length + oddOut.length)) };
           }
           function computeF11CheckBand(b1, b2, b3) {
-            /* @dqf:L498 [% LEVER] */
+            /* @dqf:L499 [% LEVER] */
             return cleanZero(((((b1 + (5 * b2)) + (6 * b3)) + 1) % 11));
           }
           function encodeToolBands4(specIn) {
             assertOrbitalPort("dqf.sieve_kitter", specIn, "TOOL_BAND_SPEC", TOOL_BAND_SPEC_SCHEMA);
-            /* @dqf:L504 [% LEVER] */
+            /* @dqf:L505 [% LEVER] */
             var b1 = specIn.b1;
             var b2 = specIn.b2;
             var b3 = specIn.b3;
@@ -1005,7 +1021,7 @@
           }
           function decodeOrHealToolBands4(obsIn) {
             assertOrbitalPort("dqf.sieve_kitter", obsIn, "TOOL_BAND_OBS", TOOL_BAND_OBS_SCHEMA);
-            /* @dqf:L523 [| interface] */
+            /* @dqf:L524 [| interface] */
             var raw4 = copyIntArray(obsIn.bands4);
             var driveAnchor = ((obsIn.driveAnchor !== undefined) ? obsIn.driveAnchor : 0);
             var erasureCount = 0;
@@ -1022,7 +1038,7 @@
             if ((erasureCount > 1)) {
               return { "ok": 0, "status": "MULTI_ERASURE_REJECT", "bands4": raw4, "orientation": 0, "healedBand": (-1), "syndrome": (-1) };
             }
-            /* @dqf:L541 [? DAMPER] */
+            /* @dqf:L542 [? DAMPER] */
             if ((erasureCount === 1)) {
               var h4 = raw4.slice();
               if ((erasurePos === 3)) {
@@ -1059,15 +1075,21 @@
           }
           function routeS32CodonCarry(bitsIn) {
             assertOrbitalPort("dqf.sieve_kitter", bitsIn, "S32_CARRY_IN", S32_CARRY_SCHEMA);
-            /* @dqf:L628 [= MESH] */
+            /* @dqf:L629 [= MESH] */
             var cStem = rosettaCStemCarry(bitsIn.s1, bitsIn.s2, bitsIn.r2);
             var rumerFlip = rosettaCStemCarry((1 - bitsIn.s1), (1 - bitsIn.s2), (1 - bitsIn.r2));
             var unitBin4 = (((((cStem) | 0) << (1)) | (bitsIn.s1 & 1)) & 3);
             return { "frameTag": "S32_CARRY_OUT", "cStem": cStem, "rumerFlip": rumerFlip, "involutionOk": ((rumerFlip === (1 - cStem)) ? 1 : 0), "unitBin4": cleanZero(unitBin4), "unitLabel": UNIT_MODE_LABELS[unitBin4] };
           }
+          function computeLeadP0O1(pairIn) {
+            assertOrbitalPort("dqf.sieve_kitter", pairIn, "GEOM_PAIR_IN", GEOM_PAIR_SCHEMA);
+            /* @dqf:L645 [= MESH] */
+            var vRho = rosettaLeadP0(pairIn.a, pairIn.b);
+            return { "frameTag": "LEAD_P0_OUT", "a": cleanZero(pairIn.a), "b": cleanZero(pairIn.b), "leadP0": vRho };
+          }
           function classifyL02Geometry(pairIn) {
             assertOrbitalPort("dqf.sieve_kitter", pairIn, "GEOM_PAIR_IN", GEOM_PAIR_SCHEMA);
-            /* @dqf:L644 [- DIVERGE] */
+            /* @dqf:L657 [- DIVERGE] */
             var normA = pairIn.a;
             var normB = pairIn.b;
             var chiralSign = 1;
@@ -1077,14 +1099,7 @@
               chiralSign = (-1);
             }
             var enc = l02Port.ops.encodeFull(normA, normB, false);
-            var leadP0 = 0;
-            for (var i = 0; i < enc.ops.length; i++) {
-              if ((enc.ops[i] === 0)) {
-                leadP0 += 1;
-              } else {
-                break;
-              }
-            }
+            var leadP0 = rosettaLeadP0(normA, normB);
             var coreA = (Array.isArray(enc.oddCore) ? Number(enc.oddCore[0]) : 0);
             var coreB = (Array.isArray(enc.oddCore) ? Number(enc.oddCore[1]) : 0);
             var shapeClass = ((enc.dSnap === 0) ? "GROUND_DATUM" : ((enc.dSnap <= 2) ? "SUPERHIGHWAY_FASTENER" : ((enc.dSnap <= 4) ? "COMPACT_SOCKET_HEX" : "ELONGATED_WRENCH_SHAFT")));
@@ -1092,7 +1107,7 @@
           }
           function detectZone2Tumble(dimIn) {
             assertOrbitalPort("dqf.sieve_kitter", dimIn, "TUMBLE_DIM_IN", TUMBLE_SCHEMA);
-            /* @dqf:L681 [- DIVERGE] */
+            /* @dqf:L687 [- DIVERGE] */
             var L = dimIn.lengthMm10;
             var D = dimIn.diamMm10;
             var inZone2 = (((L >= D) && (L < (2 * D))) ? 1 : 0);
@@ -1101,14 +1116,14 @@
           }
           function routeL12FeedBand(feedIn) {
             assertOrbitalPort("dqf.sieve_kitter", feedIn, "FEED_LOAD_IN", FEED_BAND_SCHEMA);
-            /* @dqf:L698 [- DIVERGE] */
+            /* @dqf:L704 [- DIVERGE] */
             var bps = feedIn.loadBps;
             var band = classifyPreloadBand4(bps);
             var action = ((band === 0) ? "FULL_FEED_ADVANCE" : ((band === 1) ? "SQUEEZE_FLOAT_NOMINAL" : ((band === 2) ? "POLARIZED_THROTTLE_50" : "TICK3_BYPASS_RECIRCULATE")));
             return { "frameTag": "FEED_ROUTE_OUT", "loadBps": bps, "band": band, "recirculate": ((band >= 3) ? 1 : 0), "action": action };
           }
           function runConfiguredSieve(sb1SpecOrCode, payloadIn) {
-            /* @dqf:L713 [- DIVERGE] */
+            /* @dqf:L719 [- DIVERGE] */
             var cfg = decodeSB1Strict(encodeSB1Strict(sb1SpecOrCode));
             if ((cfg.sieveMode === 1)) {
               return decodeOrHealToolBands4({ "bands4": ((payloadIn && payloadIn.bands4) ? payloadIn.bands4 : [1, 5, cfg.unitSystem, computeF11CheckBand(1, 5, cfg.unitSystem)]), "driveAnchor": cfg.driveAnchor });
@@ -1206,6 +1221,7 @@
             var gPos = classifyL02Geometry({ "a": 172, "b": 120 });
             var gNeg = classifyL02Geometry({ "a": (-172), "b": (-120) });
             if (!(((((((gPos.dSnap === 4) && (gNeg.dSnap === 4)) && (gPos.leadP0 === 4)) && (gPos.lRad === 13)) && (gPos.oddCore[0] === 43)) && (gNeg.oddCore[0] === 43)))) return false;
+            if (!((((computeLeadP0O1({ "a": 0, "b": 4 }).leadP0 === 5) && (computeLeadP0O1({ "a": 8, "b": 0 }).leadP0 === 6)) && (computeLeadP0O1({ "a": 8, "b": 2 }).leadP0 === 3)))) return false;
             if (!((routeS32CodonCarry({ "s1": 1, "s2": 0, "r2": 1 }).involutionOk === 1))) return false;
             if (!((detectZone2Tumble({ "lengthMm10": 140, "diamMm10": 100 }).tumbleRisk === 1))) return false;
             if (!(((routeL12FeedBand({ "loadBps": 2450 }).band === 1) && (routeL12FeedBand({ "loadBps": 4200 }).recirculate === 1)))) return false;
@@ -1238,6 +1254,7 @@
             encodeToolBands4: encodeToolBands4,
             decodeOrHealToolBands4: decodeOrHealToolBands4,
             routeS32CodonCarry: routeS32CodonCarry,
+            computeLeadP0O1: computeLeadP0O1,
             classifyL02Geometry: classifyL02Geometry,
             detectZone2Tumble: detectZone2Tumble,
             routeL12FeedBand: routeL12FeedBand,

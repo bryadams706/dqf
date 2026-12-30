@@ -186,6 +186,11 @@ VALID_ROSETTA_CLAUSES: Dict[str, str] = {
     "S42.Solinas5Term": "S42",
     "S43.Track120_Cone": "S43",
     "S44.Householder4_0Bit": "S44",
+    "S45.F4_SecDaec": "S45",
+    "S46.OctagonalCnc": "S46",
+    "S47.EllipticSim2": "S47",
+    "S48.DelayedS20Merge": "S48",
+    "S49.LeadP0_O1": "S49",
 }
 
 HEX_RGBA8_RE = re.compile(r"^#[0-9A-Fa-f]{8}$")
@@ -5225,6 +5230,95 @@ def emit_rosetta_clause_js(clause: str, symbols: Dict[str, Any]) -> List[str]:
             "      out4[2] = cleanZero(floorShr1(s4 + (((t3 + 2) & 3) < 2 ? 1 : 0)) - d4[2]);",
             "      out4[3] = cleanZero(floorShr1(s4 + (((t3 + 3) & 3) < 2 ? 1 : 0)) - d4[3]);",
             "      return out4;",
+            "    }",
+        ]
+    if clause == "S45.F4_SecDaec":
+        return [
+            "    var ROSETTA_S45_F4 = 65537;",
+            "    var ROSETTA_S45_INV3 = 21846;",
+            "    var ROSETTA_S45_SQRT2 = 4080;",
+            "    var ROSETTA_S45_LOG3_2 = 55296;",
+            "    var ROSETTA_S45_LOG3_4 = 45056;",
+            "    function rosettaDlog3Mod65537(sIn) {",
+            "      var cur = ((sIn % 65537) + 65537) % 65537;",
+            "      if (cur === 0) return -1;",
+            "      var logAcc = 0;",
+            "      var bitWeight = 1;",
+            "      var invPow = 21846;",
+            "      for (var bit = 0; bit < 16; bit++) {",
+            "        var probe = cur;",
+            "        for (var s = 0; s < 15 - bit; s++) probe = (probe * probe) % 65537;",
+            "        if (probe === 65536) {",
+            "          logAcc = logAcc + bitWeight;",
+            "          cur = (cur * invPow) % 65537;",
+            "        }",
+            "        invPow = (invPow * invPow) % 65537;",
+            "        bitWeight = bitWeight * 2;",
+            "      }",
+            "      return cleanZero(logAcc);",
+            "    }",
+        ]
+    if clause == "S46.OctagonalCnc":
+        return [
+            "    function rosettaL01StepFir4Into(xIn, hist4, remIn, out2) {",
+            "      hist4[3] = hist4[2]; hist4[2] = hist4[1]; hist4[1] = hist4[0]; hist4[0] = xIn;",
+            "      var acc = 5858 * hist4[0] + 2426 * hist4[1] + 1005 * hist4[2] + 711 * hist4[3] + remIn;",
+            "      var q = Math.floor(acc / 10000);",
+            "      out2[0] = cleanZero(q);",
+            "      out2[1] = cleanZero(acc - q * 10000);",
+            "      return out2;",
+            "    }",
+        ]
+    if clause == "S47.EllipticSim2":
+        return [
+            "    var ROSETTA_S47_CEIL4_53 = 562;",
+            "    function rosettaEllipticSim2Bps(a1In, b1In, a2In, b2In) {",
+            "      var a1 = Math.trunc(a1In || 0), b1 = Math.trunc(b1In || 0);",
+            "      var a2 = Math.trunc(a2In || 0), b2 = Math.trunc(b2In || 0);",
+            "      if ((a1 === 0 && b1 === 0) || (a2 === 0 && b2 === 0)) return 0;",
+            "      while ((a1 % 2 === 0) && (b1 % 2 === 0)) { a1 = a1 / 2; b1 = b1 / 2; }",
+            "      while ((a2 % 2 === 0) && (b2 % 2 === 0)) { a2 = a2 / 2; b2 = b2 / 2; }",
+            "      while (Math.abs(a1) > 562 || Math.abs(b1) > 562) { a1 = floorShr1(a1); b1 = floorShr1(b1); }",
+            "      while (Math.abs(a2) > 562 || Math.abs(b2) > 562) { a2 = floorShr1(a2); b2 = floorShr1(b2); }",
+            "      var e1 = a1 * a1 + 2 * b1 * b1;",
+            "      var e2 = a2 * a2 + 2 * b2 * b2;",
+            "      if (e1 <= 0 || e2 <= 0) return 0;",
+            "      var ep = a1 * a2 + 2 * b1 * b2;",
+            "      return cleanZero(Math.floor((10000 * ep * ep) / (e1 * e2)));",
+            "    }",
+        ]
+    if clause == "S48.DelayedS20Merge":
+        return [
+            "    function rosettaInjectDelayedS20Into(dcA, dcB, deltaAmp, lagTicks, out2) {",
+            "      var pPrev = 1, pCur = 2, hPrev = 1, hCur = 3, pow2 = 1, sign = 1;",
+            "      for (var d = 0; d < lagTicks; d++) {",
+            "        var pNext = 2 * pCur + pPrev; pPrev = pCur; pCur = pNext;",
+            "        var hNext = 2 * hCur + hPrev; hPrev = hCur; hCur = hNext;",
+            "        pow2 = pow2 * 2;",
+            "        sign = -sign;",
+            "      }",
+            "      out2[0] = cleanZero(dcA + deltaAmp * sign * pow2 * hCur);",
+            "      out2[1] = cleanZero(dcB - deltaAmp * sign * pow2 * pCur);",
+            "      return out2;",
+            "    }",
+        ]
+    if clause == "S49.LeadP0_O1":
+        return [
+            "    function rosettaV2Int53(xIn) {",
+            "      var ax = Math.abs(Math.trunc(xIn));",
+            "      var lo = ax | 0;",
+            "      if (lo !== 0) return 31 - Math.clz32(lo & -lo);",
+            "      var hi = Math.trunc(ax / 4294967296) | 0;",
+            "      return 32 + (31 - Math.clz32(hi & -hi));",
+            "    }",
+            "    function rosettaLeadP0(aIn, bIn) {",
+            "      var a = Math.trunc(aIn || 0), b = Math.trunc(bIn || 0);",
+            "      if (a === 0 && b === 0) return 0;",
+            "      if (a === 0) return cleanZero(2 * rosettaV2Int53(b) + 1);",
+            "      if (b === 0) return cleanZero(2 * rosettaV2Int53(a));",
+            "      var va = 2 * rosettaV2Int53(a);",
+            "      var vb = 2 * rosettaV2Int53(b) + 1;",
+            "      return cleanZero(va < vb ? va : vb);",
             "    }",
         ]
     return [f"    /* Rosetta clause bound: {clause} */"]

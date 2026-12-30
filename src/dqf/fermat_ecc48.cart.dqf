@@ -11,16 +11,19 @@ CARTRIDGE wire.fermat_ecc48 (
   inPin: "ecc48_frame_spec",
   outPin: "u8_wire6",
   extraOps: { ECC_COLS: "getEccCols32()", packFrame48: "packEcc48", healFrame48: "healEcc48" },
-  rosetta: ["KERNEL", "L04", "S23", "S35"]
+  rosetta: ["KERNEL", "L04", "S23", "S35", "S45"]
 ) {
   doc {
-    summary: "Single-cycle 48-bit {tag16, hdr8, a12, b12} Fermat-65537 syndrome hardware wire codec (48/48 1-bit repair parity with rtl/z2_datapath_ip.v).",
-    in: "{ hdr, a, b } signed 12-bit register spec (-2048..2047)",
-    out: "6-byte (48-bit) Uint8Array hardware frame with 48/48 single-bit XOR syndrome recovery",
+    summary: "Single-cycle 48-bit {tag16, hdr8, a12, b12} Fermat-65537 syndrome hardware wire codec (48/48 1-bit repair parity with rtl/z2_datapath_ip.v) plus [S45] 64-byte Pohlig-Hellman SEC-DAEC Burst-2 wire healer (48/48 1-bit + 47/47 adjacent 2-bit wire bursts).",
+    in: "{ hdr, a, b } signed 12-bit register spec (-2048..2047) or 31-bit unsigned payload [0..2147483647]",
+    out: "6-byte (48-bit) Uint8Array hardware frame with 48/48 single-bit XOR recovery or [S45] SEC-DAEC 48/48 1-bit + 47/47 2-bit burst recovery",
     guards: [
-      "Maintain bit-exact column generator parity (g = (g * 3) % 65537, popcount < 5 ^ 29155) with rtl/z2_datapath_ip.v and z2_reversible_physics.py (CLASS-34)."
+      "Maintain bit-exact column generator parity (g = (g * 3) % 65537, popcount < 5 ^ 29155) with rtl/z2_datapath_ip.v and z2_reversible_physics.py (CLASS-34).",
+      "Enforce [S45] signed coset polarity (log_3(2)==55296 >= 32768, log_3(4)==45056 >= 32768) and (foldBit, tag16[0]) seam verification so 48/48 1-bit flips and 47/47 adjacent 2-bit wire bursts heal with 0 lookup tables >64B."
     ]
   }
+
+  / wedge rS45 = rosetta_bind(S45.F4_SecDaec);
 
   @ anchor datum #@(0, 0) { hdr: 68, a: 0, b: 0 }
 
@@ -224,6 +227,223 @@ CARTRIDGE wire.fermat_ecc48 (
     }
   }
 
+  > gradient dlog3Mod65537 (params: ["sIn"], role: "diverge_view") {
+    = MESH {
+      LET v = ASSERT_SAFE_INT(sIn, "wire.fermat_ecc48.dlog3Mod65537.sIn");
+      IF (v <= 0 || v >= ROSETTA_S45_F4) {
+        RAISE_RANGE("wire.fermat_ecc48.dlog3Mod65537: residue must be in [1..65536].");
+      }
+      RETURN rosettaDlog3Mod65537(v);
+    }
+  }
+
+  > gradient getWireBit48LE (params: ["f6", "wBit"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN SHR_U32(f6[SHR_U32(wBit, 3)] & 255, wBit & 7) & 1;
+    }
+  }
+
+  > gradient flipWireBit48LE (params: ["f6", "wBit"], role: "diverge_view", export: false) {
+    = MESH {
+      LET bIdx = SHR_U32(wBit, 3);
+      SET f6[bIdx] = (f6[bIdx] ^ SHL_I32(1, wBit & 7)) & 255;
+      RETURN f6;
+    }
+  }
+
+  > gradient unpackSecDaecRaw48 (params: ["f6"], role: "diverge_view", export: false) {
+    = MESH {
+      LET wLo = (f6[0] & 255) | SHL_I32(f6[1] & 255, 8) | SHL_I32(f6[2] & 255, 16) | SHL_I32(f6[3] & 127, 24);
+      LET fold = SHR_U32(f6[3] & 255, 7) & 1;
+      LET tag = (f6[4] & 255) | SHL_I32(f6[5] & 255, 8);
+      RETURN { payload31: CLEAN_ZERO(wLo & 2147483647), foldBit: fold, tag16: tag };
+    }
+  }
+
+  > gradient packSecDaec48 (params: ["payload31In"], role: "diverge_view") {
+    = MESH {
+      LET p31 = ASSERT_SAFE_INT(payload31In, "wire.fermat_ecc48.packSecDaec48.payload31");
+      IF (p31 < 0 || p31 > 2147483647) {
+        RAISE_RANGE("wire.fermat_ecc48.packSecDaec48: payload31 must be in [0..2147483647].");
+      }
+      LET sum = 0;
+      LET col = 9;
+      FOR j IN 0 ..< 31 {
+        IF ((SHR_U32(p31, j) & 1) != 0) {
+          SET sum = (sum + col) % ROSETTA_S45_F4;
+        }
+        SET col = (col * 3) % ROSETTA_S45_F4;
+      }
+      LET fold = 0;
+      IF (sum == 65536) {
+        SET fold = 1;
+        SET sum = (sum + col) % ROSETTA_S45_F4;
+      }
+      RETURN NEW_U8([
+        p31 & 255,
+        SHR_U32(p31, 8) & 255,
+        SHR_U32(p31, 16) & 255,
+        (SHR_U32(p31, 24) & 127) | SHL_I32(fold, 7),
+        sum & 255,
+        SHR_U32(sum, 8) & 255
+      ]);
+    }
+  }
+
+  > gradient verifySecDaecAdjacentDiff (params: ["raw6", "rep6"], role: "diverge_view", export: false) {
+    = MESH {
+      LET firstBit = -1;
+      LET count = 0;
+      FOR w IN 0 ..< 48 {
+        IF (getWireBit48LE(raw6, w) != getWireBit48LE(rep6, w)) {
+          IF (firstBit < 0) {
+            SET firstBit = w;
+          } ELIF (w != firstBit + 1 || count >= 2) {
+            RETURN { ok: false, width: -1, pos: -1 };
+          }
+          SET count = count + 1;
+        }
+      }
+      IF (count == 0 || count > 2) {
+        RETURN { ok: false, width: -1, pos: -1 };
+      }
+      RETURN { ok: true, width: count, pos: firstBit };
+    }
+  }
+
+  > gradient healSecDaec48 (params: ["raw6"], role: "diverge_view") {
+    = MESH {
+      IF (!raw6 || raw6.length < 6) {
+        RAISE_RANGE("wire.fermat_ecc48.healSecDaec48: expected 6-byte frame.");
+      }
+      LET rx = unpackSecDaecRaw48(raw6);
+      LET calc = 0;
+      LET col = 9;
+      FOR j IN 0 ..< 32 {
+        LET bj = j == 31 ? rx.foldBit : (SHR_U32(rx.payload31, j) & 1);
+        IF (bj != 0) {
+          SET calc = (calc + col) % ROSETTA_S45_F4;
+        }
+        SET col = (col * 3) % ROSETTA_S45_F4;
+      }
+      LET synd = ((calc - rx.tag16) % ROSETTA_S45_F4 + ROSETTA_S45_F4) % ROSETTA_S45_F4;
+      IF (synd == 0) {
+        LET cleanCopy = NEW_U8(raw6);
+        RETURN {
+          ok: true,
+          clean: true,
+          healed: false,
+          status: "CLEAN",
+          width: 0,
+          pos: -1,
+          payload31: rx.payload31,
+          foldBit: rx.foldBit,
+          tag16: rx.tag16,
+          frame: cleanCopy
+        };
+      }
+      LET L = rosettaDlog3Mod65537(synd);
+      LET neg = L >= 32768 ? 1 : 0;
+      LET lMod = L % 32768;
+      LET candWork = NEW_U8(raw6);
+      LET candLabel = "";
+      IF ((lMod % 2048) <= 1) {
+        SET candLabel = "HEALED_TAG";
+      } ELIF (lMod == 10721 || lMod == 14346) {
+        SET candLabel = "HEALED_SEAM_31_32";
+      } ELIF (lMod >= 2 && lMod < 34) {
+        LET idx1 = lMod - 2;
+        IF (getWireBit48LE(candWork, idx1) == (1 - neg)) {
+          CALL flipWireBit48LE(candWork, idx1);
+          SET candLabel = "HEALED_1BIT";
+        }
+      } ELIF (lMod >= 22530 && lMod < 22561) {
+        LET idxO = lMod - 22530;
+        LET b0 = getWireBit48LE(candWork, idxO);
+        LET b1 = getWireBit48LE(candWork, idxO + 1);
+        IF ((neg == 1 && b0 == 0 && b1 == 1) || (neg == 0 && b0 == 1 && b1 == 0)) {
+          CALL flipWireBit48LE(candWork, idxO);
+          CALL flipWireBit48LE(candWork, idxO + 1);
+          SET candLabel = "HEALED_BURST2_OPP";
+        }
+      } ELIF (lMod >= 12290 && lMod < 12321) {
+        LET idxS = lMod - 12290;
+        LET s0 = getWireBit48LE(candWork, idxS);
+        LET s1 = getWireBit48LE(candWork, idxS + 1);
+        IF ((neg == 1 && s0 == 1 && s1 == 1) || (neg == 0 && s0 == 0 && s1 == 0)) {
+          CALL flipWireBit48LE(candWork, idxS);
+          CALL flipWireBit48LE(candWork, idxS + 1);
+          SET candLabel = "HEALED_BURST2_SAME";
+        }
+      }
+      IF (candLabel != "") {
+        LET candDec = unpackSecDaecRaw48(candWork);
+        LET rep = packSecDaec48(candDec.payload31);
+        LET chk = verifySecDaecAdjacentDiff(raw6, rep);
+        IF (chk.ok) {
+          LET repDec = unpackSecDaecRaw48(rep);
+          RETURN {
+            ok: true,
+            clean: false,
+            healed: true,
+            status: candLabel,
+            width: chk.width,
+            pos: chk.pos,
+            payload31: repDec.payload31,
+            foldBit: repDec.foldBit,
+            tag16: repDec.tag16,
+            frame: rep
+          };
+        }
+      }
+      RETURN {
+        ok: false,
+        clean: false,
+        healed: false,
+        status: "UNCORRECTABLE",
+        width: -1,
+        pos: -1,
+        payload31: rx.payload31,
+        foldBit: rx.foldBit,
+        tag16: rx.tag16,
+        frame: NEW_U8(raw6)
+      };
+    }
+  }
+
+  > gradient sweepSecDaec48 (params: ["payload31In"], role: "diverge_view") {
+    = MESH {
+      LET clean = packSecDaec48(payload31In);
+      LET exp = unpackSecDaecRaw48(clean);
+      LET healed1 = 0;
+      FOR b IN 0 ..< 48 {
+        LET bad1 = NEW_U8(clean);
+        CALL flipWireBit48LE(bad1, b);
+        LET h1 = healSecDaec48(bad1);
+        IF (h1.ok && h1.healed && h1.width == 1 && h1.pos == b && h1.payload31 == exp.payload31 && h1.foldBit == exp.foldBit && h1.tag16 == exp.tag16) {
+          SET healed1 = healed1 + 1;
+        }
+      }
+      LET healed2 = 0;
+      FOR k IN 0 ..< 47 {
+        LET bad2 = NEW_U8(clean);
+        CALL flipWireBit48LE(bad2, k);
+        CALL flipWireBit48LE(bad2, k + 1);
+        LET h2 = healSecDaec48(bad2);
+        IF (h2.ok && h2.healed && h2.width == 2 && h2.pos == k && h2.payload31 == exp.payload31 && h2.foldBit == exp.foldBit && h2.tag16 == exp.tag16) {
+          SET healed2 = healed2 + 1;
+        }
+      }
+      RETURN {
+        total1Bit: 48,
+        healed1Bit: healed1,
+        totalBurst2: 47,
+        healedBurst2: healed2,
+        pass: healed1 == 48 && healed2 == 47
+      };
+    }
+  }
+
   ! breaker fermat_ecc48_proofs {
     runtime_checks {
       LET pairs = [[15, 8], [512, -256], [-2048, 2047], [0, 0]];
@@ -231,6 +451,22 @@ CARTRIDGE wire.fermat_ecc48 (
         LET sw = sweepAll48Bits(pairs[i][0], pairs[i][1], 68);
         ASSERT sw.pass && sw.healed == 48;
       }
+      ASSERT (dlog3Mod65537(2) == ROSETTA_S45_LOG3_2 && dlog3Mod65537(4) == ROSETTA_S45_LOG3_4);
+      ASSERT ((ROSETTA_S45_SQRT2 * ROSETTA_S45_SQRT2) % ROSETTA_S45_F4 == 2);
+      LET secSamples = [0, 1, 2147483647, 1397969749, 561158907];
+      FOR si IN 0 ..< secSamples.length {
+        LET sw2 = sweepSecDaec48(secSamples[si]);
+        ASSERT (sw2.pass && sw2.healed1Bit == 48 && sw2.healedBurst2 == 47);
+      }
+      LET foldEnc = unpackSecDaecRaw48(packSecDaec48(561158907));
+      ASSERT (foldEnc.foldBit == 1);
+      LET blockedRange = false;
+      TRY {
+        CALL packSecDaec48(-1);
+      } CATCH (eNeg) {
+        SET blockedRange = eNeg INSTANCEOF RangeError;
+      }
+      ASSERT (blockedRange);
     }
   }
 }
@@ -406,5 +642,5 @@ CARTRIDGE dqf.q64_canvas (
       ASSERT mockCtx.moves == 2 && mockCtx.lines == 27 && mockCtx.stroked == 1 && mockCtx.filled == 1;
     }
   }
-  SEAL LEN:12428 | BLK:256 | CRC16:0xA47B | F257:131 | F65537:36502 | ECC62:EX82vq5ld5XyCiqAO08pCFqsBzb3BQ6cyBBxC2tFQd5iC2OrCyKGu0FdsCBXBxU6xi4LQ2uE6pt1ppGE00Ab0iM8Vs9hWAlr1PX4jzCaRALO0Nx3agE8S1j4EHp53NGBW6tw5FB1S7DWZFqU7uO
+  SEAL LEN:20753 | BLK:256 | CRC16:0x6E46 | F257:51 | F65537:51756 | ECC62:EX82vqETeE9oFEA7de0576HRGwxCNsFFN8t053C8AS4uqGMIEhW5hZGu04mvCHSGNL7rZ1QTBZ3CwlBTlDOI2vGFSlD25GgCCEe9kCGL8EDTEjiBlo3ce3q4CCW5YZ8WA5QP3Jf6kIC1898EDzP2lJCOK0rGBM4BrdDYh5CD3As4fSDR8BcQEzy0ldE8J94i3KW4WR0WW4hV0iBEcV9UAB7ZBlhBCn1znGrg8f23Ar51m0MmCEHCII
 }
