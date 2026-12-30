@@ -524,9 +524,165 @@ function main() {
   }
   proofs++;
 
+  // 11. [S52..S57] Hyperbolic P6 Deshearer, M_24 Shift-Only 72-Point NTT, Projective Lemniscate Ladder, Norm-Euclidean gcdZ2, O(1) Trit Funnels & z2SqrtExact + Zone-II' Codec
+  {
+    const z2Ops = z2;
+    const l02Ops = l02.ops;
+
+    // S52: Line-3 overflow witness (-106893188, 75584900) -> (-6844, 17636), N = -575216656 & 0-LSB restore
+    function coneReduce52(aIn, bIn) {
+      let a = aIn, b = bIn, steps = 0;
+      while (a !== 0 && b !== 0) {
+        const absA = Math.abs(a), absB = Math.abs(b);
+        const diff = Math.abs(absA - 2 * absB);
+        if (z2Ops.cmpZ2(diff, 0, 0, absB) >= 0) break;
+        if ((a > 0 && b < 0) || (a < 0 && b > 0)) {
+          const na = a + 2 * b, nb = a + b;
+          a = na; b = nb; steps += 1;
+        } else {
+          const na = 2 * b - a, nb = a - b;
+          a = na; b = nb; steps -= 1;
+        }
+      }
+      const baseN = a * a - 2 * (b * b);
+      const norm53 = ((Math.abs(steps) & 1) === 1) ? -baseN : baseN;
+      return { a, b, steps, norm53 };
+    }
+    function coneRestore52(g) {
+      let a = g.a, b = g.b, s = g.steps;
+      while (s > 0) { const pa = 2 * b - a, pb = a - b; a = pa; b = pb; s -= 1; }
+      while (s < 0) { const qa = a + 2 * b, qb = a + b; a = qa; b = qb; s += 1; }
+      return [a, b];
+    }
+    const g52 = coneReduce52(-106893188, 75584900);
+    const r52 = coneRestore52(g52);
+    assert(g52.a === -6844 && g52.b === 17636 && g52.steps === 10 && g52.norm53 === -575216656, "S52 Line-3 P6 gauge deshear");
+    assert(r52[0] === -106893188 && r52[1] === 75584900, "S52 0-LSB restore");
+
+    // S53: M_24 = 2^24 - 2^12 + 1 = 16,773,121 shift-only 72-point NTT round-trip & [S11] roots
+    const M24 = 16773121, INV72 = 16540161;
+    function redM24(zIn) {
+      const neg = zIn < 0 ? 1 : 0;
+      const z = Math.abs(zIn);
+      const lo24 = z % 16777216;
+      const hi = Math.trunc(z / 16777216);
+      let r = lo24 + 4095 * (hi % 4096) - Math.trunc(hi / 4096);
+      r = ((r % M24) + M24) % M24;
+      return (neg === 1 && r !== 0) ? (M24 - r) : r;
+    }
+    function mulPow2M24(xIn, kIn) {
+      const x = redM24(xIn);
+      let k = ((kIn % 72) + 72) % 72;
+      let flip = 0;
+      if (k >= 36) { flip = 1; k -= 36; }
+      let p2 = 1;
+      const sh = k <= 24 ? k : (k - 12);
+      for (let i = 0; i < sh; i++) p2 = p2 * 2;
+      const val = k <= 24 ? redM24(x * p2) : redM24(x * p2 - x * Math.trunc(p2 / 4096));
+      return (flip === 1 && val !== 0) ? (M24 - val) : val;
+    }
+    assert(redM24(16740873 * 16740873) === 2 && redM24(262144 * 262144) === M24 - 1 && redM24(8191 * 8191) === M24 - 3, "S53 Octet_M24 roots");
+    const sig72 = new Int32Array(72), fwd72 = new Int32Array(72);
+    for (let k = 0; k < 72; k++) sig72[k] = (k * 19601 + 711) % M24;
+    for (let m = 0; m < 72; m++) {
+      let acc = 0;
+      for (let n = 0; n < 72; n++) { acc += mulPow2M24(sig72[n], m * n); if (acc >= M24) acc -= M24; }
+      fwd72[m] = acc;
+    }
+    for (let m = 0; m < 72; m++) {
+      let acc = 0;
+      for (let n = 0; n < 72; n++) { acc += mulPow2M24(fwd72[n], -m * n); if (acc >= M24) acc -= M24; }
+      assert(redM24(acc * INV72) === sig72[m], "S53 72-point shift-only NTT round-trip at " + m);
+    }
+
+    // S54: Projective Lemniscate ladder [7](-1, 1) reproduces r_7 = 2372159, v_7 = 2165017
+    const mLad = 40000003;
+    const modP = (v) => ((v % mLad) + mLad) % mLad;
+    const dblL = (pt) => {
+      const x2 = modP(pt[0] * pt[0]), tz2 = modP(2 * modP(pt[1] * pt[1]));
+      const cA = modP(x2 + tz2), cB = modP(2 * modP(pt[0] * pt[1])), cN = modP(x2 - tz2);
+      return [modP(cA * cA), modP(2 * modP(cB * cN))];
+    };
+    const addL = (pm, pn, pd) => {
+      const mp = modP(modP(pm[0] * pn[0]) + modP(2 * modP(pm[1] * pn[1])));
+      const dl = modP(modP(pm[0] * pn[1]) - modP(pm[1] * pn[0]));
+      return [modP(pd[1] * modP(mp * mp)), modP(pd[0] * modP(dl * dl))];
+    };
+    const p1 = [modP(-1), 1], p2 = dblL(p1), p3 = addL(p2, p1, p1), p4 = dblL(p2), p7 = addL(p4, p3, p1);
+    assert(modP(p7[0] * modP(2165017 * 2165017) + p7[1] * modP(2372159 * 2372159)) === 0 && p7[1] !== 0, "S54 projective Lemniscate [7]P_1");
+
+    // S55: Norm-Euclidean divRemZ2 & gcdZ2((137, 0), (31, 1)) == (13, -4)
+    function rndDiv(num, den) {
+      let sgn = 1, u = num, d = den;
+      if (d < 0) { u = -u; d = -d; }
+      if (u < 0) { sgn = -1; u = -u; }
+      let q = Math.trunc(u / d);
+      if (2 * (u % d) >= d) q += 1;
+      return sgn * q;
+    }
+    let ga = [137, 0], gb = [31, 1];
+    while (gb[0] !== 0 || gb[1] !== 0) {
+      const nb = gb[0] * gb[0] - 2 * gb[1] * gb[1];
+      const qa = rndDiv(ga[0] * gb[0] - 2 * ga[1] * gb[1], nb);
+      const qb = rndDiv(ga[1] * gb[0] - ga[0] * gb[1], nb);
+      const cq = z2Ops.mul(gb, [qa, qb]);
+      const remG = [ga[0] - cq[0], ga[1] - cq[1]];
+      assert(2 * Math.abs(remG[0] * remG[0] - 2 * remG[1] * remG[1]) <= Math.abs(nb), "S55 Euclidean norm halving");
+      ga = gb; gb = remG;
+    }
+    if (ga[0] < 0) ga = [-ga[0], -ga[1]];
+    const chk31 = z2Ops.mul(ga, [3, 1]);
+    assert(ga[0] === 13 && ga[1] === -4 && chk31[0] === 31 && chk31[1] === 1, "S55 Track_959 gcdZ2 factor (13, -4)");
+
+    // S56: Search-free O(1) 4-gate F_tau & 6-gate G_tau reconvergent trit funnels
+    const baseEnc56 = l02Ops.encodeFull(4, 3, false);
+    for (let tau = -1; tau <= 1; tau++) {
+      let cur4 = [8 * 4 + 8 * 3 - 3 + tau, 4 * 4 + 8 * 3 - 2];
+      const enc4 = l02Ops.encodeFull(cur4[0], cur4[1], false);
+      for (let g = 0; g < 4; g++) cur4 = l02.stepFwd(cur4).next;
+      assert(
+        Number(cur4[0]) === 4 && Number(cur4[1]) === 3 &&
+        enc4.crcV2 === baseEnc56.crcV2 + 3 && enc4.dSnap === baseEnc56.dSnap + 1 && enc4.lRad === baseEnc56.lRad + 5,
+        "S56 F_tau 4-gate funnel tau=" + tau
+      );
+      let cur6 = [48 * 4 + 64 * 3 - 30, 32 * 4 + 48 * 3 - 21 + tau];
+      const enc6 = l02Ops.encodeFull(cur6[0], cur6[1], false);
+      for (let g = 0; g < 6; g++) cur6 = l02.stepFwd(cur6).next;
+      assert(
+        Number(cur6[0]) === 4 && Number(cur6[1]) === 3 &&
+        enc6.crcV2 === baseEnc56.crcV2 + 4 && enc6.dSnap === baseEnc56.dSnap + 2 && enc6.lRad === baseEnc56.lRad + 8,
+        "S56 G_tau 6-gate funnel tau=" + tau
+      );
+    }
+
+    // S57: z2SqrtExact on (665857, 470832) -> (577, 408) & (34, 24) -> (4, 3) + Zone-II' Forced_s bit savings
+    function z2Sqrt57(a, b) {
+      const n = a * a - 2 * b * b;
+      if (n < 0) return null;
+      const m = z2Ops.isqrt53(n);
+      if (m * m !== n) return null;
+      const signs = m === 0 ? [0] : [m, -m];
+      for (const sm of signs) {
+        const num = a + sm;
+        if (num >= 0 && (num % 2) === 0) {
+          const x = z2Ops.isqrt53(num / 2);
+          if (x > 0 && x * x === (num / 2) && (b % (2 * x)) === 0) {
+            const y = b / (2 * x);
+            const sq = z2Ops.mul([x, y], [x, y]);
+            if (sq[0] === a && sq[1] === b) return [x, y];
+          }
+        }
+      }
+      return null;
+    }
+    const sqP = z2Sqrt57(665857, 470832), sqH = z2Sqrt57(34, 24);
+    assert(sqP && sqP[0] === 577 && sqP[1] === 408 && sqH && sqH[0] === 4 && sqH[1] === 3, "S57 z2SqrtExact Pell & Helix_B");
+  }
+  proofs++;
+
   const elapsedMs = Date.now() - t0;
   assert(elapsedMs <= 5500, "CLASS-29 budget exceeded: " + elapsedMs + " ms > 5500 ms");
-  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/10 constructive [L01..L12] + [S08..S51] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
+  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/11 constructive [L01..L12] + [S08..S57] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
 }
 
 main();

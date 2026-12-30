@@ -1124,15 +1124,25 @@
               var hdOutR = cleanZero(Math.trunc(((tpR + prevTpR)) / 2));
               prevTpL = tpL;
               prevTpR = tpR;
-              dcLpL = (dcLpL + cleanZero(Math.trunc(((hdOutL - dcLpL)) / 1024)));
-              dcLpR = (dcLpR + cleanZero(Math.trunc(((hdOutR - dcLpR)) / 1024)));
+              var diffDcL = (hdOutL - dcLpL);
+              var stepDcL = cleanZero(Math.trunc((diffDcL) / 1024));
+              if (((stepDcL === 0) && (diffDcL !== 0))) {
+                stepDcL = ((diffDcL > 0) ? 1 : (-1));
+              }
+              dcLpL = (dcLpL + stepDcL);
+              var diffDcR = (hdOutR - dcLpR);
+              var stepDcR = cleanZero(Math.trunc((diffDcR) / 1024));
+              if (((stepDcR === 0) && (diffDcR !== 0))) {
+                stepDcR = ((diffDcR > 0) ? 1 : (-1));
+              }
+              dcLpR = (dcLpR + stepDcR);
               mixL[i] = (hdOutL - dcLpL);
               mixR[i] = (hdOutR - dcLpR);
             }
             return true;
           }
           function processBusCompressorStereoInt24(mixL, mixR, compModeIn) {
-            /* @dqf:L1089 [= MESH] */
+            /* @dqf:L1095 [= MESH] */
             var mode = clampIntV3(((compModeIn === undefined) ? 0 : cleanZero(Math.trunc(compModeIn))), 0, 3);
             var n = (mixL ? mixL.length : 0);
             if (((mode === 0) || (n === 0))) {
@@ -1192,7 +1202,7 @@
             return { "minGain14": cleanZero(minGainSeen), "grTenthsDb": gain14ToGrTenthsDb(minGainSeen) };
           }
           function applyInsertChainInt24(pcmL, pcmR, fxCodeIn, pulseSamplesIn, gainBpsIn, optPhaserMode, optCompMode) {
-            /* @dqf:L1147 [= MESH] */
+            /* @dqf:L1153 [= MESH] */
             var cfg = decodeFx12((fxCodeIn || 8869));
             var phMode = clampIntV3(cleanZero(Math.trunc((optPhaserMode || 0))), 0, 3);
             var outL = pcmL;
@@ -1225,7 +1235,7 @@
             return { "pcmL": outL, "pcmR": outR, "peak": lim.peak, "grTenthsDb": lim.grTenthsDb };
           }
           function createLiveBusState(optRefBodyPeak) {
-            /* @dqf:L1172 [= MESH] */
+            /* @dqf:L1178 [= MESH] */
             var limReq = new Int32Array(512);
             var limBMin = new Int32Array(32);
             for (var k = 0; k < 512; k++) {
@@ -1241,7 +1251,7 @@
             return { "refBodyPeak": Math.max(400000, cleanZero(Math.trunc((optRefBodyPeak || 2600000)))), "roomRingL": new Int32Array(2048), "roomRingR": new Int32Array(2048), "roomPtr": 0, "roomHpLpL": 0, "roomHpLpR": 0, "roomDampL": 0, "roomDampR": 0, "prevRoomWet": (-1), "lp1L": 0, "lp2L": 0, "lp3L": 0, "lp4L": 0, "prevTpL": 0, "dcLpL": 0, "lp1R": 0, "lp2R": 0, "lp3R": 0, "lp4R": 0, "prevTpR": 0, "dcLpR": 0, "tapeEnv": 0, "scLpL": 0, "scLpR": 0, "envDet": 0, "compGain14": 16384, "limDlyL": new Int32Array(512), "limDlyR": new Int32Array(512), "limReq": limReq, "limBMin": limBMin, "limStep": 0, "limGain14": 16384, "limHold": 0, "stemGain14": stemG };
           }
           function stepBusSlabInt24(busSt, preRoomL, preRoomR, bassSlabL, bassSlabR, liveOpts) {
-            /* @dqf:L1204 [= MESH] */
+            /* @dqf:L1210 [= MESH] */
             var st = (busSt || createLiveBusState());
             var n = (preRoomL ? preRoomL.length : 0);
             var outL = new Int32Array(n);
@@ -1320,8 +1330,18 @@
                 var hdOutR = cleanZero(Math.trunc(((tpR + st.prevTpR)) / 2));
                 st.prevTpL = tpL;
                 st.prevTpR = tpR;
-                st.dcLpL = (st.dcLpL + cleanZero(Math.trunc(((hdOutL - st.dcLpL)) / 1024)));
-                st.dcLpR = (st.dcLpR + cleanZero(Math.trunc(((hdOutR - st.dcLpR)) / 1024)));
+                var diffDcSL = (hdOutL - st.dcLpL);
+                var stepDcSL = cleanZero(Math.trunc((diffDcSL) / 1024));
+                if (((stepDcSL === 0) && (diffDcSL !== 0))) {
+                  stepDcSL = ((diffDcSL > 0) ? 1 : (-1));
+                }
+                st.dcLpL = (st.dcLpL + stepDcSL);
+                var diffDcSR = (hdOutR - st.dcLpR);
+                var stepDcSR = cleanZero(Math.trunc((diffDcSR) / 1024));
+                if (((stepDcSR === 0) && (diffDcSR !== 0))) {
+                  stepDcSR = ((diffDcSR > 0) ? 1 : (-1));
+                }
+                st.dcLpR = (st.dcLpR + stepDcSR);
                 xL = (hdOutL - st.dcLpL);
                 xR = (hdOutR - st.dcLpR);
                 st.scLpL = (st.scLpL + cleanZero(Math.trunc((((xL - st.scLpL) * 18)) / 1024)));
@@ -1449,7 +1469,7 @@
             return { "pcmL": outL, "pcmR": outR, "peak": cleanZero(outPeak), "grTenthsDb": cleanZero(totGr) };
           }
           function getPresetById(id) {
-            /* @dqf:L1401 [= MESH] */
+            /* @dqf:L1413 [= MESH] */
             for (var i = 0; i < FX_PRESETS_6.length; i++) {
               if ((FX_PRESETS_6[i].id === id)) {
                 return FX_PRESETS_6[i];
@@ -1592,6 +1612,14 @@
               if (!(((pA.pcmL[msK] === onePass.pcmL[msK]) && (pA.pcmR[msK] === onePass.pcmR[msK])))) return false;
               if (!(((pB.pcmL[msK] === onePass.pcmL[(2400 + msK)]) && (pB.pcmR[msK] === onePass.pcmR[(2400 + msK)])))) return false;
             }
+            var dcTailL = new Int32Array(12000);
+            var dcTailR = new Int32Array(12000);
+            for (var dtI = 0; dtI < 400; dtI++) {
+              dcTailL[dtI] = (1800000 + (sin16384Fx(((dtI * 190) & 16383)) * 900));
+              dcTailR[dtI] = ((-1400000) + (sin16384Fx(((dtI * 270) & 16383)) * 850));
+            }
+            processStudioConsoleEqAndTapeInt24(dcTailL, dcTailR, 2);
+            if (!(((dcTailL[11999] === 0) && (dcTailR[11999] === 0)))) return false;
             var dom7Chord = [0, 3863, 7020, 9688];
             for (var d7i = 0; d7i < dom7Chord.length; d7i++) {
               if (!((evalEchoConsonanceGate10(dom7Chord[d7i], (-1), (-1), dom7Chord) === 1024))) return false;

@@ -1527,8 +1527,44 @@
             /* @dqf:L4292 [= MESH] */
             return Math.max(8, Math.min(96, cleanZero(Math.trunc(((basePct * _ctx_renderSongPlanInt24.cymbalTrimPct)) / 100))));
           }
-          function renderSongPlanInt24__mixIntoBus(_ctx_renderSongPlanInt24, dstL, dstR, seg, startSample, gainPct) {
+          function buildFinaleLetRingSegInt24(segIn, holdPermilIn) {
             /* @dqf:L4298 [= MESH] */
+            if (((!segIn) || (!segIn.pcmL))) {
+              return segIn;
+            }
+            var n = segIn.pcmL.length;
+            if ((n < 128)) {
+              return segIn;
+            }
+            var holdPermil = Math.max(100, Math.min(650, cleanZero(Math.trunc((holdPermilIn || 260)))));
+            var fadeStart = cleanZero(Math.trunc(((n * holdPermil)) / 1000));
+            var fadeSpan = Math.max(64, (n - fadeStart));
+            var outL = new Int32Array(n);
+            var outR = new Int32Array(n);
+            var srcL = segIn.pcmL;
+            var srcR = (segIn.pcmR || segIn.pcmL);
+            var pk = 0;
+            for (var k = 0; k < n; k++) {
+              var sL = srcL[k];
+              var sR = srcR[k];
+              if ((k >= fadeStart)) {
+                var rem = Math.max(0, ((n - 1) - k));
+                var env10 = truncDivV3((rem * 1024), fadeSpan);
+                var quad10 = ((((env10 * env10)) | 0) >> (10));
+                sL = ((((sL * quad10)) | 0) >> (10));
+                sR = ((((sR * quad10)) | 0) >> (10));
+              }
+              outL[k] = sL;
+              outR[k] = sR;
+              var m = Math.max(Math.abs(sL), Math.abs(sR));
+              if ((m > pk)) {
+                pk = m;
+              }
+            }
+            return { "pcmL": outL, "pcmR": outR, "peak": pk };
+          }
+          function renderSongPlanInt24__mixIntoBus(_ctx_renderSongPlanInt24, dstL, dstR, seg, startSample, gainPct) {
+            /* @dqf:L4336 [= MESH] */
             if (((!dstL) || (!dstR))) {
               return;
             }
@@ -1539,37 +1575,37 @@
             }
           }
           function renderSongPlanInt24__mixSegment(_ctx_renderSongPlanInt24, seg, startSample, gainPct) {
-            /* @dqf:L4311 [= MESH] */
+            /* @dqf:L4349 [= MESH] */
             renderSongPlanInt24__mixIntoBus(_ctx_renderSongPlanInt24, _ctx_renderSongPlanInt24.mixL, _ctx_renderSongPlanInt24.mixR, seg, startSample, gainPct);
           }
           function renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, seg, startSample, gainPct) {
-            /* @dqf:L4317 [= MESH] */
+            /* @dqf:L4355 [= MESH] */
             _ctx_renderSongPlanInt24.bassQueue.push({ "seg": seg, "startSample": startSample, "effPct": Math.max(4, Math.min(145, cleanZero(Math.trunc((((gainPct * _ctx_renderSongPlanInt24.bassMixPct) * 112)) / 10000)))) });
           }
           function renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, seg, startSample, gainPct) {
-            /* @dqf:L4323 [= MESH] */
+            /* @dqf:L4361 [= MESH] */
             var effG = Math.max(4, Math.min(115, cleanZero(Math.trunc((((gainPct * _ctx_renderSongPlanInt24.keysMixPct) * 88)) / 10000))));
             renderSongPlanInt24__mixIntoBus(_ctx_renderSongPlanInt24, _ctx_renderSongPlanInt24.keysDstL, _ctx_renderSongPlanInt24.keysDstR, seg, startSample, effG);
           }
           function renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, seg, startSample, basePct, optLeadScale90) {
-            /* @dqf:L4330 [= MESH] */
+            /* @dqf:L4368 [= MESH] */
             _ctx_renderSongPlanInt24.gtr2Slabs.push({ "seg": seg, "startSample": startSample, "basePct": basePct, "scale": (optLeadScale90 ? 90 : 104), "minPct": (optLeadScale90 ? 6 : 4), "maxPct": (optLeadScale90 ? 94 : 132), "haas18": false });
           }
           function renderSongPlanInt24__pushHarmSlab(_ctx_renderSongPlanInt24, seg, startSample, basePct, isSoloSec, optHaas18) {
-            /* @dqf:L4336 [= MESH] */
+            /* @dqf:L4374 [= MESH] */
             var liftedH = ((_ctx_renderSongPlanInt24.soloLiftOn && isSoloSec) ? cleanZero(Math.trunc(((basePct * 115)) / 100)) : basePct);
             _ctx_renderSongPlanInt24.harmSlabs.push({ "seg": seg, "startSample": startSample, "basePct": liftedH, "scale": 90, "minPct": 6, "maxPct": 108, "haas18": Boolean(optHaas18) });
           }
           function renderSongPlanInt24__pushLeadVoxSlab(_ctx_renderSongPlanInt24, seg, startSample, basePct) {
-            /* @dqf:L4343 [= MESH] */
+            /* @dqf:L4381 [= MESH] */
             _ctx_renderSongPlanInt24.leadVoxSlabs.push({ "seg": seg, "startSample": startSample, "basePct": basePct, "scale": 106, "minPct": 4, "maxPct": 140, "haas18": false });
           }
           function renderSongPlanInt24__pushBackupVoxSlab(_ctx_renderSongPlanInt24, seg, startSample, basePct, optHaas18) {
-            /* @dqf:L4349 [= MESH] */
+            /* @dqf:L4387 [= MESH] */
             _ctx_renderSongPlanInt24.backupVoxSlabs.push({ "seg": seg, "startSample": startSample, "basePct": basePct, "scale": 100, "minPct": 4, "maxPct": 126, "haas18": Boolean(optHaas18) });
           }
           function renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, seg, startSample, gainPct) {
-            /* @dqf:L4355 [= MESH] */
+            /* @dqf:L4393 [= MESH] */
             if (((!_ctx_renderSongPlanInt24.keysDstL) || (!_ctx_renderSongPlanInt24.keysDstR))) {
               return;
             }
@@ -1584,14 +1620,14 @@
             }
           }
           function renderSongPlanInt24__mixLeadSegment(_ctx_renderSongPlanInt24, seg, startSample, gainPct) {
-            /* @dqf:L4372 [= MESH] */
+            /* @dqf:L4410 [= MESH] */
             renderSongPlanInt24__mixIntoBus(_ctx_renderSongPlanInt24, _ctx_renderSongPlanInt24.leadDstL, _ctx_renderSongPlanInt24.leadDstR, seg, startSample, gainPct);
             if (_ctx_renderSongPlanInt24.pingPongEvents) {
               _ctx_renderSongPlanInt24.pingPongEvents.push({ "seg": seg, "startSample": startSample, "gainPct": gainPct });
             }
           }
           function renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, kindIn, startSampleIn, gainPctIn) {
-            /* @dqf:L4381 [= MESH] */
+            /* @dqf:L4419 [= MESH] */
             var kind = kindIn;
             var startSample = startSampleIn;
             var gainPct = gainPctIn;
@@ -1667,7 +1703,7 @@
             }
           }
           function renderSongPlanInt24__isMeterPowerAccent(_ctx_renderSongPlanInt24, kp, durP) {
-            /* @dqf:L4459 [= MESH] */
+            /* @dqf:L4497 [= MESH] */
             if ((kp === 0)) {
               return true;
             }
@@ -1689,7 +1725,7 @@
             return ((kp === 3) || ((durP >= 8) && (kp === 6)));
           }
           function renderSongPlanInt24__renderPowerAndChugLayer(_ctx_renderSongPlanInt24, ev, startS, vlPad, allowLeftCh2, allowRightCh5, ch2ActiveInMix) {
-            /* @dqf:L4483 [= MESH] */
+            /* @dqf:L4521 [= MESH] */
             if ((((!allowLeftCh2) && (!allowRightCh5)) && (!ch2ActiveInMix))) {
               return false;
             }
@@ -2114,7 +2150,7 @@
             return true;
           }
           function renderSongPlanInt24__renderLeadTrackEvent__emitPrimaryRiffVoice(_ctx_renderSongPlanInt24__renderLeadTrackEvent, vSeg) {
-            /* @dqf:L4898 [= MESH] */
+            /* @dqf:L4936 [= MESH] */
             if ((!_ctx_renderSongPlanInt24__renderLeadTrackEvent.wantPrimaryNote)) {
               return;
             }
@@ -2129,7 +2165,7 @@
             }
           }
           function renderSongPlanInt24__renderLeadTrackEvent(_ctx_renderSongPlanInt24, ev, startS, evIdx) {
-            /* @dqf:L4915 [= MESH] */
+            /* @dqf:L4953 [= MESH] */
             var _ctx_renderSongPlanInt24__renderLeadTrackEvent = { "_ctx_renderSongPlanInt24": _ctx_renderSongPlanInt24, "baseRiffGain": undefined, "effHarmHaas": undefined, "effStartS": undefined, "isG2Note": undefined, "isHarmNote": undefined, "isLeadVoxNote": undefined, "isSoloRiffSec": undefined, "leadGainHere": undefined, "liftedBaseGain": undefined, "wantPrimaryNote": undefined };
             if ((ev.kind === "lv_vocal_note")) {
               var voxMask8 = (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.soloActive ? 255 : ((ev.stemMask8 !== undefined) ? (ev.stemMask8 & 255) : 255));
@@ -2429,11 +2465,11 @@
             }
           }
           function renderSongPlanInt24__resolveChorusCymbal(_ctx_renderSongPlanInt24, defaultCym) {
-            /* @dqf:L5201 [= MESH] */
+            /* @dqf:L5239 [= MESH] */
             return (_ctx_renderSongPlanInt24.useCrashRideHere ? (_ctx_renderSongPlanInt24.isElecKit ? "crash_elec" : "crash_ride") : defaultCym);
           }
           function renderSongPlanInt24(plan, opts) {
-            /* @dqf:L5207 [= MESH] */
+            /* @dqf:L5245 [= MESH] */
             var _ctx_renderSongPlanInt24 = { "plan": plan, "activeSnareStyle": undefined, "activeTransModeRender": undefined, "allowLeadVib": undefined, "alwaysDistLead": undefined, "backupVoxSlabs": undefined, "bassMixPct": undefined, "bassQueue": undefined, "bassVfCode12": undefined, "cache": undefined, "cymbalCode": undefined, "cymbalTrimPct": undefined, "distCode": undefined, "drumCache": undefined, "drumMixPct": undefined, "emitGtr2": undefined, "emitHarm": undefined, "emitLead": undefined, "emitLeadVox": undefined, "fsCode12": undefined, "gBps": undefined, "genreCfg": undefined, "gtr2Slabs": undefined, "gwCode12": undefined, "harmSlabs": undefined, "hasActiveDistCart": undefined, "humanPocketSeed": undefined, "isElecKit": undefined, "isNativeSynthGenre": undefined, "keysDelayNotes": undefined, "keysDstL": undefined, "keysDstR": undefined, "keysMixPct": undefined, "kickStarts": undefined, "kxActive": undefined, "kxCfg": undefined, "kxDrumElec": undefined, "kxDrumPh": undefined, "kxDrumRelB": undefined, "lastOpenHatGainPct": undefined, "lastOpenHatKind": undefined, "lastOpenHatStart": undefined, "leadArtic": undefined, "leadDelayNotes": undefined, "leadDstL": undefined, "leadDstR": undefined, "leadMixPct": undefined, "leadVoxSlabs": undefined, "lvActive": undefined, "lvCode12": undefined, "lvOps": undefined, "lvSegCache": undefined, "mainDistCfg": undefined, "mixL": undefined, "mixR": undefined, "nextLeadQ12At": undefined, "o": undefined, "openHatEndSample": undefined, "padTailMs": undefined, "pickupModeOpt": undefined, "pingPongEvents": undefined, "planTimeSig": undefined, "playBass": undefined, "playChords": undefined, "playHarm": undefined, "playLead": undefined, "pocketMask8Opt": undefined, "powerWallMode": undefined, "prevConnectedLead": undefined, "pulseSamples": undefined, "rigMode": undefined, "rightWallDistCode": undefined, "soloActive": undefined, "soloLiftOn": undefined, "tfCode12": undefined, "tonicHz": undefined, "tonicT": undefined, "totalSamples": undefined, "useApcNativeDelay": undefined, "useCrashRideHere": undefined, "useGenreDsp": undefined, "useKeyboardRhythm": undefined, "usePedalDrone": undefined, "verseDistCode": undefined, "verseLeadDistCode": undefined, "vfCode12": undefined, "voiceBank": undefined, "wMode": undefined };
             var t0 = 0;
             _ctx_renderSongPlanInt24.o = (opts || {});
@@ -2524,22 +2560,22 @@
             var kxCode12 = (((((typeof (_ctx_renderSongPlanInt24.o.kxCode12)) === "number") && (_ctx_renderSongPlanInt24.o.kxCode12 >= 49152)) && (_ctx_renderSongPlanInt24.o.kxCode12 < 53248)) ? cleanZero(Math.trunc(_ctx_renderSongPlanInt24.o.kxCode12)) : (((((typeof (_ctx_renderSongPlanInt24.plan.kxCode12)) === "number") && (_ctx_renderSongPlanInt24.plan.kxCode12 >= 49152)) && (_ctx_renderSongPlanInt24.plan.kxCode12 < 53248)) ? cleanZero(Math.trunc(_ctx_renderSongPlanInt24.plan.kxCode12)) : 0));
             _ctx_renderSongPlanInt24.kxCfg = ((kxOps && (kxCode12 >= 49152)) ? kxOps.decodeKx12(kxCode12) : null);
             _ctx_renderSongPlanInt24.kxActive = Boolean((_ctx_renderSongPlanInt24.kxCfg && ((((((_ctx_renderSongPlanInt24.kxCfg.guitarWallMode > 0) || (_ctx_renderSongPlanInt24.kxCfg.snareFlamRoom > 0)) || (_ctx_renderSongPlanInt24.kxCfg.hatArticMode > 0)) || (_ctx_renderSongPlanInt24.kxCfg.rideWashMode > 0)) || (_ctx_renderSongPlanInt24.kxCfg.tomKickWeight > 0)) || (_ctx_renderSongPlanInt24.kxCfg.roomGlueLevel > 0))));
+            var sharedVbIn = (((_ctx_renderSongPlanInt24.o && _ctx_renderSongPlanInt24.o._voiceBank) && ((typeof (_ctx_renderSongPlanInt24.o._voiceBank)) === "object")) ? _ctx_renderSongPlanInt24.o._voiceBank : null);
+            _ctx_renderSongPlanInt24.voiceBank = sharedVbIn;
             var lxOps = getVocalHarmonicsOps();
             var lxCode12 = (((((typeof (_ctx_renderSongPlanInt24.o.lxCode12)) === "number") && (_ctx_renderSongPlanInt24.o.lxCode12 >= 32768)) && (_ctx_renderSongPlanInt24.o.lxCode12 < 36864)) ? cleanZero(Math.trunc(_ctx_renderSongPlanInt24.o.lxCode12)) : (((((typeof (_ctx_renderSongPlanInt24.plan.lxCode12)) === "number") && (_ctx_renderSongPlanInt24.plan.lxCode12 >= 32768)) && (_ctx_renderSongPlanInt24.plan.lxCode12 < 36864)) ? cleanZero(Math.trunc(_ctx_renderSongPlanInt24.plan.lxCode12)) : 0));
             var lxCfg = ((lxOps && (lxCode12 >= 32768)) ? lxOps.decodeLx12(lxCode12) : null);
             var lxActive = Boolean((lxCfg && (lxCfg.vocalRole > 0)));
-            var lxSegCache = (lxActive ? Object.create(null) : null);
+            var lxSegCache = (lxActive ? ((sharedVbIn && sharedVbIn.lxSegCache) ? sharedVbIn.lxSegCache : Object.create(null)) : null);
             var yxOps = getAcousticUnpluggedOps();
             var yxCode12 = (((((typeof (_ctx_renderSongPlanInt24.o.yxCode12)) === "number") && (_ctx_renderSongPlanInt24.o.yxCode12 >= 53248)) && (_ctx_renderSongPlanInt24.o.yxCode12 < 57344)) ? cleanZero(Math.trunc(_ctx_renderSongPlanInt24.o.yxCode12)) : (((((typeof (_ctx_renderSongPlanInt24.plan.yxCode12)) === "number") && (_ctx_renderSongPlanInt24.plan.yxCode12 >= 53248)) && (_ctx_renderSongPlanInt24.plan.yxCode12 < 57344)) ? cleanZero(Math.trunc(_ctx_renderSongPlanInt24.plan.yxCode12)) : 0));
             var yxCfg = ((yxOps && (yxCode12 >= 53248)) ? yxOps.decodeYx12(yxCode12) : null);
             var yxActive = Boolean((yxCfg && (((yxCfg.unpluggedRole > 0) || (yxCfg.noirKeysBlend > 0)) || (yxCfg.heavyContrastMode >= 2))));
-            var yxSegCache = (yxActive ? Object.create(null) : null);
+            var yxSegCache = (yxActive ? ((sharedVbIn && sharedVbIn.yxSegCache) ? sharedVbIn.yxSegCache : Object.create(null)) : null);
             var zxOps = getChamberPaletteOps();
             var zxCode12 = (((((typeof (_ctx_renderSongPlanInt24.o.zxCode12)) === "number") && (_ctx_renderSongPlanInt24.o.zxCode12 >= 57344)) && (_ctx_renderSongPlanInt24.o.zxCode12 < 61440)) ? cleanZero(Math.trunc(_ctx_renderSongPlanInt24.o.zxCode12)) : (((((typeof (_ctx_renderSongPlanInt24.plan.zxCode12)) === "number") && (_ctx_renderSongPlanInt24.plan.zxCode12 >= 57344)) && (_ctx_renderSongPlanInt24.plan.zxCode12 < 61440)) ? cleanZero(Math.trunc(_ctx_renderSongPlanInt24.plan.zxCode12)) : 0));
             var zxCfg = ((zxOps && (zxCode12 >= 57344)) ? zxOps.decodeZx12(zxCode12) : null);
             var zxActive = Boolean((zxCfg && ((((zxCfg.celloMode > 0) || (zxCfg.hammondMode > 0)) || (zxCfg.bassArticMode > 0)) || (zxCfg.pluckTextureMode > 0))));
-            var sharedVbIn = (((_ctx_renderSongPlanInt24.o && _ctx_renderSongPlanInt24.o._voiceBank) && ((typeof (_ctx_renderSongPlanInt24.o._voiceBank)) === "object")) ? _ctx_renderSongPlanInt24.o._voiceBank : null);
-            _ctx_renderSongPlanInt24.voiceBank = sharedVbIn;
             var zxSegCache = (zxActive ? ((sharedVbIn && sharedVbIn.zxSegCache) ? sharedVbIn.zxSegCache : Object.create(null)) : null);
             _ctx_renderSongPlanInt24.lvOps = getLeadVocalOps();
             _ctx_renderSongPlanInt24.lvCode12 = (((((typeof (_ctx_renderSongPlanInt24.o.lvCode12)) === "number") && (_ctx_renderSongPlanInt24.o.lvCode12 >= 69632)) && (_ctx_renderSongPlanInt24.o.lvCode12 < 73728)) ? cleanZero(Math.trunc(_ctx_renderSongPlanInt24.o.lvCode12)) : (((((typeof (_ctx_renderSongPlanInt24.plan.lvCode12)) === "number") && (_ctx_renderSongPlanInt24.plan.lvCode12 >= 69632)) && (_ctx_renderSongPlanInt24.plan.lvCode12 < 73728)) ? cleanZero(Math.trunc(_ctx_renderSongPlanInt24.plan.lvCode12)) : 0));
@@ -2674,7 +2710,7 @@
                     yxCue.pulseMs = _ctx_renderSongPlanInt24.plan.pulseMs;
                     if (((secChordsOn && yxCue.useAcoustic) && (yxCue.acousticGainPct > 0))) {
                       var acPitches = [vlPad.bassTenths].concat(vlPad.voiceTenths);
-                      var acKey = ((((((((((("AC|" + acPitches.join(",")) + "|") + padDurMs) + "|") + _ctx_renderSongPlanInt24.plan.pulseMs) + "|") + yxCode12) + "|") + yxCue.strumPatternMask) + "|") + yxCue.chugPatternMask);
+                      var acKey = ((((((((((((((("AC|" + acPitches.join(",")) + "|") + padDurMs) + "|") + _ctx_renderSongPlanInt24.plan.pulseMs) + "|") + yxCode12) + "|") + yxCue.strumPatternMask) + "|") + yxCue.chugPatternMask) + "|") + _ctx_renderSongPlanInt24.gBps) + "|") + yxSeedHere);
                       var acSeg = yxSegCache[acKey];
                       if ((!acSeg)) {
                         acSeg = yxOps.renderAcousticCueInt24(acPitches, padDurMs, yxCode12, yxCue, _ctx_renderSongPlanInt24.gBps, (yxSeedHere ^ ((yxCue.rakeJitterIdx + 1) * 40503)));
@@ -2683,7 +2719,7 @@
                       renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, acSeg, Math.min((_ctx_renderSongPlanInt24.totalSamples - 1), (startS + 9)), yxCue.acousticGainPct);
                     }
                     if ((((secGtr2On && yxCue.useFeltPiano) && (yxCue.pianoGainPct > 0)) && (!_ctx_renderSongPlanInt24.useKeyboardRhythm))) {
-                      var fpKey = ((((("FP|" + vlPad.voiceTenths.join(",")) + "|") + padDurMs) + "|") + yxCode12);
+                      var fpKey = ((((((((("FP|" + vlPad.voiceTenths.join(",")) + "|") + padDurMs) + "|") + yxCode12) + "|") + _ctx_renderSongPlanInt24.gBps) + "|") + yxSeedHere);
                       var fpSeg = yxSegCache[fpKey];
                       if ((!fpSeg)) {
                         fpSeg = yxOps.renderFeltNoirPianoInt24(vlPad.voiceTenths, padDurMs, yxCode12, _ctx_renderSongPlanInt24.gBps, (yxSeedHere ^ 135792468));
@@ -2717,7 +2753,7 @@
                     var lxCue = lxOps.planBarVocalCue(lxCode12, { "barIdx": Math.max(0, cleanZero(Math.trunc(((ev.phraseIdx !== undefined) ? ev.phraseIdx : (ev.idx || 0))))), "secKind": ev.secKind, "loud": Boolean(ev.loud), "isSectionEntry": Boolean(ev.isSectionEntryBar), "isSectionEnd": Boolean(ev.isSectionEndBar), "pulses": Math.max(4, cleanZero(Math.trunc(((ev.durPulses || _ctx_renderSongPlanInt24.plan.barLen) || 8)))), "lvActiveInBar": lxLvActive, "lvBreathingTail": lxLvBreath }, lxSeedHere);
                     if (((lxCue && lxCue.active) && (lxCue.gainPct > 0))) {
                       lxCue.pulseMs = _ctx_renderSongPlanInt24.plan.pulseMs;
-                      var lxKey = ((((((((((((((((vlPad.voiceTenths.join(",") + "|") + padDurMs) + "|") + _ctx_renderSongPlanInt24.plan.pulseMs) + "|") + lxCode12) + "|") + lxCue.effectiveTimbre) + "|") + lxCue.pulseMask) + "|") + (lxCue.gangShout ? 1 : 0)) + "|") + (lxCue.callResponseEcho ? 1 : 0)) + "|") + lxCue.onsetScatterIdx);
+                      var lxKey = ((((((((((((((((((((vlPad.voiceTenths.join(",") + "|") + padDurMs) + "|") + _ctx_renderSongPlanInt24.plan.pulseMs) + "|") + lxCode12) + "|") + lxCue.effectiveTimbre) + "|") + lxCue.pulseMask) + "|") + (lxCue.gangShout ? 1 : 0)) + "|") + (lxCue.callResponseEcho ? 1 : 0)) + "|") + lxCue.onsetScatterIdx) + "|") + _ctx_renderSongPlanInt24.gBps) + "|") + lxSeedHere);
                       var lxSeg = lxSegCache[lxKey];
                       if ((!lxSeg)) {
                         lxSeg = lxOps.renderVocalCueInt24(vlPad.voiceTenths, padDurMs, lxCode12, lxCue, _ctx_renderSongPlanInt24.gBps, (lxSeedHere ^ ((lxCue.onsetScatterIdx + 1) * 40503)));
@@ -2752,10 +2788,11 @@
                         var b3Gain = (layeredPowerGtr ? Math.max(12, cleanZero(Math.trunc(((zxCue.hammondGainPct * 82)) / 100))) : zxCue.hammondGainPct);
                         renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, b3Seg, Math.min((_ctx_renderSongPlanInt24.totalSamples - 1), (startS + 15)), b3Gain);
                       }
-                      if (((zxCue.usePluck && (zxCue.pluckGainPct > 0)) && (!_ctx_renderSongPlanInt24.useKeyboardRhythm))) {
+                      if ((((zxCue.usePluck && (zxCue.pluckGainPct > 0)) && (!_ctx_renderSongPlanInt24.useKeyboardRhythm)) && ((!yxReplacedRhythm) || (zxCfg.pluckTextureMode === 3)))) {
                         var plkPulses = Math.max(2, cleanZero(Math.trunc((ev.durPulses || 8))));
-                        var plkNoteDur = Math.max(64, cleanZero(Math.trunc(((_ctx_renderSongPlanInt24.plan.pulseMs * 88)) / 100)));
-                        var plkGain = (layeredPowerGtr ? Math.max(8, cleanZero(Math.trunc(((zxCue.pluckGainPct * 52)) / 100))) : zxCue.pluckGainPct);
+                        var plkNoteDur = Math.max(64, cleanZero(Math.trunc(((_ctx_renderSongPlanInt24.plan.pulseMs * 84)) / 100)));
+                        var plkGain = Math.max(8, cleanZero(Math.trunc(((zxCue.pluckGainPct * (layeredPowerGtr ? 46 : 54))) / 100)));
+                        var plkNotesCount = Math.max(1, vlPad.voiceTenths.length);
                         for (var pki = 0; pki < plkPulses; pki++) {
                           if ((((((zxCue.pluckMask) >>> 0) >>> (pki)) & 1) === 0)) {
                             continue;
@@ -2764,7 +2801,8 @@
                           if ((pkOff >= _ctx_renderSongPlanInt24.totalSamples)) {
                             break;
                           }
-                          renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, vlPad.voiceTenths, plkNoteDur, "dqf_dist", 1, 0, 860, false, _ctx_renderSongPlanInt24.verseDistCode), pkOff, plkGain);
+                          var singlePlkNote = [vlPad.voiceTenths[((pki & 1) % plkNotesCount)]];
+                          renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, singlePlkNote, plkNoteDur, "dqf_dist", 1, 0, 720, false, _ctx_renderSongPlanInt24.verseDistCode), pkOff, plkGain);
                         }
                       }
                     }
@@ -3088,9 +3126,9 @@
                 if ((ev.terminal === "T0")) {
                   finVoices = [cleanZero(Math.trunc((_ctx_renderSongPlanInt24.tonicT) / 2)), _ctx_renderSongPlanInt24.tonicT, cleanZero(Math.trunc(((_ctx_renderSongPlanInt24.tonicT * 4)) / 3)), (_ctx_renderSongPlanInt24.tonicT * 2)];
                 } else if ((ev.terminal === "T2")) {
-                  finVoices = [cleanZero(Math.trunc((_ctx_renderSongPlanInt24.tonicT) / 2)), _ctx_renderSongPlanInt24.tonicT, cleanZero(Math.trunc(((_ctx_renderSongPlanInt24.tonicT * 17)) / 12)), cleanZero(Math.trunc(((_ctx_renderSongPlanInt24.tonicT * 3)) / 2))];
+                  finVoices = [cleanZero(Math.trunc((_ctx_renderSongPlanInt24.tonicT) / 2)), _ctx_renderSongPlanInt24.tonicT, cleanZero(Math.trunc(((_ctx_renderSongPlanInt24.tonicT * 3)) / 2)), (_ctx_renderSongPlanInt24.tonicT * 2)];
                 } else if (((ev.terminal === "T3") && (!finStage.minor))) {
-                  finVoices = [cleanZero(Math.trunc((_ctx_renderSongPlanInt24.tonicT) / 2)), _ctx_renderSongPlanInt24.tonicT, cleanZero(Math.trunc(((_ctx_renderSongPlanInt24.tonicT * 6)) / 5)), cleanZero(Math.trunc(((_ctx_renderSongPlanInt24.tonicT * 3)) / 2))];
+                  finVoices = [cleanZero(Math.trunc((_ctx_renderSongPlanInt24.tonicT) / 2)), _ctx_renderSongPlanInt24.tonicT, cleanZero(Math.trunc(((_ctx_renderSongPlanInt24.tonicT * 3)) / 2)), (_ctx_renderSongPlanInt24.tonicT * 2)];
                 }
                 var emitFinChord = ((!onlyStem) ? (_ctx_renderSongPlanInt24.playChords || _ctx_renderSongPlanInt24.playLead) : ((onlyStem === "chords") ? _ctx_renderSongPlanInt24.playChords : ((onlyStem === "lead") ? ((!_ctx_renderSongPlanInt24.playChords) && _ctx_renderSongPlanInt24.playLead) : false)));
                 if ((finArch === "riff_breakdown_choke")) {
@@ -3117,13 +3155,31 @@
                     renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, "snare", startS, 74);
                   }
                 } else if ((((finArch === "quiet_clean_deconstruct") || (finArch === "chamber_cello_fade")) || (finArch === "bass_groove_stripdown"))) {
+                  var availFinMs = Math.max(960, (truncDivV3(((_ctx_renderSongPlanInt24.totalSamples - startS) * 1000), SAMPLE_RATE) - 160));
+                  var finRingMs = Math.min(availFinMs, ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + Math.min(2150, (_ctx_renderSongPlanInt24.plan.pulseMs * 9))));
+                  var finBassMs = Math.min(finRingMs, ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + Math.min(1900, (_ctx_renderSongPlanInt24.plan.pulseMs * 8))));
+                  var finYxSeed = (((_ctx_renderSongPlanInt24.plan.generatorSeedU32 || 2654435769)) >>> 0);
+                  var finYxBarIdx = (Array.isArray(_ctx_renderSongPlanInt24.plan.phrases) ? _ctx_renderSongPlanInt24.plan.phrases.length : 0);
+                  var finYxCue = (((yxActive && (!_ctx_renderSongPlanInt24.useKeyboardRhythm)) && (!_ctx_renderSongPlanInt24.isNativeSynthGenre)) ? yxOps.planBarUnpluggedCue(yxCode12, { "barIdx": finYxBarIdx, "secKind": "outro", "loud": false, "isSectionEnd": true, "pulses": Math.max(4, cleanZero(Math.trunc((ev.durPulses || 4)))) }, finYxSeed) : null);
+                  var finUseYxAcoustic = Boolean((((finYxCue && finYxCue.active) && finYxCue.useAcoustic) && finYxCue.replaceElectricRhythm));
                   if (((((_ctx_renderSongPlanInt24.emitGtr2 && zxActive) && zxCfg) && (zxCfg.celloMode > 0)) && (finArch === "chamber_cello_fade"))) {
-                    var finCello = zxOps.renderChamberCelloInt24(vlFin.voiceTenths, ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + 920), zxCode12, false, _ctx_renderSongPlanInt24.gBps, 2654435769);
+                    var finCello = buildFinaleLetRingSegInt24(zxOps.renderChamberCelloInt24(vlFin.voiceTenths, finRingMs, zxCode12, false, _ctx_renderSongPlanInt24.gBps, 2654435769), 280);
                     renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, finCello, startS, 36);
                   }
+                  if (((((_ctx_renderSongPlanInt24.emitGtr2 && finYxCue) && finYxCue.useFeltPiano) && (finYxCue.pianoGainPct > 0)) && (!_ctx_renderSongPlanInt24.useKeyboardRhythm))) {
+                    var finFelt = buildFinaleLetRingSegInt24(yxOps.renderFeltNoirPianoInt24(vlFin.voiceTenths, finRingMs, yxCode12, _ctx_renderSongPlanInt24.gBps, (finYxSeed ^ 135792468)), 260);
+                    renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, finFelt, startS, finYxCue.pianoGainPct);
+                  }
                   if ((emitFinChord && (finArch !== "bass_groove_stripdown"))) {
-                    var clnFinWave = (_ctx_renderSongPlanInt24.useKeyboardRhythm ? rhythmKeyWave : ((_ctx_renderSongPlanInt24.hasActiveDistCart && (_ctx_renderSongPlanInt24.rigMode === "genre_native")) ? "dqf_dist" : "s20"));
-                    renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, vlFin.voiceTenths.concat([(_ctx_renderSongPlanInt24.tonicT * 2)]), ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + 680), clnFinWave, 0, 0, 760, false, _ctx_renderSongPlanInt24.verseDistCode), startS, ((finArch === "chamber_cello_fade") ? 28 : 38));
+                    if (finUseYxAcoustic) {
+                      var finAcCue = { "pulses": 4, "pulseMs": Math.max(240, cleanZero(Math.trunc((finRingMs) / 4))), "strumPatternMask": 1, "chugPatternMask": 0, "acousticBody": finYxCue.acousticBody, "jangleAndCourse": finYxCue.jangleAndCourse, "micWoodAir": finYxCue.micWoodAir };
+                      var finAcSeg = buildFinaleLetRingSegInt24(yxOps.renderAcousticCueInt24([vlFin.bassTenths].concat(vlFin.voiceTenths), finRingMs, yxCode12, finAcCue, _ctx_renderSongPlanInt24.gBps, (finYxSeed ^ 40503)), 280);
+                      renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, finAcSeg, startS, finYxCue.acousticGainPct);
+                    } else {
+                      var clnFinWave = (_ctx_renderSongPlanInt24.useKeyboardRhythm ? rhythmKeyWave : ((_ctx_renderSongPlanInt24.hasActiveDistCart && (_ctx_renderSongPlanInt24.rigMode === "genre_native")) ? "dqf_dist" : "s20"));
+                      var clnFinSeg = buildFinaleLetRingSegInt24(renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, vlFin.voiceTenths.concat([(_ctx_renderSongPlanInt24.tonicT * 2)]), finRingMs, clnFinWave, 0, 0, 720, false, _ctx_renderSongPlanInt24.verseDistCode), 240);
+                      renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, clnFinSeg, startS, ((finArch === "chamber_cello_fade") ? 28 : 36));
+                    }
                   }
                   if ((emitBass && (finArch !== "chamber_cello_fade"))) {
                     var bFinCln = vlFin.bassTenths;
@@ -3137,19 +3193,38 @@
                       if (++_wbCnt_50 > _wbCap_50) { throw new RangeError("dqf.orbital_song: WHILE_BOUNDED exceeded cap " + _wbCap_50); }
                       bFinCln = (bFinCln * 2);
                     }
-                    renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [bFinCln], ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + 240), "bass_svt", 0), (startS + 17), ((finArch === "bass_groove_stripdown") ? 40 : 34));
+                    var bFinClnSeg = buildFinaleLetRingSegInt24(renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [bFinCln], finBassMs, "bass_svt", 0), 240);
+                    renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, bFinClnSeg, (startS + 17), ((finArch === "bass_groove_stripdown") ? 40 : 34));
                   }
                   if ((emitDrum && (finArch !== "chamber_cello_fade"))) {
                     renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, "hat_15_warm", startS, 32);
                   }
                 } else if (((finArch === "pedal_drone_fade") || (finArch === "organ_tube_letring"))) {
+                  var availDrnMs = Math.max(960, (truncDivV3(((_ctx_renderSongPlanInt24.totalSamples - startS) * 1000), SAMPLE_RATE) - 160));
+                  var drnRingMs = Math.min(availDrnMs, ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + Math.min(2150, (_ctx_renderSongPlanInt24.plan.pulseMs * 9))));
+                  var drnBassMs = Math.min(drnRingMs, ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + Math.min(1900, (_ctx_renderSongPlanInt24.plan.pulseMs * 8))));
+                  var drnYxSeed = (((_ctx_renderSongPlanInt24.plan.generatorSeedU32 || 2654435769)) >>> 0);
+                  var drnYxBarIdx = (Array.isArray(_ctx_renderSongPlanInt24.plan.phrases) ? _ctx_renderSongPlanInt24.plan.phrases.length : 0);
+                  var drnYxCue = (((yxActive && (!_ctx_renderSongPlanInt24.useKeyboardRhythm)) && (!_ctx_renderSongPlanInt24.isNativeSynthGenre)) ? yxOps.planBarUnpluggedCue(yxCode12, { "barIdx": drnYxBarIdx, "secKind": "outro", "loud": false, "isSectionEnd": true, "pulses": Math.max(4, cleanZero(Math.trunc((ev.durPulses || 4)))) }, drnYxSeed) : null);
+                  var drnUseYxAcoustic = Boolean((((drnYxCue && drnYxCue.active) && drnYxCue.useAcoustic) && drnYxCue.replaceElectricRhythm));
                   if ((((((_ctx_renderSongPlanInt24.emitGtr2 && zxActive) && zxCfg) && (zxCfg.hammondMode > 0)) && (finArch === "organ_tube_letring")) && (!_ctx_renderSongPlanInt24.useKeyboardRhythm))) {
-                    var finB3 = zxOps.renderHammondLeslieInt24(vlFin.voiceTenths, ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + 860), zxCode12, false, _ctx_renderSongPlanInt24.gBps, 2654435769);
+                    var finB3 = buildFinaleLetRingSegInt24(zxOps.renderHammondLeslieInt24(vlFin.voiceTenths, drnRingMs, zxCode12, false, _ctx_renderSongPlanInt24.gBps, 2654435769), 280);
                     renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, finB3, startS, 28);
                   }
+                  if (((((_ctx_renderSongPlanInt24.emitGtr2 && drnYxCue) && drnYxCue.useFeltPiano) && (drnYxCue.pianoGainPct > 0)) && (!_ctx_renderSongPlanInt24.useKeyboardRhythm))) {
+                    var drnFelt = buildFinaleLetRingSegInt24(yxOps.renderFeltNoirPianoInt24(vlFin.voiceTenths, drnRingMs, yxCode12, _ctx_renderSongPlanInt24.gBps, (drnYxSeed ^ 135792468)), 260);
+                    renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, drnFelt, startS, drnYxCue.pianoGainPct);
+                  }
                   if (emitFinChord) {
-                    var drnFinWave = (_ctx_renderSongPlanInt24.useKeyboardRhythm ? rhythmKeyWave : ((_ctx_renderSongPlanInt24.hasActiveDistCart && (_ctx_renderSongPlanInt24.rigMode === "genre_native")) ? "dqf_dist" : "tube"));
-                    renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, ((finArch === "organ_tube_letring") ? vlFin.voiceTenths.concat([(_ctx_renderSongPlanInt24.tonicT * 2)]) : finVoices), ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + 720), drnFinWave, 0, 0, 800, false, _ctx_renderSongPlanInt24.verseDistCode), startS, 38);
+                    if (drnUseYxAcoustic) {
+                      var drnAcCue = { "pulses": 4, "pulseMs": Math.max(240, cleanZero(Math.trunc((drnRingMs) / 4))), "strumPatternMask": 1, "chugPatternMask": 0, "acousticBody": drnYxCue.acousticBody, "jangleAndCourse": drnYxCue.jangleAndCourse, "micWoodAir": drnYxCue.micWoodAir };
+                      var drnAcSeg = buildFinaleLetRingSegInt24(yxOps.renderAcousticCueInt24([vlFin.bassTenths].concat(vlFin.voiceTenths), drnRingMs, yxCode12, drnAcCue, _ctx_renderSongPlanInt24.gBps, (drnYxSeed ^ 40503)), 280);
+                      renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, drnAcSeg, startS, drnYxCue.acousticGainPct);
+                    } else {
+                      var drnFinWave = (_ctx_renderSongPlanInt24.useKeyboardRhythm ? rhythmKeyWave : ((_ctx_renderSongPlanInt24.hasActiveDistCart && (_ctx_renderSongPlanInt24.rigMode === "genre_native")) ? "dqf_dist" : "tube"));
+                      var drnFinSeg = buildFinaleLetRingSegInt24(renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, ((finArch === "organ_tube_letring") ? vlFin.voiceTenths.concat([(_ctx_renderSongPlanInt24.tonicT * 2)]) : finVoices), drnRingMs, drnFinWave, 0, 0, 740, false, _ctx_renderSongPlanInt24.verseDistCode), 240);
+                      renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, drnFinSeg, startS, 36);
+                    }
                   }
                   if (emitBass) {
                     var bFinDrn = vlFin.bassTenths;
@@ -3163,15 +3238,19 @@
                       if (++_wbCnt_52 > _wbCap_52) { throw new RangeError("dqf.orbital_song: WHILE_BOUNDED exceeded cap " + _wbCap_52); }
                       bFinDrn = (bFinDrn * 2);
                     }
-                    renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [bFinDrn], ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + 320), "bass_svt", 0), (startS + 17), 36);
+                    var bFinDrnSeg = buildFinaleLetRingSegInt24(renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [bFinDrn], drnBassMs, "bass_svt", 0), 240);
+                    renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, bFinDrnSeg, (startS + 17), 36);
                   }
                   if (emitDrum) {
                     renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, "hat_open_close", startS, 34);
                   }
                 } else {
+                  var availFullMs = Math.max(680, (truncDivV3(((_ctx_renderSongPlanInt24.totalSamples - startS) * 1000), SAMPLE_RATE) - 160));
+                  var fullRingMs = Math.min(availFullMs, ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + Math.min(2150, (_ctx_renderSongPlanInt24.plan.pulseMs * 9))));
+                  var fullBassMs = Math.min(fullRingMs, ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + Math.min(1900, (_ctx_renderSongPlanInt24.plan.pulseMs * 8))));
                   if (emitFinChord) {
                     var finWave = (_ctx_renderSongPlanInt24.useKeyboardRhythm ? rhythmKeyWave : (_ctx_renderSongPlanInt24.useGenreDsp ? renderSongPlanInt24__resolveSectionAmpWave(_ctx_renderSongPlanInt24, true, false) : "s20"));
-                    var finSeg = renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, finVoices, ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + 480), finWave, 0, 0, 960);
+                    var finSeg = buildFinaleLetRingSegInt24(renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, finVoices, fullRingMs, finWave, 0, 0, 960), 280);
                     renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, finSeg, startS, 64);
                   }
                   if ((emitBass && _ctx_renderSongPlanInt24.useGenreDsp)) {
@@ -3186,7 +3265,8 @@
                       if (++_wbCnt_54 > _wbCap_54) { throw new RangeError("dqf.orbital_song: WHILE_BOUNDED exceeded cap " + _wbCap_54); }
                       bFinFull = (bFinFull * 2);
                     }
-                    renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [bFinFull], ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + 260), "bass_svt", 0), (startS + 17), 50);
+                    var bFinFullSeg = buildFinaleLetRingSegInt24(renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [bFinFull], fullBassMs, "bass_svt", 0), 260);
+                    renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, bFinFullSeg, (startS + 17), 50);
                   }
                   if (emitDrum) {
                     renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, "crash_accent", startS, 68);
@@ -3207,6 +3287,8 @@
             var chordDelaySpans = [];
             var nFxBlocks = Math.max(1, cleanZero(Math.trunc(((_ctx_renderSongPlanInt24.totalSamples + 63)) / 64)));
             var keysChorusBypassMap = ((fxCfg.chorusMode > 0) ? new Uint8Array(nFxBlocks) : null);
+            var lastPhraseEndBlock = 0;
+            var lastPhraseBypassedChorus = false;
             if (Array.isArray(_ctx_renderSongPlanInt24.plan.phrases)) {
               for (var cpi = 0; cpi < _ctx_renderSongPlanInt24.plan.phrases.length; cpi++) {
                 var curPh = _ctx_renderSongPlanInt24.plan.phrases[cpi];
@@ -3214,9 +3296,16 @@
                   chordDelaySpans.push({ "startSample": (curPh.startPulse * _ctx_renderSongPlanInt24.pulseSamples), "endSample": ((curPh.startPulse + curPh.pulses) * _ctx_renderSongPlanInt24.pulseSamples), "chordStage": curPh.chordStage });
                 }
                 var yxBypassHere = Boolean((((yxActive && curPh) && (!curPh.loud)) && yxOps.planBarUnpluggedCue(yxCode12, { "barIdx": cpi, "secKind": curPh.secKind, "loud": Boolean(curPh.loud), "isSectionEnd": Boolean(curPh.isSectionEndBar), "pulses": Math.max(4, cleanZero(Math.trunc((curPh.pulses || 8)))) }, (((_ctx_renderSongPlanInt24.plan.generatorSeedU32 || 2654435769)) >>> 0)).useAcoustic));
-                if (((keysChorusBypassMap && curPh) && (curPh.bypassKeysLfoChorus || yxBypassHere))) {
+                var cb1 = (curPh ? Math.min(nFxBlocks, cleanZero(Math.trunc(((((curPh.startPulse + curPh.pulses) * _ctx_renderSongPlanInt24.pulseSamples) + 63)) / 64))) : 0);
+                if ((cb1 > lastPhraseEndBlock)) {
+                  lastPhraseEndBlock = cb1;
+                }
+                var bypassHere = Boolean((curPh && (curPh.bypassKeysLfoChorus || yxBypassHere)));
+                if ((cpi === (_ctx_renderSongPlanInt24.plan.phrases.length - 1))) {
+                  lastPhraseBypassedChorus = bypassHere;
+                }
+                if ((keysChorusBypassMap && bypassHere)) {
                   var cb0 = Math.max(0, cleanZero(Math.trunc(((curPh.startPulse * _ctx_renderSongPlanInt24.pulseSamples)) / 64)));
-                  var cb1 = Math.min(nFxBlocks, cleanZero(Math.trunc(((((curPh.startPulse + curPh.pulses) * _ctx_renderSongPlanInt24.pulseSamples) + 63)) / 64)));
                   for (var cbi = cb0; cbi < cb1; cbi++) {
                     keysChorusBypassMap[cbi] = 1;
                   }
@@ -3229,6 +3318,11 @@
                     chordChangeSamples.push((curPh.startPulse * _ctx_renderSongPlanInt24.pulseSamples));
                   }
                 }
+              }
+            }
+            if ((keysChorusBypassMap && lastPhraseBypassedChorus)) {
+              for (var tailCbi = lastPhraseEndBlock; tailCbi < nFxBlocks; tailCbi++) {
+                keysChorusBypassMap[tailCbi] = 1;
               }
             }
             if (((useSplitKeysBus && stemL) && stemR)) {
@@ -4168,7 +4262,7 @@
             return { "pcmL": _ctx_renderSongPlanInt24.mixL, "pcmR": _ctx_renderSongPlanInt24.mixR, "peak": limRes.peak, "grTenthsDb": Math.min(120, ((compRes.grTenthsDb || 0) + (limRes.grTenthsDb || 0))), "compGrTenthsDb": (compRes.grTenthsDb || 0), "elapsedMs": (0 - t0), "durationSec": truncDivV3((_ctx_renderSongPlanInt24.totalSamples + 24000), SAMPLE_RATE) };
           }
           function render4BarPreviewInt24(specIn, renderOptsIn) {
-            /* @dqf:L6886 [= MESH] */
+            /* @dqf:L6982 [= MESH] */
             var s = (specIn || {});
             var bpmEst = Math.max(40, Math.min(800, cleanZero(Math.trunc((s.bpmOverride || 118)))));
             var ts = String((s.timeSig || "4_4"));
@@ -4187,16 +4281,16 @@
             return { "plan": plan, "pcmL": audio.pcmL, "pcmR": audio.pcmR, "peak": audio.peak, "totalPulses": plan.totalPulses, "grTenthsDb": Math.min(120, ((audio.compGrTenthsDb || 0) + (audio.grTenthsDb || 0))), "elapsedMs": audio.elapsedMs };
           }
           function createVoiceBank(frameIn) {
-            /* @dqf:L6907 [= MESH] */
-            return { "noteCache": Object.create(null), "noteKeys": [], "maxNotes": 1536, "drumCache": Object.create(null), "lvSegCache": Object.create(null), "zxSegCache": Object.create(null) };
+            /* @dqf:L7003 [= MESH] */
+            return { "noteCache": Object.create(null), "noteKeys": [], "maxNotes": 1536, "drumCache": Object.create(null), "lvSegCache": Object.create(null), "zxSegCache": Object.create(null), "yxSegCache": Object.create(null), "lxSegCache": Object.create(null) };
           }
           function createStemCache(optVoiceBank) {
-            /* @dqf:L6913 [= MESH] */
+            /* @dqf:L7009 [= MESH] */
             var vb = ((optVoiceBank && ((typeof (optVoiceBank)) === "object")) ? optVoiceBank : createVoiceBank());
             return { "planKey": "", "totalSamples": 0, "chordsKey": "", "leadKey": "", "drumsKey": "", "bassKey": "", "overdubsKey": "", "kickSig": "", "kickStarts": [], "chordsL": null, "chordsR": null, "leadL": null, "leadR": null, "drumsL": null, "drumsR": null, "bassL": null, "bassR": null, "gtr2Slabs": [], "harmSlabs": [], "leadVoxSlabs": [], "backupVoxSlabs": [], "preRoomL": null, "preRoomR": null, "voiceBank": vb };
           }
           function hashPlanEventsU32(plan) {
-            /* @dqf:L6920 [= MESH] */
+            /* @dqf:L7016 [= MESH] */
             var h = 2166136261;
             var zStr = String((plan.z12Packet || ""));
             for (var z = 0; z < zStr.length; z++) {
@@ -4221,7 +4315,7 @@
             return ((h) >>> 0);
           }
           function renderSongPlanWithStemCacheInt24__cloneOptsWith(_ctx_renderSongPlanWithStemCacheInt24, extra) {
-            /* @dqf:L6947 [= MESH] */
+            /* @dqf:L7043 [= MESH] */
             var c = Object.create(null);
             var ks = Object.keys(_ctx_renderSongPlanWithStemCacheInt24.o);
             for (var k = 0; k < ks.length; k++) {
@@ -4234,7 +4328,7 @@
             return c;
           }
           function renderSongPlanWithStemCacheInt24(plan, opts, cacheObj) {
-            /* @dqf:L6962 [= MESH] */
+            /* @dqf:L7058 [= MESH] */
             var _ctx_renderSongPlanWithStemCacheInt24 = { "o": undefined };
             var t0 = 0;
             _ctx_renderSongPlanWithStemCacheInt24.o = (opts || {});
@@ -4476,7 +4570,7 @@
             return { "pcmL": outL, "pcmR": outR, "peak": limRes.peak, "grTenthsDb": Math.min(120, ((compRes.grTenthsDb || 0) + (limRes.grTenthsDb || 0))), "compGrTenthsDb": (compRes.grTenthsDb || 0), "elapsedMs": (0 - t0), "durationSec": truncDivV3((totalSamples + 24000), SAMPLE_RATE), "cacheHit": warmPlan, "stemsRebuilt": rebuiltStems, "overdubSlabsRebuilt": rebuiltOverdubSlabs, "stemsReused": Math.max(0, (4 - rebuiltStems)) };
           }
           function mixOverdubSlabsWindowInto(dstL, dstR, winStart, winFrames, slabsArr, prevGain14, targGain14, rampLen) {
-            /* @dqf:L7206 [= MESH] */
+            /* @dqf:L7302 [= MESH] */
             if ((((!Array.isArray(slabsArr)) || (slabsArr.length === 0)) || ((prevGain14 === 0) && (targGain14 === 0)))) {
               return;
             }
@@ -4509,7 +4603,7 @@
             }
           }
           function buildWaveformThumb1024(pcmL, pcmR) {
-            /* @dqf:L7241 [= MESH] */
+            /* @dqf:L7337 [= MESH] */
             var bins = 1024;
             var out = new Int32Array(bins);
             var n = (pcmL ? pcmL.length : 0);
@@ -4534,7 +4628,7 @@
             return out;
           }
           function estimateSongRefBodyPeak(planIn, optsIn) {
-            /* @dqf:L7268 [= MESH] */
+            /* @dqf:L7364 [= MESH] */
             var p = (planIn || {});
             var o = (optsIn || {});
             var gainBps = Math.max(800, Math.min(9800, cleanZero(Math.trunc((o.gainBps || 7800)))));
@@ -4553,7 +4647,7 @@
             return Math.max(600000, cleanZero(Math.trunc(((targetCeil * bodyPermil)) / 1000)));
           }
           function renderLiveBarWindowDeck(fullPlan, optsIn, startBarIn, endBarIn, optRefBodyPeak, optVoiceBank, optSkipThumb) {
-            /* @dqf:L7289 [= MESH] */
+            /* @dqf:L7385 [= MESH] */
             var p = (fullPlan || {});
             var phrases = (Array.isArray(p.phrases) ? p.phrases : []);
             var nBars = phrases.length;
@@ -4664,7 +4758,7 @@
             return { "cache": winCache, "voiceBank": sharedVb, "startBar": b0, "endBar": b1, "windowStartSample": windowStartSample, "windowCoreFrames": windowCoreFrames, "totalFrames": winCache.totalSamples, "waveThumb": thumbOut };
           }
           function prepareLive8StemDeck(plan, optsIn, cacheIn) {
-            /* @dqf:L7400 [= MESH] */
+            /* @dqf:L7496 [= MESH] */
             var cacheObj = (cacheIn || createStemCache());
             var baseOpts = Object.create(null);
             var srcO = (optsIn || {});
@@ -4695,7 +4789,7 @@
             return { "cache": cacheObj, "unityRender": fullRes, "waveThumb1024": buildWaveformThumb1024(fullRes.pcmL, fullRes.pcmR) };
           }
           function computeTargetStemGains14(liveMixOpts) {
-            /* @dqf:L7433 [= MESH] */
+            /* @dqf:L7529 [= MESH] */
             var m = (liveMixOpts || {});
             var solo = String((m.soloStem || ""));
             var on = [(solo ? (solo === "lead") : (m.lead !== false)), (solo ? (solo === "chords") : (m.chords !== false)), (solo ? (solo === "bass") : (m.bass !== false)), (solo ? (solo === "drum") : (m.drum !== false)), (solo ? (solo === "gtr2") : (m.gtr2 !== false)), (solo ? (solo === "harm") : (m.harm !== false)), (solo ? (solo === "leadvox") : (m.leadvox !== false)), (solo ? (solo === "backupvox") : (m.backupvox !== false))];
@@ -4707,7 +4801,7 @@
             return out;
           }
           function stepLive8StemSlabInt24(cacheObj, busStateIn, startSampleIn, frameCountIn, liveMixOpts) {
-            /* @dqf:L7447 [= MESH] */
+            /* @dqf:L7543 [= MESH] */
             var busSt = (busStateIn || fxPort.ops.createLiveBusState((cacheObj && cacheObj.refBodyPeak)));
             var totalS = ((cacheObj && cacheObj.totalSamples) ? cacheObj.totalSamples : 0);
             var startS = Math.max(0, Math.min(totalS, cleanZero(Math.trunc((startSampleIn || 0)))));
@@ -4777,7 +4871,7 @@
             return { "pcmL": stepped.pcmL, "pcmR": stepped.pcmR, "peak": stepped.peak, "grTenthsDb": stepped.grTenthsDb, "frames": nFrames };
           }
           function extract8StemsInt24__buildDenseStemRecord(_ctx_extract8StemsInt24, id, filename, srcL, srcR, pctIn) {
-            /* @dqf:L7519 [= MESH] */
+            /* @dqf:L7615 [= MESH] */
             var pct = Math.max(0, Math.min(200, cleanZero(Math.trunc(((pctIn === undefined) ? 100 : pctIn)))));
             var outL = new Int32Array(_ctx_extract8StemsInt24.totalS);
             var outR = new Int32Array(_ctx_extract8StemsInt24.totalS);
@@ -4795,7 +4889,7 @@
             return { "id": id, "filename": filename, "active": (pk > 0), "frames": _ctx_extract8StemsInt24.totalS, "peak": pk, "pcmL": outL, "pcmR": outR };
           }
           function extract8StemsInt24__buildSparseStemRecord(_ctx_extract8StemsInt24, id, filename, slabsArr, pctIn) {
-            /* @dqf:L7539 [= MESH] */
+            /* @dqf:L7635 [= MESH] */
             var pct = Math.max(0, Math.min(200, cleanZero(Math.trunc(((pctIn === undefined) ? 100 : pctIn)))));
             if ((((!Array.isArray(slabsArr)) || (slabsArr.length === 0)) || (pct === 0))) {
               return { "id": id, "filename": filename, "active": false, "frames": _ctx_extract8StemsInt24.totalS, "peak": 0, "pcmL": new Int32Array(0), "pcmR": new Int32Array(0) };
@@ -4817,7 +4911,7 @@
             return { "id": id, "filename": filename, "active": (pk > 0), "frames": _ctx_extract8StemsInt24.totalS, "peak": pk, "pcmL": ((pk > 0) ? outL : new Int32Array(0)), "pcmR": ((pk > 0) ? outR : new Int32Array(0)) };
           }
           function extract8StemsInt24(plan, optsIn, optCacheIn, optMaxFrames) {
-            /* @dqf:L7563 [= MESH] */
+            /* @dqf:L7659 [= MESH] */
             var _ctx_extract8StemsInt24 = { "ceilPeak": undefined, "totalS": undefined };
             var deck = (((optCacheIn && optCacheIn.unityDeckReady) && (optCacheIn.totalSamples > 0)) ? { "cache": optCacheIn } : prepareLive8StemDeck(plan, (optsIn || {}), (optCacheIn || createStemCache())));
             var c = deck.cache;
@@ -4828,7 +4922,7 @@
             return [extract8StemsInt24__buildDenseStemRecord(_ctx_extract8StemsInt24, "lead", "01_lead_gtr.wav", c.leadL, c.leadR, o.leadMixPct), extract8StemsInt24__buildDenseStemRecord(_ctx_extract8StemsInt24, "chords", "02_rhy_gtr_left.wav", c.chordsL, c.chordsR, o.keysMixPct), extract8StemsInt24__buildDenseStemRecord(_ctx_extract8StemsInt24, "bass", "03_svt_bass.wav", c.bassL, c.bassR, o.bassMixPct), extract8StemsInt24__buildDenseStemRecord(_ctx_extract8StemsInt24, "drum", "04_drums_b20.wav", c.drumsL, c.drumsR, o.drumMixPct), extract8StemsInt24__buildSparseStemRecord(_ctx_extract8StemsInt24, "gtr2", "05_gtr2_keys.wav", c.gtr2Slabs, o.gtr2MixPct), extract8StemsInt24__buildSparseStemRecord(_ctx_extract8StemsInt24, "harm", "06_harmony_solo.wav", c.harmSlabs, o.harmMixPct), extract8StemsInt24__buildSparseStemRecord(_ctx_extract8StemsInt24, "leadvox", "07_lead_vocal.wav", c.leadVoxSlabs, o.leadVoxMixPct), extract8StemsInt24__buildSparseStemRecord(_ctx_extract8StemsInt24, "backupvox", "08_backup_choir_lx1.wav", c.backupVoxSlabs, o.backupVoxMixPct)];
           }
           function foldMotifTokensToSeeds(tokensIn, optBaseRiff, optBaseProg) {
-            /* @dqf:L7576 [= MESH] */
+            /* @dqf:L7672 [= MESH] */
             var toks = (Array.isArray(tokensIn) ? tokensIn : []);
             var rA = cleanZero(cleanZero(Math.trunc((((optBaseRiff && optBaseRiff[0]) !== undefined) ? optBaseRiff[0] : 7))));
             var rB = cleanZero(cleanZero(Math.trunc((((optBaseRiff && optBaseRiff[1]) !== undefined) ? optBaseRiff[1] : 5))));
@@ -4887,7 +4981,7 @@
             return { "riffSeed": [rA, rB], "progSeed": [pA, pB], "receipt": { "steps": steps } };
           }
           function unfoldMotifSeedReceipt(foldedRes) {
-            /* @dqf:L7633 [= MESH] */
+            /* @dqf:L7729 [= MESH] */
             var f = (foldedRes || {});
             var rA = cleanZero(cleanZero(Math.trunc(((f.riffSeed && f.riffSeed[0]) || 0))));
             var rB = cleanZero(cleanZero(Math.trunc(((f.riffSeed && f.riffSeed[1]) || 0))));
@@ -5060,8 +5154,9 @@
                 if (!((!((((igEv.secKind === "verse1") || (igEv.secKind === "verse2")) && (!igEv.loud)) && ((((igEv.stemMask4 === undefined) ? 15 : igEv.stemMask4) & 2) === 0))))) return false;
               }
             }
+            var verifySharedVb = createVoiceBank();
             var v2RingPlan = compileOrbitalSongPlan({ "songIds": ["grunge_seattle_anthem"], "genreId": "grunge_seattle", "genreCode29": gCode, "wxCode12": 36864, "songForm": "quiet_loud", "durationSec": 4, "bpmOverride": 800 });
-            var v2ChOnly = renderSongPlanInt24(v2RingPlan, { "tonicHz": 147, "distCode": 6762, "fxCode": 9013, "lead": false, "chords": true, "bass": false, "drum": false, "_rawPreBus": true, "_onlyStem": "chords" });
+            var v2ChOnly = renderSongPlanInt24(v2RingPlan, { "tonicHz": 147, "distCode": 6762, "fxCode": 9013, "lead": false, "chords": true, "bass": false, "drum": false, "_rawPreBus": true, "_onlyStem": "chords", "_voiceBank": verifySharedVb });
             var v2PSmp = cleanZero(Math.trunc(((SAMPLE_RATE * v2RingPlan.pulseMs)) / 1000));
             var checkedV2Bar = false;
             for (var v2i = 0; v2i < v2RingPlan.phrases.length; v2i++) {
@@ -5091,7 +5186,7 @@
               var lvVerifyCode = (lvVerifyOps ? lvVerifyOps.encodeLv12(lvVerifyOps.LV_PRESETS_6[1].spec) : 0);
               var bus8Plan = compileOrbitalSongPlan({ "songIds": ["grunge_seattle_anthem"], "genreId": "grunge_seattle", "genreCode29": gCode, "wxCode12": 36864, "hxCode12": hxVerifyCode, "lvCode12": lvVerifyCode, "durationSec": 4, "bpmOverride": 800 });
               var bus8Opts = { "kxCode12": 52219, "lxCode12": 35395, "yxCode12": 54545, "zxCode12": 59573, "hxCode12": hxVerifyCode, "lvCode12": lvVerifyCode, "tonicHz": 147, "gainBps": 7800, "gtr2MixPct": 115, "harmMixPct": 95, "leadVoxMixPct": 100, "backupVoxMixPct": 110 };
-              var bus8Direct = renderSongPlanInt24(bus8Plan, bus8Opts);
+              var bus8Direct = renderSongPlanInt24(bus8Plan, { "kxCode12": 52219, "lxCode12": 35395, "yxCode12": 54545, "zxCode12": 59573, "hxCode12": hxVerifyCode, "lvCode12": lvVerifyCode, "tonicHz": 147, "gainBps": 7800, "gtr2MixPct": 115, "harmMixPct": 95, "leadVoxMixPct": 100, "backupVoxMixPct": 110, "_voiceBank": verifySharedVb });
               var bus8Cache = createStemCache();
               var bus8Cached = renderSongPlanWithStemCacheInt24(bus8Plan, bus8Opts, bus8Cache);
               if (!((!((((((!bus8Direct) || (bus8Direct.peak <= 0)) || (!Array.isArray(bus8Cache.gtr2Slabs))) || (bus8Cache.gtr2Slabs.length < 1)) || (!Array.isArray(bus8Cache.backupVoxSlabs))) || (bus8Cache.backupVoxSlabs.length < 1))))) return false;
@@ -5119,8 +5214,14 @@
               var winB = renderLiveBarWindowDeck(bus8Plan, bus8Opts, 2, 4, 2400000, sharedWinVb, true);
               if (!((((winA && winB) && (winA.waveThumb !== null)) && (winB.waveThumb === null)))) return false;
               if (!(((winA.cache.voiceBank === sharedWinVb) && (winB.cache.voiceBank === sharedWinVb)))) return false;
-              if (!((((drumsAfterWinA >= 2) && (winB.startBar === 2)) && (winB.windowStartSample === (winA.windowStartSample + winA.windowCoreFrames))))) return false;
+              if (!(((((drumsAfterWinA >= 2) && (Object.keys(sharedWinVb.yxSegCache).length >= 1)) && (winB.startBar === 2)) && (winB.windowStartSample === (winA.windowStartSample + winA.windowCoreFrames))))) return false;
             }
+            var fadeProbeIn = new Int32Array(1200);
+            for (var fpI = 0; fpI < 1200; fpI++) {
+              fadeProbeIn[fpI] = 1000000;
+            }
+            var fadeProbeOut = buildFinaleLetRingSegInt24({ "pcmL": fadeProbeIn, "pcmR": fadeProbeIn, "peak": 1000000 }, 250);
+            if (!((((fadeProbeOut.pcmL[0] === 1000000) && (fadeProbeOut.pcmL[700] > 100000)) && (fadeProbeOut.pcmL[1199] === 0)))) return false;
             var badDur = false;
             try {
               compileOrbitalSongPlan({ "durationSec": (-5) });
@@ -5194,7 +5295,7 @@
           var JI_CHANNELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15];
           var TRACK_META_8 = [{"id": 1, "name": "1. Lead Guitar 1", "program": 30}, {"id": 2, "name": "2. Rhythm Guitar L", "program": 27}, {"id": 3, "name": "3. SVT Rock Bass", "program": 34}, {"id": 4, "name": "4. Studio Drums", "program": 0}, {"id": 5, "name": "5. Guitar 2 R & Keys", "program": 29}, {"id": 6, "name": "6. Harmony & Solo", "program": 30}, {"id": 7, "name": "7. Lead Vocal", "program": 54}, {"id": 8, "name": "8. Backup Choir (LX1)", "program": 52}];
           function freqTenthsToMidiBend(freqTenthsIn) {
-            /* @dqf:L7917 [= MESH] */
+            /* @dqf:L8020 [= MESH] */
             var f = Math.max(80, cleanZero(Math.trunc((freqTenthsIn || 2640))));
             var num = f;
             var den = 4400;
@@ -5220,7 +5321,7 @@
             return { "midiNote": midiNote, "bend14": bend14, "centsTenths": absTenths, "remTenths": remTenths };
           }
           function midiBendToFreqTenths(midiNoteIn, bend14In) {
-            /* @dqf:L7941 [= MESH] */
+            /* @dqf:L8044 [= MESH] */
             var note = Math.max(0, Math.min(127, cleanZero(Math.trunc(midiNoteIn))));
             var b14 = Math.max(0, Math.min(16383, cleanZero(Math.trunc(((bend14In === undefined) ? 8192 : bend14In)))));
             var diff = (b14 - 8192);
@@ -5247,7 +5348,7 @@
             return truncDivV3((num + cleanZero(Math.trunc((den) / 2))), den);
           }
           function pushVlq(arr, valIn) {
-            /* @dqf:L7970 [= MESH] */
+            /* @dqf:L8073 [= MESH] */
             var v = Math.max(0, cleanZero(Math.trunc(valIn)));
             var stack = [(v & 127)];
             v = cleanZero(Math.trunc((v) / 128));
@@ -5262,7 +5363,7 @@
             }
           }
           function readVlq(u8, pos) {
-            /* @dqf:L7985 [= MESH] */
+            /* @dqf:L8088 [= MESH] */
             var val = 0;
             var p = pos;
             var _wbCap_4 = 1048576, _wbCnt_4 = 0;
@@ -5278,7 +5379,7 @@
             return [val, p];
           }
           function pushAsciiTrackNameMeta(trkArr, nameStr) {
-            /* @dqf:L8001 [= MESH] */
+            /* @dqf:L8104 [= MESH] */
             var s = String((nameStr || "DQF Track"));
             var bytes = [];
             var i = 0;
@@ -5296,7 +5397,7 @@
             }
           }
           function serializeMidiTrackEvents(evsIn, optPrefixBytes) {
-            /* @dqf:L8019 [= MESH] */
+            /* @dqf:L8122 [= MESH] */
             var evs = (evsIn.slice()).sort(function (a, b) { return ((a.tick !== b.tick) ? (a.tick - b.tick) : (a.prio - b.prio)); });
             var trk = (optPrefixBytes ? optPrefixBytes.slice() : []);
             var curTick = 0;
@@ -5325,7 +5426,7 @@
             return trk;
           }
           function encodeMidiJi__ensureBucket(_ctx_encodeMidiJi, trkId) {
-            /* @dqf:L8050 [= MESH] */
+            /* @dqf:L8153 [= MESH] */
             if ((!_ctx_encodeMidiJi.trackBuckets[trkId])) {
               _ctx_encodeMidiJi.trackBuckets[trkId] = [];
               _ctx_encodeMidiJi.trackOrder.push(trkId);
@@ -5333,7 +5434,7 @@
             return _ctx_encodeMidiJi.trackBuckets[trkId];
           }
           function encodeMidiJi(specIn) {
-            /* @dqf:L8060 [= MESH] */
+            /* @dqf:L8163 [= MESH] */
             if ((((specIn === null) || ((typeof (specIn)) !== "object")) || Array.isArray(specIn))) {
               throw new TypeError("dqf.midi_ji.encode: expected MIDI spec object");
             }
@@ -5526,7 +5627,7 @@
             return outF1;
           }
           function decodeMidiJi(u8In) {
-            /* @dqf:L8255 [= MESH] */
+            /* @dqf:L8358 [= MESH] */
             if (((!(u8In instanceof Uint8Array)) && (!Array.isArray(u8In)))) {
               throw new TypeError("dqf.midi_ji.decode: expected Uint8Array or byte array");
             }
@@ -5695,7 +5796,7 @@
             return { "bpm": bpm, "ppq": ppq, "format": formatType, "trackCount": Math.max(parsedTracks, numTracksHdr), "timeSigNum": timeSigNum, "timeSigDen": timeSigDen, "trackNames": trackNames, "notes": notes };
           }
           function fromSongPlan(plan, tonicHz, opts) {
-            /* @dqf:L8422 [= MESH] */
+            /* @dqf:L8525 [= MESH] */
             var o = (opts || {});
             var playLeadM = (o.lead !== false);
             var playChordsM = (o.chords !== false);

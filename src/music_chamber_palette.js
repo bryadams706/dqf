@@ -495,7 +495,7 @@
               } else if ((cfg.pluckTextureMode === 3)) {
                 usePluck = (((!isLoud) && (((isIntro || isVerse) || isBridgeOrBreak) || isOutro)) || ((cfg.sectionStaging >= 3) && isAnyChorus));
               } else {
-                usePluck = ((!isLoud) && (((isIntro || isVerse) || isPre) || isBridgeOrBreak));
+                usePluck = ((!isLoud) && ((isVerse || isPre) || isBridgeOrBreak));
               }
             }
             var PLUCK_MASKS_8 = [149, 73, 165, 85];
@@ -601,12 +601,12 @@
               var normDiv = (960 + ((maxVoices - 1) * 460));
               var rawL = truncDivV3((sumL * 1024), normDiv);
               var rawR = truncDivV3((sumR * 1024), normDiv);
-              stepSvfQ10(rawL, bodySvfL, 32, 380);
-              stepSvfQ10(rawR, bodySvfR, 33, 380);
-              stepSvfQ10(rawL, bridgeSvfL, (isPizz ? 96 : 150), 420);
-              stepSvfQ10(rawR, bridgeSvfR, (isPizz ? 98 : 154), 420);
-              var resL = (isPizz ? (((((bodySvfL.lp * 760)) | 0) >> (10)) + ((((bridgeSvfL.bp * 460)) | 0) >> (10))) : ((((((bodySvfL.lp * 520)) | 0) >> (10)) + ((((bodySvfL.bp * 360)) | 0) >> (10))) + ((((bridgeSvfL.bp * 540)) | 0) >> (10))));
-              var resR = (isPizz ? (((((bodySvfR.lp * 760)) | 0) >> (10)) + ((((bridgeSvfR.bp * 460)) | 0) >> (10))) : ((((((bodySvfR.lp * 520)) | 0) >> (10)) + ((((bodySvfR.bp * 360)) | 0) >> (10))) + ((((bridgeSvfR.bp * 540)) | 0) >> (10))));
+              stepSvfQ10(rawL, bodySvfL, 32, 480);
+              stepSvfQ10(rawR, bodySvfR, 33, 480);
+              stepSvfQ10(rawL, bridgeSvfL, (isPizz ? 96 : 138), 520);
+              stepSvfQ10(rawR, bridgeSvfR, (isPizz ? 98 : 142), 520);
+              var resL = (isPizz ? (((((bodySvfL.lp * 760)) | 0) >> (10)) + ((((bridgeSvfL.bp * 360)) | 0) >> (10))) : ((((((bodySvfL.lp * 560)) | 0) >> (10)) + ((((bodySvfL.bp * 280)) | 0) >> (10))) + ((((bridgeSvfL.bp * 380)) | 0) >> (10))));
+              var resR = (isPizz ? (((((bodySvfR.lp * 760)) | 0) >> (10)) + ((((bridgeSvfR.bp * 360)) | 0) >> (10))) : ((((((bodySvfR.lp * 560)) | 0) >> (10)) + ((((bodySvfR.bp * 280)) | 0) >> (10))) + ((((bridgeSvfR.bp * 380)) | 0) >> (10))));
               if (isPizz) {
                 env20 = Math.max(0, (env20 - Math.max(1, cleanZero(Math.trunc((env20) / 8900)))));
               } else {
@@ -697,18 +697,22 @@
                 normMono += ((((clk * (((clickEnv20) | 0) >> (10)))) | 0) >> (11));
                 clickEnv20 = Math.max(0, (clickEnv20 - Math.max(1, cleanZero(Math.trunc((clickEnv20) / 260)))));
               }
-              var drvGain = ((cfg.hammondMode === 3) ? 1760 : 1220);
-              var driven = cleanZero(Math.trunc(((normMono * drvGain)) / 1024));
-              var sat = truncDivV3((driven * 1360), (980 + Math.abs(driven)));
+              var sat = normMono;
+              if ((cfg.hammondMode === 3)) {
+                var driven = cleanZero(Math.trunc(((normMono * 1680)) / 1024));
+                sat = truncDivV3((driven * 1360), (980 + Math.abs(driven)));
+              }
               var lfoL = sin16384Q10(hornPh);
-              var lfoR = sin16384Q10(((hornPh + 6800) & 16383));
+              var lfoR = sin16384Q10(((hornPh + 4096) & 16383));
               hornPh = ((hornPh + hornInc) & 16383);
-              var cutL = (148 + cleanZero(Math.trunc(((lfoL * 44)) / 1024)));
-              var cutR = (148 + cleanZero(Math.trunc(((lfoR * 44)) / 1024)));
-              stepSvfQ10(sat, cabSvfL, cutL, 580);
-              stepSvfQ10(sat, cabSvfR, cutR, 580);
-              var amL = (780 + cleanZero(Math.trunc(((lfoL * 220)) / 1024)));
-              var amR = (780 + cleanZero(Math.trunc(((lfoR * 220)) / 1024)));
+              var cutSwing = (fastHorn ? 38 : 14);
+              var cutL = (152 + cleanZero(Math.trunc(((lfoL * cutSwing)) / 1024)));
+              var cutR = (152 + cleanZero(Math.trunc(((lfoR * cutSwing)) / 1024)));
+              stepSvfQ10(sat, cabSvfL, cutL, 620);
+              stepSvfQ10(sat, cabSvfR, cutR, 620);
+              var amSwing = (fastHorn ? 190 : 72);
+              var amL = (840 + cleanZero(Math.trunc(((lfoL * amSwing)) / 1024)));
+              var amR = (840 + cleanZero(Math.trunc(((lfoR * amSwing)) / 1024)));
               var rawRotL = (((((cabSvfL.lp + ((((cabSvfL.bp * 205)) | 0) >> (10))) * amL)) | 0) >> (10));
               var rawRotR = (((((cabSvfR.lp + ((((cabSvfR.bp * 205)) | 0) >> (10))) * amR)) | 0) >> (10));
               hornWoodLpL += (((((rawRotL - hornWoodLpL) * 460)) | 0) >> (10));
@@ -736,7 +740,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": peak };
           }
           function renderPickedRockBassNoteInt24(freqTenthsIn, durationMsIn, articModeIn, gainBpsIn, seedU32In) {
-            /* @dqf:L775 [= MESH] */
+            /* @dqf:L779 [= MESH] */
             var durMs = clampInt((durationMsIn || 240), 40, 4000);
             var nSamples = Math.max(128, cleanZero(Math.trunc(((SAMPLE_RATE * durMs)) / 1000)));
             var pcmL = new Int32Array(nSamples);
@@ -814,7 +818,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": peak };
           }
           function renderSyncopatedPluckBarInt24(freqTenthsArr, durationMsIn, pulsesIn, zxCodeIn, maskIn, gainBpsIn, seedU32In) {
-            /* @dqf:L850 [= MESH] */
+            /* @dqf:L854 [= MESH] */
             var cfg = (((((typeof (zxCodeIn)) === "number") && (zxCodeIn >= ZX1_BASE)) && (zxCodeIn < ZX1_LIMIT)) ? decodeZx12(zxCodeIn) : decodeZx12(encodeZx12((zxCodeIn || ZX_PRESETS_6[0].spec))));
             var durMs = clampInt((durationMsIn || 800), 90, 12000);
             var nSamples = Math.max(256, cleanZero(Math.trunc(((SAMPLE_RATE * durMs)) / 1000)));
@@ -926,7 +930,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": peak };
           }
           function decodeZx12OrHex(codeOrHex) {
-            /* @dqf:L959 [= MESH] */
+            /* @dqf:L963 [= MESH] */
             if (((typeof (codeOrHex)) === "string")) {
               return unpackAndHealPatchHex(codeOrHex).spec;
             }

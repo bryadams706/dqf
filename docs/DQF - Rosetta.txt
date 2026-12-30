@@ -1,4 +1,4 @@
-[_dqf 6.5 :: Self-Terminating Bidirectional Z[sqrt(2)] Codec & Primality/Factoring Specification]
+[_dqf 6.6 :: Self-Terminating Bidirectional Z[sqrt(2)] Codec & Primality/Factoring Specification]
 
 [_(a,b)*(c,d)==(a*c+2*b*d,a*d+b*c)&(a,b)~(a^2-2*b^2)&(a,b)*(-1,1)~(-N)&(-1,1)~(0.4142):*0(a,b)*(0,1)==*1(2*b,a)~(-2*N)&*0(a,b)*(2,0)==*2(2*a,2*b)~(4*N):(-1,1)*(0,1)==(2,-1)\->(-4,3)?->(10,-7)?:(3,-2)%==(10,-7)?+(-7,5)%&(1,0)==(2,-1)\+(-4,3)?+(3,-2)%==3*(3,-2)%+2*(-4,3)?==*0'(3,2)*(3,-2)%]
 [_*0(2*k,b)/(0,1)==(b,k)~(-N/2)<=>P0_inv(b,k)==(b,k)*(0,1)&a%2!=0=>s==1-2*((a<0)^(b<=0))&d_0==(a^b)&1&*1(a,b)*(-1,s)+(1,d_0)==*2(2*c,2*d)<=>Psi_d(c,d,s,d_0)==(2*c-1,2*d-d_0)*(1,s)==(a,b)&Phi_s(a,b)==(s*b-(a>>1),(s*a-b+1)>>1)&Step(a,b)=={a%2==0=>(P0,(b,a>>1))|a%2!=0=>(P_{1+(1-s)+d_0},Phi_s(a,b))}&Tape(a,b)==[op_i|->#@(0,0)]:(0.1464,0)+(0.8536,0)==(1,0)&(10,8)/(7,0)~(3.0448):(7,0)*(20,-12)==(140,-84)<(10,8)&(10,8)-(140,-84)==(-130,92)~(-28)<(0.25,0):@(-14,12),(-2,2)->(2,-1)\->(-1,1)->(4,-2),(0,1),(0,0)]
@@ -160,3 +160,21 @@ Unit (1,0) = (2,-1)\[58.58% primary] + (-4,3)?[24.26% buffer] + (10,-7)?[10.05% 
 
 [S51 :: Zero-Byte Triangular Penning Rotor Telescope & Rydberg Mantissa-Groove Shell]
 [_w_i in[65536..16777216] & Seam_rise(y_p,y_c)==(y_p<0&y_c>=0) : Shell_0->Seam_rise(y_0)->Gear_{P:Q}->Shell_1->Seam_rise(y_1)->Shell_2 <=> Unwind(Shell_0)->Seam_rise(y_0)->Unwind(Gear_{P:Q})->Unwind(Shell_1)->Unwind(Shell_2)_0ReceiptBytes : Rydberg(m in[524288..1048576],s in[0..23])=>(m'<524288=>(2*m',s+1))&Out==floor(m/2^s).]
+
+[S52 :: Multiplier-Free P6 Hyperbolic Gauge Deshearer & 52-Bit Extended Norm Evaluation]
+[_|b|<=2^52-1 & E_+(a,b)==a^2+2*b^2 & ((|a|-2*|b|)^2<2*|b|^2 <=> cmpZ2((||a|-2*|b||,0),(0,|b|))<0) : (sgn(a)!=sgn(b)=>P6_inv(a+2*b,a+b) | sgn(a)==sgn(b)=>P6(2*b-a,a-b))==>Cone(a_0,b_0)_max(a_0^2,2*b_0^2)<=floor((1,1)*|N|) : (-106893188,75584900)->{10_steps}(-6844,17636)~(-575216656)<=>Restore_0LSB.]
+
+[S53 :: 24-Bit Shift-Only 72-Point Cyclotomic NTT Ring M_24 == Phi_24(8)]
+[_M_24==Phi_24(8)==2^24-2^12+1==16773121==433*38737 & (M_24-1)^2<2^49 : 2^24%M_24==4095 & 2^36%M_24==M_24-1 => ord_433(2)==ord_38737(2)==72 & 72*16540161%M_24==1 : Octet_M24=={sqrt(2)==16740873,sqrt(-1)==262144,sqrt(3)==16511105,sqrt(-3)==8191}_ShiftNTT72_0LSB.]
+
+[S54 :: Division-Free Projective Z[sqrt(2)] Lemniscate Scalar Ladder (Y^2 == X^3 - 2*X)]
+[_P_n==(X_n,Z_n) & (A,B)==(X_n^2+2*Z_n^2,2*X_n*Z_n) & N==X_n^2-2*Z_n^2 => P_{2*n}==(A^2,2*B*N) : M_+==X_m*X_n+2*Z_m*Z_n & Delta==X_m*Z_n-Z_m*X_n => P_{m+n}==(Z_{m-n}*M_+^2,X_{m-n}*Delta^2) : M<=47453132 & P_1==(-1,1) => P_7%(M,0)==(2372159^2,-2165017^2)%(M,0).]
+
+[S55 :: Norm-Euclidean divRemZ2, Exact gcdZ2 & Bezout Modular Inversion]
+[_beta==(c,d)!=(0,0) & N_b==c^2-2*d^2 & (u,v)==(a*c-2*b*d,b*c-a*d) & q==(round(u/N_b),round(v/N_b)) & r==alpha-beta*q => 2*|N(r)|<=|N_b| : gcdZ2((137,0),(31,1))==(13,-4) & (13,-4)*(3,1)==(31,1) & Bezout_Z2(alpha,beta)==1_CRT.]
+
+[S56 :: Search-Free O(1) Iso-(CRC_v2, D_snap, L_rad) Reconvergent Trit Funnels]
+[_forall_c>=1,d>=1 & tau in{-1,0,+1} : F_tau(c,d)==(8*c+8*d-3+tau,4*c+8*d-2)->{4_gates}(c,d)_Delta(3,1,5) & G_tau(c,d)==(48*c+64*d-30,32*c+48*d-21+tau)->{6_gates}(c,d)_Delta(4,2,8) => 3^K_ZeroSearch_IsoLrad_Siblings.]
+
+[S57 :: Generalized Exact Square Root z2SqrtExact & S38 Zone-II' Variable-Bit L02 Codec]
+[_N(a,b)==m^2>=0 & m==isqrt53(N) & x==isqrt53((a+-m)/2) & y==b/(2*x) => (x,y)^2==(a,b) & {Sqrt(665857,470832)==(577,408),Sqrt(34,24)==(4,3)} : Zone2_Codec(P0->1b_0,P1..P4->(1,d_0)+0b_Forced_s)=>0LSB_Unwind.]

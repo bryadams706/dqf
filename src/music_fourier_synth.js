@@ -612,12 +612,12 @@
               cosQ22[k] = divRoundSymFs(cos24[k], 4);
               sinQ22[k] = divRoundSymFs(sin24[k], 4);
             }
-            var plan = { "n": n, "logN": logN, "halfN": halfN, "bitRev": bitRev, "cosQ22": cosQ22, "sinQ22": sinQ22 };
+            var plan = { "n": n, "logN": logN, "halfN": halfN, "bitRev": bitRev, "cosQ22": cosQ22, "sinQ22": sinQ22, "nttFwd": null, "nttInv": null, "nttInvN": 0 };
             cache[nKey] = plan;
             return plan;
           }
           function transformComplexQ22Into(reArr, imArr, inverseFlag, scaleByN) {
-            /* @dqf:L428 [= MESH] */
+            /* @dqf:L438 [= MESH] */
             var n = reArr.length;
             var plan = getTwiddlePlan(n);
             var bitRev = plan.bitRev;
@@ -754,7 +754,7 @@
             return { "re": reArr, "im": imArr };
           }
           function synthesizeCoherentRealWavesIfft(nSize, posReArrList, posImArrList, targetPeak24) {
-            /* @dqf:L576 [= MESH] */
+            /* @dqf:L586 [= MESH] */
             var n = cleanZero(Math.trunc((nSize || 2048)));
             var halfN = cleanZero(Math.trunc((n) / 2));
             var count = posReArrList.length;
@@ -806,13 +806,30 @@
             return outList;
           }
           function synthesizeRealWaveFromBinsIfft(nSize, posBinRe, posBinIm, targetPeak24) {
-            /* @dqf:L632 [= MESH] */
+            /* @dqf:L642 [= MESH] */
             return synthesizeCoherentRealWavesIfft(nSize, [posBinRe], [posBinIm], targetPeak24)[0];
           }
           function nttTransformInto(arr, inverseFlag) {
-            /* @dqf:L638 [= MESH] */
+            /* @dqf:L648 [= MESH] */
             var n = arr.length;
             var plan = getTwiddlePlan(n);
+            if ((!plan.nttFwd)) {
+              var halfPlan = plan.halfN;
+              var shiftExpN = truncDivV3(134217728, n);
+              var wStepF = modPowP(PROTH_TAP.root27, shiftExpN);
+              var wStepI = modPowP(PROTH_TAP.invRoot27, shiftExpN);
+              var twF = new Int32Array(halfPlan);
+              var twI = new Int32Array(halfPlan);
+              twF[0] = 1;
+              twI[0] = 1;
+              for (var tk = 1; tk < halfPlan; tk++) {
+                twF[tk] = mulModP(twF[(tk - 1)], wStepF);
+                twI[tk] = mulModP(twI[(tk - 1)], wStepI);
+              }
+              plan.nttFwd = twF;
+              plan.nttInv = twI;
+              plan.nttInvN = modPowP(n, (NTT_PRIME - 2));
+            }
             var bitRev = plan.bitRev;
             for (var i = 0; i < n; i++) {
               var j = bitRev[i];
@@ -822,20 +839,49 @@
                 arr[j] = t0;
               }
             }
-            var baseRoot = (inverseFlag ? PROTH_TAP.invRoot27 : PROTH_TAP.root27);
-            var two27 = 134217728;
-            var len = 2;
+            for (var b2 = 0; b2 < n; b2 += 2) {
+              var u2 = arr[b2];
+              var v2 = arr[(b2 + 1)];
+              var s2 = (u2 + v2);
+              if ((s2 >= NTT_PRIME)) {
+                s2 = (s2 - NTT_PRIME);
+              }
+              var d2 = (u2 - v2);
+              if ((d2 < 0)) {
+                d2 = (d2 + NTT_PRIME);
+              }
+              arr[b2] = s2;
+              arr[(b2 + 1)] = d2;
+            }
+            var twArr = (inverseFlag ? plan.nttInv : plan.nttFwd);
+            var len = 4;
             var _wbCap_5 = 24, _wbCnt_5 = 0;
             while ((len <= n)) {
               if (++_wbCnt_5 > _wbCap_5) { throw new RangeError("dqf.fourier_synth: WHILE_BOUNDED exceeded cap " + _wbCap_5); }
               var halfLen = (((len) >>> 0) >>> (1));
-              var shiftExp = truncDivV3(two27, len);
-              var wLen = modPowP(baseRoot, shiftExp);
+              var twStep = truncDivV3(n, len);
               for (var base = 0; base < n; base += len) {
-                var w = 1;
-                for (var k = 0; k < halfLen; k++) {
-                  var u = arr[(base + k)];
-                  var v = mulModP(arr[((base + k) + halfLen)], w);
+                var u0 = arr[base];
+                var v0 = arr[(base + halfLen)];
+                var s0 = (u0 + v0);
+                if ((s0 >= NTT_PRIME)) {
+                  s0 = (s0 - NTT_PRIME);
+                }
+                var d0 = (u0 - v0);
+                if ((d0 < 0)) {
+                  d0 = (d0 + NTT_PRIME);
+                }
+                arr[base] = s0;
+                arr[(base + halfLen)] = d0;
+                for (var k = 1; k < halfLen; k++) {
+                  var w = twArr[(k * twStep)];
+                  var idxU = (base + k);
+                  var idxV = (idxU + halfLen);
+                  var u = arr[idxU];
+                  var bVal = arr[idxV];
+                  var bHi = (((bVal) >>> 0) >>> (15));
+                  var bLo = (bVal & 32767);
+                  var v = (((((bHi * w) % NTT_PRIME) * 32768) + (bLo * w)) % NTT_PRIME);
                   var sum = (u + v);
                   if ((sum >= NTT_PRIME)) {
                     sum = (sum - NTT_PRIME);
@@ -844,23 +890,25 @@
                   if ((diff < 0)) {
                     diff = (diff + NTT_PRIME);
                   }
-                  arr[(base + k)] = sum;
-                  arr[((base + k) + halfLen)] = diff;
-                  w = mulModP(w, wLen);
+                  arr[idxU] = sum;
+                  arr[idxV] = diff;
                 }
               }
               len = (len * 2);
             }
             if (inverseFlag) {
-              var invN = modPowP(n, (NTT_PRIME - 2));
+              var invN = plan.nttInvN;
               for (var m = 0; m < n; m++) {
-                arr[m] = mulModP(arr[m], invN);
+                var xm = arr[m];
+                var xHi = (((xm) >>> 0) >>> (15));
+                var xLo = (xm & 32767);
+                arr[m] = (((((xHi * invN) % NTT_PRIME) * 32768) + (xLo * invN)) % NTT_PRIME);
               }
             }
             return arr;
           }
           function convolveNttExactInt24(sigArr, irQ14Arr, normDivIn) {
-            /* @dqf:L684 [= MESH] */
+            /* @dqf:L734 [= MESH] */
             var nSig = (sigArr ? sigArr.length : 0);
             var nIr = (irQ14Arr ? irQ14Arr.length : 0);
             var out = new Int32Array(nSig);
@@ -876,58 +924,143 @@
             }
             var stepL = ((blockN - nIr) + 1);
             var hMod = new Int32Array(blockN);
+            var irL1 = 0;
             for (var h = 0; h < nIr; h++) {
               var hv = cleanZero(Math.trunc((irQ14Arr[h] || 0)));
+              irL1 = (irL1 + Math.abs(hv));
               hMod[h] = ((hv < 0) ? (hv + NTT_PRIME) : hv);
             }
+            if ((irL1 === 0)) {
+              return out;
+            }
+            var maxSig = 0;
+            for (var ms = 0; ms < nSig; ms++) {
+              var av = Math.abs(cleanZero(Math.trunc((sigArr[ms] || 0))));
+              if ((av > maxSig)) {
+                maxSig = av;
+              }
+            }
+            if ((maxSig === 0)) {
+              return out;
+            }
             nttTransformInto(hMod, false);
+            var halfP = cleanZero(Math.trunc((NTT_PRIME) / 2));
+            var maxLimb2 = Math.max(2048, cleanZero(Math.trunc(((maxSig + 2048)) / 4096)));
+            var limbMode = (((maxSig * irL1) <= halfP) ? 1 : (((maxLimb2 * irL1) <= halfP) ? 2 : 3));
             var fullLen = (nSig + nIr);
-            var accLo = new Int32Array(fullLen);
-            var accHi = new Int32Array(fullLen);
-            var bufLo = new Int32Array(blockN);
-            var bufHi = new Int32Array(blockN);
+            var acc0 = new Int32Array(fullLen);
+            var acc1 = ((limbMode >= 2) ? new Int32Array(fullLen) : null);
+            var acc2 = ((limbMode === 3) ? new Int32Array(fullLen) : null);
+            var buf0 = new Int32Array(blockN);
+            var buf1 = ((limbMode >= 2) ? new Int32Array(blockN) : null);
+            var buf2 = ((limbMode === 3) ? new Int32Array(blockN) : null);
             for (var pos = 0; pos < nSig; pos += stepL) {
               var chunkEnd = Math.min(nSig, (pos + stepL));
-              for (var z = 0; z < blockN; z++) {
-                bufLo[z] = 0;
-                bufHi[z] = 0;
-              }
-              for (var s = pos; s < chunkEnd; s++) {
-                var v = cleanZero(Math.trunc((sigArr[s] || 0)));
-                var vLo = (v % 4096);
-                var vHi = cleanZero(Math.trunc(((v - vLo)) / 4096));
-                var kIdx = (s - pos);
-                bufLo[kIdx] = ((vLo < 0) ? (vLo + NTT_PRIME) : vLo);
-                bufHi[kIdx] = ((vHi < 0) ? (vHi + NTT_PRIME) : vHi);
-              }
-              nttTransformInto(bufLo, false);
-              nttTransformInto(bufHi, false);
-              for (var b = 0; b < blockN; b++) {
-                var hm = hMod[b];
-                bufLo[b] = mulModP(bufLo[b], hm);
-                bufHi[b] = mulModP(bufHi[b], hm);
-              }
-              nttTransformInto(bufLo, true);
-              nttTransformInto(bufHi, true);
-              var halfP = cleanZero(Math.trunc((NTT_PRIME) / 2));
               var copyLim = Math.min(blockN, (fullLen - pos));
-              for (var c = 0; c < copyLim; c++) {
-                var rLo = ((bufLo[c] > halfP) ? (bufLo[c] - NTT_PRIME) : bufLo[c]);
-                var rHi = ((bufHi[c] > halfP) ? (bufHi[c] - NTT_PRIME) : bufHi[c]);
-                accLo[(pos + c)] = (accLo[(pos + c)] + rLo);
-                accHi[(pos + c)] = (accHi[(pos + c)] + rHi);
+              if ((limbMode === 1)) {
+                for (var z1 = 0; z1 < blockN; z1++) {
+                  buf0[z1] = 0;
+                }
+                for (var s1 = pos; s1 < chunkEnd; s1++) {
+                  var v1s = cleanZero(Math.trunc((sigArr[s1] || 0)));
+                  buf0[(s1 - pos)] = ((v1s < 0) ? (v1s + NTT_PRIME) : v1s);
+                }
+                nttTransformInto(buf0, false);
+                for (var b1 = 0; b1 < blockN; b1++) {
+                  var hm1 = hMod[b1];
+                  var x1 = buf0[b1];
+                  buf0[b1] = ((((((((x1) >>> 0) >>> (15)) * hm1) % NTT_PRIME) * 32768) + ((x1 & 32767) * hm1)) % NTT_PRIME);
+                }
+                nttTransformInto(buf0, true);
+                for (var c1k = 0; c1k < copyLim; c1k++) {
+                  var c0a = ((buf0[c1k] > halfP) ? (buf0[c1k] - NTT_PRIME) : buf0[c1k]);
+                  acc0[(pos + c1k)] = (acc0[(pos + c1k)] + c0a);
+                }
+              } else if ((limbMode === 2)) {
+                for (var z2 = 0; z2 < blockN; z2++) {
+                  buf0[z2] = 0;
+                  buf1[z2] = 0;
+                }
+                for (var s2 = pos; s2 < chunkEnd; s2++) {
+                  var v2s = cleanZero(Math.trunc((sigArr[s2] || 0)));
+                  var r20 = ((v2s) & 4095);
+                  var l20 = ((r20 >= 2048) ? (r20 - 4096) : r20);
+                  var l21 = cleanZero(Math.trunc(((v2s - l20)) / 4096));
+                  var k2 = (s2 - pos);
+                  buf0[k2] = ((l20 < 0) ? (l20 + NTT_PRIME) : l20);
+                  buf1[k2] = ((l21 < 0) ? (l21 + NTT_PRIME) : l21);
+                }
+                nttTransformInto(buf0, false);
+                nttTransformInto(buf1, false);
+                for (var b2k = 0; b2k < blockN; b2k++) {
+                  var hm2 = hMod[b2k];
+                  var x20 = buf0[b2k];
+                  var x21 = buf1[b2k];
+                  buf0[b2k] = ((((((((x20) >>> 0) >>> (15)) * hm2) % NTT_PRIME) * 32768) + ((x20 & 32767) * hm2)) % NTT_PRIME);
+                  buf1[b2k] = ((((((((x21) >>> 0) >>> (15)) * hm2) % NTT_PRIME) * 32768) + ((x21 & 32767) * hm2)) % NTT_PRIME);
+                }
+                nttTransformInto(buf0, true);
+                nttTransformInto(buf1, true);
+                for (var c2k = 0; c2k < copyLim; c2k++) {
+                  var c20 = ((buf0[c2k] > halfP) ? (buf0[c2k] - NTT_PRIME) : buf0[c2k]);
+                  var c21 = ((buf1[c2k] > halfP) ? (buf1[c2k] - NTT_PRIME) : buf1[c2k]);
+                  acc0[(pos + c2k)] = (acc0[(pos + c2k)] + c20);
+                  acc1[(pos + c2k)] = (acc1[(pos + c2k)] + c21);
+                }
+              } else {
+                for (var z = 0; z < blockN; z++) {
+                  buf0[z] = 0;
+                  buf1[z] = 0;
+                  buf2[z] = 0;
+                }
+                for (var s = pos; s < chunkEnd; s++) {
+                  var v = cleanZero(Math.trunc((sigArr[s] || 0)));
+                  var r0 = ((v) & 255);
+                  var v0 = ((r0 >= 128) ? (r0 - 256) : r0);
+                  var q1 = cleanZero(Math.trunc(((v - v0)) / 256));
+                  var r1 = ((q1) & 255);
+                  var v1 = ((r1 >= 128) ? (r1 - 256) : r1);
+                  var v2 = cleanZero(Math.trunc(((q1 - v1)) / 256));
+                  var kIdx = (s - pos);
+                  buf0[kIdx] = ((v0 < 0) ? (v0 + NTT_PRIME) : v0);
+                  buf1[kIdx] = ((v1 < 0) ? (v1 + NTT_PRIME) : v1);
+                  buf2[kIdx] = ((v2 < 0) ? (v2 + NTT_PRIME) : v2);
+                }
+                nttTransformInto(buf0, false);
+                nttTransformInto(buf1, false);
+                nttTransformInto(buf2, false);
+                for (var b = 0; b < blockN; b++) {
+                  var hm = hMod[b];
+                  var x30 = buf0[b];
+                  var x31 = buf1[b];
+                  var x32 = buf2[b];
+                  buf0[b] = ((((((((x30) >>> 0) >>> (15)) * hm) % NTT_PRIME) * 32768) + ((x30 & 32767) * hm)) % NTT_PRIME);
+                  buf1[b] = ((((((((x31) >>> 0) >>> (15)) * hm) % NTT_PRIME) * 32768) + ((x31 & 32767) * hm)) % NTT_PRIME);
+                  buf2[b] = ((((((((x32) >>> 0) >>> (15)) * hm) % NTT_PRIME) * 32768) + ((x32 & 32767) * hm)) % NTT_PRIME);
+                }
+                nttTransformInto(buf0, true);
+                nttTransformInto(buf1, true);
+                nttTransformInto(buf2, true);
+                for (var c = 0; c < copyLim; c++) {
+                  var c0 = ((buf0[c] > halfP) ? (buf0[c] - NTT_PRIME) : buf0[c]);
+                  var c1 = ((buf1[c] > halfP) ? (buf1[c] - NTT_PRIME) : buf1[c]);
+                  var c2 = ((buf2[c] > halfP) ? (buf2[c] - NTT_PRIME) : buf2[c]);
+                  acc0[(pos + c)] = (acc0[(pos + c)] + c0);
+                  acc1[(pos + c)] = (acc1[(pos + c)] + c1);
+                  acc2[(pos + c)] = (acc2[(pos + c)] + c2);
+                }
               }
             }
             var remNtt = new Int32Array(1);
             for (var i = 0; i < nSig; i++) {
-              var wide = ((accHi[i] * 4096) + accLo[i]);
+              var wide = ((limbMode === 1) ? acc0[i] : ((limbMode === 2) ? ((acc1[i] * 4096) + acc0[i]) : (((acc2[i] * 65536) + (acc1[i] * 256)) + acc0[i])));
               var scaled = (((normDiv & (normDiv - 1)) === 0) ? phiCarryDivInto(wide, normDiv, remNtt, 0) : truncDivV3(wide, normDiv));
               out[i] = clampIntV3(scaled, (-FULL_SCALE_24), FULL_SCALE_24);
             }
             return out;
           }
           function getHarmonicProfileForFamily(familyIdx) {
-            /* @dqf:L757 [= MESH] */
+            /* @dqf:L887 [= MESH] */
             if ((familyIdx === 1)) {
               return GTR_CLEAN_HARM32_Q14;
             }
@@ -946,7 +1079,7 @@
             return GTR_PAF_HARM32_Q14;
           }
           function decorrelatedPhaseCosSinQ14(seedA, seedB) {
-            /* @dqf:L768 [= MESH] */
+            /* @dqf:L898 [= MESH] */
             var plan = getTwiddlePlan(PAD_N);
             var coreOps = corePort.ops;
             var w2378 = coreOps.stepWeyl2378(((seedA & 4095) + 17));
@@ -959,7 +1092,7 @@
             return [divRoundSymFs(c22, 256), divRoundSymFs(s22, 256)];
           }
           function computeIdealCleanGuitarHarmQ14(h, fT, fam, atk, warmthIdx) {
-            /* @dqf:L783 [= MESH] */
+            /* @dqf:L913 [= MESH] */
             var plan2k = getTwiddlePlan(SINGLE_N);
             var sinTbl = plan2k.sinQ22;
             var divSq = ((fT >= 2400) ? 3 : ((fT >= 1500) ? 6 : 11));
@@ -1021,7 +1154,7 @@
             return clampIntV3(amp14, 0, 28000);
           }
           function getDualPadTables(freqTenthsIn, fsCfg, optVfCfg) {
-            /* @dqf:L852 [= MESH] */
+            /* @dqf:L982 [= MESH] */
             var fT = clampIntV3((freqTenthsIn || 1100), 280, 14000);
             var fam = clampIntV3(fsCfg.voiceFamily, 0, 7);
             var bw = clampIntV3(fsCfg.bwSpread, 0, 3);
@@ -1251,7 +1384,7 @@
             return entry;
           }
           function readHermiteWaveInt24(waveArr, mask, idxInt, frac10) {
-            /* @dqf:L1107 [= MESH] */
+            /* @dqf:L1237 [= MESH] */
             var ym1 = waveArr[((idxInt - 1) & mask)];
             var y0 = waveArr[(idxInt & mask)];
             var y1 = waveArr[((idxInt + 1) & mask)];
@@ -1264,7 +1397,7 @@
             return (y0 + cleanZero(Math.trunc(((t2 * frac10)) / 1024)));
           }
           function renderFourierGuitarEventInt24(freqsArr, nSamplesIn, opts) {
-            /* @dqf:L1122 [? DAMPER] */
+            /* @dqf:L1252 [? DAMPER] */
             var nSamples = Math.max(128, cleanZero(Math.trunc((nSamplesIn || 4800))));
             var outBuf = new Int32Array(nSamples);
             var nV = (freqsArr ? freqsArr.length : 0);
@@ -1457,7 +1590,7 @@
             return rendered;
           }
           function processVoiceFoundryEqInt24(pcmIn, vfSpecIn) {
-            /* @dqf:L1357 [? DAMPER] */
+            /* @dqf:L1487 [? DAMPER] */
             var n = (pcmIn ? pcmIn.length : 0);
             if (((n === 0) || (!vfSpecIn))) {
               return pcmIn;
@@ -1555,7 +1688,7 @@
             return out;
           }
           function analyzeSingleCycleAndHarmonics32(pcm, optHintFreqTenths) {
-            /* @dqf:L1467 [= MESH] */
+            /* @dqf:L1597 [= MESH] */
             var n = (pcm ? pcm.length : 0);
             var emptyHarm = new Int32Array(32);
             if ((n < 256)) {
@@ -1660,7 +1793,7 @@
             return { "periodSamples": bestLag, "estFreqHzTenths": Math.max(100, truncDivV3(((SAMPLE_RATE * 10) + cleanZero(Math.trunc((bestLag) / 2))), bestLag)), "zeroCrossIdx": zcIdx, "twoCycleWave": twoCycle, "harm32Permil": harm32Permil, "h2ToH1Permil": h2ToH1Permil, "evenBps": cleanZero(evenBps), "oddBps": cleanZero(oddBps) };
           }
           function getVocalGlottalWave2048(charModeIn) {
-            /* @dqf:L1596 [= MESH] */
+            /* @dqf:L1726 [= MESH] */
             var cm = clampIntV3(charModeIn, 0, 3);
             var cache4 = FS_RUNTIME_STATE.vocalGlottalCache4;
             if (cache4[cm]) {
@@ -1697,7 +1830,7 @@
             return res;
           }
           function getDrumModalWaves16384(modalKindIn) {
-            /* @dqf:L1633 [= MESH] */
+            /* @dqf:L1763 [= MESH] */
             var mk = clampIntV3(modalKindIn, 0, 2);
             var cache3 = FS_RUNTIME_STATE.drumModalCache3;
             if (cache3[mk]) {
@@ -1819,6 +1952,26 @@
               }
               if (!((convFast[ci] === clampIntV3(direct, (-FULL_SCALE_24), FULL_SCALE_24)))) return false;
             }
+            var irDense24 = new Int32Array(24);
+            var sigDense32 = new Int32Array(32);
+            for (var di = 0; di < 24; di++) {
+              irDense24[di] = 16384;
+            }
+            for (var ds = 0; ds < 32; ds++) {
+              sigDense32[ds] = FULL_SCALE_24;
+            }
+            var convDense = convolveNttExactInt24(sigDense32, irDense24, 393216);
+            if (!(((convDense[23] === FULL_SCALE_24) && (convDense[31] === FULL_SCALE_24)))) return false;
+            var irDense64 = new Int32Array(64);
+            var sigDense80 = new Int32Array(80);
+            for (var di64 = 0; di64 < 64; di64++) {
+              irDense64[di64] = 16384;
+            }
+            for (var ds80 = 0; ds80 < 80; ds80++) {
+              sigDense80[ds80] = FULL_SCALE_24;
+            }
+            var convDense64 = convolveNttExactInt24(sigDense80, irDense64, 1048576);
+            if (!(((convDense64[63] === FULL_SCALE_24) && (convDense64[79] === FULL_SCALE_24)))) return false;
             var re64 = new Int32Array(64);
             var im64 = new Int32Array(64);
             var ref64 = new Int32Array(64);
@@ -2231,27 +2384,27 @@
             return rawVF1Codec.packPatchHex(encodeVF1Strict(specOrCode));
           }
           function encodeVf12(specOrCode) {
-            /* @dqf:L1828 [= MESH] */
+            /* @dqf:L1972 [= MESH] */
             return encodeVF1Strict(specOrCode);
           }
           function decodeVf12(codeOrHex) {
-            /* @dqf:L1834 [= MESH] */
+            /* @dqf:L1978 [= MESH] */
             return decodeVF1Strict(codeOrHex);
           }
           function normalizeVfSpec(raw) {
-            /* @dqf:L1840 [= MESH] */
+            /* @dqf:L1984 [= MESH] */
             return fsPort.ops.normalizeVfSpec(raw);
           }
           function isNeutralVfSpec(raw) {
-            /* @dqf:L1846 [= MESH] */
+            /* @dqf:L1990 [= MESH] */
             return fsPort.ops.isNeutralVfSpec(raw);
           }
           function processVoiceFoundryEqInt24(pcmIn, vfSpecIn) {
-            /* @dqf:L1852 [? DAMPER] */
+            /* @dqf:L1996 [? DAMPER] */
             return fsPort.ops.processVoiceFoundryEqInt24(pcmIn, vfSpecIn);
           }
           function analyzeSingleCycleAndHarmonics32(pcm, optHintFreqTenths) {
-            /* @dqf:L1858 [= MESH] */
+            /* @dqf:L2002 [= MESH] */
             return fsPort.ops.analyzeSingleCycleAndHarmonics32(pcm, optHintFreqTenths);
           }
           function verifyCompiledBrick() {

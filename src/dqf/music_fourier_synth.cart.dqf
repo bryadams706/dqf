@@ -418,7 +418,17 @@ CARTRIDGE dqf.fourier_synth (
         SET sinQ22[k] = divRoundSymFs(sin24[k], 4);
       }
 
-      LET plan = { n: n, logN: logN, halfN: halfN, bitRev: bitRev, cosQ22: cosQ22, sinQ22: sinQ22 };
+      LET plan = {
+        n: n,
+        logN: logN,
+        halfN: halfN,
+        bitRev: bitRev,
+        cosQ22: cosQ22,
+        sinQ22: sinQ22,
+        nttFwd: null,
+        nttInv: null,
+        nttInvN: 0
+      };
       SET cache[nKey] = plan;
       RETURN plan;
     }
@@ -638,6 +648,23 @@ CARTRIDGE dqf.fourier_synth (
     = MESH {
       LET n = arr.length;
       LET plan = getTwiddlePlan(n);
+      IF (!plan.nttFwd) {
+        LET halfPlan = plan.halfN;
+        LET shiftExpN = TRUNC_DIV(134217728, n);
+        LET wStepF = modPowP(PROTH_TAP.root27, shiftExpN);
+        LET wStepI = modPowP(PROTH_TAP.invRoot27, shiftExpN);
+        LET twF = NEW_I32(halfPlan);
+        LET twI = NEW_I32(halfPlan);
+        SET twF[0] = 1;
+        SET twI[0] = 1;
+        FOR tk IN 1 ..< halfPlan {
+          SET twF[tk] = mulModP(twF[tk - 1], wStepF);
+          SET twI[tk] = mulModP(twI[tk - 1], wStepI);
+        }
+        SET plan.nttFwd = twF;
+        SET plan.nttInv = twI;
+        SET plan.nttInvN = modPowP(n, NTT_PRIME - 2);
+      }
       LET bitRev = plan.bitRev;
       FOR i IN 0 ..< n {
         LET j = bitRev[i];
@@ -647,33 +674,56 @@ CARTRIDGE dqf.fourier_synth (
           SET arr[j] = t0;
         }
       }
-      LET baseRoot = inverseFlag ? PROTH_TAP.invRoot27 : PROTH_TAP.root27;
-      LET two27 = 134217728;
-      LET len = 2;
+      FOR b2 IN 0 ..< n STEP 2 {
+        LET u2 = arr[b2];
+        LET v2 = arr[b2 + 1];
+        LET s2 = u2 + v2;
+        IF (s2 >= NTT_PRIME) { SET s2 = s2 - NTT_PRIME; }
+        LET d2 = u2 - v2;
+        IF (d2 < 0) { SET d2 = d2 + NTT_PRIME; }
+        SET arr[b2] = s2;
+        SET arr[b2 + 1] = d2;
+      }
+      LET twArr = inverseFlag ? plan.nttInv : plan.nttFwd;
+      LET len = 4;
       WHILE_BOUNDED (len <= n, 24) {
         LET halfLen = SHR_U32(len, 1);
-        LET shiftExp = TRUNC_DIV(two27, len);
-        LET wLen = modPowP(baseRoot, shiftExp);
+        LET twStep = TRUNC_DIV(n, len);
         FOR base IN 0 ..< n STEP len {
-          LET w = 1;
-          FOR k IN 0 ..< halfLen {
-            LET u = arr[base + k];
-            LET v = mulModP(arr[base + k + halfLen], w);
+          LET u0 = arr[base];
+          LET v0 = arr[base + halfLen];
+          LET s0 = u0 + v0;
+          IF (s0 >= NTT_PRIME) { SET s0 = s0 - NTT_PRIME; }
+          LET d0 = u0 - v0;
+          IF (d0 < 0) { SET d0 = d0 + NTT_PRIME; }
+          SET arr[base] = s0;
+          SET arr[base + halfLen] = d0;
+          FOR k IN 1 ..< halfLen {
+            LET w = twArr[k * twStep];
+            LET idxU = base + k;
+            LET idxV = idxU + halfLen;
+            LET u = arr[idxU];
+            LET bVal = arr[idxV];
+            LET bHi = SHR_U32(bVal, 15);
+            LET bLo = bVal & 32767;
+            LET v = (((bHi * w) % NTT_PRIME) * 32768 + bLo * w) % NTT_PRIME;
             LET sum = u + v;
             IF (sum >= NTT_PRIME) { SET sum = sum - NTT_PRIME; }
             LET diff = u - v;
             IF (diff < 0) { SET diff = diff + NTT_PRIME; }
-            SET arr[base + k] = sum;
-            SET arr[base + k + halfLen] = diff;
-            SET w = mulModP(w, wLen);
+            SET arr[idxU] = sum;
+            SET arr[idxV] = diff;
           }
         }
         SET len = len * 2;
       }
       IF (inverseFlag) {
-        LET invN = modPowP(n, NTT_PRIME - 2);
+        LET invN = plan.nttInvN;
         FOR m IN 0 ..< n {
-          SET arr[m] = mulModP(arr[m], invN);
+          LET xm = arr[m];
+          LET xHi = SHR_U32(xm, 15);
+          LET xLo = xm & 32767;
+          SET arr[m] = (((xHi * invN) % NTT_PRIME) * 32768 + xLo * invN) % NTT_PRIME;
         }
       }
       RETURN arr;
@@ -695,55 +745,135 @@ CARTRIDGE dqf.fourier_synth (
       LET stepL = blockN - nIr + 1;
 
       LET hMod = NEW_I32(blockN);
+      LET irL1 = 0;
       FOR h IN 0 ..< nIr {
         LET hv = TRUNC_INT(irQ14Arr[h] || 0);
+        SET irL1 = irL1 + ABS_INT(hv);
         SET hMod[h] = hv < 0 ? (hv + NTT_PRIME) : hv;
       }
+      IF (irL1 == 0) { RETURN out; }
+      LET maxSig = 0;
+      FOR ms IN 0 ..< nSig {
+        LET av = ABS_INT(TRUNC_INT(sigArr[ms] || 0));
+        IF (av > maxSig) { SET maxSig = av; }
+      }
+      IF (maxSig == 0) { RETURN out; }
       CALL nttTransformInto(hMod, false);
 
+      LET halfP = TRUNC_DIV(NTT_PRIME, 2);
+      LET maxLimb2 = MAX_INT(2048, TRUNC_DIV(maxSig + 2048, 4096));
+      LET limbMode = (maxSig * irL1 <= halfP) ? 1 : ((maxLimb2 * irL1 <= halfP) ? 2 : 3);
       LET fullLen = nSig + nIr;
-      LET accLo = NEW_I32(fullLen);
-      LET accHi = NEW_I32(fullLen);
-      LET bufLo = NEW_I32(blockN);
-      LET bufHi = NEW_I32(blockN);
+      LET acc0 = NEW_I32(fullLen);
+      LET acc1 = limbMode >= 2 ? NEW_I32(fullLen) : null;
+      LET acc2 = limbMode == 3 ? NEW_I32(fullLen) : null;
+      LET buf0 = NEW_I32(blockN);
+      LET buf1 = limbMode >= 2 ? NEW_I32(blockN) : null;
+      LET buf2 = limbMode == 3 ? NEW_I32(blockN) : null;
 
       FOR pos IN 0 ..< nSig STEP stepL {
         LET chunkEnd = MIN_INT(nSig, pos + stepL);
-        FOR z IN 0 ..< blockN {
-          SET bufLo[z] = 0;
-          SET bufHi[z] = 0;
-        }
-        FOR s IN pos ..< chunkEnd {
-          LET v = TRUNC_INT(sigArr[s] || 0);
-          LET vLo = v % 4096;
-          LET vHi = TRUNC_DIV(v - vLo, 4096);
-          LET kIdx = s - pos;
-          SET bufLo[kIdx] = vLo < 0 ? (vLo + NTT_PRIME) : vLo;
-          SET bufHi[kIdx] = vHi < 0 ? (vHi + NTT_PRIME) : vHi;
-        }
-        CALL nttTransformInto(bufLo, false);
-        CALL nttTransformInto(bufHi, false);
-        FOR b IN 0 ..< blockN {
-          LET hm = hMod[b];
-          SET bufLo[b] = mulModP(bufLo[b], hm);
-          SET bufHi[b] = mulModP(bufHi[b], hm);
-        }
-        CALL nttTransformInto(bufLo, true);
-        CALL nttTransformInto(bufHi, true);
-
-        LET halfP = TRUNC_DIV(NTT_PRIME, 2);
         LET copyLim = MIN_INT(blockN, fullLen - pos);
-        FOR c IN 0 ..< copyLim {
-          LET rLo = bufLo[c] > halfP ? (bufLo[c] - NTT_PRIME) : bufLo[c];
-          LET rHi = bufHi[c] > halfP ? (bufHi[c] - NTT_PRIME) : bufHi[c];
-          SET accLo[pos + c] = accLo[pos + c] + rLo;
-          SET accHi[pos + c] = accHi[pos + c] + rHi;
+        IF (limbMode == 1) {
+          FOR z1 IN 0 ..< blockN { SET buf0[z1] = 0; }
+          FOR s1 IN pos ..< chunkEnd {
+            LET v1s = TRUNC_INT(sigArr[s1] || 0);
+            SET buf0[s1 - pos] = v1s < 0 ? (v1s + NTT_PRIME) : v1s;
+          }
+          CALL nttTransformInto(buf0, false);
+          FOR b1 IN 0 ..< blockN {
+            LET hm1 = hMod[b1];
+            LET x1 = buf0[b1];
+            SET buf0[b1] = ((((SHR_U32(x1, 15) * hm1) % NTT_PRIME) * 32768) + (x1 & 32767) * hm1) % NTT_PRIME;
+          }
+          CALL nttTransformInto(buf0, true);
+          FOR c1k IN 0 ..< copyLim {
+            LET c0a = buf0[c1k] > halfP ? (buf0[c1k] - NTT_PRIME) : buf0[c1k];
+            SET acc0[pos + c1k] = acc0[pos + c1k] + c0a;
+          }
+        } ELIF (limbMode == 2) {
+          FOR z2 IN 0 ..< blockN {
+            SET buf0[z2] = 0;
+            SET buf1[z2] = 0;
+          }
+          FOR s2 IN pos ..< chunkEnd {
+            LET v2s = TRUNC_INT(sigArr[s2] || 0);
+            LET r20 = EUCLID_MOD(v2s, 4096);
+            LET l20 = r20 >= 2048 ? (r20 - 4096) : r20;
+            LET l21 = TRUNC_DIV(v2s - l20, 4096);
+            LET k2 = s2 - pos;
+            SET buf0[k2] = l20 < 0 ? (l20 + NTT_PRIME) : l20;
+            SET buf1[k2] = l21 < 0 ? (l21 + NTT_PRIME) : l21;
+          }
+          CALL nttTransformInto(buf0, false);
+          CALL nttTransformInto(buf1, false);
+          FOR b2k IN 0 ..< blockN {
+            LET hm2 = hMod[b2k];
+            LET x20 = buf0[b2k];
+            LET x21 = buf1[b2k];
+            SET buf0[b2k] = ((((SHR_U32(x20, 15) * hm2) % NTT_PRIME) * 32768) + (x20 & 32767) * hm2) % NTT_PRIME;
+            SET buf1[b2k] = ((((SHR_U32(x21, 15) * hm2) % NTT_PRIME) * 32768) + (x21 & 32767) * hm2) % NTT_PRIME;
+          }
+          CALL nttTransformInto(buf0, true);
+          CALL nttTransformInto(buf1, true);
+          FOR c2k IN 0 ..< copyLim {
+            LET c20 = buf0[c2k] > halfP ? (buf0[c2k] - NTT_PRIME) : buf0[c2k];
+            LET c21 = buf1[c2k] > halfP ? (buf1[c2k] - NTT_PRIME) : buf1[c2k];
+            SET acc0[pos + c2k] = acc0[pos + c2k] + c20;
+            SET acc1[pos + c2k] = acc1[pos + c2k] + c21;
+          }
+        } ELSE {
+          FOR z IN 0 ..< blockN {
+            SET buf0[z] = 0;
+            SET buf1[z] = 0;
+            SET buf2[z] = 0;
+          }
+          FOR s IN pos ..< chunkEnd {
+            LET v = TRUNC_INT(sigArr[s] || 0);
+            LET r0 = EUCLID_MOD(v, 256);
+            LET v0 = r0 >= 128 ? (r0 - 256) : r0;
+            LET q1 = TRUNC_DIV(v - v0, 256);
+            LET r1 = EUCLID_MOD(q1, 256);
+            LET v1 = r1 >= 128 ? (r1 - 256) : r1;
+            LET v2 = TRUNC_DIV(q1 - v1, 256);
+            LET kIdx = s - pos;
+            SET buf0[kIdx] = v0 < 0 ? (v0 + NTT_PRIME) : v0;
+            SET buf1[kIdx] = v1 < 0 ? (v1 + NTT_PRIME) : v1;
+            SET buf2[kIdx] = v2 < 0 ? (v2 + NTT_PRIME) : v2;
+          }
+          CALL nttTransformInto(buf0, false);
+          CALL nttTransformInto(buf1, false);
+          CALL nttTransformInto(buf2, false);
+          FOR b IN 0 ..< blockN {
+            LET hm = hMod[b];
+            LET x30 = buf0[b];
+            LET x31 = buf1[b];
+            LET x32 = buf2[b];
+            SET buf0[b] = ((((SHR_U32(x30, 15) * hm) % NTT_PRIME) * 32768) + (x30 & 32767) * hm) % NTT_PRIME;
+            SET buf1[b] = ((((SHR_U32(x31, 15) * hm) % NTT_PRIME) * 32768) + (x31 & 32767) * hm) % NTT_PRIME;
+            SET buf2[b] = ((((SHR_U32(x32, 15) * hm) % NTT_PRIME) * 32768) + (x32 & 32767) * hm) % NTT_PRIME;
+          }
+          CALL nttTransformInto(buf0, true);
+          CALL nttTransformInto(buf1, true);
+          CALL nttTransformInto(buf2, true);
+          FOR c IN 0 ..< copyLim {
+            LET c0 = buf0[c] > halfP ? (buf0[c] - NTT_PRIME) : buf0[c];
+            LET c1 = buf1[c] > halfP ? (buf1[c] - NTT_PRIME) : buf1[c];
+            LET c2 = buf2[c] > halfP ? (buf2[c] - NTT_PRIME) : buf2[c];
+            SET acc0[pos + c] = acc0[pos + c] + c0;
+            SET acc1[pos + c] = acc1[pos + c] + c1;
+            SET acc2[pos + c] = acc2[pos + c] + c2;
+          }
         }
       }
 
       LET remNtt = NEW_I32(1);
       FOR i IN 0 ..< nSig {
-        LET wide = accHi[i] * 4096 + accLo[i];
+        LET wide = limbMode == 1
+          ? acc0[i]
+          : (limbMode == 2
+            ? (acc1[i] * 4096 + acc0[i])
+            : (acc2[i] * 65536 + acc1[i] * 256 + acc0[i]));
         LET scaled = (normDiv & (normDiv - 1)) == 0
           ? phiCarryDivInto(wide, normDiv, remNtt, 0)
           : TRUNC_DIV(wide, normDiv);
@@ -1713,6 +1843,20 @@ CARTRIDGE dqf.fourier_synth (
         ASSERT(convFast[ci] == CLAMP_INT(direct, -FULL_SCALE_24, FULL_SCALE_24));
       }
 
+      LET irDense24 = NEW_I32(24);
+      LET sigDense32 = NEW_I32(32);
+      FOR di IN 0 ..< 24 { SET irDense24[di] = 16384; }
+      FOR ds IN 0 ..< 32 { SET sigDense32[ds] = FULL_SCALE_24; }
+      LET convDense = convolveNttExactInt24(sigDense32, irDense24, 393216);
+      ASSERT(convDense[23] == FULL_SCALE_24 && convDense[31] == FULL_SCALE_24);
+
+      LET irDense64 = NEW_I32(64);
+      LET sigDense80 = NEW_I32(80);
+      FOR di64 IN 0 ..< 64 { SET irDense64[di64] = 16384; }
+      FOR ds80 IN 0 ..< 80 { SET sigDense80[ds80] = FULL_SCALE_24; }
+      LET convDense64 = convolveNttExactInt24(sigDense80, irDense64, 1048576);
+      ASSERT(convDense64[63] == FULL_SCALE_24 && convDense64[79] == FULL_SCALE_24);
+
       LET re64 = NEW_I32(64);
       LET im64 = NEW_I32(64);
       LET ref64 = NEW_I32(64);
@@ -1891,5 +2035,5 @@ CARTRIDGE dqf.voice_foundry (
       ASSERT((cyc.evenBps + cyc.oddBps) == 10000);
     }
   }
-  SEAL LEN:76777 | BLK:256 | CRC16:0xF7F5 | F257:108 | F65537:43961 | ECC62:9SXGFUDaqGp68FUBjN97n3mmAXEGza9MB9vbBC84iyEvr3Jl7P01ZZ3zR8xm2CYGk3EMj7uB637FI1Ao4E7rCPO66e2sS6L4CbDCIm3bx23h0rV8Zy9Na5Ya3Z78Qc5T10Am4dbDnmBgk2Jj8db5bv7ZHBvL8nB8TuEYm6qA6fC9Kr07P1MhEvzCrj6Gd7kK3771f2F3sDwE1gWB7g5vSArt9PC8XX4Ko02UDrREyQ7F87dRDuF0cfEhf15R4NUBXy0sj8tLEPDAX24G80caA3C8XC10K8BeAjc7OBCeaBMT8lyA2Q6FBFZ2CS5ELi65155C8rs6pkCj07wB0EqDWZG4D37A4BYDyfBO66pyE4V8FpGoI1eqAiqBeQ5o05LoE5U9Ib2lwGMu11WFOq5bv94M78DECx66yGer93K83b66w9Q6Dj037P0PZ6leBVYByB2wm8GK8tW22NB4iFI5BvjGyh1wGEZlEWBGfA9l65O3EeM80OEteA3S4mD1Ra2sF6kW0O2CzY7Ow5FwCmA5sI7L33j45Kc2hlDB42F5DIz5Qe2DFBx9CMhAbDDdtEFm3ax5AaDF3GWf6jm8m6GUjDMkAQBBVU1EGAPa2XE4Kl8Qy0ZdH2q9Ne1TC1xtDDbDBwF4l7T26dwAiGArA1pM5WKB7Z4gz7PeC651LoG60BiLEN5FCL0Wg95L1UKEWUGcE2r3GnsC7x4JB4sFGe88eB8yX4a5FWYBOS6d87mN5yy7UA5jl8iP8A1Bdi0VuGcxBdE0wbGu4G9a18UFlNFY53bOAm5EoiFvEBT8DfEGw69czCdUDqx77H1V8BNqAKJ9oxGFn9eDGUn74EEjsFDH4hVEv1AQq4xwFWwF6y6wcE02Gx3FrU0dQCRoEkcF5c16jAnC
+  SEAL LEN:82832 | BLK:256 | CRC16:0xD92F | F257:10 | F65537:21704 | ECC62:9SXGFUDaqGp68FUBjN97n3mmAXEGza9MB9vbBC84iyEvr3Jl7P01ZZ3zR8xm2CYGk3EMj7uB637FI1Ao4E7rCPO66e2sS6L4CbDCIm3bx23h0rV8Zy9Na5Ya3Z78Qc5T10Am4dbDnmBgk2Jj8db5bv7ZHBvL8nB8TuEYm6qA6fC9Kr07P1MhEvzCrj6Gd7kK6RYEXF5AtAMU4jE0qm2wwBJFDmU7aM99y7o4Fgs6Mz2U20j4A1v7v65Lm5K68tk1u4CTtEaa1wmA2q315Fq81Hb0RK0nT0JSG78CD24aLCMN1cZBXKE7GEh87ppAQ32US4yRBgbACHEJOH1PB0qBCL6BIDG85a18fF2BKGjvDsY6beCPo8JOFhJ8N15nFGxe4MpGMQ0RADCQBLt2fg4B9CYvCGkBQ12uh1M304x1COG4v79f4XX3QKGx35FSESTEsv8qQDgxEf9Dai3YeDLS4696uZ5v5DjK0ozCHbBwgAuHDzO3Bp4xm26N5nGCu52TDAIlEbg6LMFRRAvI6KA0yJDHp4NsFJC5ES5Mm3oO1Vs0M2Aul3wpA4xDSbAuNBGj5QCBnREBGDOvE9qByR1uN4nEBOy8vCGDEDRf2TwDrk7LLD4H4ze5LRGv15aB3gNFne8iw0MJE1h2Dq5M7Dd28FZ1945Ix2DK8tvEM6AJP55IC7r67e1iDEnQGPG6B4EhkGh902I1pL2Sz7966R4DpPGNaBhwFqN2Ri7Hm3XWFzU8HT4UxAo97w6FjW3Xm3OE5iwFCMFAo40EDtTE5k5KS1ty3irCTG2a53pyFqX8v32F67mI3ejEl0FlqD5JC4XBth4JM7nOF578i583r2q77jb1kODHr7Hz7GX4zaEPpDhi6V6C94GGH5dvDqVAFT988E0f22x5UO8l78KT9nw1O90xNECK4d6CpL1wXA5iCzlAQf0y0Asz1NRDSJ6pp90FC8S6cs3BY0qF
 }
