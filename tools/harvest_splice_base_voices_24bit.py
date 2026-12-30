@@ -555,8 +555,8 @@ def harvest_directory(samples_root: pathlib.Path) -> Dict[str, Any]:
 
     packet = {
         "schema": "DQF-HARVEST-V1",
-        "packetId": "HRV-WREF-SPLICE-24BIT-BASE-VOICES-20261225",
-        "generatedAt": "2026-12-25T00:30:00-05:00",
+        "packetId": "HRV-WREF-SPLICE-24BIT-BASE-VOICES-20261229",
+        "generatedAt": "2026-12-29T08:45:00-05:00",
         "timezone": "America/Detroit",
         "domain": "W_REF_PRIOR_BANK",
         "rule9Policy": "CANDIDATE_SUGGESTION_VET_BEFORE_MERGE",
@@ -565,7 +565,7 @@ def harvest_directory(samples_root: pathlib.Path) -> Dict[str, Any]:
                 "id": "S1",
                 "title": "Zero-Echo 24-Bit Ensemble Harmonic & 4-Band Acoustic Extraction Across 6 Core Studio Instrument Families",
                 "url": "https://github.com/bryadams706/dqf",
-                "accessedAt": "2026-12-25",
+                "accessedAt": "2026-12-29",
             }
         ],
         "entries": [

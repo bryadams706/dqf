@@ -3523,6 +3523,23 @@ CARTRIDGE dqf.orbital_song (
             SET compProgC = progPort.ops.compileCustomRomanProgression(secIdx4, genreCfg.voicingMode);
           } ELSE {
             SET compProgC = progPort.ops.compileChordProgression(secProgSeedC, genreCfg.voicingMode);
+            LET isPivotedSec = ((secProgSeedC[0] != baseProgSec[0]) || (secProgSeedC[1] != baseProgSec[1]));
+            LET secGenreId = STR_VAL(((spec.genreId || activeSongSec.genreId) || ""));
+            IF ((((!spec.progLockedByUser) && isPivotedSec) && (secGenreId != "grunge_sludge"))) {
+              LET hasHarshPivot = false;
+              FOR hpi IN 0 ..< compProgC.chords.length {
+                LET hpCh = compProgC.chords[hpi];
+                LET hpRk = ((hpCh.rootNum + ":") + hpCh.rootDen);
+                IF (((((((hpCh.quality == "dim") || (hpRk == "17:12")) || (hpRk == "7:5")) || (hpRk == "24:17")) || (hpRk == "15:8")) || (hpRk == "16:15"))) {
+                  SET hasHarshPivot = true;
+                  BREAK;
+                }
+              }
+              IF (hasHarshPivot) {
+                SET secProgSeedC = [baseProgSec[0], baseProgSec[1]];
+                SET compProgC = progPort.ops.compileChordProgression(secProgSeedC, genreCfg.voicingMode);
+              }
+            }
           }
           LET secChords = (((sec.kind == "outro") && (compProgC.chords.length > 2)) ? compProgC.chords.slice((compProgC.chords.length - 2)) : (((sec.kind == "postchorus") && (compProgC.chords.length > 2)) ? [compProgC.chords[0], compProgC.chords[(compProgC.chords.length - 1)]] : compProgC.chords));
           LET bluesPalette = ((activeFormId == "blues_12bar") ? buildBluesPalette3(genreCfg.voicingMode, compProgC.chords) : null);
@@ -3752,6 +3769,23 @@ CARTRIDGE dqf.orbital_song (
           LET baseProg = ((customProgSeed || activeSongForMvt.progSeed) || [-3, 10]);
           LET secProgSeed = transformSectionProgSeedZ2(baseProg, mvt, bridgeMode);
           LET compiledProg = progPort.ops.compileChordProgression(secProgSeed, 0);
+          LET isPivotedClassic = ((secProgSeed[0] != baseProg[0]) || (secProgSeed[1] != baseProg[1]));
+          LET mvtGenreId = STR_VAL(((spec.genreId || activeSongForMvt.genreId) || ""));
+          IF ((((!spec.progLockedByUser) && isPivotedClassic) && (mvtGenreId != "grunge_sludge"))) {
+            LET hasHarshClassic = false;
+            FOR hci IN 0 ..< compiledProg.chords.length {
+              LET hcCh = compiledProg.chords[hci];
+              LET hcRk = ((hcCh.rootNum + ":") + hcCh.rootDen);
+              IF (((((((hcCh.quality == "dim") || (hcRk == "17:12")) || (hcRk == "7:5")) || (hcRk == "24:17")) || (hcRk == "15:8")) || (hcRk == "16:15"))) {
+                SET hasHarshClassic = true;
+                BREAK;
+              }
+            }
+            IF (hasHarshClassic) {
+              SET secProgSeed = [baseProg[0], baseProg[1]];
+              SET compiledProg = progPort.ops.compileChordProgression(secProgSeed, 0);
+            }
+          }
           LET mvtChords = (((mvt == 3) && (compiledProg.chords.length > 3)) ? compiledProg.chords.slice((compiledProg.chords.length - 3)) : compiledProg.chords);
           CALL sectionProgressions.push({ mvt: mvt, mvtLabel: mvtNames[mvt], progSeed: secProgSeed, summary: joinPropOrb(mvtChords, "roman", " \u2192 "), chords: mvtChords });
           LET primaryMotif = ((customRiffSeed || activeSongForMvt.seeds[0]) || [7, 5]);
@@ -4157,21 +4191,33 @@ CARTRIDGE dqf.orbital_song (
       LET slurBit = (optLegatoSlur ? 1 : 0);
       LET effDist = TRUNC_INT((optDistCode || _ctx_renderSongPlanInt24.distCode));
       LET vfTag = (((_ctx_renderSongPlanInt24.fsCode12 || _ctx_renderSongPlanInt24.vfCode12) || _ctx_renderSongPlanInt24.bassVfCode12) ? ((((("|" + _ctx_renderSongPlanInt24.fsCode12) + "|") + _ctx_renderSongPlanInt24.vfCode12) + "|") + _ctx_renderSongPlanInt24.bassVfCode12) : "");
-      LET dTag = ((mode == "dqf_dist") ? (((((effDist + "|") + _ctx_renderSongPlanInt24.gwCode12) + "|") + _ctx_renderSongPlanInt24.tfCode12) + vfTag) : ("0" + vfTag));
+      LET isDrivenGtrMode = ((((((mode == "dqf_dist") || (mode == "fuzz")) || (mode == "wall_fuzz")) || (mode == "tube")) || (mode == "palm")) || (mode == "wah"));
+      LET dTag = (isDrivenGtrMode ? (((((effDist + "|") + _ctx_renderSongPlanInt24.gwCode12) + "|") + _ctx_renderSongPlanInt24.tfCode12) + vfTag) : ("0" + vfTag));
       LET key = ((((((((((((((((((((((((((((((((freqs.join(",") + "|") + durMs) + "|") + mode) + "|") + pan) + "|") + slideT) + "|") + velQ) + "|") + dTag) + "|") + _ctx_renderSongPlanInt24.pickupModeOpt) + "|") + vibBit) + "|") + pAng) + "|") + fMuteBit) + "|") + obqBit) + "|") + pnhBit) + "|") + pComb) + "|") + resBit) + "|") + palmBit) + "|") + slurBit);
       IF ((!_ctx_renderSongPlanInt24.cache[key])) {
         SET _ctx_renderSongPlanInt24.cache[key] = mPort.ops.renderVoicesInt24(freqs, durMs, mode, 8500, pan, { slideFromTenths: slideT, velQ10: velQ, distCode: effDist, gwCode12: ((_ctx_renderSongPlanInt24.gwCode12 > 0) ? _ctx_renderSongPlanInt24.gwCode12 : undefined), tfCode12: ((_ctx_renderSongPlanInt24.tfCode12 > 0) ? _ctx_renderSongPlanInt24.tfCode12 : undefined), fsCode12: ((_ctx_renderSongPlanInt24.fsCode12 > 0) ? _ctx_renderSongPlanInt24.fsCode12 : undefined), vfCode12: ((_ctx_renderSongPlanInt24.vfCode12 > 0) ? _ctx_renderSongPlanInt24.vfCode12 : undefined), bassVfCode12: ((_ctx_renderSongPlanInt24.bassVfCode12 > 0) ? _ctx_renderSongPlanInt24.bassVfCode12 : undefined), pickupMode: _ctx_renderSongPlanInt24.pickupModeOpt, allowVibrato: BOOL_VAL(optAllowVib), pickAngle: pAng, fretMute: BOOL_VAL(optFretMute), obliqueBend: BOOL_VAL(optObliqueBend), pinchHarmonic: BOOL_VAL(optPinchHarmonic), pickCombShift: pComb, residualCarry: BOOL_VAL(optResidualCarry), palmMute: BOOL_VAL(optPalmMute), legatoSlur: BOOL_VAL(optLegatoSlur) });
+        LET vbNote = _ctx_renderSongPlanInt24.voiceBank;
+        IF ((vbNote && IS_ARRAY(vbNote.noteKeys))) {
+          IF ((vbNote.noteKeys.length >= vbNote.maxNotes)) {
+            LET evictNoteK = vbNote.noteKeys.shift();
+            CALL DEL_KEY(vbNote.noteCache, evictNoteK);
+          }
+          CALL vbNote.noteKeys.push(key);
+        }
       }
       RETURN _ctx_renderSongPlanInt24.cache[key];
     }
   }
 
-  > gradient renderSongPlanInt24__getCachedDrum (params: ["_ctx_renderSongPlanInt24", "kind", "optSnareOverride"], role: "diverge_view", export: false) {
+  > gradient renderSongPlanInt24__getCachedDrum (params: ["_ctx_renderSongPlanInt24", "kind", "optSnareOverride", "optRrSlot"], role: "diverge_view", export: false) {
     = MESH {
       LET snUse = (((optSnareOverride != undefined) && (optSnareOverride >= 0)) ? optSnareOverride : _ctx_renderSongPlanInt24.activeSnareStyle);
-      LET dKey = (((((kind == "crash") || (kind == "crash_accent")) || (kind == "crash_ride")) || (kind == "cymbal_roll")) ? ((kind + ":") + _ctx_renderSongPlanInt24.cymbalCode) : (((((kind == "snare") || (kind == "snare_flam")) || (kind == "snare_off")) || (kind == "ghost")) ? ((kind + ":sn") + snUse) : kind));
+      LET rrSlot = (((TYPEOF(optRrSlot) == "number") && (optRrSlot > 0)) ? (TRUNC_INT(optRrSlot) & 1) : 0);
+      LET isCymKey = (((((((((((((((((kind == "hat_c") || (kind == "hat_c_tip")) || (kind == "hat_o")) || (kind == "hat_sizzle")) || (kind == "hat_bark")) || (kind == "hat_pedal")) || (kind == "hat_open_close")) || (kind == "hat_15_warm")) || (kind == "ride")) || (kind == "ride_shoulder")) || (kind == "ride_bell")) || (kind == "ride_elec")) || (kind == "crash")) || (kind == "crash_accent")) || (kind == "crash_ride")) || (kind == "crash_elec")) || (kind == "cymbal_roll"));
+      LET baseKey = (isCymKey ? ((kind + ":") + _ctx_renderSongPlanInt24.cymbalCode) : (((((kind == "snare") || (kind == "snare_flam")) || (kind == "snare_off")) || (kind == "ghost")) ? ((kind + ":sn") + snUse) : kind));
+      LET dKey = ((rrSlot > 0) ? ((baseKey + ":r") + rrSlot) : baseKey);
       IF ((!_ctx_renderSongPlanInt24.drumCache[dKey])) {
-        SET _ctx_renderSongPlanInt24.drumCache[dKey] = mPort.ops.synthDrumVoiceInt24(kind, 8600, _ctx_renderSongPlanInt24.cymbalCode, snUse);
+        SET _ctx_renderSongPlanInt24.drumCache[dKey] = mPort.ops.synthDrumVoiceInt24(kind, 8600, _ctx_renderSongPlanInt24.cymbalCode, snUse, rrSlot);
       }
       RETURN _ctx_renderSongPlanInt24.drumCache[dKey];
     }
@@ -4282,7 +4328,7 @@ CARTRIDGE dqf.orbital_song (
 
   > gradient renderSongPlanInt24__pushGtr2Slab (params: ["_ctx_renderSongPlanInt24", "seg", "startSample", "basePct", "optLeadScale90"], role: "diverge_view", export: false) {
     = MESH {
-      CALL _ctx_renderSongPlanInt24.gtr2Slabs.push({ seg: seg, startSample: startSample, basePct: basePct, scale: (optLeadScale90 ? 90 : 88), minPct: (optLeadScale90 ? 6 : 4), maxPct: (optLeadScale90 ? 94 : 115), haas18: false });
+      CALL _ctx_renderSongPlanInt24.gtr2Slabs.push({ seg: seg, startSample: startSample, basePct: basePct, scale: (optLeadScale90 ? 90 : 104), minPct: (optLeadScale90 ? 6 : 4), maxPct: (optLeadScale90 ? 94 : 132), haas18: false });
     }
   }
 
@@ -4295,13 +4341,13 @@ CARTRIDGE dqf.orbital_song (
 
   > gradient renderSongPlanInt24__pushLeadVoxSlab (params: ["_ctx_renderSongPlanInt24", "seg", "startSample", "basePct"], role: "diverge_view", export: false) {
     = MESH {
-      CALL _ctx_renderSongPlanInt24.leadVoxSlabs.push({ seg: seg, startSample: startSample, basePct: basePct, scale: 92, minPct: 4, maxPct: 125, haas18: false });
+      CALL _ctx_renderSongPlanInt24.leadVoxSlabs.push({ seg: seg, startSample: startSample, basePct: basePct, scale: 106, minPct: 4, maxPct: 140, haas18: false });
     }
   }
 
   > gradient renderSongPlanInt24__pushBackupVoxSlab (params: ["_ctx_renderSongPlanInt24", "seg", "startSample", "basePct", "optHaas18"], role: "diverge_view", export: false) {
     = MESH {
-      CALL _ctx_renderSongPlanInt24.backupVoxSlabs.push({ seg: seg, startSample: startSample, basePct: basePct, scale: 88, minPct: 4, maxPct: 115, haas18: BOOL_VAL(optHaas18) });
+      CALL _ctx_renderSongPlanInt24.backupVoxSlabs.push({ seg: seg, startSample: startSample, basePct: basePct, scale: 100, minPct: 4, maxPct: 126, haas18: BOOL_VAL(optHaas18) });
     }
   }
 
@@ -4377,17 +4423,24 @@ CARTRIDGE dqf.orbital_song (
       }
       LET isCym = (((((((((((((((((kind == "hat_c") || (kind == "hat_c_tip")) || (kind == "hat_o")) || (kind == "hat_sizzle")) || (kind == "hat_bark")) || (kind == "hat_pedal")) || (kind == "hat_open_close")) || (kind == "hat_15_warm")) || (kind == "ride")) || (kind == "ride_shoulder")) || (kind == "ride_bell")) || (kind == "ride_elec")) || (kind == "crash")) || (kind == "crash_accent")) || (kind == "crash_ride")) || (kind == "crash_elec")) || (kind == "cymbal_roll"));
       LET rawPct = (isCym ? renderSongPlanInt24__cymGain(_ctx_renderSongPlanInt24, gainPct) : gainPct);
-      LET drumCalib = (isCym ? 124 : 142);
+      LET drumCalib = (isCym ? 94 : 142);
       LET effPct = MAX_INT(4, MIN_INT(168, TRUNC_DIV(((rawPct * _ctx_renderSongPlanInt24.drumMixPct) * drumCalib), 10000)));
-      LET seg = renderSongPlanInt24__getCachedDrum(_ctx_renderSongPlanInt24, kind, snOverride);
-      IF ((((((kind == "hat_c") || (kind == "hat_c_tip")) || (kind == "hat_pedal")) && (_ctx_renderSongPlanInt24.openHatEndSample > startSample)) && (_ctx_renderSongPlanInt24.lastOpenHatStart >= 0))) {
+      LET useRr = (((((kind == "hat_c") || (kind == "hat_c_tip")) || (kind == "hat_pedal")) || (kind == "ride")) || (kind == "ride_bell"));
+      LET rrSubdiv = MAX_INT(1, TRUNC_DIV(_ctx_renderSongPlanInt24.pulseSamples, 2));
+      LET rrSpan2 = MAX_INT(1, (_ctx_renderSongPlanInt24.pulseSamples * 2));
+      LET rrSlot = (useRr ? ((TRUNC_DIV(startSampleIn, rrSubdiv) + TRUNC_DIV(startSampleIn, rrSpan2)) & 1) : 0);
+      LET seg = renderSongPlanInt24__getCachedDrum(_ctx_renderSongPlanInt24, kind, snOverride, rrSlot);
+      LET isClosedHatChoke = (((kind == "hat_c") || (kind == "hat_c_tip")) || (kind == "hat_pedal"));
+      LET isOpenHatRestrike = (((((kind == "hat_o") || (kind == "hat_sizzle")) || (kind == "hat_bark")) || (kind == "hat_15_warm")) || (kind == "hat_open_close"));
+      IF ((((isClosedHatChoke || isOpenHatRestrike) && (_ctx_renderSongPlanInt24.openHatEndSample > startSample)) && (_ctx_renderSongPlanInt24.lastOpenHatStart >= 0))) {
         LET hatOSeg = renderSongPlanInt24__getCachedDrum(_ctx_renderSongPlanInt24, _ctx_renderSongPlanInt24.lastOpenHatKind);
         LET chokeLim = MIN_INT(_ctx_renderSongPlanInt24.totalSamples, _ctx_renderSongPlanInt24.openHatEndSample);
+        LET chokePct = (isClosedHatChoke ? 82 : 58);
         FOR c IN (startSample + 48) ..< chokeLim {
           LET ohIdx = (c - _ctx_renderSongPlanInt24.lastOpenHatStart);
           IF (((ohIdx >= 0) && (ohIdx < hatOSeg.pcmL.length))) {
-            SET _ctx_renderSongPlanInt24.mixL[c] -= TRUNC_DIV(((hatOSeg.pcmL[ohIdx] * _ctx_renderSongPlanInt24.lastOpenHatGainPct) * 78), 10000);
-            SET _ctx_renderSongPlanInt24.mixR[c] -= TRUNC_DIV(((hatOSeg.pcmR[ohIdx] * _ctx_renderSongPlanInt24.lastOpenHatGainPct) * 78), 10000);
+            SET _ctx_renderSongPlanInt24.mixL[c] -= TRUNC_DIV(((hatOSeg.pcmL[ohIdx] * _ctx_renderSongPlanInt24.lastOpenHatGainPct) * chokePct), 10000);
+            SET _ctx_renderSongPlanInt24.mixR[c] -= TRUNC_DIV(((hatOSeg.pcmR[ohIdx] * _ctx_renderSongPlanInt24.lastOpenHatGainPct) * chokePct), 10000);
           }
         }
         SET _ctx_renderSongPlanInt24.openHatEndSample = (startSample + 48);
@@ -4697,10 +4750,10 @@ CARTRIDGE dqf.orbital_song (
       }
       IF ((subStyle == "wall_sustain")) {
         LET wallDur = ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + effWallTail);
-        LET wallGain = TRUNC_DIV((46 * keyTrim), 100);
+        LET wallGain = TRUNC_DIV((64 * keyTrim), 100);
         IF ((_ctx_renderSongPlanInt24.kxActive && (_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 1))) {
-          LET pairGainL = TRUNC_DIV((37 * keyTrim), 100);
-          LET pairGainR = TRUNC_DIV((35 * keyTrim), 100);
+          LET pairGainL = TRUNC_DIV((54 * keyTrim), 100);
+          LET pairGainR = TRUNC_DIV((52 * keyTrim), 100);
           IF ((((_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 2) && (((ev.barIn8 || 0) == 0) || ((ev.barIn8 || 0) == 4))) && (powVoices.length >= 3))) {
             LET rakeSt = 720;
             FOR rvi IN 0 ..< powVoices.length {
@@ -4708,10 +4761,10 @@ CARTRIDGE dqf.orbital_song (
               LET offL = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), ((startS + 19) + (rvi * rakeSt)));
               LET offR = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), ((startS + 547) + (rvi * (rakeSt + 64))));
               IF (allowLeftCh2) {
-                CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [powVoices[rvi]], strDur, openWave, -1, 0, 960, false, _ctx_renderSongPlanInt24.distCode, -1), offL, TRUNC_DIV((pairGainL * 68), 100));
+                CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [powVoices[rvi]], strDur, openWave, -1, 0, 960, false, _ctx_renderSongPlanInt24.distCode, -1), offL, TRUNC_DIV((pairGainL * 84), 100));
               }
               IF (allowRightCh5) {
-                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [powVoices[rvi]], strDur, openWave, 1, 0, 935, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), offR, TRUNC_DIV((pairGainR * 68), 100));
+                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [powVoices[rvi]], strDur, openWave, 1, 0, 935, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), offR, TRUNC_DIV((pairGainR * 84), 100));
               }
             }
           } ELSE {
@@ -4750,7 +4803,7 @@ CARTRIDGE dqf.orbital_song (
           IF ((isSnapHere && (subStyle != "chug_only"))) {
             LET snapHold = ((((lp + 1) < ev.durPulses) && ((SHR_U32(l02AccM, (lp + 1)) & 1) == 0)) ? 2 : 1);
             LET snapDur = ((MIN_INT((ev.durPulses - lp), snapHold) * _ctx_renderSongPlanInt24.plan.pulseMs) + 32);
-            CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, snapDur, openWave, (((lp & 2) == 0) ? -1 : 1), 0, MAX_INT(940, lBuildVel)), lOff, TRUNC_DIV((47 * keyTrim), 100));
+            CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, snapDur, openWave, (((lp & 2) == 0) ? -1 : 1), 0, MAX_INT(940, lBuildVel)), lOff, TRUNC_DIV((58 * keyTrim), 100));
             IF ((snapHold == 2)) {
               SET lp += 1;
             }
@@ -4759,7 +4812,7 @@ CARTRIDGE dqf.orbital_song (
             LET gChugV = ((isSnapHere || isBuildChugBar) ? chugDyad : chugRoot);
             LET gChugWave = (launchTail ? "fuzz" : "palm");
             LET gChugDur = (launchTail ? MAX_INT(60, TRUNC_DIV((_ctx_renderSongPlanInt24.plan.pulseMs * 92), 100)) : chugDur);
-            CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, gChugV, gChugDur, gChugWave, (((lp & 1) == 0) ? -1 : 1), 0, lBuildVel), lOff, TRUNC_DIV(((launchTail ? 43 : (isSnapHere ? 39 : 32)) * keyTrim), 100));
+            CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, gChugV, gChugDur, gChugWave, (((lp & 1) == 0) ? -1 : 1), 0, lBuildVel), lOff, TRUNC_DIV(((launchTail ? 52 : (isSnapHere ? 48 : 40)) * keyTrim), 100));
           }
           SET lp += 1;
         }
@@ -4784,10 +4837,10 @@ CARTRIDGE dqf.orbital_song (
           IF (hitPowerHere) {
             LET stabPulses = ((((ev.rhythmCompRole != "upstroke_off") && ((cp + 1) < ev.durPulses)) && (!renderSongPlanInt24__isMeterPowerAccent(_ctx_renderSongPlanInt24, (cp + 1), ev.durPulses))) ? 2 : 1);
             LET stabDur = ((MIN_INT((ev.durPulses - cp), stabPulses) * _ctx_renderSongPlanInt24.plan.pulseMs) + 36);
-            LET stabGain = TRUNC_DIV(((isAccHit ? 47 : 39) * keyTrim), 100);
+            LET stabGain = TRUNC_DIV(((isAccHit ? 62 : 52) * keyTrim), 100);
             IF ((_ctx_renderSongPlanInt24.kxActive && (_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 1))) {
-              LET dtStabL = TRUNC_DIV(((isAccHit ? 37 : 31) * keyTrim), 100);
-              LET dtStabR = TRUNC_DIV(((isAccHit ? 35 : 29) * keyTrim), 100);
+              LET dtStabL = TRUNC_DIV(((isAccHit ? 52 : 44) * keyTrim), 100);
+              LET dtStabR = TRUNC_DIV(((isAccHit ? 50 : 42) * keyTrim), 100);
               IF (allowLeftCh2) {
                 CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, stabDur, openWave, -1, 0, 945, false, _ctx_renderSongPlanInt24.distCode, -1), cOff, dtStabL);
               }
@@ -4810,20 +4863,20 @@ CARTRIDGE dqf.orbital_song (
             LET openDur = ((MIN_INT((ev.durPulses - cp), openHold) * _ctx_renderSongPlanInt24.plan.pulseMs) + 28);
             IF ((_ctx_renderSongPlanInt24.kxActive && (_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 1))) {
               IF (allowLeftCh2) {
-                CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, -1, 0, 965, false, _ctx_renderSongPlanInt24.distCode, -1), cOff, TRUNC_DIV((36 * keyTrim), 100));
+                CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, -1, 0, 965, false, _ctx_renderSongPlanInt24.distCode, -1), cOff, TRUNC_DIV((52 * keyTrim), 100));
               }
               IF (allowRightCh5) {
-                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, 1, 0, 940, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (cOff + 432)), TRUNC_DIV((35 * keyTrim), 100));
+                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, 1, 0, 940, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (cOff + 432)), TRUNC_DIV((50 * keyTrim), 100));
               }
             } ELIF (allowLeftCh2) {
-              CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, -1, 0, 960), cOff, TRUNC_DIV((46 * keyTrim), 100));
+              CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, -1, 0, 960), cOff, TRUNC_DIV((62 * keyTrim), 100));
             }
             IF ((openHold == 2)) {
               SET cp += 1;
             }
           } ELIF (allowLeftCh2) {
             LET cVoices = ((((cp & 1) == 0) || isBuildChugBar) ? chugDyad : chugRoot);
-            CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, cVoices, chugDur, "palm", (((cp & 1) == 0) ? -1 : 1), 0, cBuildVel), cOff, TRUNC_DIV((39 * keyTrim), 100));
+            CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, cVoices, chugDur, "palm", (((cp & 1) == 0) ? -1 : 1), 0, cBuildVel), cOff, TRUNC_DIV((50 * keyTrim), 100));
           }
         } ELIF (allowLeftCh2) {
           LET isPreLoudLaunch = BOOL_VAL((((!ev.stopTimeDrop) && ev.leadsIntoLoud) && (cp >= (ev.durPulses - 2))));
@@ -4868,7 +4921,7 @@ CARTRIDGE dqf.orbital_song (
         }
         LET lvSeedHere = TO_U32((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.generatorSeedU32 || 2654435769));
         LET lvRat = (IS_ARRAY(ev.ratio) ? ev.ratio : [1, 1]);
-        LET lvKey = [lvRat[0], lvRat[1], (ev.durPulses || 1), _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.pulseMs, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.lvCode12, (ev.vowelIdx || 0), (ev.nextVowelIdx || 0), (ev.consKind || 0), (ev.scoopOn ? 1 : 0), (ev.intakeBreath ? 1 : 0), _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicHz, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.gBps].join("|");
+        LET lvKey = [lvRat[0], lvRat[1], (ev.durPulses || 1), _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.pulseMs, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.lvCode12, (ev.vowelIdx || 0), (ev.nextVowelIdx || 0), (ev.consKind || 0), (ev.scoopOn ? 1 : 0), (ev.intakeBreath ? 1 : 0), _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicHz, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.gBps, lvSeedHere].join("|");
         LET lvSeg = _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.lvSegCache[lvKey];
         IF ((!lvSeg)) {
           SET lvSeg = _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.lvOps.renderLeadVocalSyllableInt24(ev, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.pulseMs, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.lvCode12, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicHz, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.gBps, lvSeedHere);
@@ -5079,7 +5132,8 @@ CARTRIDGE dqf.orbital_song (
         }
         LET isChugLocked = BOOL_VAL(((ev.palm || (activeVoiceCount > 2)) || (noteWave == "wall_fuzz")));
         LET durPNow = (ev.durPulses || 1);
-        LET isSparseThrow = BOOL_VAL(((!hasImmediateNextLead) || (durPNow >= 2)));
+        LET isLowIntroPluck = BOOL_VAL(((((!isLoudRiff) && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent.isSoloRiffSec)) && ((ev.secKind == "intro") || (ev.secKind == "breakdown"))) && (riffF < (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT * 2))));
+        LET isSparseThrow = BOOL_VAL(((!isLowIntroPluck) && ((!hasImmediateNextLead) || (durPNow >= 2))));
         LET resolvedHarmRel = (ev.harmonyRatio ? mPort.ops.resolveHarmonyRatioWithGravity(foldedR, ev.harmonyRatio, chR) : null);
         LET leadCentsHere = mPort.ops.centsTenthsFromRatio(foldedR[0], foldedR[1]);
         LET harmCentsHere = (resolvedHarmRel ? mPort.ops.centsTenthsFromRatio((foldedR[0] * resolvedHarmRel[0]), (foldedR[1] * resolvedHarmRel[1])) : -1);
@@ -5151,7 +5205,7 @@ CARTRIDGE dqf.orbital_song (
 
   > gradient renderSongPlanInt24 (params: ["plan", "opts"], role: "diverge_view") {
     = MESH {
-      LET _ctx_renderSongPlanInt24 = { plan: plan, activeSnareStyle: undefined, activeTransModeRender: undefined, allowLeadVib: undefined, alwaysDistLead: undefined, backupVoxSlabs: undefined, bassMixPct: undefined, bassQueue: undefined, bassVfCode12: undefined, cache: undefined, cymbalCode: undefined, cymbalTrimPct: undefined, distCode: undefined, drumCache: undefined, drumMixPct: undefined, emitGtr2: undefined, emitHarm: undefined, emitLead: undefined, emitLeadVox: undefined, fsCode12: undefined, gBps: undefined, genreCfg: undefined, gtr2Slabs: undefined, gwCode12: undefined, harmSlabs: undefined, hasActiveDistCart: undefined, humanPocketSeed: undefined, isElecKit: undefined, isNativeSynthGenre: undefined, keysDelayNotes: undefined, keysDstL: undefined, keysDstR: undefined, keysMixPct: undefined, kickStarts: undefined, kxActive: undefined, kxCfg: undefined, kxDrumElec: undefined, kxDrumPh: undefined, kxDrumRelB: undefined, lastOpenHatGainPct: undefined, lastOpenHatKind: undefined, lastOpenHatStart: undefined, leadArtic: undefined, leadDelayNotes: undefined, leadDstL: undefined, leadDstR: undefined, leadMixPct: undefined, leadVoxSlabs: undefined, lvActive: undefined, lvCode12: undefined, lvOps: undefined, lvSegCache: undefined, mainDistCfg: undefined, mixL: undefined, mixR: undefined, nextLeadQ12At: undefined, o: undefined, openHatEndSample: undefined, padTailMs: undefined, pickupModeOpt: undefined, pingPongEvents: undefined, planTimeSig: undefined, playBass: undefined, playChords: undefined, playHarm: undefined, playLead: undefined, pocketMask8Opt: undefined, powerWallMode: undefined, prevConnectedLead: undefined, pulseSamples: undefined, rigMode: undefined, rightWallDistCode: undefined, soloActive: undefined, soloLiftOn: undefined, tfCode12: undefined, tonicHz: undefined, tonicT: undefined, totalSamples: undefined, useApcNativeDelay: undefined, useCrashRideHere: undefined, useGenreDsp: undefined, useKeyboardRhythm: undefined, usePedalDrone: undefined, verseDistCode: undefined, verseLeadDistCode: undefined, vfCode12: undefined, wMode: undefined };
+      LET _ctx_renderSongPlanInt24 = { plan: plan, activeSnareStyle: undefined, activeTransModeRender: undefined, allowLeadVib: undefined, alwaysDistLead: undefined, backupVoxSlabs: undefined, bassMixPct: undefined, bassQueue: undefined, bassVfCode12: undefined, cache: undefined, cymbalCode: undefined, cymbalTrimPct: undefined, distCode: undefined, drumCache: undefined, drumMixPct: undefined, emitGtr2: undefined, emitHarm: undefined, emitLead: undefined, emitLeadVox: undefined, fsCode12: undefined, gBps: undefined, genreCfg: undefined, gtr2Slabs: undefined, gwCode12: undefined, harmSlabs: undefined, hasActiveDistCart: undefined, humanPocketSeed: undefined, isElecKit: undefined, isNativeSynthGenre: undefined, keysDelayNotes: undefined, keysDstL: undefined, keysDstR: undefined, keysMixPct: undefined, kickStarts: undefined, kxActive: undefined, kxCfg: undefined, kxDrumElec: undefined, kxDrumPh: undefined, kxDrumRelB: undefined, lastOpenHatGainPct: undefined, lastOpenHatKind: undefined, lastOpenHatStart: undefined, leadArtic: undefined, leadDelayNotes: undefined, leadDstL: undefined, leadDstR: undefined, leadMixPct: undefined, leadVoxSlabs: undefined, lvActive: undefined, lvCode12: undefined, lvOps: undefined, lvSegCache: undefined, mainDistCfg: undefined, mixL: undefined, mixR: undefined, nextLeadQ12At: undefined, o: undefined, openHatEndSample: undefined, padTailMs: undefined, pickupModeOpt: undefined, pingPongEvents: undefined, planTimeSig: undefined, playBass: undefined, playChords: undefined, playHarm: undefined, playLead: undefined, pocketMask8Opt: undefined, powerWallMode: undefined, prevConnectedLead: undefined, pulseSamples: undefined, rigMode: undefined, rightWallDistCode: undefined, soloActive: undefined, soloLiftOn: undefined, tfCode12: undefined, tonicHz: undefined, tonicT: undefined, totalSamples: undefined, useApcNativeDelay: undefined, useCrashRideHere: undefined, useGenreDsp: undefined, useKeyboardRhythm: undefined, usePedalDrone: undefined, verseDistCode: undefined, verseLeadDistCode: undefined, vfCode12: undefined, voiceBank: undefined, wMode: undefined };
       LET t0 = 0;
       SET _ctx_renderSongPlanInt24.o = (opts || {});
       SET _ctx_renderSongPlanInt24.playLead = (_ctx_renderSongPlanInt24.o.lead != false);
@@ -5255,12 +5309,14 @@ CARTRIDGE dqf.orbital_song (
       LET zxCode12 = ((((TYPEOF(_ctx_renderSongPlanInt24.o.zxCode12) == "number") && (_ctx_renderSongPlanInt24.o.zxCode12 >= 57344)) && (_ctx_renderSongPlanInt24.o.zxCode12 < 61440)) ? TRUNC_INT(_ctx_renderSongPlanInt24.o.zxCode12) : ((((TYPEOF(_ctx_renderSongPlanInt24.plan.zxCode12) == "number") && (_ctx_renderSongPlanInt24.plan.zxCode12 >= 57344)) && (_ctx_renderSongPlanInt24.plan.zxCode12 < 61440)) ? TRUNC_INT(_ctx_renderSongPlanInt24.plan.zxCode12) : 0));
       LET zxCfg = ((zxOps && (zxCode12 >= 57344)) ? zxOps.decodeZx12(zxCode12) : null);
       LET zxActive = BOOL_VAL((zxCfg && ((((zxCfg.celloMode > 0) || (zxCfg.hammondMode > 0)) || (zxCfg.bassArticMode > 0)) || (zxCfg.pluckTextureMode > 0))));
-      LET zxSegCache = (zxActive ? EMPTY_MAP() : null);
+      LET sharedVbIn = (((_ctx_renderSongPlanInt24.o && _ctx_renderSongPlanInt24.o._voiceBank) && (TYPEOF(_ctx_renderSongPlanInt24.o._voiceBank) == "object")) ? _ctx_renderSongPlanInt24.o._voiceBank : null);
+      SET _ctx_renderSongPlanInt24.voiceBank = sharedVbIn;
+      LET zxSegCache = (zxActive ? ((sharedVbIn && sharedVbIn.zxSegCache) ? sharedVbIn.zxSegCache : EMPTY_MAP()) : null);
       SET _ctx_renderSongPlanInt24.lvOps = getLeadVocalOps();
       SET _ctx_renderSongPlanInt24.lvCode12 = ((((TYPEOF(_ctx_renderSongPlanInt24.o.lvCode12) == "number") && (_ctx_renderSongPlanInt24.o.lvCode12 >= 69632)) && (_ctx_renderSongPlanInt24.o.lvCode12 < 73728)) ? TRUNC_INT(_ctx_renderSongPlanInt24.o.lvCode12) : ((((TYPEOF(_ctx_renderSongPlanInt24.plan.lvCode12) == "number") && (_ctx_renderSongPlanInt24.plan.lvCode12 >= 69632)) && (_ctx_renderSongPlanInt24.plan.lvCode12 < 73728)) ? TRUNC_INT(_ctx_renderSongPlanInt24.plan.lvCode12) : 0));
       LET lvCfg = ((_ctx_renderSongPlanInt24.lvOps && (_ctx_renderSongPlanInt24.lvCode12 >= 69632)) ? _ctx_renderSongPlanInt24.lvOps.decodeLv12(_ctx_renderSongPlanInt24.lvCode12) : null);
       SET _ctx_renderSongPlanInt24.lvActive = BOOL_VAL((lvCfg && (lvCfg.leadRole > 0)));
-      SET _ctx_renderSongPlanInt24.lvSegCache = (_ctx_renderSongPlanInt24.lvActive ? EMPTY_MAP() : null);
+      SET _ctx_renderSongPlanInt24.lvSegCache = (_ctx_renderSongPlanInt24.lvActive ? ((sharedVbIn && sharedVbIn.lvSegCache) ? sharedVbIn.lvSegCache : EMPTY_MAP()) : null);
       LET wantVocalGuitarCarve = BOOL_VAL((((_ctx_renderSongPlanInt24.lvActive && playLeadVox) && _ctx_renderSongPlanInt24.plan.leadVocalPlan) && _ctx_renderSongPlanInt24.plan.leadVocalPlan.active));
       LET effGravityCode16 = ((((TYPEOF(_ctx_renderSongPlanInt24.o.gravityCode16) == "number") && (_ctx_renderSongPlanInt24.o.gravityCode16 >= 131072)) && (_ctx_renderSongPlanInt24.o.gravityCode16 < 196608)) ? TRUNC_INT(_ctx_renderSongPlanInt24.o.gravityCode16) : ((((TYPEOF(_ctx_renderSongPlanInt24.plan.gravityCode16) == "number") && (_ctx_renderSongPlanInt24.plan.gravityCode16 >= 131072)) && (_ctx_renderSongPlanInt24.plan.gravityCode16 < 196608)) ? TRUNC_INT(_ctx_renderSongPlanInt24.plan.gravityCode16) : 131072));
       SET _ctx_renderSongPlanInt24.activeTransModeRender = gravPort.ops.decodeGravity16(effGravityCode16).transitionMode;
@@ -5304,8 +5360,8 @@ CARTRIDGE dqf.orbital_song (
       SET _ctx_renderSongPlanInt24.leadDstR = (useSplitLeadBus ? stemR : _ctx_renderSongPlanInt24.mixR);
       SET _ctx_renderSongPlanInt24.leadDelayNotes = [];
       SET _ctx_renderSongPlanInt24.keysDelayNotes = [];
-      SET _ctx_renderSongPlanInt24.cache = EMPTY_MAP();
-      SET _ctx_renderSongPlanInt24.drumCache = EMPTY_MAP();
+      SET _ctx_renderSongPlanInt24.cache = ((_ctx_renderSongPlanInt24.voiceBank && _ctx_renderSongPlanInt24.voiceBank.noteCache) ? _ctx_renderSongPlanInt24.voiceBank.noteCache : EMPTY_MAP());
+      SET _ctx_renderSongPlanInt24.drumCache = ((_ctx_renderSongPlanInt24.voiceBank && _ctx_renderSongPlanInt24.voiceBank.drumCache) ? _ctx_renderSongPlanInt24.voiceBank.drumCache : EMPTY_MAP());
       SET _ctx_renderSongPlanInt24.rightWallDistCode = (_ctx_renderSongPlanInt24.mainDistCfg ? distPort.ops.encodeDist13({ topology: _ctx_renderSongPlanInt24.mainDistCfg.topology, driveIdx: _ctx_renderSongPlanInt24.mainDistCfg.driveIdx, midFocus: ((_ctx_renderSongPlanInt24.mainDistCfg.midFocus + 1) & 3), cabBody: MAX_INT(0, (_ctx_renderSongPlanInt24.mainDistCfg.cabBody - 1)), sustainComp: _ctx_renderSongPlanInt24.mainDistCfg.sustainComp }) : _ctx_renderSongPlanInt24.distCode);
       SET _ctx_renderSongPlanInt24.cymbalTrimPct = MAX_INT(40, MIN_INT(180, TRUNC_INT((_ctx_renderSongPlanInt24.o.cymbalTrimPct || 100))));
       SET _ctx_renderSongPlanInt24.pingPongEvents = null;
@@ -5878,7 +5934,8 @@ CARTRIDGE dqf.orbital_song (
           IF ((curPh && curPh.chordStage)) {
             CALL chordDelaySpans.push({ startSample: (curPh.startPulse * _ctx_renderSongPlanInt24.pulseSamples), endSample: ((curPh.startPulse + curPh.pulses) * _ctx_renderSongPlanInt24.pulseSamples), chordStage: curPh.chordStage });
           }
-          IF (((keysChorusBypassMap && curPh) && curPh.bypassKeysLfoChorus)) {
+          LET yxBypassHere = BOOL_VAL((((yxActive && curPh) && (!curPh.loud)) && yxOps.planBarUnpluggedCue(yxCode12, { barIdx: cpi, secKind: curPh.secKind, loud: BOOL_VAL(curPh.loud), isSectionEnd: BOOL_VAL(curPh.isSectionEndBar), pulses: MAX_INT(4, TRUNC_INT((curPh.pulses || 8))) }, TO_U32((_ctx_renderSongPlanInt24.plan.generatorSeedU32 || 2654435769))).useAcoustic));
+          IF (((keysChorusBypassMap && curPh) && (curPh.bypassKeysLfoChorus || yxBypassHere))) {
             LET cb0 = MAX_INT(0, TRUNC_DIV((curPh.startPulse * _ctx_renderSongPlanInt24.pulseSamples), 64));
             LET cb1 = MIN_INT(nFxBlocks, TRUNC_DIV((((curPh.startPulse + curPh.pulses) * _ctx_renderSongPlanInt24.pulseSamples) + 63), 64));
             FOR cbi IN cb0 ..< cb1 {
@@ -5945,7 +6002,7 @@ CARTRIDGE dqf.orbital_song (
           CALL fxPort.ops.processPhaserStereoInt24(stemL, stemR, phaserMode, leadPhaserGate);
         }
         LET isTubeOrDistGuitarLead = BOOL_VAL(((((_ctx_renderSongPlanInt24.rigMode != "dual_piano") && (!_ctx_renderSongPlanInt24.isNativeSynthGenre)) && _ctx_renderSongPlanInt24.mainDistCfg) && (_ctx_renderSongPlanInt24.mainDistCfg.topology > 0)));
-        IF (((fxCfg.chorusMode > 0) && ((!isTubeOrDistGuitarLead) || _ctx_renderSongPlanInt24.useApcNativeDelay))) {
+        IF (((fxCfg.chorusMode > 0) && (!isTubeOrDistGuitarLead))) {
           CALL fxPort.ops.processChorusStereoInt24(stemL, stemR, fxCfg.chorusMode);
         }
         IF ((effLeadDelaySubdiv > 0)) {
@@ -6530,7 +6587,7 @@ CARTRIDGE dqf.orbital_song (
                   CALL renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, "snare", dSample, 70);
                 }
                 IF (cymAllowHere) {
-                  CALL renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, ((useRideSec && ((slot8 & 1) == 0)) ? rideVoice : (((slot8 & 1) == 1) ? "hat_sizzle" : closedHatSlot)), dSample, 50);
+                  CALL renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, ((useRideSec && ((slot8 & 1) == 0)) ? rideVoice : ((slot8 == 7) ? "hat_sizzle" : (((slot8 & 1) == 1) ? "hat_bark" : closedHatSlot))), dSample, 50);
                 }
               } ELSE {
                 IF (((slot8 == 0) || (slot8 == 5))) {
@@ -6555,7 +6612,7 @@ CARTRIDGE dqf.orbital_song (
                 CALL renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, "snare", dSample, TRUNC_DIV((72 * dScale), 100));
               }
               IF (((!hasCrashHere) && ((slot8 & 1) == 0))) {
-                CALL renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, renderSongPlanInt24__resolveChorusCymbal(_ctx_renderSongPlanInt24, (useRideSec ? rideVoice : (isLoudD ? "hat_sizzle" : closedHatSlot))), dSample, TRUNC_DIV((50 * dScale), 100));
+                CALL renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, renderSongPlanInt24__resolveChorusCymbal(_ctx_renderSongPlanInt24, (useRideSec ? rideVoice : (isLoudD ? ((slot8 == 6) ? "hat_sizzle" : (((slot8 & 3) == 0) ? "hat_15_warm" : "hat_bark")) : closedHatSlot))), dSample, TRUNC_DIV((50 * dScale), 100));
               } ELIF (((((!hasCrashHere) && isLoudD) && (slot8 == 7)) && (!isHyperBpm))) {
                 CALL renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, (_ctx_renderSongPlanInt24.useCrashRideHere ? "crash_ride" : "hat_c_tip"), dSample, 44);
               }
@@ -6624,7 +6681,7 @@ CARTRIDGE dqf.orbital_song (
               }
               IF (cymAllowHere) {
                 LET sloshyChorus = BOOL_VAL((isLoudD && (actPh.chorusSizzleMode == "sloshy_open_hats")));
-                LET cym0 = (_ctx_renderSongPlanInt24.useCrashRideHere ? (_ctx_renderSongPlanInt24.isElecKit ? "crash_elec" : "crash_ride") : ((sloshyChorus && ((slot8 & 1) == 0)) ? (_ctx_renderSongPlanInt24.isElecKit ? "hat_o" : "hat_sizzle") : ((isLoudD && ((slot8 == 3) || (slot8 == 7))) ? (((slot8 == 7) && (!_ctx_renderSongPlanInt24.isElecKit)) ? "hat_sizzle" : "hat_o") : (useRideSec ? rideVoice : ((((!isLoudD) && (slot8 == 7)) && (!isIntroSec)) ? "hat_o" : closedHatSlot)))));
+                LET cym0 = (_ctx_renderSongPlanInt24.useCrashRideHere ? (_ctx_renderSongPlanInt24.isElecKit ? "crash_elec" : "crash_ride") : ((sloshyChorus && ((slot8 & 1) == 0)) ? (_ctx_renderSongPlanInt24.isElecKit ? "hat_o" : (((slot8 & 3) == 0) ? "hat_15_warm" : "hat_bark")) : ((isLoudD && ((slot8 == 3) || (slot8 == 7))) ? (((slot8 == 7) && (!_ctx_renderSongPlanInt24.isElecKit)) ? "hat_sizzle" : "hat_o") : (useRideSec ? rideVoice : ((((!isLoudD) && (slot8 == 7)) && (!isIntroSec)) ? "hat_o" : closedHatSlot)))));
                 LET cym0Heavy = ((((((cym0 == "crash_ride") || (cym0 == "crash_elec")) || (cym0 == "hat_o")) || (cym0 == "hat_sizzle")) || (cym0 == "ride")) || (cym0 == "ride_elec"));
                 CALL renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, cym0, dSample, TRUNC_DIV(((cym0Heavy ? 50 : 44) * dScale), 100));
               }
@@ -6846,9 +6903,16 @@ CARTRIDGE dqf.orbital_song (
     }
   }
 
-  > gradient createStemCache (params: [], role: "diverge_view") {
+  > gradient createVoiceBank (params: [], role: "diverge_view") {
     = MESH {
-      RETURN { planKey: "", totalSamples: 0, chordsKey: "", leadKey: "", drumsKey: "", bassKey: "", overdubsKey: "", kickSig: "", kickStarts: [], chordsL: null, chordsR: null, leadL: null, leadR: null, drumsL: null, drumsR: null, bassL: null, bassR: null, gtr2Slabs: [], harmSlabs: [], leadVoxSlabs: [], backupVoxSlabs: [], preRoomL: null, preRoomR: null };
+      RETURN { noteCache: EMPTY_MAP(), noteKeys: [], maxNotes: 1536, drumCache: EMPTY_MAP(), lvSegCache: EMPTY_MAP(), zxSegCache: EMPTY_MAP() };
+    }
+  }
+
+  > gradient createStemCache (params: ["optVoiceBank"], role: "diverge_view") {
+    = MESH {
+      LET vb = ((optVoiceBank && (TYPEOF(optVoiceBank) == "object")) ? optVoiceBank : createVoiceBank());
+      RETURN { planKey: "", totalSamples: 0, chordsKey: "", leadKey: "", drumsKey: "", bassKey: "", overdubsKey: "", kickSig: "", kickStarts: [], chordsL: null, chordsR: null, leadL: null, leadR: null, drumsL: null, drumsR: null, bassL: null, bassR: null, gtr2Slabs: [], harmSlabs: [], leadVoxSlabs: [], backupVoxSlabs: [], preRoomL: null, preRoomR: null, voiceBank: vb };
     }
   }
 
@@ -6913,10 +6977,14 @@ CARTRIDGE dqf.orbital_song (
       LET tailMsDynamic = ((plan.pulseMs >= 100) ? 2450 : MAX_INT(680, (plan.pulseMs * 12)));
       LET tailSamples = (TRUNC_DIV((SAMPLE_RATE * tailMsDynamic), 1000) + extraDelayTail);
       LET totalSamples = ((plan.totalPulses * pulseSamples) + tailSamples);
-      LET MAX_STEM_CACHE_SAMPLES = 7200000;
+      LET MAX_STEM_CACHE_SAMPLES = 9600000;
       IF ((((fxCfg.routing == 3) || (totalSamples <= 0)) || (totalSamples > MAX_STEM_CACHE_SAMPLES))) {
         RETURN renderSongPlanInt24(plan, _ctx_renderSongPlanWithStemCacheInt24.o);
       }
+      IF ((!cacheObj.voiceBank)) {
+        SET cacheObj.voiceBank = createVoiceBank();
+      }
+      SET _ctx_renderSongPlanWithStemCacheInt24.o._voiceBank = cacheObj.voiceBank;
       LET leadMixPct = MAX_INT(0, MIN_INT(180, TRUNC_INT(((_ctx_renderSongPlanWithStemCacheInt24.o.leadMixPct != undefined) ? _ctx_renderSongPlanWithStemCacheInt24.o.leadMixPct : 100))));
       LET keysMixPct = MAX_INT(0, MIN_INT(180, TRUNC_INT(((_ctx_renderSongPlanWithStemCacheInt24.o.keysMixPct != undefined) ? _ctx_renderSongPlanWithStemCacheInt24.o.keysMixPct : 100))));
       LET bassMixPct = MAX_INT(0, MIN_INT(180, TRUNC_INT(((_ctx_renderSongPlanWithStemCacheInt24.o.bassMixPct != undefined) ? _ctx_renderSongPlanWithStemCacheInt24.o.bassMixPct : 100))));
@@ -7095,6 +7163,9 @@ CARTRIDGE dqf.orbital_song (
           SET rebuiltOverdubSlabs = 1;
         }
       }
+      IF (BOOL_VAL(_ctx_renderSongPlanWithStemCacheInt24.o._skipMasterMix)) {
+        RETURN { pcmL: null, pcmR: null, peak: 0, grTenthsDb: 0, compGrTenthsDb: 0, elapsedMs: (0 - t0), durationSec: TRUNC_DIV((totalSamples + 24000), SAMPLE_RATE), cacheHit: warmPlan, stemsRebuilt: rebuiltStems, overdubSlabsRebuilt: rebuiltOverdubSlabs, stemsReused: MAX_INT(0, (4 - rebuiltStems)) };
+      }
       LET outL = NEW_I32(cacheObj.preRoomL);
       LET outR = NEW_I32(cacheObj.preRoomR);
       IF (((playGtr2 && cacheObj.gtr2Slabs) && (cacheObj.gtr2Slabs.length > 0))) {
@@ -7214,7 +7285,7 @@ CARTRIDGE dqf.orbital_song (
     }
   }
 
-  > gradient renderLiveBarWindowDeck (params: ["fullPlan", "optsIn", "startBarIn", "endBarIn", "optRefBodyPeak"], role: "diverge_view") {
+  > gradient renderLiveBarWindowDeck (params: ["fullPlan", "optsIn", "startBarIn", "endBarIn", "optRefBodyPeak", "optVoiceBank", "optSkipThumb"], role: "diverge_view") {
     = MESH {
       LET p = (fullPlan || {});
       LET phrases = (IS_ARRAY(p.phrases) ? p.phrases : []);
@@ -7283,12 +7354,18 @@ CARTRIDGE dqf.orbital_song (
       SET subPlan.events = subEvents;
       SET subPlan.targetPulses = spanPulses;
       SET subPlan.totalPulses = (spanPulses + ((b1 >= nBars) ? 4 : 2));
-      LET winCache = createStemCache();
-      LET baseO = EMPTY_MAP();
       LET srcOpts = (optsIn || {});
+      LET sharedVb = (((optVoiceBank && (TYPEOF(optVoiceBank) == "object")) ? optVoiceBank : ((srcOpts && srcOpts._voiceBank) ? srcOpts._voiceBank : createVoiceBank())));
+      LET skipThumb = BOOL_VAL(optSkipThumb);
+      LET winCache = createStemCache(sharedVb);
+      LET baseO = EMPTY_MAP();
       LET oks = MAP_KEYS(srcOpts);
       FOR m IN 0 ..< oks.length {
         SET baseO[oks[m]] = srcOpts[oks[m]];
+      }
+      SET baseO._voiceBank = sharedVb;
+      IF (skipThumb) {
+        SET baseO._skipMasterMix = true;
       }
       SET baseO.lead = true;
       SET baseO.chords = true;
@@ -7314,7 +7391,8 @@ CARTRIDGE dqf.orbital_song (
       SET winCache.windowEndBar = b1;
       SET winCache.windowStartSample = windowStartSample;
       SET winCache.windowCoreFrames = windowCoreFrames;
-      RETURN { cache: winCache, startBar: b0, endBar: b1, windowStartSample: windowStartSample, windowCoreFrames: windowCoreFrames, totalFrames: winCache.totalSamples, waveThumb: buildWaveformThumb1024(winRes.pcmL, winRes.pcmR) };
+      LET thumbOut = ((skipThumb || (!winRes.pcmL)) ? null : buildWaveformThumb1024(winRes.pcmL, winRes.pcmR));
+      RETURN { cache: winCache, voiceBank: sharedVb, startBar: b0, endBar: b1, windowStartSample: windowStartSample, windowCoreFrames: windowCoreFrames, totalFrames: winCache.totalSamples, waveThumb: thumbOut };
     }
   }
 
@@ -7781,6 +7859,13 @@ CARTRIDGE dqf.orbital_song (
         ASSERT(!(((((((!IS_ARRAY(stems8)) || (stems8.length != 8)) || (stems8[0].frames != 24000)) || (stems8[3].frames != 24000)) || (!stems8[1].active)) || (!stems8[3].active))));
         LET voxSolo = renderSongPlanWithStemCacheInt24(bus8Plan, { kxCode12: 52219, lxCode12: 35395, yxCode12: 54545, zxCode12: 59573, hxCode12: hxVerifyCode, lvCode12: lvVerifyCode, tonicHz: 147, gainBps: 7800, lead: false, chords: false, bass: false, drum: false, gtr2: false, harm: false, leadvox: false, backupvox: true, soloActive: true }, bus8Cache);
         ASSERT(!((((!voxSolo) || (voxSolo.peak <= 0)) || (voxSolo.overdubSlabsRebuilt != 1))));
+        LET sharedWinVb = createVoiceBank();
+        LET winA = renderLiveBarWindowDeck(bus8Plan, bus8Opts, 0, 2, 2400000, sharedWinVb, false);
+        LET drumsAfterWinA = MAP_KEYS(sharedWinVb.drumCache).length;
+        LET winB = renderLiveBarWindowDeck(bus8Plan, bus8Opts, 2, 4, 2400000, sharedWinVb, true);
+        ASSERT(winA && winB && winA.waveThumb != null && winB.waveThumb == null);
+        ASSERT(winA.cache.voiceBank == sharedWinVb && winB.cache.voiceBank == sharedWinVb);
+        ASSERT(drumsAfterWinA >= 2 && winB.startBar == 2 && winB.windowStartSample == (winA.windowStartSample + winA.windowCoreFrames));
       }
       LET badDur = false;
       TRY { CALL compileOrbitalSongPlan({ durationSec: -5 }); } CATCH (e1) { SET badDur = e1 INSTANCEOF RangeError; }
@@ -8695,5 +8780,5 @@ CARTRIDGE dqf.midi_ji (
       ASSERT(badMidiBpm);
     }
   }
-  SEAL LEN:500998 | BLK:256 | CRC16:0x373E | F257:59 | F65537:41433 | ECC62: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
+  SEAL LEN:508305 | BLK:256 | CRC16:0xD5CA | F257:189 | F65537:48178 | ECC62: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
 }

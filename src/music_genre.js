@@ -149,7 +149,7 @@
           var mPort = ports["dqf.music_lattice"];
           var gravPort = ports["dqf.gravity_cartridge"];
           var SCALE_LIBRARY_9 = [{"id": "grunge_blues6", "mask18": 36001, "title": "90s Grunge / Blues-6 (1, b3, 4, b5, 5, b7)"}, {"id": "minor_pent5", "mask18": 34977, "title": "Minor Pentatonic (1, b3, 4, 5, b7 \u2022 Utonal Dual)"}, {"id": "aic_phrygian", "mask18": 40099, "title": "Dark Phrygian Sludge (1, b2, b3, 4, b5, 5, b6, b7)"}, {"id": "major_pent5", "mask18": 10313, "title": "Major Pentatonic (1, 2, 3, 5, 6 \u2022 Otonal Bright)"}, {"id": "aeolian7", "mask18": 39081, "title": "Natural Minor / Aeolian (7-Note)"}, {"id": "dorian7", "mask18": 43177, "title": "Dorian Groove (1, 2, b3, 4, 5, 6, b7)"}, {"id": "delta_blues7", "mask18": 19697, "title": "7-Limit Delta Blues (7:6, 5:4 Curl, 7:4)"}, {"id": "ionian_maj7", "mask18": 75977, "title": "Just Major / Ionian (7-Note)"}, {"id": "raw_lattice18", "mask18": 262143, "title": "Unfiltered 18-Interval Z[sqrt(2)] Lattice"}, {"id": "keystone_overtone7", "mask18": 18777, "title": "8-Keystone Overtone Drum (1, 9:8, 7:6, 5:4, 11:8, 3:2, 7:4)"}, {"id": "pell_silver_axis", "mask18": 20105, "title": "Pell \u221a2 Dual-Axis Mirror (1, 9:8, 4:3, 24:17, 17:12, 3:2, 7:4)"}];
-          var GENRE_LIBRARY_9 = [{"id": "grunge_seattle", "title": "90s Grunge: Seattle Quiet/Loud (Drop-D)", "tonicHz": 147, "defaultBpm": 118, "progId": "grunge_teen_spirit", "scaleId": "grunge_blues6", "scaleMask18": 36001, "voicingMode": 2, "ampProfile": 1, "drumGroove": 0, "flairLevel": 2, "defaultPocket8": 181}, {"id": "grunge_sludge", "title": "90s Grunge: Dark Phrygian Sludge (Drop-D)", "tonicHz": 147, "defaultBpm": 98, "progId": "grunge_sludge_aic", "scaleId": "aic_phrygian", "scaleMask18": 40099, "voicingMode": 1, "ampProfile": 2, "drumGroove": 1, "flairLevel": 2, "defaultPocket8": 153}, {"id": "grunge_odd7", "title": "90s Grunge: 7/8 Aksak Riff (Drop-D)", "tonicHz": 147, "defaultBpm": 132, "progId": "grunge_black_hole", "scaleId": "minor_pent5", "scaleMask18": 34977, "voicingMode": 1, "ampProfile": 2, "drumGroove": 3, "flairLevel": 2, "defaultPocket8": 109}, {"id": "alt_indie90s", "title": "90s Alt-Rock / Indie Octave Hook (E3)", "tonicHz": 165, "defaultBpm": 126, "progId": "grunge_heart_box", "scaleId": "major_pent5", "scaleMask18": 10313, "voicingMode": 2, "ampProfile": 1, "drumGroove": 0, "flairLevel": 2, "defaultPocket8": 182}, {"id": "chicago_blues", "title": "7-Limit Electric Blues Shuffle (E3)", "tonicHz": 165, "defaultBpm": 112, "progId": "septimal_blues", "scaleId": "delta_blues7", "scaleMask18": 19697, "voicingMode": 3, "ampProfile": 3, "drumGroove": 2, "flairLevel": 2, "defaultPocket8": 213}, {"id": "modal_funk_jazz", "title": "Modal Dorian & Quartal Groove (A3)", "tonicHz": 220, "defaultBpm": 116, "progId": "soul_turnaround", "scaleId": "dorian7", "scaleMask18": 43177, "voicingMode": 4, "ampProfile": 3, "drumGroove": 4, "flairLevel": 2, "defaultPocket8": 173}, {"id": "chip_arcade", "title": "8-Bit NES / Chiptune Hero (C4)", "tonicHz": 264, "defaultBpm": 150, "progId": "aeolian_anthem", "scaleId": "minor_pent5", "scaleMask18": 34977, "voicingMode": 0, "ampProfile": 4, "drumGroove": 0, "flairLevel": 3, "defaultPocket8": 219}, {"id": "synth_outrun", "title": "80s Dark Synthwave / Outrun (A3)", "tonicHz": 220, "defaultBpm": 122, "progId": "synth_outrun_prog", "scaleId": "aeolian7", "scaleMask18": 39081, "voicingMode": 0, "ampProfile": 5, "drumGroove": 5, "flairLevel": 2, "defaultPocket8": 235}, {"id": "dqf_orbital_ji", "title": "Classic DQF Microtonal Orbital JI (C4)", "tonicHz": 264, "defaultBpm": 138, "progId": "aeolian_anthem", "scaleId": "raw_lattice18", "scaleMask18": 262143, "voicingMode": 0, "ampProfile": 0, "drumGroove": 3, "flairLevel": 1, "defaultPocket8": 181}, {"id": "pumpkins_dream", "title": "Smashing Pumpkins: Siamese Dream Wall (Eb3)", "tonicHz": 156, "defaultBpm": 128, "progId": "pumpkins_cherub", "scaleId": "dorian7", "scaleMask18": 43177, "voicingMode": 5, "ampProfile": 6, "drumGroove": 0, "flairLevel": 2, "defaultPocket8": 182}, {"id": "apc_duplex12", "title": "A Perfect Circle: 12/8 Ping-Pong Duplex (C#3)", "tonicHz": 139, "defaultBpm": 136, "progId": "apc_judith", "scaleId": "aeolian7", "scaleMask18": 39081, "voicingMode": 5, "ampProfile": 7, "drumGroove": 6, "flairLevel": 2, "defaultPocket8": 153}, {"id": "staind_baritone", "title": "Staind / 90s Unplugged: Pedal-Drone Baritone (A2)", "tonicHz": 110, "defaultBpm": 104, "progId": "staind_awhile", "scaleId": "aic_phrygian", "scaleMask18": 40099, "voicingMode": 6, "ampProfile": 1, "drumGroove": 7, "flairLevel": 2, "defaultPocket8": 169}, {"id": "dqf_silver_pell", "title": "DQF Original: Silver-Pell Quadrature Odyssey (D3)", "tonicHz": 147, "defaultBpm": 122, "progId": "apc_judith", "scaleId": "dorian7", "scaleMask18": 43209, "voicingMode": 5, "ampProfile": 1, "drumGroove": 4, "flairLevel": 3, "defaultPocket8": 173}];
+          var GENRE_LIBRARY_9 = [{"id": "grunge_seattle", "title": "90s Grunge: Seattle Quiet/Loud (Drop-D)", "tonicHz": 147, "defaultBpm": 118, "progId": "grunge_teen_spirit", "scaleId": "grunge_blues6", "scaleMask18": 36001, "voicingMode": 2, "ampProfile": 1, "drumGroove": 0, "flairLevel": 2, "defaultPocket8": 181}, {"id": "grunge_sludge", "title": "90s Grunge: Dark Phrygian Sludge (Drop-D)", "tonicHz": 147, "defaultBpm": 98, "progId": "grunge_sludge_aic", "scaleId": "aic_phrygian", "scaleMask18": 40099, "voicingMode": 1, "ampProfile": 2, "drumGroove": 1, "flairLevel": 2, "defaultPocket8": 153}, {"id": "grunge_odd7", "title": "90s Grunge: 7/8 Aksak Riff (Drop-D)", "tonicHz": 147, "defaultBpm": 132, "progId": "grunge_black_hole", "scaleId": "minor_pent5", "scaleMask18": 34977, "voicingMode": 1, "ampProfile": 2, "drumGroove": 3, "flairLevel": 2, "defaultPocket8": 109}, {"id": "alt_indie90s", "title": "90s Alt-Rock / Indie Octave Hook (E3)", "tonicHz": 165, "defaultBpm": 126, "progId": "grunge_heart_box", "scaleId": "major_pent5", "scaleMask18": 10313, "voicingMode": 2, "ampProfile": 1, "drumGroove": 0, "flairLevel": 2, "defaultPocket8": 182}, {"id": "chicago_blues", "title": "7-Limit Electric Blues Shuffle (E3)", "tonicHz": 165, "defaultBpm": 112, "progId": "septimal_blues", "scaleId": "delta_blues7", "scaleMask18": 19697, "voicingMode": 3, "ampProfile": 3, "drumGroove": 2, "flairLevel": 2, "defaultPocket8": 213}, {"id": "modal_funk_jazz", "title": "Modal Dorian & Quartal Groove (A3)", "tonicHz": 220, "defaultBpm": 116, "progId": "soul_turnaround", "scaleId": "dorian7", "scaleMask18": 43177, "voicingMode": 4, "ampProfile": 3, "drumGroove": 4, "flairLevel": 2, "defaultPocket8": 173}, {"id": "chip_arcade", "title": "8-Bit NES / Chiptune Hero (C4)", "tonicHz": 264, "defaultBpm": 150, "progId": "aeolian_anthem", "scaleId": "minor_pent5", "scaleMask18": 34977, "voicingMode": 0, "ampProfile": 4, "drumGroove": 0, "flairLevel": 3, "defaultPocket8": 219}, {"id": "synth_outrun", "title": "80s Dark Synthwave / Outrun (A3)", "tonicHz": 220, "defaultBpm": 122, "progId": "synth_outrun_prog", "scaleId": "aeolian7", "scaleMask18": 39081, "voicingMode": 0, "ampProfile": 5, "drumGroove": 5, "flairLevel": 2, "defaultPocket8": 235}, {"id": "dqf_orbital_ji", "title": "Classic DQF Microtonal Orbital JI (C4)", "tonicHz": 264, "defaultBpm": 138, "progId": "aeolian_anthem", "scaleId": "raw_lattice18", "scaleMask18": 262143, "voicingMode": 0, "ampProfile": 0, "drumGroove": 3, "flairLevel": 1, "defaultPocket8": 181}, {"id": "pumpkins_dream", "title": "Smashing Pumpkins: Siamese Dream Wall (Eb3)", "tonicHz": 156, "defaultBpm": 128, "progId": "pumpkins_cherub", "scaleId": "dorian7", "scaleMask18": 43177, "voicingMode": 5, "ampProfile": 6, "drumGroove": 0, "flairLevel": 2, "defaultPocket8": 182}, {"id": "apc_duplex12", "title": "A Perfect Circle: 12/8 Ping-Pong Duplex (C#3)", "tonicHz": 139, "defaultBpm": 136, "progId": "apc_judith", "scaleId": "aeolian7", "scaleMask18": 39081, "voicingMode": 5, "ampProfile": 7, "drumGroove": 6, "flairLevel": 2, "defaultPocket8": 153}, {"id": "staind_baritone", "title": "Staind / 90s Unplugged: Pedal-Drone Baritone (A2)", "tonicHz": 110, "defaultBpm": 104, "progId": "staind_awhile", "scaleId": "aeolian7", "scaleMask18": 39081, "voicingMode": 6, "ampProfile": 1, "drumGroove": 7, "flairLevel": 2, "defaultPocket8": 169}, {"id": "dqf_silver_pell", "title": "DQF Original: Silver-Pell Quadrature Odyssey (D3)", "tonicHz": 147, "defaultBpm": 122, "progId": "apc_judith", "scaleId": "dorian7", "scaleMask18": 43209, "voicingMode": 5, "ampProfile": 1, "drumGroove": 4, "flairLevel": 3, "defaultPocket8": 173}];
           var GENRE_LIBRARY_7 = [];
           var POCKETS_12 = [[1, 0, 1, 1, 0, 1, 1, 0], [1, 1, 0, 1, 0, 1, 1, 0], [1, 0, 0, 1, 1, 0, 1, 0], [1, 0, 1, 0, 1, 1, 0, 1], [1, 0, 0, 1, 0, 0, 1, 0], [1, 0, 0, 1, 0, 1, 0, 0], [1, 0, 1, 0, 0, 1, 1, 0], [1, 0, 0, 1, 1, 0, 0, 1], [1, 1, 0, 0, 1, 0, 1, 0], [1, 0, 1, 1, 0, 0, 1, 0], [1, 0, 1, 0, 1, 0, 0, 1], [1, 0, 0, 1, 0, 0, 1, 1]];
           var TURN_TAILS_4 = [[1, 0, 1, 1], [1, 1, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0]];
@@ -580,6 +580,10 @@
                 }
                 prevL02Deg = propL02Deg;
                 var chosenL02 = degs[propL02Deg];
+                if (((((cfg.scaleMask18 !== 40099) && (chosenL02.ratio[0] === 17)) && (chosenL02.ratio[1] === 12)) && ((gs.durPulses >= 2) || ((gs.relPulse & 1) === 0)))) {
+                  propL02Deg = Math.min((nDeg - 1), (propL02Deg + 1));
+                  chosenL02 = degs[propL02Deg];
+                }
                 var isRockChugL02 = (((cfg.ampProfile === 1) || (cfg.ampProfile === 2)) || (cfg.ampProfile === 6));
                 var isPalmL02 = Boolean((((((((((!isFillBar) && (grooveMode !== "l02_raw_walk")) && (!isChorusSec)) && (!hasSusWellL02)) && isRockChugL02) && (gs.op === 0)) && (gs.durPulses === 1)) && (gs.relPulse > 0)) && ((gs.relPulse & 1) === 1)));
                 if (isPalmL02) {
@@ -672,6 +676,10 @@
                 var hasSustainWell = Boolean((gravField && (((gravField.pullA10 > 0) && (((gravField.wellA === 1) || (gravField.wellA === 3)) || (gravField.wellA === 7))) || ((gravField.pullB10 > 0) && (((gravField.wellB === 1) || (gravField.wellB === 3)) || (gravField.wellB === 7))))));
                 var hasPushWell = Boolean((gravField && (((gravField.pullA10 >= 512) && (gravField.wellA === 6)) || (((gravField.pullB10 >= 512) && (gravField.wellB === 6)) && (gravField.mode === "parallel")))));
                 var durP = ((isFillBar && (activeTransMode === 2)) ? Math.min(2, nextGap) : (((!isFillBar) && (nextGap > 1)) ? nextGap : 1));
+                if (((((cfg.scaleMask18 !== 40099) && (chosen.ratio[0] === 17)) && (chosen.ratio[1] === 12)) && ((durP >= 2) || ((t & 1) === 0)))) {
+                  curDeg = Math.min((nDeg - 1), (curDeg + 1));
+                  chosen = degs[curDeg];
+                }
                 var octMul = 1;
                 var isPalm = false;
                 var isAccelSlideLaunch = Boolean(((isFillBar && (activeTransMode === 3)) && (t === lastHitT)));
@@ -718,7 +726,7 @@
             return { "barLen": barLen, "isFillBar": isFillBar, "transitionMode": activeTransMode, "dottedBounceMask": dotMask, "hitMask": hitArr, "notes": notes };
           }
           function getGenreById(id) {
-            /* @dqf:L903 [= MESH] */
+            /* @dqf:L911 [= MESH] */
             for (var i = 0; i < GENRE_LIBRARY_9.length; i++) {
               if ((GENRE_LIBRARY_9[i].id === id)) {
                 return GENRE_LIBRARY_9[i];
@@ -727,7 +735,7 @@
             return GENRE_LIBRARY_9[0];
           }
           function getScaleById(id) {
-            /* @dqf:L914 [= MESH] */
+            /* @dqf:L922 [= MESH] */
             for (var i = 0; i < SCALE_LIBRARY_9.length; i++) {
               if ((SCALE_LIBRARY_9[i].id === id)) {
                 return SCALE_LIBRARY_9[i];
@@ -843,7 +851,7 @@
             get stepRev() { var p = _getOpt_r5Port(); return p ? p.stepRev : null; }
           };
           function crc16ChiralRow10(bytes) {
-            /* @dqf:L996 [= MESH] */
+            /* @dqf:L1004 [= MESH] */
             var crc = 65535;
             for (var i = 0; i < 10; i++) {
               crc = (crc ^ ((((bytes[i] & 255)) | 0) << (8)));
@@ -858,12 +866,12 @@
             return ((crc ^ 32897) & 65535);
           }
           function byteToHex2Alb(v) {
-            /* @dqf:L1013 [= MESH] */
+            /* @dqf:L1021 [= MESH] */
             var h = (v & 255).toString(16).toUpperCase();
             return ((h.length < 2) ? ("0" + h) : h);
           }
           function stripHexOnlyAlb(s) {
-            /* @dqf:L1020 [= MESH] */
+            /* @dqf:L1028 [= MESH] */
             var out = "";
             for (var i = 0; i < s.length; i++) {
               var cc = s.charCodeAt(i);
@@ -874,12 +882,12 @@
             return out;
           }
           function signS8Alb(u8) {
-            /* @dqf:L1033 [= MESH] */
+            /* @dqf:L1041 [= MESH] */
             var v = (u8 & 255);
             return ((v >= 128) ? (v - 256) : v);
           }
           function packRowSeal(trk) {
-            /* @dqf:L1040 [= MESH] */
+            /* @dqf:L1048 [= MESH] */
             var code29 = (((cleanZero(Math.trunc((trk.genreCode29 || 0))) & 536870911)) >>> 0);
             var rA = (clampIntV3(cleanZero(Math.trunc((trk.riffSeed ? trk.riffSeed[0] : 7))), (-127), 127) & 255);
             var rB = (clampIntV3(cleanZero(Math.trunc((trk.riffSeed ? trk.riffSeed[1] : 5))), (-127), 127) & 255);
@@ -908,7 +916,7 @@
             return hex;
           }
           function unpackAndHealRowSeal(hexIn) {
-            /* @dqf:L1071 [= MESH] */
+            /* @dqf:L1079 [= MESH] */
             if (((typeof (hexIn)) !== "string")) {
               throw new TypeError("dqf.riff_album: expected string row seal");
             }
@@ -947,7 +955,7 @@
             return { "genreCode29": code29, "riffSeed": [cleanZero(signS8Alb(buf[4])), cleanZero(signS8Alb(buf[5]))], "progSeed": [cleanZero(signS8Alb(buf[6])), cleanZero(signS8Alb(buf[7]))], "pocketMask8": (buf[8] & 255), "bpm": (40 + ((((bpmHi) | 0) << (8)) | (buf[9] & 255))), "healedBit": healedBit };
           }
           function csvEscapeFieldAlb(val) {
-            /* @dqf:L1117 [= MESH] */
+            /* @dqf:L1125 [= MESH] */
             var s = String((((val === undefined) || (val === null)) ? "" : val));
             var needQ = false;
             for (var i = 0; i < s.length; i++) {
@@ -962,7 +970,7 @@
             return s;
           }
           function parseCsvLineAlb(line) {
-            /* @dqf:L1134 [= MESH] */
+            /* @dqf:L1142 [= MESH] */
             var cols = [];
             var cur = "";
             var inQuotes = false;
@@ -1002,7 +1010,7 @@
             return cols;
           }
           function encodeAlbumCsv(tracksIn) {
-            /* @dqf:L1174 [= MESH] */
+            /* @dqf:L1182 [= MESH] */
             if ((!Array.isArray(tracksIn))) {
               throw new TypeError("dqf.riff_album.encode: expected tracks array");
             }
@@ -1024,7 +1032,7 @@
             return lines.join("\n");
           }
           function decodeAlbumCsv(csvText) {
-            /* @dqf:L1205 [= MESH] */
+            /* @dqf:L1213 [= MESH] */
             if (((typeof (csvText)) !== "string")) {
               throw new TypeError("dqf.riff_album.decode: expected CSV string");
             }

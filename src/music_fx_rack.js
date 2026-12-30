@@ -396,14 +396,14 @@
             var ringR = new Int32Array(2048);
             var wPtr = 0;
             var lfoPh24 = 0;
-            var lfoInc = ((mode === 1) ? 288 : ((mode === 2) ? 336 : 392));
-            var depthQ6 = ((mode === 1) ? (16 * 64) : ((mode === 2) ? (26 * 64) : (38 * 64)));
-            var wetQ10 = ((mode === 1) ? 268 : ((mode === 2) ? 384 : 480));
+            var lfoInc = ((mode === 1) ? 184 : ((mode === 2) ? 228 : 268));
+            var depthQ6 = ((mode === 1) ? (6 * 64) : ((mode === 2) ? (10 * 64) : (15 * 64)));
+            var wetQ10 = ((mode === 1) ? 176 : ((mode === 2) ? 244 : 312));
             var lpWetL = 0;
             var lpWetR = 0;
-            var lpCut = ((mode === 3) ? 360 : 460);
-            var baseLQ6 = (544 * 64);
-            var baseRQ6 = (624 * 64);
+            var lpCut = ((mode === 3) ? 340 : 430);
+            var baseLQ6 = (288 * 64);
+            var baseRQ6 = (376 * 64);
             var choEnv10 = ((hasBypass && optBypassMap[0]) ? 0 : 1024);
             for (var i = 0; i < n; i++) {
               var inL = (bufL[i] || 0);
@@ -478,9 +478,9 @@
             var dspOps = dspPort.ops;
             var hasGate = Boolean((optGateMap && (optGateMap.length > 0)));
             var stages = ((mode === 1) ? 4 : 6);
-            var lfoInc = ((mode === 1) ? 156 : ((mode === 2) ? 198 : 132));
-            var fbQ10 = ((mode === 1) ? 135 : ((mode === 2) ? 195 : 170));
-            var wetQ10 = ((mode === 1) ? 204 : ((mode === 2) ? 252 : 276));
+            var lfoInc = ((mode === 1) ? 136 : ((mode === 2) ? 172 : 118));
+            var fbQ10 = ((mode === 1) ? 104 : ((mode === 2) ? 148 : 132));
+            var wetQ10 = ((mode === 1) ? 176 : ((mode === 2) ? 220 : 244));
             var stXL = new Int32Array(6);
             var stYL = new Int32Array(6);
             var stXR = new Int32Array(6);
@@ -490,8 +490,8 @@
             var dcFbL = 0;
             var dcFbR = 0;
             var lfoPh24 = 0;
-            var aLQ14 = 14800;
-            var aRQ14 = 13600;
+            var aLQ14 = 13200;
+            var aRQ14 = 12100;
             var gateEnv10 = (hasGate ? (optGateMap[0] ? 1024 : 0) : 1024);
             for (var i = 0; i < n; i++) {
               var wantOpen = (hasGate ? Boolean(optGateMap[Math.min((optGateMap.length - 1), (((i) >>> 0) >>> (6)))]) : true);
@@ -510,8 +510,8 @@
                 var uR10 = floorShr1((sin16384Fx(((p14 + 4096) & 16383)) + 1024));
                 var sqL10 = floorDivPow2V3((uL10 * uL10), 1024);
                 var sqR10 = floorDivPow2V3((uR10 * uR10), 1024);
-                aLQ14 = (15780 - cleanZero(Math.trunc(((sqL10 * 3380)) / 1024)));
-                aRQ14 = (15780 - cleanZero(Math.trunc(((sqR10 * 3380)) / 1024)));
+                aLQ14 = (14480 - cleanZero(Math.trunc(((sqL10 * 4280)) / 1024)));
+                aRQ14 = (14480 - cleanZero(Math.trunc(((sqR10 * 4280)) / 1024)));
               }
               var inL = (bufL[i] || 0);
               var inR = (bufR[i] || 0);
@@ -682,9 +682,9 @@
             }
             var ptrL = 0;
             var ptrR = 0;
-            var fbBps = ((mixIdx === 0) ? 2100 : ((mixIdx === 1) ? 3100 : ((mixIdx === 2) ? 4200 : 5300)));
-            var wetBps = ((mixIdx === 0) ? 1500 : ((mixIdx === 1) ? 2250 : ((mixIdx === 2) ? 3200 : 4300)));
-            var cutQ10 = ((mixIdx === 0) ? 310 : ((mixIdx === 1) ? 265 : ((mixIdx === 2) ? 235 : 205)));
+            var fbBps = ((mixIdx === 0) ? 1650 : ((mixIdx === 1) ? 2350 : ((mixIdx === 2) ? 3150 : 3950)));
+            var wetBps = ((mixIdx === 0) ? 950 : ((mixIdx === 1) ? 1450 : ((mixIdx === 2) ? 2100 : 2850)));
+            var cutQ10 = ((mixIdx === 0) ? 248 : ((mixIdx === 1) ? 216 : ((mixIdx === 2) ? 188 : 164)));
             var chList = ((optChordChangeSamples && (optChordChangeSamples.length > 0)) ? optChordChangeSamples : null);
             var chLen = (chList ? chList.length : 0);
             var chPtr = 0;
@@ -714,7 +714,7 @@
               if ((magIn > envIn)) {
                 envIn = (envIn + cleanZero(Math.trunc(((magIn - envIn)) / 16)));
               } else {
-                envIn = (envIn - cleanZero(Math.trunc((envIn) / 8192)));
+                envIn = (envIn - cleanZero(Math.trunc((envIn) / 16384)));
               }
               var rawEchoR = ringL[ptrL];
               var rawEchoL = ringR[ptrR];
@@ -722,8 +722,8 @@
               var echoPitchForL = (pitchRingR ? pitchRingR[ptrR] : (-1));
               lpR = (lpR + cleanZero(Math.trunc((((rawEchoR - lpR) * cutQ10)) / 1024)));
               lpL = (lpL + cleanZero(Math.trunc((((rawEchoL - lpL) * cutQ10)) / 1024)));
-              hpLpR = (hpLpR + cleanZero(Math.trunc((((lpR - hpLpR) * 42)) / 1024)));
-              hpLpL = (hpLpL + cleanZero(Math.trunc((((lpL - hpLpL) * 42)) / 1024)));
+              hpLpR = (hpLpR + cleanZero(Math.trunc((((lpR - hpLpR) * 54)) / 1024)));
+              hpLpL = (hpLpL + cleanZero(Math.trunc((((lpL - hpLpL) * 54)) / 1024)));
               var bandEchoR = (lpR - hpLpR);
               var bandEchoL = (lpL - hpLpL);
               var dcOutR = dspOps.stepDcBlockQ18(bandEchoR, dcAccR);
@@ -777,9 +777,9 @@
               }
               var effWetBps = wetBps;
               var inFeedScale10 = 1024;
-              if ((envIn > 140000)) {
-                effWetBps = Math.max(cleanZero(Math.trunc(((wetBps * 24)) / 100)), truncDivV3((wetBps * 420000), (280000 + envIn)));
-                inFeedScale10 = Math.max(540, truncDivV3((1024 * 650000), (500000 + envIn)));
+              if ((envIn > 120000)) {
+                effWetBps = Math.max(cleanZero(Math.trunc(((wetBps * 22)) / 100)), truncDivV3((wetBps * 520000), (400000 + envIn)));
+                inFeedScale10 = Math.max(480, truncDivV3((1024 * 720000), (560000 + envIn)));
               }
               var effFbBps = fbBps;
               if (chList) {
@@ -1068,10 +1068,10 @@
             if ((pkInfo[0] === 0)) {
               return false;
             }
-            var lowMidW = ((mode === 1) ? 780 : ((mode === 2) ? 680 : 640));
-            var upMidW = ((mode === 1) ? 1190 : ((mode === 2) ? 1310 : 1360));
-            var airW = ((mode === 1) ? 1380 : ((mode === 2) ? 1620 : 1720));
-            var ultraW = ((mode === 1) ? 620 : 460);
+            var lowMidW = ((mode === 1) ? 980 : ((mode === 2) ? 950 : 920));
+            var upMidW = ((mode === 1) ? 1080 : ((mode === 2) ? 1120 : 1160));
+            var airW = ((mode === 1) ? 1060 : ((mode === 2) ? 1100 : 1140));
+            var ultraW = ((mode === 1) ? 580 : 460);
             var lp1L = 0;
             var lp2L = 0;
             var lp3L = 0;
@@ -1144,11 +1144,11 @@
             if ((rawPeak === 0)) {
               return { "minGain14": 16384, "grTenthsDb": 0 };
             }
-            var slopePermil = ((mode === 1) ? 500 : ((mode === 2) ? 750 : 833));
-            var threshPermil = ((mode === 1) ? 450 : ((mode === 2) ? 380 : 310));
-            var atkDiv = ((mode === 1) ? 1024 : ((mode === 2) ? 864 : 576));
-            var relDiv = ((mode === 1) ? 6144 : ((mode === 2) ? 5376 : 3840));
-            var makeupPermil = ((mode === 1) ? 1080 : ((mode === 2) ? 1140 : 1200));
+            var slopePermil = ((mode === 1) ? 500 : ((mode === 2) ? 680 : 800));
+            var threshPermil = ((mode === 1) ? 540 : ((mode === 2) ? 460 : 380));
+            var atkDiv = ((mode === 1) ? 1280 : ((mode === 2) ? 1024 : 640));
+            var relDiv = ((mode === 1) ? 5600 : ((mode === 2) ? 4800 : 3600));
+            var makeupPermil = ((mode === 1) ? 1050 : ((mode === 2) ? 1090 : 1140));
             var thresh = Math.max(120000, cleanZero(Math.trunc(((bodyPeak * threshPermil)) / 1000)));
             var scLpL = 0;
             var scLpR = 0;
@@ -1258,17 +1258,17 @@
             var gBps = clampIntV3(cleanZero(Math.trunc((o.gainBps || 7800))), 1000, 9800);
             var targetPeak = cleanZero(Math.trunc(((INT24_MAX * gBps)) / 10000));
             var bodyRef = st.refBodyPeak;
-            var lowMidW = ((mode === 1) ? 780 : ((mode === 2) ? 680 : 640));
-            var upMidW = ((mode === 1) ? 1190 : ((mode === 2) ? 1310 : 1360));
-            var airW = ((mode === 1) ? 1380 : ((mode === 2) ? 1620 : 1720));
-            var ultraW = ((mode === 1) ? 620 : 460);
+            var lowMidW = ((mode === 1) ? 980 : ((mode === 2) ? 950 : 920));
+            var upMidW = ((mode === 1) ? 1080 : ((mode === 2) ? 1120 : 1160));
+            var airW = ((mode === 1) ? 1060 : ((mode === 2) ? 1100 : 1140));
+            var ultraW = ((mode === 1) ? 580 : 460);
             var tapeKnee = Math.max(600000, cleanZero(Math.trunc(((bodyRef * ((mode === 1) ? 2200 : ((mode === 2) ? 1650 : 1350)))) / 1000)));
             var tapeNumScale = (tapeKnee + cleanZero(Math.trunc(((bodyRef * 940)) / 1000)));
-            var slopePermil = ((mode === 1) ? 500 : ((mode === 2) ? 750 : 833));
-            var threshPermil = ((mode === 1) ? 450 : ((mode === 2) ? 380 : 310));
-            var atkDiv = ((mode === 1) ? 1024 : ((mode === 2) ? 864 : 576));
-            var relDiv = ((mode === 1) ? 6144 : ((mode === 2) ? 5376 : 3840));
-            var makeupPermil = ((mode === 1) ? 1080 : ((mode === 2) ? 1140 : 1200));
+            var slopePermil = ((mode === 1) ? 500 : ((mode === 2) ? 680 : 800));
+            var threshPermil = ((mode === 1) ? 540 : ((mode === 2) ? 460 : 380));
+            var atkDiv = ((mode === 1) ? 1280 : ((mode === 2) ? 1024 : 640));
+            var relDiv = ((mode === 1) ? 5600 : ((mode === 2) ? 4800 : 3600));
+            var makeupPermil = ((mode === 1) ? 1050 : ((mode === 2) ? 1090 : 1140));
             var thresh = Math.max(120000, cleanZero(Math.trunc(((bodyRef * threshPermil)) / 1000)));
             var rampLen = Math.min(n, 384);
             var minComp14 = 16384;

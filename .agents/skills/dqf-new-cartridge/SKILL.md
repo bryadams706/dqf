@@ -1,12 +1,12 @@
 ---
 name: dqf-new-cartridge
 description: >-
-  Scaffold or extract a reusable 5-pillar DQF SISO brick (src/*.js), a Chiral16-sealed first-party Native Pack (packs/*.pack.js), or a 4-channel studio / PG1 3-zone page layout. Use whenever adding a new src/*.js module, allocating a disjoint 12..16-bit XX1 patch code, or wiring a brick into the 11-file build/test/SDK pipeline.
+  Scaffold or extract a reusable 5-pillar DQF SISO brick (authored as src/dqf/<name>.cart.dqf -> @dqf-generated src/<name>.js), a Chiral16-sealed first-party Native Pack (src/dqf/packs/<name>.pack.dqf -> packs/<name>.pack.js), or a 4-channel studio / PG1 3-zone page layout. Use whenever adding a new .dqf SISO unit, allocating a disjoint 12..16-bit XX1 patch code, or wiring a brick into the 11-file build/test/SDK pipeline.
 ---
 
-# 5-Pillar SISO Cartridge, Native Pack & 11-File Pipeline Registration (`PROC-02` / `PROC-08`)
+# 5-Pillar SISO `.dqf` Cartridge, Native Pack & 11-File Pipeline Registration (`PROC-02` / `PROC-08`)
 
-Follow this checklist whenever creating or extracting a new `src/<domain>.js` SISO brick so zero loader lists, `docs/DQF - Rosetta.txt` algebraic laws, `Chiral16` bit windows, or `UI Playground` socket fixtures drift.
+Follow this checklist whenever creating or extracting a new `src/dqf/<domain>.cart.dqf` unit (compiling to read-only `@dqf-generated-from` `src/<domain>.js` via `python tools/dqfc.py seal` + `python tools/dqfc.py compile <unit> --verify-rosetta` — never hand-edit `src/*.js` or `packs/*.pack.js`!) so zero loader lists, `docs/DQF - Rosetta.txt` algebraic laws, `Chiral16` bit windows, or `UI Playground` socket fixtures drift.
 
 ## 0. Mandatory Pre-Design `docs/DQF - Rosetta.txt`-First Native Synthesis (`ROSETTA-FIRST` / `Gate 1R / 3R`)
 

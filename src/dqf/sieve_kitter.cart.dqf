@@ -16,7 +16,7 @@ CARTRIDGE dqf.sieve_kitter (
   requires: ["z2.p0_quadrature"],
   inPin: "xx1_spec",
   outPin: "xx1_code",
-  rosetta: ["KERNEL", "L01", "L02", "L04", "L12_EXT_4BAND", "S08", "S20", "S28", "S32", "S38"]
+  rosetta: ["KERNEL", "L01", "L02", "L04", "L12_EXT_4BAND", "S08", "S20", "S28", "S32", "S38", "S49"]
 ) {
   doc {
     summary: "SB1 (106496..110591) 4-tier unsigned-rail [S20]+[S38] reversible 2-port & [S32] 4-port parity sieve, reverse Becklin ($) BOM project kitter, F_11 d_min=2 chiral 4-band tool codec, and [S08]/[S38] geometry classifier.",
@@ -65,6 +65,7 @@ CARTRIDGE dqf.sieve_kitter (
   / wedge rL12    = rosetta_bind(L12_EXT_4BAND.T_k)
   / wedge rS20    = rosetta_bind(S20.Window8_Cancel)
   / wedge rS32    = rosetta_bind(S32.C_stem)
+  / wedge rS49    = rosetta_bind(S49.LeadP0_O1)
 
   ^ incline INT24_MAX : int[1..8388607] = 8388607
   ^ incline F11_PALETTE_NAMES : strList (export: true) = [
@@ -640,6 +641,18 @@ CARTRIDGE dqf.sieve_kitter (
     }
   }
 
+  > gradient computeLeadP0O1 (inParam: "pairIn", schema: "GEOM_PAIR_SCHEMA", tag: "GEOM_PAIR_IN", role: "diverge_view", export: true) {
+    = MESH {
+      LET vRho = rosettaLeadP0(pairIn.a, pairIn.b);
+      RETURN {
+        frameTag: "LEAD_P0_OUT",
+        a: CLEAN_ZERO(pairIn.a),
+        b: CLEAN_ZERO(pairIn.b),
+        leadP0: vRho
+      };
+    }
+  }
+
   > gradient classifyL02Geometry (inParam: "pairIn", schema: "GEOM_PAIR_SCHEMA", tag: "GEOM_PAIR_IN", role: "diverge_view", export: true) {
     - DIVERGE {
       LET normA = pairIn.a;
@@ -651,14 +664,7 @@ CARTRIDGE dqf.sieve_kitter (
         SET chiralSign = -1;
       }
       LET enc = l02Port.ops.encodeFull(normA, normB, false);
-      LET leadP0 = 0;
-      FOR i IN 0..<enc.ops.length {
-        IF (enc.ops[i] == 0) {
-          SET leadP0 += 1;
-        } ELSE {
-          BREAK;
-        }
-      }
+      LET leadP0 = rosettaLeadP0(normA, normB);
       LET coreA = IS_ARRAY(enc.oddCore) ? NUM_VAL(enc.oddCore[0]) : 0;
       LET coreB = IS_ARRAY(enc.oddCore) ? NUM_VAL(enc.oddCore[1]) : 0;
       LET shapeClass = enc.dSnap == 0 ? "GROUND_DATUM" : (enc.dSnap <= 2 ? "SUPERHIGHWAY_FASTENER" : (enc.dSnap <= 4 ? "COMPACT_SOCKET_HEX" : "ELONGATED_WRENCH_SHAFT"));
@@ -838,15 +844,16 @@ CARTRIDGE dqf.sieve_kitter (
         }
       }
 
-      -- [5] [S08] Sign-Symmetric Scale Invariance, [S32] Rumer Involution & [S38] Zone-II' Tumble
+      -- [5] [S08]/[S49] O(1) Rho-Valuation Scale Invariance, [S32] Rumer Involution & [S38] Zone-II' Tumble
       LET gPos = classifyL02Geometry({ a: 172, b: 120 });
       LET gNeg = classifyL02Geometry({ a: -172, b: -120 });
       ASSERT (gPos.dSnap == 4 && gNeg.dSnap == 4 && gPos.leadP0 == 4 && gPos.lRad == 13 && gPos.oddCore[0] == 43 && gNeg.oddCore[0] == 43);
+      ASSERT (computeLeadP0O1({ a: 0, b: 4 }).leadP0 == 5 && computeLeadP0O1({ a: 8, b: 0 }).leadP0 == 6 && computeLeadP0O1({ a: 8, b: 2 }).leadP0 == 3);
       ASSERT (routeS32CodonCarry({ s1: 1, s2: 0, r2: 1 }).involutionOk == 1);
       ASSERT (detectZone2Tumble({ lengthMm10: 140, diamMm10: 100 }).tumbleRisk == 1);
       ASSERT (routeL12FeedBand({ loadBps: 2450 }).band == 1 && routeL12FeedBand({ loadBps: 4200 }).recirculate == 1);
       ASSERT (runConfiguredSieve(SB1_PRESETS[0].spec, { items: [20, 20, 20, 20, 20, 20, 20, 20] }).autoRecirculated == 1);
     }
   }
-  SEAL LEN:34299 | BLK:256 | CRC16:0x8881 | F257:250 | F65537:23850 | ECC62:9hu1kR5OHG3oD0P9z87M3GkNFVE7Wu3ILBWwBP6FyhC3PEDa9CKFOPE8J0Pk8Bb6D377RBoPB5S159GyS6qn8D798nAwe22T9Z8FX30CR5kNBqK3su6erDKMB8rFmcEz19xM3aR5kcEhWBDR1VD34FBvrEkJAN6BYZ4bDD1k64HAdzB7d30I0zw1BA6cw2HK6jh7HC5fABRE3cU37oC6y7rJDeJ0ggFT9E7r1cuFVF5zcD7u65iDTq5zqBcb2BFDMx7AS4Cj7gzBMlBA5AR4EdI20K5hE6cd02q81i8whEXZ1agGth3NnDhQABQByk7Th822A1JGArAj1C9oGA5EDNEhhE7N2fCFJtGtn33tGYC3kb09wEiWBUR3bK92ZDuB2yA8PAFE54NJH09AL4
+  SEAL LEN:34754 | BLK:256 | CRC16:0x52D7 | F257:88 | F65537:23868 | ECC62:9hu1kR5OH3iG7fWAyTFU81O9GVmGpTC4bEUb0mi9175GD5IS41n6V18t69Ib8qpAsFF67CT75naDfbCfC1WR51i8x92kjGjz7qN6tc8Qd1ecGmyFetFHaCT4EJJFRU8SJAQCGttGaqDkd4kVBFF1inA09F5T10FEMyFSM91n24u6rr9YgA2cGjh4rKCTjDZG2si8oT0AUAV9GOB4sgCTmDgODmC3tYAUD9NY64NDWN1nYECu5a1CXGEgP0JXCfhAJy7HU2OxBga6QX7LgDR803IFSjCgI7mbExn6P42Uj7mK07d3GH1mBE6e8aE7YBCdU5vFCDZ9BI7kSDVX2dz40d0g94GdFXEF6NBrV41HBId7VW6MF6Ct43h1mfAynCXTGf1CYzF9iGRw6pX0MQ2wz5vW
 }

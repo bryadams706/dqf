@@ -390,14 +390,14 @@
           var PAD_N = 16384;
           var PAD_HALF = 8192;
           var VF_PRESETS_6 = [{"id": "vf_neutral_datum", "title": "Neutral 0-LSB Studio Datum (Bypass)", "spec": {"evenOddMode": 1, "combFocus": 1, "harmonicDecay": 1, "scoopCenter": 1, "scoopDepth": 1, "eqTilt": 1}}, {"id": "vf_warm_triode_wood", "title": "Warm H2 Triode Octave & Ribbon Silk", "spec": {"evenOddMode": 2, "combFocus": 1, "harmonicDecay": 2, "scoopCenter": 1, "scoopDepth": 1, "eqTilt": 2}}, {"id": "vf_tight_rock_scoop", "title": "Tight 520 Hz 4x12 Rock Wall Scoop", "spec": {"evenOddMode": 2, "combFocus": 3, "harmonicDecay": 1, "scoopCenter": 1, "scoopDepth": 2, "eqTilt": 0}}, {"id": "vf_deep_metal_contour", "title": "Deep 780 Hz Heavy Chug V-Scoop", "spec": {"evenOddMode": 1, "combFocus": 3, "harmonicDecay": 0, "scoopCenter": 2, "scoopDepth": 3, "eqTilt": 3}}, {"id": "vf_singing_vocal_lead", "title": "Singing Octave-Bloom Lead Mid Bark", "spec": {"evenOddMode": 3, "combFocus": 2, "harmonicDecay": 2, "scoopCenter": 0, "scoopDepth": 0, "eqTilt": 2}}, {"id": "vf_vocal_pocket_carve", "title": "1150 Hz Vocal-Pocket Rhythm Carve", "spec": {"evenOddMode": 1, "combFocus": 0, "harmonicDecay": 1, "scoopCenter": 3, "scoopDepth": 2, "eqTilt": 1}}];
-          var GTR_PAF_HARM32_Q14 = new Int16Array([16384, 13439, 9454, 8894, 6696, 4433, 2134, 3395, 1391, 1911, 773, 3637, 849, 1030, 1232, 3653, 475, 1023, 901, 3026, 1174, 599, 1626, 508, 417, 407, 1220, 308, 879, 258, 467, 352]);
+          var GTR_PAF_HARM32_Q14 = new Int16Array([16384, 12964, 9270, 4822, 4316, 4277, 1810, 2713, 1462, 2183, 852, 1825, 945, 569, 877, 608, 365, 613, 555, 451, 412, 280, 691, 255, 223, 207, 556, 317, 411, 230, 238, 186]);
           var GTR_CLEAN_HARM32_Q14 = new Int16Array([16384, 14120, 10680, 6120, 5840, 4920, 3180, 1420, 2890, 2410, 1980, 1120, 2140, 1680, 1390, 820, 1460, 1180, 940, 640, 980, 760, 610, 420, 540, 430, 360, 280, 310, 240, 190, 150]);
           var GTR_PALM_HARM32_Q14 = new Int16Array([16384, 14680, 10240, 7180, 4320, 2640, 1580, 1120, 740, 520, 360, 290, 210, 160, 120, 96, 72, 56, 44, 34, 26, 20, 16, 12, 10, 8, 6, 5, 4, 3, 2, 2]);
-          var ACOUSTIC_SITKA_HARM32_Q14 = new Int16Array([16384, 14920, 11480, 9240, 7380, 5920, 4680, 3840, 3260, 2780, 2340, 1980, 1760, 1540, 1380, 1220, 1080, 960, 850, 760, 680, 610, 540, 480, 420, 370, 320, 280, 240, 210, 180, 150]);
-          var BASS_PICKED_HARM32_Q14 = new Int16Array([16384, 13840, 8960, 6420, 4680, 3520, 2680, 2140, 1890, 2120, 2380, 2240, 1860, 1480, 1120, 860, 640, 480, 360, 270, 200, 150, 110, 84, 64, 48, 36, 26, 20, 14, 10, 8]);
+          var ACOUSTIC_SITKA_HARM32_Q14 = new Int16Array([16384, 8305, 5488, 4930, 619, 1652, 1729, 1691, 1172, 906, 440, 1296, 645, 744, 705, 625, 265, 429, 363, 320, 316, 305, 168, 426, 248, 361, 246, 253, 193, 161, 107, 162]);
+          var BASS_PICKED_HARM32_Q14 = new Int16Array([16384, 10065, 6866, 6216, 1969, 1840, 2276, 1920, 1737, 1739, 1211, 797, 860, 999, 857, 940, 1314, 1494, 820, 782, 908, 1125, 769, 553, 568, 629, 968, 389, 397, 453, 558, 446]);
           var ORGAN_CHOIR_HARM32_Q14 = new Int16Array([16384, 15200, 11800, 12900, 3200, 8600, 2100, 7400, 1800, 3400, 1200, 4200, 900, 1400, 760, 2800, 520, 680, 420, 920, 340, 410, 280, 740, 210, 180, 160, 220, 130, 110, 90, 140]);
           var DRUM_BESSEL_MODES16 = [[1, 1, 16384], [51, 32, 9840], [137, 64, 7120], [147, 64, 6280], [85, 32, 4640], [187, 64, 3820], [101, 32, 3140], [7, 2, 2480], [115, 32, 2120], [249, 64, 1740], [65, 16, 1420], [133, 32, 1180], [287, 64, 940], [153, 32, 740], [41, 8, 580], [349, 64, 440]];
-          var CYMBAL_CHLADNI_MODES24 = [[1000, 6200], [1347, 7800], [1729, 9400], [2183, 11600], [2671, 13800], [3194, 15400], [3763, 16384], [4359, 15800], [4987, 14900], [5641, 14100], [6329, 13200], [7043, 12400], [7789, 11500], [8563, 10600], [9367, 9800], [10199, 8900], [11057, 8100], [11943, 7300], [12859, 6500], [13801, 5700], [14773, 4900], [15771, 4200], [16799, 3500], [17853, 2800]];
+          var CYMBAL_CHLADNI_MODES24 = [[1000, 4800], [1414, 6400], [1739, 8200], [2183, 10800], [2531, 13200], [3194, 15200], [3763, 16384], [4359, 16100], [4987, 15600], [5641, 15100], [6329, 14500], [7043, 13900], [7789, 13200], [8563, 12500], [9367, 11800], [10199, 11000], [11057, 10200], [11943, 9400], [12859, 8600], [13801, 7800], [14773, 7000], [15771, 6200], [16799, 5400], [17853, 4600]];
           var DYADIC_COS_Q24 = new Int32Array([0]);
           var DYADIC_SIN_Q24 = new Int32Array([0]);
           var STUDIO_WOOD_ROOM64_Q14 = new Int32Array([0]);
@@ -1290,6 +1290,8 @@
             var vfSpec = (cfg.vfSpec ? normalizeVfSpec(cfg.vfSpec) : null);
             var hasVf = Boolean((vfSpec && (!isNeutralVfSpec(vfSpec))));
             var isPureIdeal = ((fsSpec.stiffnessMode === 0) && (fsSpec.bwSpread === 0));
+            var takeSalt = clampIntV3(cleanZero(Math.trunc((cfg.takeSalt || 0))), 0, 7);
+            var allowVib = Boolean(cfg.allowVibrato);
             var polyDiv = (cfg.isArp6 ? 2 : 1);
             var voiceAmp24 = truncDivV3((isClean ? 2050000 : ((nV >= 3) ? 1560000 : ((nV === 2) ? 1880000 : 2460000))), polyDiv);
             var ampScale10 = cleanZero(Math.trunc(((voiceAmp24 * (384 + cleanZero(Math.trunc(((velQ10 * 640)) / 1024))))) / 2097152));
@@ -1321,12 +1323,14 @@
               tables.push(tbl);
               var tSize = tbl.tableSize;
               var wrapMod20 = (tSize * 1048576);
-              phaseV_Q20.push((isPureIdeal ? 0 : ((((v * 677) + (fT * 13)) & (tSize - 1)) * 1048576)));
-              phaseH_Q20.push((((((v * 1103) + (fT * 29)) + 512) & (tSize - 1)) * 1048576));
+              phaseV_Q20.push(((isPureIdeal && (takeSalt === 0)) ? 0 : (((((v * 677) + (fT * 13)) + (takeSalt * 331)) & (tSize - 1)) * 1048576)));
+              phaseH_Q20.push(((((((v * 1103) + (fT * 29)) + 512) + (takeSalt * 491)) & (tSize - 1)) * 1048576));
               var denomHz10 = ((SAMPLE_RATE * 10) * tbl.cyclesC0);
               var st20 = Math.max(1024, truncDivV3(((fT * wrapMod20) + cleanZero(Math.trunc((denomHz10) / 2))), denomHz10));
-              targetStepQ20.push(st20);
-              orthoStepQ20.push((st20 + Math.max(1, cleanZero(Math.trunc((st20) / 6144)))));
+              var detSign = (((takeSalt & 1) === 1) ? (-1) : 1);
+              var takeDet20 = ((takeSalt === 0) ? 0 : (detSign * Math.max(1, cleanZero(Math.trunc((st20) / 4096)))));
+              targetStepQ20.push((st20 + takeDet20));
+              orthoStepQ20.push((st20 + (detSign * Math.max(1, cleanZero(Math.trunc((st20) / 6144))))));
               if (startStepQ20) {
                 var sT = ((v === 0) ? slideFromT : Math.max(250, truncDivV3((fT * slideFromT), Math.max(1, freqsArr[0]))));
                 startStepQ20.push(Math.max(1024, truncDivV3(((sT * wrapMod20) + cleanZero(Math.trunc((denomHz10) / 2))), denomHz10)));
@@ -1366,7 +1370,7 @@
                 slidePermil = (1000 - cleanZero(Math.trunc((((remPct * remPct) * remPct)) / 1000)));
               }
               var vibPpm = 0;
-              if (((((((!isPureIdeal) && (nV === 1)) && (!isPalm)) && (nSamples >= 22000)) && (i > 13440)) && (fsSpec.voiceFamily <= 3))) {
+              if (((((((allowVib && (!isPureIdeal)) && (nV === 1)) && (!isPalm)) && (nSamples >= 22000)) && (i > 13440)) && (fsSpec.voiceFamily <= 3))) {
                 var vAge = (i - 13440);
                 var vScale10 = ((vAge < 9600) ? cleanZero(Math.trunc(((vAge * 1024)) / 9600)) : 1024);
                 var vPos = (vAge % 9230);
@@ -1453,7 +1457,7 @@
             return rendered;
           }
           function processVoiceFoundryEqInt24(pcmIn, vfSpecIn) {
-            /* @dqf:L1353 [? DAMPER] */
+            /* @dqf:L1357 [? DAMPER] */
             var n = (pcmIn ? pcmIn.length : 0);
             if (((n === 0) || (!vfSpecIn))) {
               return pcmIn;
@@ -1551,7 +1555,7 @@
             return out;
           }
           function analyzeSingleCycleAndHarmonics32(pcm, optHintFreqTenths) {
-            /* @dqf:L1463 [= MESH] */
+            /* @dqf:L1467 [= MESH] */
             var n = (pcm ? pcm.length : 0);
             var emptyHarm = new Int32Array(32);
             if ((n < 256)) {
@@ -1656,7 +1660,7 @@
             return { "periodSamples": bestLag, "estFreqHzTenths": Math.max(100, truncDivV3(((SAMPLE_RATE * 10) + cleanZero(Math.trunc((bestLag) / 2))), bestLag)), "zeroCrossIdx": zcIdx, "twoCycleWave": twoCycle, "harm32Permil": harm32Permil, "h2ToH1Permil": h2ToH1Permil, "evenBps": cleanZero(evenBps), "oddBps": cleanZero(oddBps) };
           }
           function getVocalGlottalWave2048(charModeIn) {
-            /* @dqf:L1592 [= MESH] */
+            /* @dqf:L1596 [= MESH] */
             var cm = clampIntV3(charModeIn, 0, 3);
             var cache4 = FS_RUNTIME_STATE.vocalGlottalCache4;
             if (cache4[cm]) {
@@ -1693,7 +1697,7 @@
             return res;
           }
           function getDrumModalWaves16384(modalKindIn) {
-            /* @dqf:L1629 [= MESH] */
+            /* @dqf:L1633 [= MESH] */
             var mk = clampIntV3(modalKindIn, 0, 2);
             var cache3 = FS_RUNTIME_STATE.drumModalCache3;
             if (cache3[mk]) {
@@ -2227,27 +2231,27 @@
             return rawVF1Codec.packPatchHex(encodeVF1Strict(specOrCode));
           }
           function encodeVf12(specOrCode) {
-            /* @dqf:L1824 [= MESH] */
+            /* @dqf:L1828 [= MESH] */
             return encodeVF1Strict(specOrCode);
           }
           function decodeVf12(codeOrHex) {
-            /* @dqf:L1830 [= MESH] */
+            /* @dqf:L1834 [= MESH] */
             return decodeVF1Strict(codeOrHex);
           }
           function normalizeVfSpec(raw) {
-            /* @dqf:L1836 [= MESH] */
+            /* @dqf:L1840 [= MESH] */
             return fsPort.ops.normalizeVfSpec(raw);
           }
           function isNeutralVfSpec(raw) {
-            /* @dqf:L1842 [= MESH] */
+            /* @dqf:L1846 [= MESH] */
             return fsPort.ops.isNeutralVfSpec(raw);
           }
           function processVoiceFoundryEqInt24(pcmIn, vfSpecIn) {
-            /* @dqf:L1848 [? DAMPER] */
+            /* @dqf:L1852 [? DAMPER] */
             return fsPort.ops.processVoiceFoundryEqInt24(pcmIn, vfSpecIn);
           }
           function analyzeSingleCycleAndHarmonics32(pcm, optHintFreqTenths) {
-            /* @dqf:L1854 [= MESH] */
+            /* @dqf:L1858 [= MESH] */
             return fsPort.ops.analyzeSingleCycleAndHarmonics32(pcm, optHintFreqTenths);
           }
           function verifyCompiledBrick() {

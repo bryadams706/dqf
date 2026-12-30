@@ -1113,8 +1113,37 @@
             var signedOut = (neg ? (-cleanZero(Math.trunc(((outMag * 200)) / 217))) : outMag);
             return clampIntV3(cleanZero(Math.trunc(((signedOut * postTrim10)) / 1024)), (-FULL_SCALE_24), FULL_SCALE_24);
           }
+          function coupleQuadRsQ14(cCar, sCar, sMod, depthQ14, out2) {
+            /* @dqf:L280 [= MESH] */
+            if (((depthQ14 <= 0) || (sMod === 0))) {
+              out2[0] = cCar;
+              out2[1] = sCar;
+              return out2;
+            }
+            var t12 = clampIntV3(cleanZero(Math.trunc(((depthQ14 * sMod)) / 65536)), (-12288), 12288);
+            var tSq = (t12 * t12);
+            var oneSq = 16777216;
+            var den = (oneSq + tSq);
+            var mc14 = truncDivV3(((oneSq - tSq) * 16384), den);
+            var ms14 = truncDivV3(((8192 * t12) * 16384), den);
+            out2[0] = cleanZero(Math.trunc((((cCar * mc14) - (sCar * ms14))) / 16384));
+            out2[1] = cleanZero(Math.trunc((((sCar * mc14) + (cCar * ms14))) / 16384));
+            return out2;
+          }
+          function cmulRsQ14(a2, b2, out2) {
+            /* @dqf:L299 [= MESH] */
+            out2[0] = cleanZero(cleanZero(Math.trunc((((a2[0] * b2[0]) - (a2[1] * b2[1]))) / 16384)));
+            out2[1] = cleanZero(cleanZero(Math.trunc((((a2[1] * b2[0]) + (a2[0] * b2[1]))) / 16384)));
+            return out2;
+          }
+          function cmulConjRsQ14(a2, b2, out2) {
+            /* @dqf:L307 [= MESH] */
+            out2[0] = cleanZero(cleanZero(Math.trunc((((a2[0] * b2[0]) + (a2[1] * b2[1]))) / 16384)));
+            out2[1] = cleanZero(cleanZero(Math.trunc((((a2[1] * b2[0]) - (a2[0] * b2[1]))) / 16384)));
+            return out2;
+          }
           function renderRosettaSeedEventInt24(freqsArr, nSamplesIn, opts) {
-            /* @dqf:L280 [+ TORQUE] */
+            /* @dqf:L315 [+ TORQUE] */
             var coreOps = corePort.ops;
             var prngOps = prngPort.ops;
             var envOps = envPort.ops;
@@ -1135,68 +1164,162 @@
             var voicing = rsSpec.hyperVoicing;
             var snapMode = rsSpec.snapBloom;
             if ((seedKind === 3)) {
-              var basePlateT = Math.max(1400, cleanZero(Math.trunc((freqsArr[0] || 2800))));
-              var plateRatios6 = [[1, 1], [99, 70], ROSETTA_S34_2P, ROSETTA_S34_E3, ROSETTA_S26_COMB120, ROSETTA_S34_E7];
-              var pW = new Int32Array(6);
-              var pX = new Int32Array(6);
-              var pY = new Int32Array(6);
-              var pX0 = new Int32Array(6);
+              var oscOps = oscPort.ops;
+              var rawInT = cleanZero(Math.trunc((freqsArr[0] || 3840)));
+              var normInT = ((rawInT < 2200) ? clampIntV3((2600 + (rawInT * 2)), 2800, 5600) : clampIntV3(rawInT, 2200, 6200));
+              var fPlate = clampIntV3((1900 + cleanZero(Math.trunc(((normInT * 5600)) / 10000))), 2800, 6200);
+              var plateRatios6 = [[614, 169], [1241, 239], [5173, 702], [7847, 761], [8909, 626], [8153, 416]];
+              var hitSeedU32 = ((cfg.hitSeed !== undefined) ? ((cleanZero(Math.trunc(cfg.hitSeed))) >>> 0) : (((((fPlate * 2654435761) + (snapMode * 40503)) + (voicing * 65537))) >>> 0));
+              var pW24 = new Int32Array(6);
+              var pX24 = new Int32Array(6);
+              var pY24 = new Int32Array(6);
+              var pX0_24 = new Int32Array(6);
+              var baseSteps6 = [1, 7, 19, 31, 47, 61];
               for (var pm = 0; pm < 6; pm++) {
                 var rPair = plateRatios6[pm];
-                var rp = computeRotorParamsQ20(Math.min(145000, truncDivV3((basePlateT * rPair[0]), rPair[1])));
-                pW[pm] = rp.wQ20;
-                pX0[pm] = rp.x0Q20;
-                pX[pm] = rp.x0Q20;
-                pY[pm] = 0;
+                var fMode = truncDivV3((fPlate * rPair[0]), rPair[1]);
+                var _wbCap_1 = 16, _wbCnt_1 = 0;
+                while (((fMode > 92000) && (fMode > 200))) {
+                  if (++_wbCnt_1 > _wbCap_1) { throw new RangeError("dqf.rosetta_synth: WHILE_BOUNDED exceeded cap " + _wbCap_1); }
+                  fMode = cleanZero(Math.trunc((fMode) / 2));
+                }
+                var tunedP = oscOps.tuneRotor(coreOps.hzTenthsToTickRatio(clampIntV3(fMode, 1200, 92000), SAMPLE_RATE));
+                var preSteps = (baseSteps6[pm] + (((((hitSeedU32 + (pm * 17))) >>> 0) % 13) * (pm + 1)));
+                for (var ps = 0; ps < preSteps; ps++) {
+                  tunedP = oscPort.stepFwd(tunedP);
+                }
+                pW24[pm] = tunedP.wQ24;
+                pX0_24[pm] = tunedP.x0Q24;
+                pX24[pm] = tunedP.x;
+                pY24[pm] = tunedP.y;
               }
-              var pAmp20 = ONE_Q20;
-              var pAir20 = ONE_Q20;
-              var pAmpTau = (isPalm ? 4200 : [18000, 28000, 42000, 58000][snapMode]);
-              var pAirTau = (isPalm ? 2200 : 14000);
-              var hitSeedU32 = ((cfg.hitSeed !== undefined) ? ((cleanZero(Math.trunc(cfg.hitSeed))) >>> 0) : (((((basePlateT * 2654435761) + (snapMode * 40503)) + (voicing * 65537))) >>> 0));
+              var pAtk20 = ONE_Q20;
+              var pSus20 = ONE_Q20;
+              var pAtkTau = (isPalm ? 480 : [2800, 2400, 2000, 1400][snapMode]);
+              var pSusTau = (isPalm ? 4600 : [52000, 66000, 76000, 92000][snapMode]);
+              var isBellRide = (((voicing === 3) && (!isPalm)) ? 1 : 0);
               var weylCursor = ((17 + (hitSeedU32 % ROSETTA_S17_STEP_FWD)) % ROSETTA_S17_MOD);
               var wordIdx = (hitSeedU32 % ROSETTA_S17_WORD_LEN);
-              var prevPlateA = 0;
-              var rngAir = (((hitSeedU32 ^ 2166136261)) >>> 0);
-              if ((rngAir === 0)) {
-                rngAir = 2166136261;
-              }
+              var relaxRs = 20;
+              var velScale10 = (480 + cleanZero(Math.trunc(((velQ10 * 544)) / 1024)));
+              var p0q = [0, 0];
+              var p1q = [0, 0];
+              var p2q = [0, 0];
+              var p3q = [0, 0];
+              var p4q = [0, 0];
+              var p5q = [0, 0];
+              var u0q = [0, 0];
+              var u1q = [0, 0];
+              var u2q = [0, 0];
+              var u3q = [0, 0];
+              var u4q = [0, 0];
+              var u5q = [0, 0];
+              var d20 = [0, 0];
+              var d31 = [0, 0];
+              var d30 = [0, 0];
+              var d42 = [0, 0];
+              var d41 = [0, 0];
+              var d21 = [0, 0];
+              var d52 = [0, 0];
+              var d51 = [0, 0];
+              var w0 = [0, 0];
+              var w1 = [0, 0];
+              var w2 = [0, 0];
+              var w3 = [0, 0];
+              var w4 = [0, 0];
+              var w5 = [0, 0];
+              var w6 = [0, 0];
+              var w7 = [0, 0];
+              var c1 = [0, 0];
+              var c2 = [0, 0];
+              var c3 = [0, 0];
+              var c4 = [0, 0];
+              var q6 = [p0q, p1q, p2q, p3q, p4q, p5q];
               for (var pi = 0; pi < nSamples; pi++) {
-                if ((((wordIdx % 17) === 0) && (coreOps.AMMANN_239[wordIdx] === 1))) {
-                  var targetM = (weylCursor % 6);
-                  if ((targetM >= 1)) {
-                    var tmpX = pX[targetM];
-                    pX[targetM] = cleanZero((-pY[targetM]));
-                    pY[targetM] = cleanZero(tmpX);
-                  }
+                if ((((pi + 1) & 255) === 0)) {
+                  relaxRs = cleanZero(Math.trunc(((7 * relaxRs)) / 12));
                 }
                 wordIdx = ((wordIdx + 1) % ROSETTA_S17_WORD_LEN);
                 weylCursor = ((weylCursor + ROSETTA_S17_STEP_FWD) % ROSETTA_S17_MOD);
-                var sumL = 0;
-                var sumQ = 0;
                 for (var m2 = 0; m2 < 6; m2++) {
-                  var prevPx = pX[m2];
-                  var xnP = (prevPx - floorDivPow2V3((pW[m2] * pY[m2]), ONE_Q20));
-                  var ynP = (pY[m2] + floorDivPow2V3((pW[m2] * xnP), ONE_Q20));
-                  pX[m2] = xnP;
-                  pY[m2] = ynP;
-                  var cP = clampIntV3(truncDivV3(((prevPx + xnP) * ONE_Q20), (2 * pX0[m2])), (-ONE_Q20), ONE_Q20);
-                  var h2P = truncDivV3(((2 * ynP) * cP), ONE_Q20);
-                  var wt = ((m2 >= 2) ? (((pAir20) >>> 0) >>> (10)) : 1024);
-                  sumL += cleanZero(Math.trunc((((ynP + h2P) * wt)) / 1024));
-                  sumQ += (((m2 & 1) === 0) ? cP : (-cP));
+                  var wEff = pW24[m2];
+                  if (((relaxRs > 0) && (wEff < 26000000))) {
+                    wEff = clampIntV3(cleanZero(Math.trunc(((wEff * (16384 + relaxRs))) / 16384)), 4, 28000000);
+                  }
+                  var xp = pX24[m2];
+                  var yc = pY24[m2];
+                  var xn = cleanZero((xp - floorDivPow2V3((wEff * yc), 16777216)));
+                  var yn = cleanZero((yc + floorDivPow2V3((wEff * xn), 16777216)));
+                  pX24[m2] = xn;
+                  pY24[m2] = yn;
+                  var cos24 = oscOps.projectCosQ24(pW24[m2], pX0_24[m2], xn, yn);
+                  q6[m2][0] = (((cos24 - (cos24 & 1023)) / 1024) || 0);
+                  q6[m2][1] = (((yn - (yn & 1023)) / 1024) || 0);
                 }
-                rngAir = prngPort.stepFwd(rngAir);
-                var sizzle = (((prngOps.mixU32(rngAir) & 2047) - 1024) * (((pAir20) >>> 0) >>> (10)));
-                var rawPlate = (cleanZero(Math.trunc(((sumL * 540)) / 1024)) + cleanZero(Math.trunc((sizzle) / 4)));
-                var hpPlate = (rawPlate - prevPlateA);
-                prevPlateA = cleanZero(Math.trunc((((prevPlateA * 820) + (rawPlate * 204))) / 1024));
-                var env14P = (((pAmp20) >>> 0) >>> (6));
-                var atkP = ((pi < 24) ? cleanZero(Math.trunc(((pi * 1024)) / 24)) : 1024);
-                outA[pi] = clampIntV3(cleanZero(Math.trunc(((cleanZero(Math.trunc(((hpPlate * env14P)) / 16384)) * atkP)) / 1024)), (-FULL_SCALE_24), FULL_SCALE_24);
-                outB[pi] = clampIntV3(cleanZero(Math.trunc(((cleanZero(Math.trunc(((sumQ * env14P)) / 32768)) * atkP)) / 1024)), (-FULL_SCALE_24), FULL_SCALE_24);
-                pAmp20 = coreOps.stepEnvQ20(pAmp20, pAmpTau);
-                pAir20 = coreOps.stepEnvQ20(pAir20, pAirTau);
+                var atk14 = (((pAtk20 - (pAtk20 & 63)) / 64) || 0);
+                var sus14 = (((pSus20 - (pSus20 & 63)) / 64) || 0);
+                var susSq14 = cleanZero(Math.trunc(((sus14 * sus14)) / 16384));
+                var susCu14 = cleanZero(Math.trunc(((susSq14 * sus14)) / 16384));
+                var oneMinusAtk14 = (16384 - atk14);
+                var strikeRise14 = clampIntV3((oneMinusAtk14 * 192), 0, 16384);
+                var bloomFloor14 = (((isBellRide === 1) || isPalm) ? 9200 : 2000);
+                var washBloom14 = clampIntV3((bloomFloor14 + cleanZero(Math.trunc(((oneMinusAtk14 * 22)) / 10))), 0, 16384);
+                var bowBloom14 = clampIntV3((2400 + cleanZero(Math.trunc(((oneMinusAtk14 * 20)) / 10))), 0, 16384);
+                var splashAmp14 = cleanZero(Math.trunc(((susSq14 * washBloom14)) / 16384));
+                var turbBase = ((isBellRide === 1) ? 6200 : 6800);
+                var kHi14 = (turbBase + cleanZero(Math.trunc((((sus14 * 3000) + (splashAmp14 * 3400))) / 16384)));
+                var kMid14 = cleanZero(Math.trunc(((kHi14 * 12600)) / 16384));
+                var kLo14 = cleanZero(Math.trunc(((kHi14 * 9400)) / 16384));
+                coupleQuadRsQ14(p0q[0], p0q[1], p1q[1], kLo14, u0q);
+                coupleQuadRsQ14(p1q[0], p1q[1], u0q[0], kLo14, u1q);
+                coupleQuadRsQ14(p2q[0], p2q[1], u0q[1], kMid14, u2q);
+                coupleQuadRsQ14(p3q[0], p3q[1], u1q[0], kMid14, u3q);
+                coupleQuadRsQ14(p4q[0], p4q[1], u2q[1], kHi14, u4q);
+                coupleQuadRsQ14(p5q[0], p5q[1], u2q[0], kHi14, u5q);
+                cmulConjRsQ14(u2q, u0q, d20);
+                cmulConjRsQ14(u3q, u1q, d31);
+                cmulConjRsQ14(u3q, u0q, d30);
+                cmulConjRsQ14(u4q, u2q, d42);
+                cmulConjRsQ14(u4q, u1q, d41);
+                cmulConjRsQ14(u5q, u3q, d21);
+                cmulConjRsQ14(u5q, u2q, d52);
+                cmulConjRsQ14(u5q, u1q, d51);
+                cmulRsQ14(d20, d31, w0);
+                cmulRsQ14(d20, d30, w1);
+                cmulRsQ14(d20, d42, w2);
+                cmulRsQ14(d31, d30, w3);
+                cmulRsQ14(d31, d42, w4);
+                cmulRsQ14(d30, d42, w5);
+                cmulRsQ14(d31, d41, w6);
+                cmulRsQ14(d30, d41, w7);
+                cmulRsQ14(d41, d21, c1);
+                cmulRsQ14(d42, d52, c2);
+                cmulRsQ14(d41, d52, c3);
+                cmulRsQ14(d52, d51, c4);
+                var bowEnv14 = cleanZero(Math.trunc(((cleanZero(Math.trunc(((sus14 * bowBloom14)) / 16384)) * strikeRise14)) / 16384));
+                var heartEnv14 = cleanZero(Math.trunc(((cleanZero(Math.trunc(((cleanZero(Math.trunc((((sus14 * 11600) + (susSq14 * 4784))) / 16384)) * washBloom14)) / 16384)) * strikeRise14)) / 16384));
+                var canopyEnv14 = cleanZero(Math.trunc(((cleanZero(Math.trunc(((cleanZero(Math.trunc((((sus14 * 8200) + (susSq14 * 8184))) / 16384)) * washBloom14)) / 16384)) * strikeRise14)) / 16384));
+                var sheenEnv14 = cleanZero(Math.trunc(((cleanZero(Math.trunc(((cleanZero(Math.trunc(((((sus14 * 4200) + (susSq14 * 8600)) + (susCu14 * 3584))) / 16384)) * washBloom14)) / 16384)) * strikeRise14)) / 16384));
+                var stickTapA = 0;
+                if ((pi < 48)) {
+                  var tipEnv14 = cleanZero(Math.trunc(((((48 - pi) * (48 - pi)) * 16384)) / 2304));
+                  var tipWave14 = (((weylCursor - 1189) * ((coreOps.AMMANN_239[wordIdx] === 1) ? 3 : (-2))) + cleanZero(Math.trunc((((p2q[1] * 8200) + (p3q[1] * 8184))) / 16384)));
+                  stickTapA = truncDivV3((tipWave14 * tipEnv14), ((isBellRide === 1) ? 44 : 96));
+                }
+                var bowMid14 = cleanZero(Math.trunc((((((((u0q[1] * 2400) + (d20[1] * 2900)) + (u1q[1] * 2800)) + (d31[1] * 2900)) + (d30[1] * 2700)) + (d42[1] * 2684))) / 16384));
+                var bowSide14 = cleanZero(Math.trunc((((((((u0q[0] * 2200) - (d20[0] * 2650)) + (u1q[0] * 2550)) - (d31[0] * 2650)) + (d30[0] * 2450)) - (d42[0] * 2450))) / 16384));
+                var heartMid14 = cleanZero(Math.trunc(((((((((((u2q[1] * 2000) + (w0[1] * 2300)) + (d41[1] * 2200)) + (d21[1] * 2200)) + (u3q[1] * 1900)) + (w1[1] * 2100)) + (w2[1] * 2100)) + (w3[1] * 1800)) + (w4[1] * 1784))) / 16384));
+                var heartSide14 = cleanZero(Math.trunc(((((((((((u2q[0] * 1850) - (w0[0] * 2100)) + (d41[0] * 2000)) - (d21[0] * 2000)) + (u3q[0] * 1750)) - (w1[0] * 1950)) + (w2[0] * 1950)) - (w3[0] * 1650)) + (w4[0] * 1650))) / 16384));
+                var canopyMid14 = cleanZero(Math.trunc(((((((d52[1] * 3200) + (w5[1] * 3400)) + (w6[1] * 3300)) + (d51[1] * 3200)) + (w7[1] * 3284))) / 16384));
+                var canopySide14 = cleanZero(Math.trunc(((((((d52[0] * 2900) - (w5[0] * 3100)) + (w6[0] * 3000)) - (d51[0] * 2900)) + (w7[0] * 3000))) / 16384));
+                var sheenMid14 = cleanZero(Math.trunc((((((c1[1] * 4500) + (c2[1] * 4300)) + (c3[1] * 4000)) + (c4[1] * 3584))) / 16384));
+                var sheenSide14 = cleanZero(Math.trunc((((((c1[0] * 4100) - (c2[0] * 3950)) + (c3[0] * 3650)) - (c4[0] * 3250))) / 16384));
+                var sumMid = ((((cleanZero(Math.trunc(((bowMid14 * bowEnv14)) / 300)) + cleanZero(Math.trunc(((heartMid14 * heartEnv14)) / 128))) + cleanZero(Math.trunc(((canopyMid14 * canopyEnv14)) / 210))) + cleanZero(Math.trunc(((sheenMid14 * sheenEnv14)) / 320))) + stickTapA);
+                var sumSide = ((((cleanZero(Math.trunc(((bowSide14 * bowEnv14)) / 340)) + cleanZero(Math.trunc(((heartSide14 * heartEnv14)) / 148))) + cleanZero(Math.trunc(((canopySide14 * canopyEnv14)) / 240))) + cleanZero(Math.trunc(((sheenSide14 * sheenEnv14)) / 360))) - cleanZero(Math.trunc((stickTapA) / 3)));
+                outA[pi] = clampIntV3(cleanZero(Math.trunc(((sumMid * velScale10)) / 1024)), (-FULL_SCALE_24), FULL_SCALE_24);
+                outB[pi] = clampIntV3(cleanZero(Math.trunc(((sumSide * velScale10)) / 1024)), (-FULL_SCALE_24), FULL_SCALE_24);
+                pAtk20 = coreOps.stepEnvQ20(pAtk20, pAtkTau);
+                pSus20 = coreOps.stepEnvQ20(pSus20, pSusTau);
               }
               return { "railA": outA, "railB": outB };
             }
@@ -1468,7 +1591,7 @@
             return { "railA": outA, "railB": outB };
           }
           function processRosettaChain3TapInt24(railA, railB, rsSpecIn) {
-            /* @dqf:L680 [? DAMPER] */
+            /* @dqf:L842 [? DAMPER] */
             var coreOps = corePort.ops;
             var rs = decodeRS1Strict(encodeRS1Strict((rsSpecIn || {})));
             var n = (railA ? railA.length : 0);
@@ -1584,7 +1707,7 @@
             return { "tap1Pcm": tap1, "tap2Pcm": tap2, "tap3Pcm": tap3, "pcmL": pcmL, "pcmR": pcmR };
           }
           function unmixRosettaStereoBlockInt24(pcmL, pcmR) {
-            /* @dqf:L816 [+ TORQUE] */
+            /* @dqf:L978 [+ TORQUE] */
             var n = (pcmL ? pcmL.length : 0);
             if (((!pcmR) || (pcmR.length !== n))) {
               throw new RangeError("dqf.rosetta_synth.unmixRosettaStereoBlockInt24: mismatched L/R lengths.");
@@ -1688,6 +1811,26 @@
               if (!(((chHot.pcmL[hj] + chHot.pcmR[hj]) === (2 * chHot.tap3Pcm[hj])))) return false;
             }
             if (!(((((pkStr >= 250000) && (pkStr <= 6500000)) && (pkSkn >= 150000)) && (pkPlt >= 80000)))) return false;
+            var rsPltLp1 = 0;
+            var rsPltRem1 = 0;
+            var rsPltLp2 = 0;
+            var rsPltRem2 = 0;
+            var rsPltELow = 1;
+            var rsPltETot = 1;
+            for (var rpi = 0; rpi < pltEv.railA.length; rpi++) {
+              var rxv = pltEv.railA[rpi];
+              var rAcc1 = (((rxv - rsPltLp1) * 96) + rsPltRem1);
+              rsPltLp1 += (((rAcc1 - (rAcc1 & 1023)) / 1024) || 0);
+              rsPltRem1 = (rAcc1 & 1023);
+              var rAcc2 = (((rsPltLp1 - rsPltLp2) * 96) + rsPltRem2);
+              rsPltLp2 += (((rAcc2 - (rAcc2 & 1023)) / 1024) || 0);
+              rsPltRem2 = (rAcc2 & 1023);
+              var rlv8 = (((rsPltLp2 - (rsPltLp2 & 255)) / 256) || 0);
+              var rxv8 = (((rxv - (rxv & 255)) / 256) || 0);
+              rsPltELow += (rlv8 * rlv8);
+              rsPltETot += (rxv8 * rxv8);
+            }
+            if (!((truncDivV3((rsPltELow * 10000), rsPltETot) < 450))) return false;
             if (!((applyL12FourBandCushionInt24(6400000, 0) === 6400000))) return false;
             if (!((applyL12FourBandCushionInt24((-6400000), 0) === (-6400000)))) return false;
             var remTest = new Int32Array(1);

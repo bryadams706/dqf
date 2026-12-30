@@ -296,9 +296,237 @@ function main() {
   assert(99 * 99 - 58 * 13 * 13 === -1 && 99 * 99 === 9801 && 4 * 99 === 396 && (41 * 41 - 2 * 17 * 17) === 1103 && 29 * 70 * 13 === 26390 && 112 + 128 === 240, "S36 Ramanujan & E8 constants");
   proofs++;
 
+  // 8. [S40..S44] L01-L02 Unity Contraction & (1,1) Bennett Damper, Parabolic S17 Weyl, 5-Term Solinas, Track_120 Cone & 0-Bit Z^4 Householder Involution
+  {
+    // S40: Tape(17,-12)==[P4,P0,P0,P0,P3,P7] & (1,1) Bennett damper reversibility
+    const t17 = l02.ops.encodeFull(17, -12);
+    assert(t17.crcV2 === 3 && t17.dSnap === 2, "S40 Tape(17,-12) CRC_v2=3, D_snap=2");
+    for (let dcA = -19; dcA <= 19; dcA += 7) {
+      for (let dcB = -15; dcB <= 15; dcB += 5) {
+        for (let amp = -11; amp <= 11; amp += 4) {
+          const na = 2 * dcA - 2 * dcB - amp;
+          const nb = 2 * dcB - dcA + amp;
+          const sumRecB = na + 2 * nb - amp;
+          const recA = na + nb;
+          const recB = (sumRecB % 2 === 0) ? (sumRecB / 2) : ((sumRecB - 1) / 2);
+          assert(recA === dcA && recB === dcB, "S40 (1,1) Bennett damper exact inverse");
+        }
+      }
+    }
+    // S41: 985^2 % 2378 == 1, f(f(k)) == (k + 406) % 2378, period 41 at k%29==1 vs 82 otherwise, ParabolicWeyl bijection
+    assert((985 * 985) % 2378 === 1, "S41 985^2 % 2378 == 1");
+    for (let k = 0; k < 58; k++) {
+      const f1 = (985 * k + 408) % 2378;
+      const f2 = (985 * f1 + 408) % 2378;
+      assert(f2 === (k + 406) % 2378, "S41 f(f(k)) == (k+406)%2378");
+      const v = (k * 37) % 2378;
+      const kn = (k + v + 409) % 2378;
+      const vn = (v + 409) % 2378;
+      const kb = (kn - vn + 2378) % 2378;
+      const vb = (vn - 409 + 2378) % 2378;
+      assert(kb === k && vb === v, "S41 ParabolicWeyl bijection");
+    }
+    // S42: (1 - Y^2)^2 * N_k(Y) == Y^(4k+4) - 2*Y^(4k+2) + 2*Y^(2k+2) - 2*Y^2 + 1 for k=1,2,3 at Y=2
+    {
+      const Y = 2;
+      const u1 = Y * Y + 1, v1 = Y;
+      const u2 = Y * Y * u1 + 1, v2 = Y * Y * v1 + Y;
+      const u3 = Y * Y * u2 + 1, v3 = Y * Y * v2 + Y;
+      const ns = [[1, u1 * u1 - 2 * v1 * v1], [2, u2 * u2 - 2 * v2 * v2], [3, u3 * u3 - 2 * v3 * v3]];
+      const fac = (1 - Y * Y) * (1 - Y * Y);
+      let yPow2k2 = Y * Y * Y * Y;
+      for (let idx = 0; idx < ns.length; idx++) {
+        const k = ns[idx][0], nk = ns[idx][1];
+        const yPow4k2 = Math.trunc((yPow2k2 * yPow2k2) / (Y * Y));
+        const yPow4k4 = yPow4k2 * Y * Y;
+        const rhs = yPow4k4 - 2 * yPow4k2 + 2 * yPow2k2 - 2 * Y * Y + 1;
+        assert(fac * nk === rhs, "S42 5-term Solinas identity at k=" + k);
+        yPow2k2 = yPow2k2 * Y * Y;
+      }
+    }
+    // S43: (A_120(1), B_120(1)) == (17, 12) & at Y=2: A_120^2 - 2*B_120^2 == Phi_120(2) & 0 < 2*B_120(2) < A_120(2)
+    assert((1 + 1 + 2 + 3 + 3 + 3 + 2 + 1 + 1) === 17 && (1 + 1 + 2 + 2 + 2 + 2 + 1 + 1) === 12, "S43 (A_120(1), B_120(1)) == (17, 12)");
+    {
+      const X = 16;
+      const X2 = X * X, X3 = X2 * X, X4 = X2 * X2, X5 = X4 * X, X7 = X4 * X3, X8 = X4 * X4;
+      const a120 = 65536 + 16384 + 2 * 4096 + 3 * 1024 + 3 * 256 + 3 * 64 + 2 * 16 + 4 + 1;
+      const b120 = 32768 + 8192 + 2 * 2048 + 2 * 512 + 2 * 128 + 2 * 32 + 8 + 2;
+      const phi120 = X8 + X7 - X5 - X4 - X3 + X + 1;
+      assert(a120 * a120 - 2 * b120 * b120 === phi120 && 2 * b120 < a120, "S43 Track_120(2) norm & cone");
+    }
+    // S44: Stateless 0-bit sum-conserving Z^4 Householder involution (including negative odd sums)
+    const testVecs = [[0, 0, 0, 0], [-1, 0, 0, 0], [17, -12, 5, -9], [-31, -14, 8, -4]];
+    function floorHalf(n) { return (n % 2 === 0) ? (n / 2) : ((n - 1) / 2); }
+    for (let tv = 0; tv < testVecs.length; tv++) {
+      const d = testVecs[tv];
+      const s = d[0] + d[1] + d[2] + d[3];
+      for (let t = 0; t < 4; t++) {
+        const dp = [0, 0, 0, 0];
+        for (let i = 0; i < 4; i++) dp[i] = floorHalf(s + (((t + i) & 3) < 2 ? 1 : 0)) - d[i];
+        assert(dp[0] + dp[1] + dp[2] + dp[3] === s, "S44 sum conservation");
+        for (let i = 0; i < 4; i++) {
+          const dbb = floorHalf(s + (((t + i) & 3) < 2 ? 1 : 0)) - dp[i];
+          assert(dbb === d[i], "S44 exact involution");
+        }
+        if (tv === 0) assert(dp[0] === 0 && dp[1] === 0 && dp[2] === 0 && dp[3] === 0, "S44 H4_inv(0)==0");
+      }
+    }
+  }
+  proofs++;
+
+  // 9. [S45..S49] Fermat-65537 SEC-DAEC Burst-2 Cosets, Octagonal L01 FIR4 Conservation, Hyperbolic-Elliptic Polarization, Out-of-Order S20 Merge & O(1) Rho-Valuation
+  {
+    // S45: (2^12 - 2^4)^2 % 65537 == 2, 3^1024 % 65537 == 8224, 3^2048 % 65537 == 65529, log_3(2)==55296, log_3(4)==45056
+    const F4 = 65537;
+    assert((4080 * 4080) % F4 === 2, "S45 (2^12 - 2^4)^2 % 65537 == 2");
+    function powF4(base, exp) {
+      let r = 1, b = base % F4, e = exp;
+      while (e > 0) {
+        if ((e & 1) !== 0) r = (r * b) % F4;
+        b = (b * b) % F4;
+        e = Math.trunc(e / 2);
+      }
+      return r;
+    }
+    assert(powF4(3, 1024) === 8224 && powF4(3, 2048) === F4 - 8, "S45 3^1024 & 3^2048 mod 65537");
+    assert(powF4(3, 55296) === 2 && powF4(3, 45056) === 4, "S45 log_3(2)==55296 & log_3(4)==45056");
+
+    // S46: L01 [5858, 2426, 1005, 711] FIR4 with Euclidean Phi_s carry conserves exact step count & flushes r_{T+3} == 0
+    const feed = [14, -7, 33, 25, -19, 0, 41, -11];
+    let sumIn = 0, sumOut = 0, rem = 0;
+    const h = [0, 0, 0, 0];
+    for (let t = 0; t < feed.length + 3; t++) {
+      const x = t < feed.length ? feed[t] : 0;
+      if (t < feed.length) sumIn += x;
+      h[3] = h[2]; h[2] = h[1]; h[1] = h[0]; h[0] = x;
+      const acc = 5858 * h[0] + 2426 * h[1] + 1005 * h[2] + 711 * h[3] + rem;
+      const q = Math.floor(acc / 10000);
+      rem = acc - q * 10000;
+      sumOut += q;
+    }
+    assert(sumOut === sumIn && rem === 0, "S46 L01 FIR4 exact pulse conservation & 0 remainder flush");
+
+    // S47: Twin hyperbolic-elliptic polarization, P0 Minkowski orthogonality & 562 4th-degree ceiling
+    for (let a1 = -17; a1 <= 17; a1 += 8) {
+      for (let b1 = -13; b1 <= 13; b1 += 6) {
+        if (a1 === 0 && b1 === 0) continue;
+        assert(a1 * (2 * b1) - 2 * b1 * a1 === 0, "S47 P0_inv Minkowski orthogonality");
+        for (let a2 = -19; a2 <= 19; a2 += 9) {
+          for (let b2 = -11; b2 <= 11; b2 += 5) {
+            if (a2 === 0 && b2 === 0) continue;
+            const d = a1 * b2 - a2 * b1;
+            const mm = a1 * a2 - 2 * b1 * b2;
+            const ep = a1 * a2 + 2 * b1 * b2;
+            assert(mm * mm - 2 * d * d === (a1 * a1 - 2 * b1 * b1) * (a2 * a2 - 2 * b2 * b2), "S47 hyperbolic polarization");
+            assert(ep * ep + 2 * d * d === (a1 * a1 + 2 * b1 * b1) * (a2 * a2 + 2 * b2 * b2), "S47 elliptic polarization");
+            const sim = Math.floor((10000 * ep * ep) / ((a1 * a1 + 2 * b1 * b1) * (a2 * a2 + 2 * b2 * b2)));
+            assert(sim >= 0 && sim <= 10000, "S47 Sim2_bps in [0..10000]");
+          }
+        }
+      }
+    }
+
+    // S48: Delayed S20 impulse W_d = (-1)^d * 2^d * (H_{d+2}, -P_{d+2}), W_8 == (860928, -608768) & O(1) late merge + agent excision
+    function wLag(lag) {
+      let p0 = 1, p1 = 2, h0 = 1, h1 = 3, pw = 1, sg = 1;
+      for (let d = 0; d < lag; d++) {
+        const pn = 2 * p1 + p0; p0 = p1; p1 = pn;
+        const hn = 2 * h1 + h0; h0 = h1; h1 = hn;
+        pw *= 2; sg = -sg;
+      }
+      return [sg * pw * h1, -sg * pw * p1];
+    }
+    const w8 = wLag(8);
+    assert(w8[0] === 860928 && w8[1] === -608768, "S48 W_8 == (860928, -608768)");
+    const amps = [7, -5, 11, -3, 8, 4];
+    let dcTruth = [0, 0], dcDrop = [0, 0];
+    for (let t = 0; t < amps.length; t++) {
+      const aT = amps[t], aD = (t === 1) ? 0 : amps[t];
+      dcTruth = [4 * dcTruth[1] - 2 * dcTruth[0] + 3 * aT, 2 * dcTruth[0] - 2 * dcTruth[1] - 2 * aT];
+      dcDrop = [4 * dcDrop[1] - 2 * dcDrop[0] + 3 * aD, 2 * dcDrop[0] - 2 * dcDrop[1] - 2 * aD];
+    }
+    const w4 = wLag(4);
+    assert(dcDrop[0] + (-5) * w4[0] === dcTruth[0] && dcDrop[1] + (-5) * w4[1] === dcTruth[1], "S48 O(1) late-packet merge");
+
+    // S49: O(1) v_rho(a,b) == leadP0(a,b) == min(2*v_2(a), 2*v_2(b)+1) across axes & quadrants
+    function v2_53(x) {
+      const ax = Math.abs(x), lo = ax | 0;
+      if (lo !== 0) return 31 - Math.clz32(lo & -lo);
+      const hi = Math.trunc(ax / 4294967296) | 0;
+      return 32 + (31 - Math.clz32(hi & -hi));
+    }
+    for (let a = -16; a <= 16; a += 2) {
+      for (let b = -16; b <= 16; b += 3) {
+        if (a === 0 && b === 0) continue;
+        const tp = l02.encode([a, b]);
+        let gotLead = 0;
+        while (gotLead < tp.length && tp[gotLead] === 0) gotLead++;
+        const expLead = (a === 0) ? (2 * v2_53(b) + 1) : ((b === 0) ? (2 * v2_53(a)) : Math.min(2 * v2_53(a), 2 * v2_53(b) + 1));
+        assert(gotLead === expLead, "S49 O(1) leadP0 law at (" + a + "," + b + ")");
+      }
+    }
+  }
+  proofs++;
+
+  // 10. [S50..S51] Zero-Bit Coprime P:Q Hunting Differential (29:41 P0 Bridge) & Zero-Byte 3-Shell Penning Rotor Telescope + Rydberg Mantissa Groove
+  {
+    // S50: Exhaustive 0-bit coprime gear bijection across 1 <= P < Q <= 20 & 29:41 P0 impedance divisor
+    for (let q = 2; q <= 20; q++) {
+      for (let p = 1; p < q; p++) {
+        for (let r = 0; r < q; r++) {
+          const rSum = r + p;
+          const fire = rSum >= q ? 1 : 0;
+          const rNext = fire ? (rSum - q) : rSum;
+          const revFire = rNext < p ? 1 : 0;
+          const rPrev = revFire ? (rNext + q - p) : (rNext - p);
+          assert(revFire === fire && rPrev === r, "S50 0-bit coprime P:Q gear bijection at " + p + ":" + q);
+        }
+      }
+    }
+    assert(41 * 41 === 1681 && 29 * 29 === 841 && 2 * 29 * 41 === 2378, "S50 (41, 29) Pell-5 constants");
+    assert(Math.floor((6000 * 29 * 29) / (41 * 41)) === 3001, "S50 29:41 P0 half-step impedance 6000 -> 3001 bps");
+
+    // S51: 3-Shell Penning rotor telescope 2,048-tick 0-byte rewind & Rydberg mantissa-groove survival
+    const Q24 = 16777216;
+    function fDiv24(n) { const r = ((n % Q24) + Q24) % Q24; return (n - r) / Q24; }
+    function shFwd(w, x, y) { const nx = x - fDiv24(w * y); const ny = y + fDiv24(w * nx); return [nx, ny]; }
+    function shRev(w, nx, ny) { const py = ny - fDiv24(w * nx); const px = nx + fDiv24(w * py); return [px, py]; }
+    let rem = 0, x0 = Q24, y0 = 0, x1 = Q24, y1 = 0, x2 = Q24, y2 = 0;
+    const w0 = 2097152, w1 = 3145728, w2 = 1048576, pT = 29, qT = 41;
+    for (let i = 0; i < 4096; i++) {
+      const [nx0, ny0] = shFwd(w0, x0, y0);
+      if (y0 < 0 && ny0 >= 0) {
+        const rs = rem + pT, fire = rs >= qT ? 1 : 0;
+        rem = fire ? (rs - qT) : rs;
+        if (fire) {
+          const [nx1, ny1] = shFwd(w1, x1, y1);
+          if (y1 < 0 && ny1 >= 0) { const [nx2, ny2] = shFwd(w2, x2, y2); x2 = nx2; y2 = ny2; }
+          x1 = nx1; y1 = ny1;
+        }
+      }
+      x0 = nx0; y0 = ny0;
+    }
+    assert(y2 !== 0, "S51 3-shell telescope penetrated outer Shell 2");
+    for (let j = 0; j < 4096; j++) {
+      const [px0, py0] = shRev(w0, x0, y0);
+      if (py0 < 0 && y0 >= 0) {
+        const fire = rem < pT ? 1 : 0;
+        rem = fire ? (rem + qT - pT) : (rem - pT);
+        if (fire) {
+          const [px1, py1] = shRev(w1, x1, y1);
+          if (py1 < 0 && y1 >= 0) { const [px2, py2] = shRev(w2, x2, y2); x2 = px2; y2 = py2; }
+          x1 = px1; y1 = py1;
+        }
+      }
+      x0 = px0; y0 = py0;
+    }
+    assert(rem === 0 && x0 === Q24 && y0 === 0 && x1 === Q24 && y1 === 0 && x2 === Q24 && y2 === 0, "S51 4,096-tick 0-byte rewind to #@(0,0)");
+  }
+  proofs++;
+
   const elapsedMs = Date.now() - t0;
   assert(elapsedMs <= 5500, "CLASS-29 budget exceeded: " + elapsedMs + " ms > 5500 ms");
-  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/7 constructive [L01..L12] + [S08..S39] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
+  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/10 constructive [L01..L12] + [S08..S51] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
 }
 
 main();

@@ -139,7 +139,7 @@
           summary: "Bijective 12-bit KT1 Progressive 3-Clue Riddle Stepper & Two-Axis Kinematic Story/Movie Twin Matcher (45056..49151) with 32/32 1-bit Chiral16 self-healing, Rule-11 trademark-free Public-Domain Classics core index, and external optCatalog support.",
           in: "12-bit KT1 spec {circuit, vessel, castFlag, terminal, genreIdx} or reversible riddle ladder state {rung, clampedTicks, targetIdx, axisCode}",
           out: "Progressive Rung 1..4 clue cards, ranked Same-Vibe / Fresh-Skin twin matches & 32-bit KT1 patch hex",
-          rosettaRef: ["KERNEL", "L01", "L02", "S20", "S23", "S38"],
+          rosettaRef: ["KERNEL", "L01", "L02", "S20", "S23", "S38", "S47", "S49"],
           title: "12-Bit Progressive 3-Clue Riddle Stepper & Two-Axis Kinematic Story Twin Matcher (KT1)",
           specRef: "PROC-02",
           patch: {"prefix": "KT1", "base": 45056, "span": 4096, "fields": [["circuit", 3], ["vessel", 2], ["castFlag", 2], ["terminal", 2], ["genreIdx", 3]]},
@@ -177,6 +177,37 @@
             get stepFwd() { var p = _getOpt_vxPort(); return p ? p.stepFwd : null; },
             get stepRev() { var p = _getOpt_vxPort(); return p ? p.stepRev : null; }
           };
+          var ROSETTA_S47_CEIL4_53 = 562;
+          function rosettaEllipticSim2Bps(a1In, b1In, a2In, b2In) {
+            var a1 = Math.trunc(a1In || 0), b1 = Math.trunc(b1In || 0);
+            var a2 = Math.trunc(a2In || 0), b2 = Math.trunc(b2In || 0);
+            if ((a1 === 0 && b1 === 0) || (a2 === 0 && b2 === 0)) return 0;
+            while ((a1 % 2 === 0) && (b1 % 2 === 0)) { a1 = a1 / 2; b1 = b1 / 2; }
+            while ((a2 % 2 === 0) && (b2 % 2 === 0)) { a2 = a2 / 2; b2 = b2 / 2; }
+            while (Math.abs(a1) > 562 || Math.abs(b1) > 562) { a1 = floorShr1(a1); b1 = floorShr1(b1); }
+            while (Math.abs(a2) > 562 || Math.abs(b2) > 562) { a2 = floorShr1(a2); b2 = floorShr1(b2); }
+            var e1 = a1 * a1 + 2 * b1 * b1;
+            var e2 = a2 * a2 + 2 * b2 * b2;
+            if (e1 <= 0 || e2 <= 0) return 0;
+            var ep = a1 * a2 + 2 * b1 * b2;
+            return cleanZero(Math.floor((10000 * ep * ep) / (e1 * e2)));
+          }
+          function rosettaV2Int53(xIn) {
+            var ax = Math.abs(Math.trunc(xIn));
+            var lo = ax | 0;
+            if (lo !== 0) return 31 - Math.clz32(lo & -lo);
+            var hi = Math.trunc(ax / 4294967296) | 0;
+            return 32 + (31 - Math.clz32(hi & -hi));
+          }
+          function rosettaLeadP0(aIn, bIn) {
+            var a = Math.trunc(aIn || 0), b = Math.trunc(bIn || 0);
+            if (a === 0 && b === 0) return 0;
+            if (a === 0) return cleanZero(2 * rosettaV2Int53(b) + 1);
+            if (b === 0) return cleanZero(2 * rosettaV2Int53(a));
+            var va = 2 * rosettaV2Int53(a);
+            var vb = 2 * rosettaV2Int53(b) + 1;
+            return cleanZero(va < vb ? va : vb);
+          }
           var CEIL_SQ53 = 94906265;
           var KT1_BASE = 45056;
           var KT1_SPAN = 4096;
@@ -192,12 +223,12 @@
           var CC_BY_SA_LICENSE_URL = "https://creativecommons.org/licenses/by-sa/4.0/";
           var SEED_CATALOG = [{"id": "three_men_boat_1889", "title": "Three Men in a Boat", "year": 1889, "ktCode12": 45350, "ktHex": "KT1B12641B0", "topoMask": 44, "motions": [18, 17, 9, 2], "dcBond": 44, "dcStrain": 66, "propHint": "canvas cabin tarpaulin & stubborn tin-opener", "wikiSlug": "Three_Men_in_a_Boat"}, {"id": "war_worlds_1898", "title": "The War of the Worlds", "year": 1898, "ktCode12": 46886, "ktHex": "KT1B7264330", "topoMask": 44, "motions": [18, 17, 9, 2], "dcBond": 46, "dcStrain": 74, "propHint": "collapsed scullery wall & heat-ray cylinder", "wikiSlug": "The_War_of_the_Worlds"}, {"id": "eighty_days_1872", "title": "Around the World in Eighty Days", "year": 1872, "ktCode12": 45754, "ktHex": "KT1B2BA4099", "topoMask": 34, "motions": [3, 15, 18], "dcBond": 60, "dcStrain": 38, "propHint": "carpetbag bankroll & club reform wall-clock", "wikiSlug": "Around_the_World_in_Eighty_Days"}, {"id": "don_quixote_1605", "title": "Don Quixote", "year": 1605, "ktCode12": 45754, "ktHex": "KT1B2BA4099", "topoMask": 34, "motions": [3, 9, 15], "dcBond": 58, "dcStrain": 42, "propHint": "dented barber-basin helm & windmill sail", "wikiSlug": "Don_Quixote"}, {"id": "robin_hood_1883", "title": "The Merry Adventures of Robin Hood", "year": 1883, "ktCode12": 49012, "ktHex": "KT1BF74E50C", "topoMask": 28, "motions": [17, 2, 3], "dcBond": 30, "dcStrain": 62, "propHint": "quarterstaff footbridge & split yew arrow", "wikiSlug": "The_Merry_Adventures_of_Robin_Hood"}, {"id": "scarlet_pimpernel_1905", "title": "The Scarlet Pimpernel", "year": 1905, "ktCode12": 46209, "ktHex": "KT1B481720A", "topoMask": 13, "motions": [6, 7, 17], "dcBond": 36, "dcStrain": 72, "propHint": "wax signet blossom & disguised barricade cart", "wikiSlug": "The_Scarlet_Pimpernel"}, {"id": "importance_earnest_1895", "title": "The Importance of Being Earnest", "year": 1895, "ktCode12": 45217, "ktHex": "KT1B0A17112", "topoMask": 33, "motions": [6, 11, 15], "dcBond": 52, "dcStrain": 36, "propHint": "station cloakroom handbag & cucumber-sandwich tray", "wikiSlug": "The_Importance_of_Being_Earnest"}, {"id": "treasure_island_1883", "title": "Treasure Island", "year": 1883, "ktCode12": 47450, "ktHex": "KT1B95A4791", "topoMask": 22, "motions": [6, 3, 18], "dcBond": 26, "dcStrain": 68, "propHint": "oilskin sea-chest map & stockade blockhouse", "wikiSlug": "Treasure_Island"}, {"id": "hound_baskervilles_1902", "title": "The Hound of the Baskervilles", "year": 1902, "ktCode12": 48299, "ktHex": "KT1BCABD414", "topoMask": 19, "motions": [6, 11, 7], "dcBond": 34, "dcStrain": 70, "propHint": "missing hotel boot & mire stepping-stones", "wikiSlug": "The_Hound_of_the_Baskervilles"}, {"id": "monte_cristo_1844", "title": "The Count of Monte Cristo", "year": 1844, "ktCode12": 48037, "ktHex": "KT1BBA57651", "topoMask": 193, "motions": [14, 6, 16], "dcBond": 54, "dcStrain": 60, "propHint": "chiseled flagstone mortar & weighted canvas sack", "wikiSlug": "The_Count_of_Monte_Cristo"}, {"id": "christmas_carol_1843", "title": "A Christmas Carol", "year": 1843, "ktCode12": 47749, "ktHex": "KT1BA857689", "topoMask": 96, "motions": [5, 12, 15], "dcBond": 50, "dcStrain": 40, "propHint": "forged ledger chain & brass bedpost bell", "wikiSlug": "A_Christmas_Carol"}, {"id": "twenty_thousand_1870", "title": "Twenty Thousand Leagues Under the Sea", "year": 1870, "ktCode12": 46918, "ktHex": "KT1B7464318", "topoMask": 133, "motions": [4, 17, 16], "dcBond": 20, "dcStrain": 84, "propHint": "iron observation shutter & maelstrom skiff hatch", "wikiSlug": "Twenty_Thousand_Leagues_Under_the_Sea"}];
           function clampInt(v, lo, hi) {
-            /* @dqf:L250 [= MESH] */
+            /* @dqf:L252 [= MESH] */
             var n = cleanZero(Math.trunc((v || 0)));
             return ((n < lo) ? lo : ((n > hi) ? hi : cleanZero(n)));
           }
           function popcount8(x) {
-            /* @dqf:L256 [= MESH] */
+            /* @dqf:L258 [= MESH] */
             var m = (x & 255);
             var c = 0;
             var _wbCap_1 = 1048576, _wbCnt_1 = 0;
@@ -209,7 +240,7 @@
             return c;
           }
           function crc16Kt1(word16) {
-            /* @dqf:L267 [= MESH] */
+            /* @dqf:L269 [= MESH] */
             var crc = 65535;
             var w = (word16 & 65535);
             for (var b = 0; b < 16; b++) {
@@ -222,12 +253,12 @@
             return ((crc ^ 58731) & 65535);
           }
           function byteToHex2(bv) {
-            /* @dqf:L281 [= MESH] */
+            /* @dqf:L283 [= MESH] */
             var h = (bv & 255).toString(16).toUpperCase();
             return ((h.length < 2) ? ("0" + h) : h);
           }
           function extractCleanPatchHex8Kt(patchStr, pfxUpper) {
-            /* @dqf:L287 [= MESH] */
+            /* @dqf:L289 [= MESH] */
             var s = String((patchStr || "")).trim();
             if ((s.slice(0, 3).toUpperCase() === pfxUpper)) {
               s = s.slice(3);
@@ -242,7 +273,7 @@
             return out;
           }
           function deriveWikiSlug(slugOrTitle) {
-            /* @dqf:L303 [= MESH] */
+            /* @dqf:L305 [= MESH] */
             var raw = String((slugOrTitle || "")).trim();
             if ((!raw)) {
               return "";
@@ -277,7 +308,7 @@
             return out;
           }
           function encodeKt12(specIn) {
-            /* @dqf:L339 [= MESH] */
+            /* @dqf:L341 [= MESH] */
             if (((((typeof (specIn)) === "number") && (specIn >= KT1_BASE)) && (specIn < KT1_LIMIT))) {
               return cleanZero(Math.trunc(specIn));
             }
@@ -291,7 +322,7 @@
             return (KT1_BASE + off12);
           }
           function decodeKt12(codeIn) {
-            /* @dqf:L354 [= MESH] */
+            /* @dqf:L356 [= MESH] */
             if ((((typeof (codeIn)) !== "number") || (!isSafeIntV3(codeIn)))) {
               throw new RangeError(("KT1 descriptor must be an integer in [45056..49151]: " + String(codeIn)));
             }
@@ -308,7 +339,7 @@
             return { "code": c, "circuit": cir, "vessel": ves, "castFlag": cst, "terminal": trm, "genreIdx": gen, "circuitCode": CIRCUIT_CODES[cir], "vesselCode": VESSEL_CODES[ves], "terminalCode": TERMINAL_CODES[trm], "genreLabel": GENRE_LABELS[gen], "castLabel": CAST_LABELS[cst], "vesselLabel": VESSEL_LABELS[ves] };
           }
           function packKt1Hex(codeOrSpec) {
-            /* @dqf:L372 [= MESH] */
+            /* @dqf:L374 [= MESH] */
             var c = ((((typeof (codeOrSpec)) === "object") && (codeOrSpec !== null)) ? encodeKt12(codeOrSpec) : cleanZero(Math.trunc(codeOrSpec)));
             if (((c < KT1_BASE) || (c >= KT1_LIMIT))) {
               throw new RangeError("packKt1Hex expects code in [45056..49151].");
@@ -317,13 +348,13 @@
             return (((("KT1" + byteToHex2(((((c) >>> 0) >>> (8)) & 255))) + byteToHex2((c & 255))) + byteToHex2(((((tag) >>> 0) >>> (8)) & 255))) + byteToHex2((tag & 255)));
           }
           function healKt1Hex__checkBuf(_ctx_healKt1Hex, b) {
-            /* @dqf:L382 [= MESH] */
+            /* @dqf:L384 [= MESH] */
             var w = (((((b[0]) | 0) << (8)) | b[1]) & 65535);
             var t = (((((b[2]) | 0) << (8)) | b[3]) & 65535);
             return (((w >= KT1_BASE) && (w < KT1_LIMIT)) && (crc16Kt1(w) === t));
           }
           function healKt1Hex(patchStr) {
-            /* @dqf:L389 [= MESH] */
+            /* @dqf:L391 [= MESH] */
             var _ctx_healKt1Hex = {};
             var clean = extractCleanPatchHex8Kt(patchStr, "KT1");
             if ((clean.length !== 8)) {
@@ -356,13 +387,13 @@
             return { "ok": true, "valid": 1, "healed": (healedBit >= 0), "code": validCode, "spec": dKtOk, "decoded": dKtOk, "healedBit": healedBit, "flippedBit": healedBit, "hex": packKt1Hex(validCode) };
           }
           function makeSeedEntry(id, title, year, spec, topoMask, motions, dcBond, dcStrain, propHint, wikiSlug) {
-            /* @dqf:L423 [= MESH] */
+            /* @dqf:L425 [= MESH] */
             var code12 = encodeKt12(spec);
             var slug = deriveWikiSlug((wikiSlug || title));
             return { "id": id, "title": title, "year": year, "ktCode12": code12, "ktHex": packKt1Hex(code12), "topoMask": topoMask, "motions": motions, "dcBond": dcBond, "dcStrain": dcStrain, "propHint": propHint, "wikiSlug": slug };
           }
           function parseCatalogRows(rows) {
-            /* @dqf:L430 [= MESH] */
+            /* @dqf:L432 [= MESH] */
             var out = [];
             if ((!Array.isArray(rows))) {
               return out;
@@ -379,14 +410,14 @@
             return out;
           }
           function resolveCatalog(optCatalog) {
-            /* @dqf:L448 [= MESH] */
+            /* @dqf:L450 [= MESH] */
             if ((Array.isArray(optCatalog) && (optCatalog.length > 0))) {
               return parseCatalogRows(optCatalog);
             }
             return SEED_CATALOG;
           }
           function motionOverlapCount(aArr, bArr) {
-            /* @dqf:L456 [= MESH] */
+            /* @dqf:L458 [= MESH] */
             if (((!Array.isArray(aArr)) || (!Array.isArray(bArr)))) {
               return 0;
             }
@@ -398,8 +429,27 @@
             }
             return hits;
           }
+          function ellipticSim2Bps(a1In, b1In, a2In, b2In) {
+            /* @dqf:L472 [= MESH] */
+            var a1 = assertSafeNonNegZeroInt(a1In, "dqf.kinematic_twin.ellipticSim2Bps.a1");
+            var b1 = assertSafeNonNegZeroInt(b1In, "dqf.kinematic_twin.ellipticSim2Bps.b1");
+            var a2 = assertSafeNonNegZeroInt(a2In, "dqf.kinematic_twin.ellipticSim2Bps.a2");
+            var b2 = assertSafeNonNegZeroInt(b2In, "dqf.kinematic_twin.ellipticSim2Bps.b2");
+            if (((((Math.abs(a1) > CEIL_SQ53) || (Math.abs(b1) > CEIL_SQ53)) || (Math.abs(a2) > CEIL_SQ53)) || (Math.abs(b2) > CEIL_SQ53))) {
+              throw new RangeError("dqf.kinematic_twin.ellipticSim2Bps: vector component exceeds 53-bit square ceiling 94,906,265.");
+            }
+            return rosettaEllipticSim2Bps(a1, b1, a2, b2);
+          }
+          function twinTensionSim2Bps(queryRec, candRec) {
+            /* @dqf:L484 [= MESH] */
+            var qA = cleanZero(Math.trunc(((queryRec && (queryRec.dcStrain !== undefined)) ? queryRec.dcStrain : 50)));
+            var qB = cleanZero(Math.trunc(((queryRec && (queryRec.dcBond !== undefined)) ? queryRec.dcBond : 40)));
+            var cA = cleanZero(Math.trunc(((candRec && (candRec.dcStrain !== undefined)) ? candRec.dcStrain : 50)));
+            var cB = cleanZero(Math.trunc(((candRec && (candRec.dcBond !== undefined)) ? candRec.dcBond : 40)));
+            return rosettaEllipticSim2Bps(qA, qB, cA, cB);
+          }
           function scoreTwinPairBps(queryRec, candRec, axisMode) {
-            /* @dqf:L470 [= MESH] */
+            /* @dqf:L493 [= MESH] */
             var qCode = (((((typeof (queryRec.ktCode12)) === "number") && (queryRec.ktCode12 >= KT1_BASE)) && (queryRec.ktCode12 < KT1_LIMIT)) ? cleanZero(Math.trunc(queryRec.ktCode12)) : encodeKt12(queryRec));
             var cCode = (((((typeof (candRec.ktCode12)) === "number") && (candRec.ktCode12 >= KT1_BASE)) && (candRec.ktCode12 < KT1_LIMIT)) ? cleanZero(Math.trunc(candRec.ktCode12)) : encodeKt12(candRec));
             var qDec = decodeKt12(qCode);
@@ -441,7 +491,7 @@
             return clampInt((kinBps + skinBps), 0, 10000);
           }
           function rankTwins(queryOrId, axisModeIn, limitIn, optCatalog) {
-            /* @dqf:L513 [= MESH] */
+            /* @dqf:L536 [= MESH] */
             var cat = resolveCatalog(optCatalog);
             var mode = ((axisModeIn === "fresh_skin") ? "fresh_skin" : "same_vibe");
             var lim = clampInt((limitIn || 3), 1, 24);
@@ -466,8 +516,9 @@
                 continue;
               }
               var bps = scoreTwinPairBps(query, item, mode);
+              var ellBps = twinTensionSim2Bps(query, item);
               var dec = decodeKt12(item.ktCode12);
-              out.push({ "id": item.id, "title": item.title, "year": item.year, "genreLabel": dec.genreLabel, "ktHex": item.ktHex, "propHint": item.propHint, "topologyTag": (((((("[" + dec.circuitCode) + " | Vessel ") + dec.vesselCode) + " | ") + dec.terminalCode) + "]"), "matchBps": bps });
+              out.push({ "id": item.id, "title": item.title, "year": item.year, "genreLabel": dec.genreLabel, "ktHex": item.ktHex, "propHint": item.propHint, "topologyTag": (((((("[" + dec.circuitCode) + " | Vessel ") + dec.vesselCode) + " | ") + dec.terminalCode) + "]"), "matchBps": bps, "ellipticTensionBps": ellBps });
             }
             for (var si = 1; si < out.length; si++) {
               var curItem = out[si];
@@ -483,7 +534,7 @@
             return out.slice(0, lim);
           }
           function fingerprintFromPassage(txObj, optMeta) {
-            /* @dqf:L554 [= MESH] */
+            /* @dqf:L578 [= MESH] */
             var tx = (txObj || {});
             var meta = (optMeta || {});
             var bp = (tx.bareProse || {});
@@ -496,7 +547,7 @@
             return { "id": String((meta.id || "live_passage")), "title": String((meta.title || "Encoded Source Passage")), "year": cleanZero(Math.trunc((meta.year || 1994))), "ktCode12": ktCode12, "ktHex": packKt1Hex(ktCode12), "topoMask": cleanZero(Math.trunc(((bp.topoMask !== undefined) ? bp.topoMask : (meta.topoMask || 2)))), "motions": ((Array.isArray(bp.motionCodes) && (bp.motionCodes.length > 0)) ? bp.motionCodes.slice(0, 5) : [3, 15, 18]), "dcBond": cleanZero(Math.trunc(((bp.dcBondCenti !== undefined) ? bp.dcBondCenti : 40))), "dcStrain": cleanZero(Math.trunc(((bp.dcStrainCenti !== undefined) ? bp.dcStrainCenti : 50))), "propHint": String(((bp.propHint || meta.propHint) || "peeled tactile anchor")), "bareText": String(((bp.text || tx.bareText) || "")), "wikiSlug": deriveWikiSlug(((meta.wikiSlug || meta.wikiUrl) || "")) };
           }
           function stepClueFwd(stateIn) {
-            /* @dqf:L568 [= MESH] */
+            /* @dqf:L592 [= MESH] */
             var st = (stateIn || { "rung": 1, "clampedTicks": 0, "targetIdx": 0, "axisCode": 0 });
             var cur = clampInt(((st.rung === undefined) ? 1 : st.rung), 1, 4);
             var clamped = cleanZero(Math.trunc((st.clampedTicks || 0)));
@@ -519,7 +570,7 @@
             return out;
           }
           function stepClueRev(stateIn) {
-            /* @dqf:L592 [= MESH] */
+            /* @dqf:L616 [= MESH] */
             var st = (stateIn || { "rung": 1, "clampedTicks": 0, "targetIdx": 0, "axisCode": 0 });
             var cur = clampInt(((st.rung === undefined) ? 1 : st.rung), 1, 4);
             var clamped = cleanZero(Math.trunc((st.clampedTicks || 0)));
@@ -542,7 +593,7 @@
             return out;
           }
           function buildClueCard(entryIn, rungIn, optBareProse, optCatalog) {
-            /* @dqf:L616 [= MESH] */
+            /* @dqf:L640 [= MESH] */
             var cat = resolveCatalog(optCatalog);
             var ent = (entryIn || cat[0]);
             var rung = clampInt((rungIn || 1), 1, 4);
@@ -556,7 +607,7 @@
             return { "rung": rung, "ktHex": packKt1Hex(code12), "topologyBadge": (((((("[" + dec.circuitCode) + " | Vessel ") + dec.vesselCode) + " | ") + dec.terminalCode) + "]"), "clue1BareProse": String(((optBareProse || ent.bareText) || ((dec.vesselLabel + " \u2022 ") + dec.castLabel))), "clue2EraGenre": ((rung >= 2) ? (((((yr + " ") + dec.genreLabel) + " (") + decade) + "s)") : "Locked (Step to Rung 2)"), "clue3CastAndProp": ((rung >= 3) ? ((dec.castLabel + " \u2022 @*7 Prop: ") + String((ent.propHint || "shared anchor prop"))) : "Locked (Step to Rung 3)"), "revealedTitle": (allowReveal ? (((ent.title + " (") + yr) + ")") : "Hidden Until Rung 4"), "sourceAttribution": attrib, "sameVibeTwins": (allowReveal ? rankTwins(ent, "same_vibe", 3, cat) : []), "freshSkinTwins": (allowReveal ? rankTwins(ent, "fresh_skin", 3, cat) : []) };
           }
           function formatRiddleShareText(cardIn, modeIn) {
-            /* @dqf:L631 [= MESH] */
+            /* @dqf:L655 [= MESH] */
             var card = (cardIn || {});
             var rung = clampInt((card.rung || 1), 1, 4);
             var mode = String((modeIn || "full"));
@@ -597,7 +648,7 @@
             return blocks.join("\n\n");
           }
           function decodeKt12OrHex(codeOrHex) {
-            /* @dqf:L673 [= MESH] */
+            /* @dqf:L697 [= MESH] */
             if (((typeof (codeOrHex)) === "string")) {
               var h = healKt1Hex(codeOrHex);
               if ((!h.ok)) {
@@ -652,6 +703,16 @@
             if (!((!((!freshTwins.length) || (freshTwins[0].id !== "war_worlds_1898"))))) return false;
             var vibeTwins = rankTwins("eighty_days_1872", "same_vibe", 3);
             if (!(Boolean((vibeTwins.length && (vibeTwins[0].id === "don_quixote_1605"))))) return false;
+            if (!(((vibeTwins[0].ellipticTensionBps > 9800) && (vibeTwins[0].ellipticTensionBps <= 10000)))) return false;
+            if (!((((ellipticSim2Bps(99, 70, 239, 169) === 9999) && (ellipticSim2Bps(17, 12, 34, 24) === 10000)) && (ellipticSim2Bps(17, 12, (-24), 17) === 0)))) return false;
+            if (!((ellipticSim2Bps(54794158, 38745320, 54794158, 38745320) === 10000))) return false;
+            var blockedSim = false;
+            try {
+              ellipticSim2Bps(94906266, 1, 1, 1);
+            } catch (eSim) {
+              blockedSim = (eSim instanceof RangeError);
+            }
+            if (!(blockedSim)) return false;
             return true;
           }
           var _opsObj = {
@@ -670,6 +731,8 @@
             packKt1Hex: packKt1Hex,
             healKt1Hex: healKt1Hex,
             parseCatalogRows: parseCatalogRows,
+            ellipticSim2Bps: ellipticSim2Bps,
+            twinTensionSim2Bps: twinTensionSim2Bps,
             scoreTwinPairBps: scoreTwinPairBps,
             rankTwins: rankTwins,
             fingerprintFromPassage: fingerprintFromPassage,

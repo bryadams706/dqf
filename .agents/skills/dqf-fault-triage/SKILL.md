@@ -17,7 +17,7 @@ Never patch a single symptom line in isolation. Execute all 4 steps below whenev
    - `node tools/probe_brick.js <brickId>`
    - `node tools/probe_brick.js dqf.music_lattice --audio <mode> --freq 734 --wav .cache/probe.wav`
 
-## Step 2 — Classify Against `CLASS-01..41` & Scan All Sibling Bricks/Apps
+## Step 2 — Classify Against `CLASS-01..51` & Scan All Sibling Bricks/Apps
 
 Check [LESSONS_LEARNED.md](../../docs/LESSONS_LEARNED.md) and scan all sibling files (`src/*.js` and `../dqf-research/apps/*`) for the same structural pattern:
 

@@ -610,8 +610,10 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
       LET hasMin3 = ((scaleMask18 & SHL_I32(1, 5)) != 0);
       LET hasMaj3 = ((scaleMask18 & SHL_I32(1, 6)) != 0);
       LET hasPhryg = ((scaleMask18 & SHL_I32(1, 1)) != 0);
+      LET hasLead7 = ((scaleMask18 & SHL_I32(1, 16)) != 0);
       LET isMinorKey = BOOL_VAL((hasMin3 && (!hasMaj3)));
-      LET allowedIdx = (isMinorKey ? (hasPhryg ? [0, 2, 5, 8, 9, 11, 12, 13, 15] : [0, 5, 8, 9, 11, 12, 13, 15]) : [1, 3, 6, 9, 12, 13, 14, 15]);
+      LET minorCore = (hasLead7 ? [0, 5, 8, 9, 11, 12, 13, 15] : [0, 5, 8, 9, 11, 13, 15]);
+      LET allowedIdx = (isMinorKey ? (hasPhryg ? [2].concat(minorCore) : minorCore) : [1, 3, 6, 9, 12, 13, 14, 15]);
       LET chosen4 = [(isMinorKey ? 0 : 1), 13, 5, 15];
       FOR b IN 0 ..< 4 {
         LET melR = ((anchors4 && anchors4[b]) ? anchors4[b] : [1, 1]);
@@ -655,6 +657,9 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
           }
           IF (((((dRoot >= 5620) && (dRoot <= 6380)) || ((dThird >= 5620) && (dThird <= 6380))) || ((dFifth >= 5620) && (dFifth <= 6380)))) {
             SET sc -= 2200;
+          }
+          IF (((cIdx == 2) && (dRoot > 180))) {
+            SET sc -= 1050;
           }
           IF ((((b == 0) && (cIdx != (isMinorKey ? 0 : 1))) && ((dThird <= 240) || (dFifth <= 240)))) {
             SET sc += 190;
@@ -857,5 +862,5 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
       ASSERT(BOOL_VAL((((((HARVESTED_HOOK_ARCHETYPES_12.length == 12) && BOOL_VAL(trnA.hookArchetypeId)) && (trnLocked.chorusSeed[0] == trnA.chorusSeed[0])) && (trnLocked.chorusSeed[1] == trnA.chorusSeed[1])) && (CEIL_SQ53 == 94906265))));
     }
   }
-  SEAL LEN:41593 | BLK:256 | CRC16:0xFB0C | F257:249 | F65537:25454 | ECC62:8dy5H9EpZ1gQ71Z1TiDbpEtR6um45x2wK0h11v15bU8xV9HS5RSDDAFFPFKK97s2bM9LzA3ADiL30EGEW66453Y8Sa3le0SXESrBAKF9861XBgjAxU9kQFHr78aFtv05g3sU9IXBBSGRt6TpADa8Dp55iBL3H11FFB0wR4NcGcbCyH5uOCCtDof58ECEJ1IF2zYBRb5Q9E0nBY8BbD1b685L85UDLnBOiDScDf86AB2jk2Kh287DKNGNqCK56AKCpZ2rJEm9DrX4I48ndCUL6NY7MfGGU06o8tc9aD8ZX7jZDt8ExtBmrBsoB3g5Cb52o3WF48W9yZ6jTFhRG5Z4g834W1MlAnE1FN3i1BnBFwgELx7fH6ww4ug2bJ9tn8IiD9Y6diELDFOM3FRAgx1fn48OAKW5Xl1ATCaz5Vh7EY9VM8GDFK3CeF7ML5w67qm7Ko2FA3WJGMs4ts8bdGnz4iUG7uDWk7ldARI7ulG3t
+  SEAL LEN:41804 | BLK:256 | CRC16:0xDFE9 | F257:108 | F65537:32919 | ECC62:8dy5H9EpZ1gQ71Z1TiDbpEtR6um45x2wK0h11v15bU8xV9HS5RSDDAFFPFKK97s2bM9LzA3ADiL30EGEW66453Y8Sa3le0SXESrBAKF9861XBgjAxU9kQFHr78aFtv05g3sU9IXBBSGRt6TpADa8Dp55iBL3H11FFB0wR4NcGcbCyH5uOCCtDof58ECEJ1IF2zYBRb5Q9E0nBY8BbD1b685L85UDLnBOiDScDf86AB2jk2Kh287DKNGNqCK56AKCpZ2rJEm9DrX4I48ndCUL6NY7MfGGU06o8tc9aD8ZX7jZFl00YO1kyC5r0s0G6D9Iz5I49IKBGTFUf2bk2MZACB9Zx4wlEfC2BG2ux7jvGoMFGbCRJBpL9gNBfKCyX0UiAn96w59GcA7X7OFBgP4yvAH2CAi0Hy8Aa2o35DSEZuCc6EQu8IiGw8Avu1g86h1Cz76nQDew6f0DZvCmSAxm4gAEk5AoV7eV5no3QQCgwDL7
 }

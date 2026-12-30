@@ -1,7 +1,7 @@
 {
   "schema": "DQF-HARVEST-V1",
-  "packetId": "HRV-WREF-SPLICE-24BIT-BASE-VOICES-20261225",
-  "generatedAt": "2026-12-25T00:30:00-05:00",
+  "packetId": "HRV-WREF-SPLICE-24BIT-BASE-VOICES-20261229",
+  "generatedAt": "2026-12-29T08:45:00-05:00",
   "timezone": "America/Detroit",
   "domain": "W_REF_PRIOR_BANK",
   "rule9Policy": "CANDIDATE_SUGGESTION_VET_BEFORE_MERGE",
@@ -10,7 +10,7 @@
       "id": "S1",
       "title": "Zero-Echo 24-Bit Ensemble Harmonic & 4-Band Acoustic Extraction Across 6 Core Studio Instrument Families",
       "url": "https://github.com/bryadams706/dqf",
-      "accessedAt": "2026-12-25"
+      "accessedAt": "2026-12-29"
     }
   ],
   "entries": [
@@ -23,63 +23,63 @@
       "laplaceFloor": 1,
       "voiceStats": {
         "electric_guitar_dry": {
-          "specimenCount": 11,
-          "meanCrestPermil": 6744,
-          "meanAsymBps": 4957,
-          "meanSustainHoldBps": 8153,
+          "specimenCount": 19,
+          "meanCrestPermil": 6359,
+          "meanAsymBps": 4993,
+          "meanSustainHoldBps": 7978,
           "bands4Bps": [
-            3850,
-            3932,
-            2046,
-            172
+            3938,
+            3935,
+            1956,
+            171
           ]
         },
         "electric_guitar_palm_chug": {
-          "specimenCount": 5,
-          "meanCrestPermil": 4439,
-          "meanAsymBps": 5276,
-          "meanSustainHoldBps": 7465,
+          "specimenCount": 10,
+          "meanCrestPermil": 4122,
+          "meanAsymBps": 5305,
+          "meanSustainHoldBps": 8278,
           "bands4Bps": [
-            4355,
-            2828,
-            2460,
-            357
+            3326,
+            3259,
+            3055,
+            360
           ]
         },
         "acoustic_steel_guitar": {
-          "specimenCount": 19,
-          "meanCrestPermil": 7316,
-          "meanAsymBps": 4953,
-          "meanSustainHoldBps": 7790,
+          "specimenCount": 20,
+          "meanCrestPermil": 7484,
+          "meanAsymBps": 4870,
+          "meanSustainHoldBps": 7648,
           "bands4Bps": [
-            5770,
-            3077,
-            1072,
-            81
+            5714,
+            3115,
+            1087,
+            84
           ]
         },
         "electric_bass_picked_drop": {
-          "specimenCount": 9,
-          "meanCrestPermil": 3766,
-          "meanAsymBps": 4950,
-          "meanSustainHoldBps": 7359,
+          "specimenCount": 11,
+          "meanCrestPermil": 5928,
+          "meanAsymBps": 5100,
+          "meanSustainHoldBps": 6887,
           "bands4Bps": [
-            7321,
-            1977,
-            626,
-            76
+            7345,
+            1999,
+            588,
+            68
           ]
         },
         "drums_shell_kick_snare_tom": {
-          "specimenCount": 31,
-          "meanCrestPermil": 12185,
-          "meanAsymBps": 4619,
-          "meanSustainHoldBps": 722,
+          "specimenCount": 38,
+          "meanCrestPermil": 12630,
+          "meanAsymBps": 4661,
+          "meanSustainHoldBps": 846,
           "bands4Bps": [
-            6992,
-            2131,
-            777,
-            100
+            6993,
+            2157,
+            752,
+            98
           ]
         },
         "drums_b20_cymbals_hats": {
@@ -104,52 +104,52 @@
       "rows": [
         {
           "context": "electric_guitar_dry",
-          "specimenCount": 11,
+          "specimenCount": 19,
           "weightsBps": [
-            3850,
-            3932,
-            2046,
-            172
+            3938,
+            3935,
+            1956,
+            171
           ]
         },
         {
           "context": "electric_guitar_palm_chug",
-          "specimenCount": 5,
+          "specimenCount": 10,
           "weightsBps": [
-            4355,
-            2828,
-            2460,
-            357
+            3326,
+            3259,
+            3055,
+            360
           ]
         },
         {
           "context": "acoustic_steel_guitar",
-          "specimenCount": 19,
+          "specimenCount": 20,
           "weightsBps": [
-            5770,
-            3077,
-            1072,
-            81
+            5714,
+            3115,
+            1087,
+            84
           ]
         },
         {
           "context": "electric_bass_picked_drop",
-          "specimenCount": 9,
+          "specimenCount": 11,
           "weightsBps": [
-            7321,
-            1977,
-            626,
-            76
+            7345,
+            1999,
+            588,
+            68
           ]
         },
         {
           "context": "drums_shell_kick_snare_tom",
-          "specimenCount": 31,
+          "specimenCount": 38,
           "weightsBps": [
-            6992,
-            2131,
-            777,
-            100
+            6993,
+            2157,
+            752,
+            98
           ]
         },
         {
@@ -171,40 +171,40 @@
       "roleScope": "ra1_tap1_24bit_32harmonic_modal_comb_and_coil_formant",
       "licensePolicy": "CC0-1.0",
       "laplaceFloor": 1,
-      "specimenCount": 10,
+      "specimenCount": 19,
       "harmonicsQ14_1to32": [
         16384,
-        13439,
-        9454,
-        8894,
-        6696,
-        4433,
-        2134,
-        3395,
-        1391,
-        1911,
-        773,
-        3637,
-        849,
-        1030,
-        1232,
-        3653,
-        475,
-        1023,
-        901,
-        3026,
-        1174,
-        599,
-        1626,
-        508,
-        417,
-        407,
-        1220,
-        308,
-        879,
-        258,
-        467,
-        352
+        12964,
+        9270,
+        4822,
+        4316,
+        4277,
+        1810,
+        2713,
+        1462,
+        2183,
+        852,
+        1825,
+        945,
+        569,
+        877,
+        608,
+        365,
+        613,
+        555,
+        451,
+        412,
+        280,
+        691,
+        255,
+        223,
+        207,
+        556,
+        317,
+        411,
+        230,
+        238,
+        186
       ],
       "slots": [
         "h01",
@@ -244,38 +244,38 @@
         {
           "context": "dry_electric_guitar_oneshot_ensemble_32harm",
           "weightsBps": [
-            1779,
-            1445,
-            1017,
-            956,
-            720,
-            476,
-            229,
-            365,
-            149,
-            205,
-            83,
-            391,
-            91,
-            110,
-            132,
-            393,
-            51,
-            110,
-            96,
-            325,
-            126,
-            64,
-            174,
-            54,
-            44,
-            43,
+            2295,
+            1803,
+            1289,
+            670,
+            600,
+            595,
+            251,
+            377,
+            203,
+            303,
+            118,
+            253,
             131,
-            33,
-            94,
-            27,
+            79,
+            122,
+            84,
             50,
-            37
+            85,
+            77,
+            62,
+            57,
+            38,
+            96,
+            35,
+            31,
+            28,
+            77,
+            44,
+            57,
+            32,
+            33,
+            25
           ]
         }
       ]

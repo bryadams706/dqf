@@ -31,9 +31,9 @@ Before writing any bit-packer (changing bit widths after sealing invalidates sav
 3. For new domains, write `tools/harvest_<domain>.py` (`CORE+UI STRICT` integer-only Python) emitting a `DQF-HARVEST-V1` JSON packet (`rule9Policy: "CANDIDATE_SUGGESTION_VET_BEFORE_MERGE"`) + optional `wire.lz62_bundle` `Chiral16` seal, and validate via:
    `python tools/validate_harvest.py <packet.json>`
 
-## Step 4 — Mount SISO Brick & Enforce the Mandatory 4-Gate `.verify()` Contract
+## Step 4 — Author `.cart.dqf` Unit, Compile via `dqfc.py` & Enforce the Mandatory 4-Gate `! breaker` Contract
 
-Implement `DQF.defineBrick` (see [music_style_harvester.js](../../src/music_style_harvester.js) as the canonical reference) and assert all 4 gates inside `.verify()`:
+Author the cartridge in `src/dqf/<name>.cart.dqf` (see [music_style_harvester.cart.dqf](../../src/dqf/music_style_harvester.cart.dqf) as the canonical reference — never hand-edit `@dqf-generated-from` `src/*.js` or `packs/*.pack.js`), seal and compile via `python tools/dqfc.py seal src/dqf/<name>.cart.dqf` + `python tools/dqfc.py compile src/dqf/<name>.cart.dqf --verify-rosetta`, and assert all 4 gates inside `! breaker` (`.verify()`):
 
 1. **Bijection & `.code` Parity:** `encode(decode(code)) === code` and `decode(w).code === w` (`CLASS-17`).
 2. **1-Bit Self-Healing:** Exhaustive `32/32` (`XX1` hex) or `48/48` (`0xR5`) single-bit flip recovery in `0-RTT`.

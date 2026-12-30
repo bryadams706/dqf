@@ -8,6 +8,7 @@ PAGE app.music_lab (deck_slot: true, pg1: "PG17828577C") {
 
   CH_0_BRICKS [
     "dqf.music_core",
+    "dqf.bronze_cymbal_l2",
     "dqf.orbital_song",
     "dqf.guitar_arranger",
     "dqf.guitar_waveguide",
@@ -40,5 +41,5 @@ PAGE app.music_lab (deck_slot: true, pg1: "PG17828577C") {
       { id: "selIxLearn", values: [0, 1, 2, 3] }
     ]
   }
-  SEAL LEN:1409 | BLK:256 | CRC16:0xD436 | F257:203 | F65537:54492 | ECC62:6Qo3bi6IC2nEARh0Yp
+  SEAL LEN:1437 | BLK:256 | CRC16:0xF852 | F257:78 | F65537:850 | ECC62:6Qo9SWFBC6JxA0a7ZN
 }

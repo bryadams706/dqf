@@ -108,7 +108,7 @@ CARTRIDGE dqf.genre_cartridge (
     },
     {
       id: "staind_baritone", title: "Staind / 90s Unplugged: Pedal-Drone Baritone (A2)",
-      tonicHz: 110, defaultBpm: 104, progId: "staind_awhile", scaleId: "aic_phrygian", scaleMask18: 40099,
+      tonicHz: 110, defaultBpm: 104, progId: "staind_awhile", scaleId: "aeolian7", scaleMask18: 39081,
       voicingMode: 6, ampProfile: 1, drumGroove: 7, flairLevel: 2, defaultPocket8: 169
     },
     {
@@ -647,6 +647,10 @@ CARTRIDGE dqf.genre_cartridge (
           }
           SET prevL02Deg = propL02Deg;
           LET chosenL02 = degs[propL02Deg];
+          IF (cfg.scaleMask18 != 40099 && chosenL02.ratio[0] == 17 && chosenL02.ratio[1] == 12 && (gs.durPulses >= 2 || (gs.relPulse & 1) == 0)) {
+            SET propL02Deg = MIN_INT(nDeg - 1, propL02Deg + 1);
+            SET chosenL02 = degs[propL02Deg];
+          }
           LET isRockChugL02 = (cfg.ampProfile == 1 || cfg.ampProfile == 2 || cfg.ampProfile == 6);
           LET isPalmL02 = BOOL_VAL(
             !isFillBar &&
@@ -812,6 +816,10 @@ CARTRIDGE dqf.genre_cartridge (
           LET durP = (isFillBar && activeTransMode == 2)
             ? MIN_INT(2, nextGap)
             : ((!isFillBar && nextGap > 1) ? nextGap : 1);
+          IF (cfg.scaleMask18 != 40099 && chosen.ratio[0] == 17 && chosen.ratio[1] == 12 && (durP >= 2 || (t & 1) == 0)) {
+            SET curDeg = MIN_INT(nDeg - 1, curDeg + 1);
+            SET chosen = degs[curDeg];
+          }
           LET octMul = 1;
           LET isPalm = false;
           LET isAccelSlideLaunch = BOOL_VAL(isFillBar && activeTransMode == 3 && t == lastHitT);
@@ -1256,5 +1264,5 @@ CARTRIDGE dqf.riff_album (
       ASSERT(dec[0].genreCode29 == g0 && dec[1].genreCode29 == g1);
     }
   }
-  SEAL LEN:51545 | BLK:256 | CRC16:0xC7F3 | F257:60 | F65537:56279 | ECC62:3zL70a7Vt6BF1sx0bT0IPAxIGm5FfRFfY9Sr871GR610P5hr5Rp7z395GCEu2jT0e95QrFMXBWw73a8HI0QK7Vt9WqDjk2150Df8Gr3Xx4Ed5Qj3yr2QK28C5FP0qz72h0xb3Mr9GYGN4Fk16os128H2UDZk6sqFU2GNX9OI3ocFLFDdw95f9KJ04P2zB5Re6CmEFs0L21ax7Ag3OTBWQ2JM9H82agGvRDoCFhz3vn9PvCJo6IFB1q0NlDAe0RqGNJ46o5iQ7bMBJAFIN6Ew14wCoV3fSBT0BqtF7jAZA6If05iCGuEeq73X3We3c92gXFUIBka5fbGF254xCSHBvnC8E2grBsQApWFtc6or6LJ61nFKn4ae0Tq34tEObGEf0wX0FV0RvFaWGLFAag2Kj3TBCyyB8lB3KEc33aJG916KU1lHF2P1nH9hxFMJ23R15V0Ov3Y4C4Z8Px8CZ30MFEu1Ds7xf74U29A1D77yx4LgF2n4CEAJr7Wu50hEmhCHIFBV7nf4GP6soAU6FmbCdy9mgDvPGF0GzvAiM1wvDQL206FlwCJc1kn8ff12F8AICAGEYF75A0Eb4uqGEqC5I8MyGPh77S
+  SEAL LEN:52040 | BLK:256 | CRC16:0x1B40 | F257:25 | F65537:7144 | ECC62:3zL70a7Vt6BF1sx0bT0IPAxIGm5FfRFfY9Sr871GR610P5hr5Rp7z395GCEu2jT0e95Qr4ssE5i9ii1HL2F579dCU64Ws7fi6514rt5qQ1q68eS75dBlG42I837EA16PA68L6Tb3G21M7GGMC1A92R5689GdCPkB6RABF5noGTV68f7Rn83wFca3TZGRa9pl3jRAU7CnGCbG9rm7SPCKM2EcGftCPW0rLH0i7is5nFDl80QXDmI0pm3ZcAEG35rArJBMJ2yv9rs6OH4Yl3YDCDn1RUCe9EVnBWQEWIF7gDE65TQ7Mm6G88q89Bk9X7DDYCmf2fx15N3rLB1aAR67UE4NDCE563V8h70B764o1agCVK3teBNS7XU6vw44o9uU76ZDrWCiqB8pA3j9ZIBDRCltDhlDoOELe7SN1cB5p07eS6655Ib0TjFgj3yv6fWFxZErZ2IdFay5DbCnu5QkFfU19P01nA9d3Y66PD2B48mSAX69gS8ie3ZQBw0EZp4n615NDAhDrn8Nw5CpGQ3251Gti5B2FYsE5Y7MMF2N2nl0eQBmH2Ep7oF0KPEGn7Hq15G5Rn0ryG9GC1vCfMDOR2Bt0In7rBFi3FAE
 }
