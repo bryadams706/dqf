@@ -1,4 +1,4 @@
-[_dqf 6.6 :: Self-Terminating Bidirectional Z[sqrt(2)] Codec & Primality/Factoring Specification]
+[_dqf 6.7 :: Self-Terminating Bidirectional Z[sqrt(2)] Codec & Primality/Factoring Specification]
 
 [_(a,b)*(c,d)==(a*c+2*b*d,a*d+b*c)&(a,b)~(a^2-2*b^2)&(a,b)*(-1,1)~(-N)&(-1,1)~(0.4142):*0(a,b)*(0,1)==*1(2*b,a)~(-2*N)&*0(a,b)*(2,0)==*2(2*a,2*b)~(4*N):(-1,1)*(0,1)==(2,-1)\->(-4,3)?->(10,-7)?:(3,-2)%==(10,-7)?+(-7,5)%&(1,0)==(2,-1)\+(-4,3)?+(3,-2)%==3*(3,-2)%+2*(-4,3)?==*0'(3,2)*(3,-2)%]
 [_*0(2*k,b)/(0,1)==(b,k)~(-N/2)<=>P0_inv(b,k)==(b,k)*(0,1)&a%2!=0=>s==1-2*((a<0)^(b<=0))&d_0==(a^b)&1&*1(a,b)*(-1,s)+(1,d_0)==*2(2*c,2*d)<=>Psi_d(c,d,s,d_0)==(2*c-1,2*d-d_0)*(1,s)==(a,b)&Phi_s(a,b)==(s*b-(a>>1),(s*a-b+1)>>1)&Step(a,b)=={a%2==0=>(P0,(b,a>>1))|a%2!=0=>(P_{1+(1-s)+d_0},Phi_s(a,b))}&Tape(a,b)==[op_i|->#@(0,0)]:(0.1464,0)+(0.8536,0)==(1,0)&(10,8)/(7,0)~(3.0448):(7,0)*(20,-12)==(140,-84)<(10,8)&(10,8)-(140,-84)==(-130,92)~(-28)<(0.25,0):@(-14,12),(-2,2)->(2,-1)\->(-1,1)->(4,-2),(0,1),(0,0)]
@@ -122,8 +122,8 @@ Unit (1,0) = (2,-1)\[58.58% primary] + (-4,3)?[24.26% buffer] + (10,-7)?[10.05% 
 [S38 :: Dual-Wedge Mirror Zone-II' Grammar & Exact Bennett-Reversible S20 Squeeze-Film Damper]
 [_u == 2*c - 1 & v == 2*d - d_0 (v != 0) : (sgn(u) == sgn(v) & ((u > 0 & |v| <= |u| < 2*|v|) | (u < 0 & |v| < |u| < 2*|v|)) => Forced_s == +1) & (sgn(u) != sgn(v) & ((u < 0 & |v| <= |u| < 2*|v|) | (u > 0 & |v| < |u| < 2*|v|)) => Forced_s == -1) : Bennett_S20((-2, 2)*(1, 1) == (2, 0)) => (DC_t == (-2, 2)*DC_{t-1} + (3, -2)*A_t == (na, nb) <=> DC_{t-1} == ((na + 2*nb + A_t) >> 1, (na + nb - A_t) >> 1)).]
 
-[S39 :: 0x38 Reverse B(a)^(-3) Solinas Engine (N_3) & Zero-Brent Mod-8 BLS75 Proof Law (v12.37)]
-[_Y == (513 + 2*t)*2^a & U_3 == Y^6 + Y^4 + Y^2 + 1 & V_3 == Y^5 + Y^3 + Y : 0x38_N3(Y) == U_3^2 - 2*V_3^2 == Y^12 - Y^8 - 2*Y^6 - Y^4 + 1 => p_min(N_3) == 23 & F == Y^4 > N_3^(1/3) & R == (N_3 - 1)/F == 2*F*(Y^4/2 - 1) + (Y^4 - 2*Y^2 - 1) & (r^2 - 4*s) % 8 == 5 != Square => ZeroBrent_BLS75(2, OddFactors(513+2*t)) : sqrt(2) % N_3 == U_3*((Y^2 - 2)*V_3 + 2*Y) % N_3 & Wire == [Tag16, 0x38, aExp, t].]
+[S39 :: 0x38 Reverse B(a)^(-3) Solinas Engine (N_3) & Zero-Brent Square-Trap BLS75 Proof Law (v12.57)]
+[_Y == (513 + 2*t)*2^a & U_3 == Y^6 + Y^4 + Y^2 + 1 & V_3 == Y^5 + Y^3 + Y : 0x38_N3(Y) == U_3^2 - 2*V_3^2 == Y^12 - Y^8 - 2*Y^6 - Y^4 + 1 => p_min(N_3) == 23 & F == Y^4 > N_3^(1/3) & R == (N_3 - 1)/F == 2*F*(Y^4/2 - 1) + (Y^4 - 2*Y^2 - 1) & (Y == 2 => r^2 - 8*s == -7 < 0 | Y >= 3 => (Y^4 - 2*Y^2 - 4)^2 < r^2 - 8*s < (Y^4 - 2*Y^2 - 3)^2) => ZeroBrent_BLS75(2, OddFactors(513+2*t)) : sqrt(2) % N_3 == U_3*((Y^2 - 2)*V_3 + 2*Y) % N_3 & Wire == [Tag16, 0x38, aExp, t].]
 
 [S40 :: L01-L02 Single-P0 Unity Contraction, (0,1)^5 Pell Horizon & (1,1) Bennett Damper]
 [_k>=1 & u==(-1,1) & T_k==(0,1)*u^k => P0(T_k)==u^k & 2*Phi_{-1}(u^k)==(1,(k+1)&1)-u^(k-1) : u^(-2)-u^2==(0,4)==(0,1)^5 => Tape(17,-12)==[P4,P0,P0,P0,P3,P7] & Tape(-41,29)==[P3,P0,P0,P0,P4,P4,P7] & Phi_{-1}(99,-70)==7*(3,-2) : DC_11==(2,-1)*DC_prev+(-1,1)*A_t==(na,nb) & (2,-1)*(1,1)==(0,1) <=> DC_prev==(na+nb,floor((na+2*nb-A_t)/2)).]
@@ -178,3 +178,24 @@ Unit (1,0) = (2,-1)\[58.58% primary] + (-4,3)?[24.26% buffer] + (10,-7)?[10.05% 
 
 [S57 :: Generalized Exact Square Root z2SqrtExact & S38 Zone-II' Variable-Bit L02 Codec]
 [_N(a,b)==m^2>=0 & m==isqrt53(N) & x==isqrt53((a+-m)/2) & y==b/(2*x) => (x,y)^2==(a,b) & {Sqrt(665857,470832)==(577,408),Sqrt(34,24)==(4,3)} : Zone2_Codec(P0->1b_0,P1..P4->(1,d_0)+0b_Forced_s)=>0LSB_Unwind.]
+
+[S58 :: QR-Screened Proth Witness & Zero-Pow Triple-Nexus Subfield Track Extractor]
+[_p==k*2^n+1 & k_odd<2^n & n>=3 & (q_odd/p)==(p%q_odd/q_odd)==-1 & x_0==q_odd^k%p & x_j==x_{j-1}^2%p : x_{n-1}==p-1 => sqrt(-1)==x_{n-2} & sqrt(2)==x_{n-3}*(1-x_{n-2})%p & sqrt(-2)==x_{n-3}*(1+x_{n-2})%p : {Cone(gcd_z2((p,0),(sqrt(2),1)))==Track_p,Cornacchia_1(p,sqrt(-1))==(x,y),Cornacchia_2(p,sqrt(-2))==(u,v)}=>{97:(13,6)&(9,4)&(5,6)}.]
+
+[S59 :: Zero-Search Phi_8(X) Jacobi Witness & 0x4E Shared-Divisor Twin-Pell 56-Bit Wire]
+[_X_even>=2 & F_b==X^4+1 & s==(X^3-X)%F_b => s^2%F_b==2 & (3+s)*(3-s)%F_b==7 : F_b%7 in{3,5} & w==(((3-s)/F_b)==-1?3-s:3+s) => (w/F_b)==-1 & SingleChain_Pepin(w^((F_b-1)/2)==F_b-1) : x_m==3*q*2^m & p_m+-==(x_m+-a_r)^2-2*b_r^2 => gcd(p_m+-E,p_m--E)>=2*x_m & Wire_0x4E==[Tag16,0x4E,rIdx,m,q]_56b.]
+
+[S60 :: 5-Term Co-Modulus Sparse Word-NAF Lift & Shared-Cofactor Pocklington/Chebyshev Prover]
+[_forall_k>=1 & N_k(Y)==U_k(Y)^2-2*V_k(Y)^2 & M_k(Y)==(Y^2-1)^2*N_k(Y)==Y^(4*k+4)-2*Y^(4*k+2)+2*Y^(2*k+2)-2*Y^2+1 => M_k_odd & WordNAF_Taps(M_k)<=9 & (A^e%M_k)%N_k==A^e%N_k : R_rad==Prod_{r|F}r & g==a^((p-1)/R_rad)%p => forall_{r|F}(b_r==g^(R_rad/r)%p) & gcd(Prod(b_r-1)%p,p)==1 : V_{a*b}(P,1)==V_a(V_b(P,1),1)%p.]
+
+[S61 :: Division-Free Projective Lemniscate 0x4F Dual-Prime Wire (Delta_E == 32)]
+[_E_curve==(Y^2==X^3-2*X) & Delta_E==32 & P_1==(-1,1) & n_odd>=3 : Ladder_FinalOdd(P_m,P_{m+1}) => r_n==|X_m*X_{m+1}+2*Z_m*Z_{m+1}| & v_n==|X_m*Z_{m+1}-Z_m*X_{m+1}| & gcd(r_n,v_n)==1_ZeroGcdDiv & s_n==isqrt(2*v_n^4-r_n^4) : {n==3:(239,13,1),n==5:(2750257,1525,1343),n==7:(3503833734241,2165017,2372159)} & Wire_0x4F==[Tag16,0x4F,n_odd]_32b.]
+
+[S62 :: Dynamic Arbitrary-8M Mobius-Chebyshev Cyclotomic Polynomial Synthesizer]
+[_M_odd>=1 & Psi_{8*M}(Y)==Prod_{d|M&mu(M/d)==+1}(Y^(2*d)-chi_8(d)*sqrt(2)*Y^d+1)/Prod_{d|M&mu(M/d)==-1}(Y^(2*d)-chi_8(d)*sqrt(2)*Y^d+1)==(A_{8*M}(Y),B_{8*M}(Y)) in Z[sqrt(2)][Y] => A_{8*M}(Y)^2-2*B_{8*M}(Y)^2==Phi_{8*M}(Y) & (Y>=2=>0<2*B_{8*M}(Y)<A_{8*M}(Y)) : {M==7:deg(Phi_56)==24&(A_56(2),B_56(2))==(4789,1890)~(15790321)}.]
+
+[S63 :: O(1) Tag-Fault Fast-Path, 0x57 SEC-DAEC48 Burst-2 Wire & ctz Rho-Shell Jump]
+[_Tag16_exp==Chiral16(a,b) & synd16==Tag16_wire^Tag16_exp : popcount16(synd16)==1 => Heal_Tag1Bit_0CertifyScan | Wire_0x57{hdr6,exp13,step12,ecc17_F65537} => Heal_1Bit_And_Burst2_O1 : (a,b)!=(0,0) & k_skip==v_rho(a,b)==min(2*ctz(a),2*ctz(b)+1) => (a,b)/(0,1)^k_skip==((k_skip&1)==0?(a>>m,b>>m):(b>>m,a>>(m+1)))_O1.]
+
+[S64 :: Blind 2-Impulse S20 Deconvolution, P6_inv 2-Adic Spike & Degree-6 Annihilator Horizon]
+[_Z==A_1*W_{d_1}+A_2*W_{d_2} & 0<=d_1<d_2 & 1<=|A_i|<=20 & v_0==min(v_2(a),v_2(b)) & (x_k,y_k)==(Z/2^v_0)*(1,1)^k => y_{d_1+2}==(-1)^(d_2-d_1-1)*A_2*2^(d_2-v_0)*P_{d_2-d_1} & y_{d_2+2}==A_1*2^(d_1-v_0)*P_{d_2-d_1} & x_{d_2+2}-A_1*2^(d_1-v_0)*H_{d_2-d_1}==A_2*2^(d_2-v_0) : W_{d+2}+4*W_{d+1}-4*W_d==(0,0) & W_{d+6}+5*W_{d+5}+20*W_{d+2}-16*W_d==(0,0) => Unique_2Fault(d_2-d_1>=7||A_i|<=3) : (-112661942338656,79664023409312)->{(5,13),(18,-19)}.]

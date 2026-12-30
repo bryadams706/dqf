@@ -181,6 +181,7 @@ VALID_ROSETTA_CLAUSES: Dict[str, str] = {
     "S37.Syracuse_Preimage": "S37",
     "S38.Bennett_S20": "S38",
     "S38.Zone2_Tumble": "S38",
+    "S39.SquareTrap_BLS75": "S39",
     "S40.Bennett_11": "S40",
     "S41.ParabolicWeyl": "S41",
     "S42.Solinas5Term": "S42",
@@ -199,6 +200,13 @@ VALID_ROSETTA_CLAUSES: Dict[str, str] = {
     "S55.NormEuclidGcd": "S55",
     "S56.IsoLradTritFunnel": "S56",
     "S57.ExactZ2Sqrt": "S57",
+    "S58.ProthTripleNexus": "S58",
+    "S59.Phi8JacobiTwinPell": "S59",
+    "S60.CoModulusSparseLift": "S60",
+    "S61.Lemniscate0x4F": "S61",
+    "S62.MobiusChebyshev8M": "S62",
+    "S63.TagPopcountRhoSkip": "S63",
+    "S64.TwoImpulseDeconv": "S64",
 }
 
 HEX_RGBA8_RE = re.compile(r"^#[0-9A-Fa-f]{8}$")

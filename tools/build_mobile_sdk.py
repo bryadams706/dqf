@@ -11,7 +11,7 @@ zero kernel/lexicon context bloat:
 
   00_README_FOR_MOBILE_GEMINI.md          (deliverable format contract: .dqf AOT vs 4-channel UI + file index)
   01_DQF_Gemini_Mobile_Primer.md
-  01A_DQF_Rosetta_Ground_Truth.txt        (verbatim 180-line / 66-section docs/DQF - Rosetta.txt executable algebraic spec)
+  01A_DQF_Rosetta_Ground_Truth.txt        (verbatim 204-line / 73-section docs/DQF - Rosetta.txt executable algebraic spec)
   02_DQF_Live_SISO_Catalog_and_UI_API.md  (auto-generated from DQF.catalog(), ui_studio.js, workbench.css)
   02B_Mobile_1Page_Guardrail_Card.md      (1-page .dqf deliverable fence, CLASS-01..52 & orbital-duplex cheat card)
   03_DQF_4Channel_Cartridge_Template.md   (canonical Channel-0 v3 .cart.dqf/.base.dqf + 4-channel UI-SISO skeleton)
@@ -136,7 +136,7 @@ def build_readme_md(brick_count: int, app_count: int) -> str:
             "| File | Purpose |",
             "| :--- | :--- |",
             "| `01_DQF_Gemini_Mobile_Primer.md` | Mathematical & architectural primer: `Z[sqrt(2)]` integer pairs `(a, b)`, `L02` `P0..P7` codec, Rung 3B closed bidirectional orbital loops (`[S27]+[S38]` symplectic rotors + `DQF.duplexOrbit` + `dqf.micro_orbit`), `S20` damper, `Chiral16` 1-bit wire healing, and Rung 7A 15-Op Bilingual Term Bridge. |",
-            "| `01A_DQF_Rosetta_Ground_Truth.txt` | **Verbatim 180-line (66-section) executable algebraic ground-truth specification (`docs/DQF - Rosetta.txt`)**: `L01..L12` core micro-ops, `[KERNEL]` `[5858, 2426, 1005, 711] bps` unity budget, `[S08..S57]` theorems, and `[L12_EXT_4BAND]` cushion laws. Always slice and synthesize new bricks directly from this file (`ROSETTA-FIRST`). |",
+            "| `01A_DQF_Rosetta_Ground_Truth.txt` | **Verbatim 204-line (73-section) executable algebraic ground-truth specification (`docs/DQF - Rosetta.txt`)**: `L01..L12` core micro-ops, `[KERNEL]` `[5858, 2426, 1005, 711] bps` unity budget, `[S08..S64]` theorems, and `[L12_EXT_4BAND]` cushion laws. Always slice and synthesize new bricks directly from this file (`ROSETTA-FIRST`). |",
             f"| `02_DQF_Live_SISO_Catalog_and_UI_API.md` | **Live machine-extracted API contract**: all `{brick_count}` `DQF.defineBrick` SISO ports (`rosettaRef`, `pins`, `requires`, `optional`, `.ops`, `in`/`out`), all `{app_count}` `DQF.registerApp` cartridges, exact `DQF.ui.*` `assertKnownKeys` option whitelists, and `workbench.css` CSS tokens & responsive view-tier classes. |",
             "| `02B_Mobile_1Page_Guardrail_Card.md` | **Fast 1-page mobile guardrail card (~14 KB)**: `CLASS-01..52` traps, closed bidirectional orbital law (`DQF.duplexOrbit` + `DQF.assertOrbitalPort`), domain-blind Layer-0 atoms, 3-tier 53-bit `Z[sqrt(2)]` sub-ceilings, `UI-02` semantic tokens, and `DQF.ui.*` `assertKnownKeys` cheat card. |",
             "| `03_DQF_4Channel_Cartridge_Template.md` | Copy-pasteable **Channel 0 (`0 deg` `dqfc v3` `*.base.dqf` + `*.cart.dqf` bidirectional orbital `stepper` with `STEP_CHAMBER_FWD/REV` & `ASSERT_PORT`)** and **4-channel (`template.html`, `data.js`, `view.html`, `controller.js` + `*.page.dqf` / `*.sys.dqf` with `PG1` `data-zone` & `ui.lens` `0`-snapshot `stepFwd`/`stepRev` undo)** starter blueprints. |",

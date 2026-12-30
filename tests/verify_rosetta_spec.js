@@ -201,8 +201,9 @@ function main() {
     const rem = N16.neg().mul(negNInv).sub(zint.from(1));
     assert(rem.mod(modR).isZero(), "S16 L05 closed-form 2-adic Montgomery inverse");
   }
-  // S39 N_3(Y) at Y = 4 (small exact 53-bit check: U_3^2 - 2*V_3^2 == N_3 & sqrt(2)^2 % N_3 == 2)
+  // S39 N_3(Y) at Y = 2 (3697, r^2 - 8*s == -7 < 0) and Y = 4, 6, 1026 (consecutive-square trap)
   {
+    assert(rosettaTxt.includes("r^2 - 8*s"), "Rosetta.txt [S39] must specify r^2 - 8*s square trap");
     const Y = 4;
     const Y2 = Y * Y, Y3 = Y2 * Y, Y4 = Y2 * Y2, Y5 = Y4 * Y, Y6 = Y3 * Y3;
     const U3 = Y6 + Y4 + Y2 + 1;
@@ -212,6 +213,23 @@ function main() {
     assert(N3 === polyN3, "S39 N_3(Y) == U_3^2 - 2*V_3^2");
     const rt2 = (U3 * ((Y2 - 2) * V3 + 2 * Y)) % N3;
     assert((rt2 * rt2) % N3 === 2, "S39 free sqrt(2) % N_3");
+
+    for (const yEven of [2, 4, 6, 1026]) {
+      const yZ = zint.from(yEven);
+      const y2Z = yZ.sqr(), y4Z = y2Z.sqr(), y6Z = y4Z.mul(y2Z), y8Z = y4Z.sqr(), y12Z = y8Z.mul(y4Z);
+      const n3Z = y12Z.sub(y8Z).sub(y6Z.shl(1)).sub(y4Z).add(zint.Z1);
+      const sValZ = y4Z.shr(1).sub(zint.Z1);
+      const rRemZ = y4Z.sub(y2Z.shl(1)).sub(zint.Z1);
+      assert(n3Z.sub(zint.Z1).div(y4Z).eq(y4Z.shl(1).mul(sValZ).add(rRemZ)), "S39 R == 2*F*s + r");
+      const delta8Z = rRemZ.sqr().sub(sValZ.mulSmall(8));
+      if (yEven === 2) {
+        assert(n3Z.eq(3697) && delta8Z.eq(-7), "S39 Y=2 N_3(2)==3697 & r^2-8s == -7");
+      } else {
+        const loRootZ = y4Z.sub(y2Z.shl(1)).sub(zint.fromNum(4));
+        const hiRootZ = loRootZ.add(zint.Z1);
+        assert(delta8Z.gt(loRootZ.sqr()) && delta8Z.lt(hiRootZ.sqr()), "S39 consecutive-square trap Y=" + yEven);
+      }
+    }
   }
   proofs++;
 
@@ -680,9 +698,171 @@ function main() {
   }
   proofs++;
 
+  // 12. [S58..S64] Proth Triple-Nexus, Phi_8 Jacobi + Twin-Pell, 5-Term Co-Modulus + Chebyshev-Lucas, Division-Free Lemniscate 0x4F, Mobius-Chebyshev 8M, Tag Popcount + v_rho Skip, & Blind 2-Impulse S20 Deconvolution
+  {
+    for (const secTag of ["[S58 ::", "[S59 ::", "[S60 ::", "[S61 ::", "[S62 ::", "[S63 ::", "[S64 ::"]) {
+      assert(rosettaTxt.includes(secTag), "Rosetta.txt missing section " + secTag);
+    }
+
+    // S58: QR-screened Proth witness & Triple-Nexus subfield track extraction on p = 3*2^5 + 1 = 97
+    const p97 = 97;
+    let qWit = 0;
+    for (const q of [3, 5, 7, 11, 13]) {
+      if (zint.modPowSafe53(p97 % q, (q - 1) >>> 1, q) === (q - 1)) { qWit = q; break; }
+    }
+    assert(qWit === 5, "S58 QR witness for 97 == 5 (skips 2 and 3)");
+    let xChain = [zint.modPowSafe53(qWit, 3, p97)];
+    for (let j = 1; j <= 4; j++) xChain.push((xChain[j - 1] * xChain[j - 1]) % p97);
+    assert(xChain[4] === p97 - 1, "S58 Proth half-order -1 hit on 97");
+    const rtI = xChain[3];
+    const rt2 = (xChain[2] * (p97 + 1 - rtI)) % p97;
+    const rtM2 = (xChain[2] * (1 + rtI)) % p97;
+    assert((rtI * rtI) % p97 === p97 - 1 && (rt2 * rt2) % p97 === 2 && (rtM2 * rtM2) % p97 === p97 - 2, "S58 O(1) Q(zeta_8) roots mod 97");
+    let ga = [zint.from(p97), zint.Z0], gb = [zint.from(rt2), zint.Z1];
+    while (!gb[0].isZero() || !gb[1].isZero()) {
+      const dm = pwire.divmodZ2(ga, gb);
+      ga = gb;
+      gb = dm[1];
+      if (pwire.normZ2(ga).abs().eq(p97)) break;
+    }
+    if (pwire.normZ2(ga).isNeg()) ga = pwire.mulZ2(ga, [zint.Z1, zint.Z1]);
+    const tr97 = pwire.reduceToTrack(ga[0].abs(), ga[1].abs());
+    assert(tr97[0].eq(13) && tr97[1].eq(6) && 13 * 13 - 2 * 6 * 6 === 97 && 9 * 9 + 4 * 4 === 97 && 5 * 5 + 2 * 6 * 6 === 97, "S58 Nexus 97 == Track_97 (13,6) & (9,4) & (5,6)");
+
+    // S59: Zero-search Phi_8(X) Jacobi witness (X=2 -> 17, X=4 -> 257) in 1 single chain
+    for (const xEv of [2, 4]) {
+      const fb = xEv * xEv * xEv * xEv + 1;
+      const sFree = (((xEv * xEv * xEv - xEv) % fb) + fb) % fb;
+      assert((sFree * sFree) % fb === 2, "S59 free sqrt(2) == X^3 - X mod Phi_8");
+      const wMinus = (3 - sFree + fb) % fb;
+      const wPlus = (3 + sFree) % fb;
+      assert((wPlus * wMinus) % fb === 7, "S59 (3+s)*(3-s) == 7 mod Phi_8");
+      const wPick = pwire.jacobiSym(wMinus, fb) === -1 ? wMinus : wPlus;
+      assert(pwire.jacobiSym(wPick, fb) === -1 && zint.modPowSafe53(wPick, (fb - 1) >>> 1, fb) === fb - 1, "S59 1-chain Pepin witness");
+    }
+
+    // S60: 5-term odd co-modulus M_k(Y) == (Y^2 - 1)^2 * N_k(Y) at k=3, Y=4 + Chebyshev-Lucas V_{30} == V_6(V_5)
+    {
+      const Y = 4, Y2 = 16, Y4 = 256, Y6 = 4096, Y8 = 65536, Y12 = 16777216;
+      const N3 = Y12 - Y8 - 2 * Y6 - Y4 + 1;
+      const M3 = (Y2 - 1) * (Y2 - 1) * N3;
+      const poly5 = Y8 * Y8 - 2 * Y12 * Y2 + 2 * Y8 - 2 * Y2 + 1;
+      assert(M3 === poly5 && (M3 % 2) === 1, "S60 5-term odd co-modulus M_3(4)");
+      const aPowM = pwire.modPow(7, 19, zint.from(M3)).mod(zint.from(N3));
+      const aPowN = pwire.modPow(7, 19, zint.from(N3));
+      assert(aPowM.eq(aPowN), "S60 (A^e % M_k) % N_k == A^e % N_k");
+      function lucasV53(P, k, mod) {
+        let vk = 2 % mod, vk1 = ((P % mod) + mod) % mod;
+        const bits = k.toString(2);
+        for (let b = 0; b < bits.length; b++) {
+          if (bits.charAt(b) === "0") {
+            vk1 = (((vk * vk1 - P) % mod) + mod) % mod;
+            vk = (((vk * vk - 2) % mod) + mod) % mod;
+          } else {
+            vk = (((vk * vk1 - P) % mod) + mod) % mod;
+            vk1 = (((vk1 * vk1 - 2) % mod) + mod) % mod;
+          }
+        }
+        return vk;
+      }
+      assert(lucasV53(5, 30, 12289) === lucasV53(lucasV53(5, 5, 12289), 6, 12289), "S60 Chebyshev-Lucas composition V_30 == V_6(V_5)");
+    }
+
+    // S61: Division-free projective Lemniscate ladder (n = 3, 5, 7 -> coprime (r_n, v_n) with 0 gcd divisions)
+    {
+      function lemDbl(pt) {
+        const x = pt[0], z = pt[1], x2 = x.sqr(), tz2 = z.sqr().shl(1);
+        const capA = x2.add(tz2), capB = x.mul(z).shl(1), capN = x2.sub(tz2);
+        return [capA.sqr(), capB.mul(capN).shl(1)];
+      }
+      function lemAdd(pm, pn, pd) {
+        const mp = pm[0].mul(pn[0]).add(pm[1].mul(pn[1]).shl(1));
+        const dl = pm[0].mul(pn[1]).sub(pm[1].mul(pn[0]));
+        return [pd[1].mul(mp.sqr()), pd[0].mul(dl.sqr())];
+      }
+      function lemOdd(nOdd) {
+        const p1 = [zint.fromNum(-1), zint.Z1];
+        const bits = [];
+        let c = nOdd;
+        while (c > 0) { bits.push(c & 1); c = (c - (c & 1)) / 2; }
+        let r0 = p1, r1 = lemDbl(p1);
+        for (let i = bits.length - 2; i >= 1; i--) {
+          if (bits[i] === 0) { r1 = lemAdd(r0, r1, p1); r0 = lemDbl(r0); }
+          else { r0 = lemAdd(r0, r1, p1); r1 = lemDbl(r1); }
+        }
+        const rN = r0[0].mul(r1[0]).add(r0[1].mul(r1[1]).shl(1)).abs();
+        const vN = r0[0].mul(r1[1]).sub(r0[1].mul(r1[0])).abs();
+        const sN = pwire.isqrt(vN.sqr().sqr().shl(1).sub(rN.sqr().sqr()));
+        return { s: sN, v: vN, r: rN };
+      }
+      const e3 = lemOdd(3), e5 = lemOdd(5), e7 = lemOdd(7);
+      assert(e3.s.eq(239) && e3.v.eq(13) && e3.r.eq(1), "S61 E_3 == (239, 13, 1)");
+      assert(e5.s.eq(2750257) && e5.v.eq(1525) && e5.r.eq(1343) && pwire.gcdBig(e5.r, e5.v).eq(1), "S61 E_5 coprime without division");
+      assert(e7.s.toString(10) === "3503833734241" && e7.v.eq(2165017) && e7.r.eq(2372159) && pwire.gcdBig(e7.r, e7.v).eq(1), "S61 E_7 == (3503833734241, 2165017, 2372159)");
+    }
+
+    // S62: Dynamic 8M Mobius-Chebyshev polynomial division for M = 7 (Phi_56 at Y = 2 -> (4789, 1890) ~ 15790321)
+    {
+      const num = new Array(15).fill(null).map(() => [0, 0]);
+      num[0] = [1, 0]; num[7] = [0, -1]; num[14] = [1, 0];
+      const den = [[1, 0], [0, -1], [1, 0]];
+      const quo = new Array(13).fill(null).map(() => [0, 0]);
+      const rem = num.map((p) => [p[0], p[1]]);
+      for (let deg = 14; deg >= 2; deg--) {
+        const lead = rem[deg];
+        quo[deg - 2] = lead;
+        for (let j = 0; j < 3; j++) {
+          const pr = z2.mul(lead, den[j]);
+          rem[deg - 2 + j] = [rem[deg - 2 + j][0] - pr[0], rem[deg - 2 + j][1] - pr[1]];
+        }
+      }
+      assert(rem[0][0] === 0 && rem[0][1] === 0 && rem[1][0] === 0 && rem[1][1] === 0, "S62 exact Z[sqrt(2)][Y] division");
+      let a56 = 0, b56 = 0, yPow = 1;
+      for (let k = 0; k <= 12; k++) { a56 += quo[k][0] * yPow; b56 += quo[k][1] * yPow; yPow *= 2; }
+      assert(a56 === 4789 && b56 === 1890 && a56 * a56 - 2 * b56 * b56 === 15790321 && 2 * b56 < a56, "S62 (A_56(2), B_56(2)) == (4789, 1890)");
+    }
+
+    // S63: O(1) popcount16 tag-fault fast-path & ctz v_rho zero-shell jump
+    {
+      const tagExp = pwire.computeChiral16Tag(17, 12);
+      for (let bit = 0; bit < 16; bit++) {
+        const synd = (tagExp ^ (1 << bit)) ^ tagExp;
+        assert(synd > 0 && (synd & (synd - 1)) === 0, "S63 popcount16 == 1 single-bit tag syndrome");
+      }
+      const aSp = zint.fromNum(3).shl(250), bSp = zint.shl1(120);
+      const vRho = Math.min(2 * aSp.ctz(), 2 * bSp.ctz() + 1);
+      assert(vRho === 241, "S63 v_rho(3*2^250, 2^120) == 241");
+    }
+
+    // S64: Live dqf.s20_damper.ops.deconvolve2ImpulseS20 witness, degree-6 horizon & Span>=7 uniqueness
+    {
+      const decWit = s20.ops.deconvolve2ImpulseS20([-112661942338656, 79664023409312]);
+      assert(
+        decWit.unique && decWit.v0 === 5 &&
+        decWit.candidates[0].d1 === 5 && decWit.candidates[0].a1 === 13 &&
+        decWit.candidates[0].d2 === 18 && decWit.candidates[0].a2 === -19,
+        "S64 blind 2-impulse deconvolution witness"
+      );
+      const w0 = s20.ops.evalS20KernelTap(0), w2 = s20.ops.evalS20KernelTap(2);
+      const w5 = s20.ops.evalS20KernelTap(5), w6 = s20.ops.evalS20KernelTap(6);
+      assert(
+        w6[0] + 5 * w5[0] + 20 * w2[0] - 16 * w0[0] === 0 &&
+        w6[1] + 5 * w5[1] + 20 * w2[1] - 16 * w0[1] === 0,
+        "S64 degree-6 4-sparse annihilator W_6 + 5*W_5 + 20*W_2 - 16*W_0 == (0, 0)"
+      );
+      const w10 = s20.ops.evalS20KernelTap(10);
+      assert(
+        w2[0] + 4 * s20.ops.evalS20KernelTap(1)[0] - 4 * w0[0] === 0 &&
+        s20.ops.deconvolve2ImpulseS20([16 * w2[0] - 19 * w10[0], 16 * w2[1] - 19 * w10[1]]).unique,
+        "S64 minimal annihilator & d2-d1 >= 7 uniqueness"
+      );
+    }
+  }
+  proofs++;
+
   const elapsedMs = Date.now() - t0;
   assert(elapsedMs <= 5500, "CLASS-29 budget exceeded: " + elapsedMs + " ms > 5500 ms");
-  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/11 constructive [L01..L12] + [S08..S57] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
+  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/12 constructive [L01..L12] + [S08..S64] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
 }
 
 main();

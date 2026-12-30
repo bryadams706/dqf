@@ -132,14 +132,14 @@
         id: "dqf.l02_tape",
         kind: "duplex",
         requires: [],
-        optional: ["zint.uleb128"],
+        optional: ["z2.p0_quadrature", "zint.uleb128"],
         legacyAlias: "l02",
         pins: { in: "z2_pair", out: "l02_ops" },
         doc: {
           summary: "Bidirectional L02 (P0..P7) Syracuse contraction codec & S38 division-free preimage stepper.",
           in: "[a, b] coordinate in Z[sqrt(2)]",
           out: "number[] P0..P7 opcode tape to #@(0,0) (decode replays exact [a, b] from origin)",
-          rosettaRef: ["KERNEL", "L02", "S08", "S09", "S10", "S28", "S37", "S38"],
+          rosettaRef: ["KERNEL", "L02", "L03", "S08", "S09", "S10", "S28", "S37", "S38", "S52"],
           guards: ["Use floor-by-2 arithmetic across all 4 quadrants (never Math.trunc(x/2) on negative odd values) and preserve S38 Zone-II' bijection."]
         },
         datum: function () { return [0, 0]; },
@@ -668,6 +668,20 @@
           function pubStepBlockRev_odd_bus(outB, inB, nf) { return stepBlockRev_odd_bus(chamber_odd_bus, outB, inB, nf); }
           function pubInspectBus_odd_bus() { return inspectBus_odd_bus(chamber_odd_bus); }
           var chamber_odd_bus = createChamber_odd_bus();
+          var _optRef_z2Port = null;
+          function _getOpt_z2Port() {
+            if (_optRef_z2Port !== null) return _optRef_z2Port;
+            _optRef_z2Port = ports.optional("z2.p0_quadrature");
+            return _optRef_z2Port;
+          }
+          var z2Port = {
+            get: _getOpt_z2Port,
+            get ops() { var p = _getOpt_z2Port(); return p ? p.ops : null; },
+            get encode() { var p = _getOpt_z2Port(); return p ? p.encode : null; },
+            get decode() { var p = _getOpt_z2Port(); return p ? p.decode : null; },
+            get stepFwd() { var p = _getOpt_z2Port(); return p ? p.stepFwd : null; },
+            get stepRev() { var p = _getOpt_z2Port(); return p ? p.stepRev : null; }
+          };
           var _optRef_zintPort = null;
           function _getOpt_zintPort() {
             if (_optRef_zintPort !== null) return _optRef_zintPort;
@@ -685,14 +699,16 @@
           var ROSETTA_CEIL_SQ53 = 94906265;
           var ROSETTA_CEIL_B_NORM53 = 67108863;
           var ROSETTA_CEIL_MUL53 = 54794158;
+          /* Rosetta clause bound: S52.HyperbolicDeshear */
           var CEIL_SQ53 = 94906265;
           var CEIL_MUL53 = 54794158;
+          var CEIL_LIN53 = 1286742750677284;
           var HALF_CH_P0 = 27397079;
           var PREIMAGE_CACHE = {};
           function stepFwd53Raw(aIn, bIn) {
-            /* @dqf:L40 [% LEVER] */
-            if (((Math.abs(aIn) > CEIL_SQ53) || (Math.abs(bIn) > CEIL_SQ53))) {
-              throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepFwd53Raw.");
+            /* @dqf:L43 [% LEVER] */
+            if (((((!isSafeIntV3(aIn)) || (!isSafeIntV3(bIn))) || (Math.abs(aIn) > CEIL_LIN53)) || (Math.abs(bIn) > CEIL_LIN53))) {
+              throw new RangeError("53-bit linear ceiling 1,286,742,750,677,284 exceeded in L02 stepFwd53Raw.");
             }
             if (((aIn === 0) && (bIn === 0))) {
               return [7, 0, 0];
@@ -717,9 +733,9 @@
             return [op, c, d];
           }
           function stepRev53Raw(op, c53, d53) {
-            /* @dqf:L69 [% LEVER] */
-            if (((Math.abs(c53) > CEIL_SQ53) || (Math.abs(d53) > CEIL_SQ53))) {
-              throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepRev53Raw.");
+            /* @dqf:L72 [% LEVER] */
+            if (((((!isSafeIntV3(c53)) || (!isSafeIntV3(d53))) || (Math.abs(c53) > CEIL_LIN53)) || (Math.abs(d53) > CEIL_LIN53))) {
+              throw new RangeError("53-bit linear ceiling 1,286,742,750,677,284 exceeded in L02 stepRev53Raw.");
             }
             if ((op === 0)) {
               if (((Math.abs(c53) <= CEIL_MUL53) && (Math.abs(d53) <= HALF_CH_P0))) {
@@ -753,7 +769,7 @@
             throw new Error(("Illegal L02 opcode P" + op));
           }
           function s38ForcedSign53(c, d, d0) {
-            /* @dqf:L107 [= MESH] */
+            /* @dqf:L110 [= MESH] */
             var u = ((2 * c) - 1);
             var v = ((2 * d) - d0);
             if ((v === 0)) {
@@ -782,7 +798,7 @@
             return 0;
           }
           function s38ForcedSignZ(cIn, dIn, d0) {
-            /* @dqf:L138 [= MESH] */
+            /* @dqf:L141 [= MESH] */
             var Z = zintPort.ops;
             var c = Z.from(cIn);
             var d = Z.from(dIn);
@@ -814,7 +830,7 @@
             return 0;
           }
           function stepFwd(pair) {
-            /* @dqf:L172 [% LEVER] */
+            /* @dqf:L175 [% LEVER] */
             var aIn = pair[0];
             var bIn = pair[1];
             var Z = zintPort.ops;
@@ -854,7 +870,7 @@
             return { "op": opCode, "next": [c, d], "note": (((((("P" + opCode) + ": \u03a6_{") + ((sNum > 0) ? "+1" : "-1")) + "} (d0=") + d0) + ")") };
           }
           function stepRev(op, pair) {
-            /* @dqf:L214 [% LEVER] */
+            /* @dqf:L217 [% LEVER] */
             var opUse = op;
             var pairUse = pair;
             if (((opUse && ((typeof (opUse)) === "object")) && (pairUse === undefined))) {
@@ -865,8 +881,8 @@
             if ((((!Z) && ((typeof (pairUse[0])) === "number")) && ((typeof (pairUse[1])) === "number"))) {
               var c53 = pairUse[0];
               var d53 = pairUse[1];
-              if (((Math.abs(c53) > CEIL_SQ53) || (Math.abs(d53) > CEIL_SQ53))) {
-                throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 stepRev \u2014 attach zint_wasm brick.");
+              if (((((!isSafeIntV3(c53)) || (!isSafeIntV3(d53))) || (Math.abs(c53) > CEIL_LIN53)) || (Math.abs(d53) > CEIL_LIN53))) {
+                throw new RangeError("53-bit linear ceiling 1,286,742,750,677,284 exceeded in L02 stepRev \u2014 attach zint_wasm brick.");
               }
               if ((opUse === 0)) {
                 return { "prev": stepRev53Raw(0, c53, d53), "s38Ok": true };
@@ -914,13 +930,13 @@
             throw new Error(("Illegal L02 opcode P" + opUse));
           }
           function encodeFull(aIn, bIn, recordTrace) {
-            /* @dqf:L276 [$ becklin] */
+            /* @dqf:L279 [$ becklin] */
             var Z = zintPort.ops;
             var use53 = (((!Z) && ((typeof (aIn)) === "number")) && ((typeof (bIn)) === "number"));
-            var cur = (use53 ? [cleanZero(Math.trunc(aIn)), cleanZero(Math.trunc(bIn))] : [Z.from(aIn), Z.from(bIn)]);
-            if ((use53 && ((Math.abs(cur[0]) > CEIL_SQ53) || (Math.abs(cur[1]) > CEIL_SQ53)))) {
-              throw new RangeError("53-bit ceiling 94,906,265 exceeded in L02 encode \u2014 attach zint_wasm brick.");
+            if ((use53 && ((((!isSafeIntV3(aIn)) || (!isSafeIntV3(bIn))) || (Math.abs(aIn) > CEIL_LIN53)) || (Math.abs(bIn) > CEIL_LIN53)))) {
+              throw new RangeError("53-bit linear ceiling 1,286,742,750,677,284 exceeded in L02 encode \u2014 attach zint_wasm brick.");
             }
+            var cur = (use53 ? [cleanZero(aIn), cleanZero(bIn)] : [Z.from(aIn), Z.from(bIn)]);
             var ops = [];
             var trace = (recordTrace ? [] : null);
             var crcV2 = 0;
@@ -968,7 +984,7 @@
             return { "ops": ops, "crcV2": crcV2, "dSnap": dSnap, "lRad": (crcV2 + (2 * dSnap)), "lspin": lspin, "oddCore": oddCore, "zeroTouches": zeroTouches, "reachedZero": reached, "trace": trace };
           }
           function decodeFull(opsIn) {
-            /* @dqf:L343 [$ becklin] */
+            /* @dqf:L346 [$ becklin] */
             var list = (Array.isArray(opsIn) ? opsIn.slice() : opsIn.ops.slice());
             if (((list.length > 0) && (list[(list.length - 1)] === 7))) {
               list.pop();
@@ -992,15 +1008,15 @@
             return { "a": cur[0], "b": cur[1], "pair": cur, "s38ZoneOk": (s38Violations === 0), "s38Canonical": ((s38Violations === 0) && (unitOps === 0)), "s38Violations": s38Violations, "unitOps": unitOps };
           }
           function encodePairToOps(pair) {
-            /* @dqf:L377 [= MESH] */
+            /* @dqf:L380 [= MESH] */
             return encodeFull(pair[0], pair[1], false).ops;
           }
           function decodeOpsToPair(ops) {
-            /* @dqf:L383 [= MESH] */
+            /* @dqf:L386 [= MESH] */
             return decodeFull(ops).pair;
           }
           function formatCompact(ops) {
-            /* @dqf:L389 [= MESH] */
+            /* @dqf:L392 [= MESH] */
             if (((!ops) || (!ops.length))) {
               return "[P7]";
             }
@@ -1028,7 +1044,7 @@
             return (("[" + parts.join(", ")) + "]");
           }
           function parseText(raw) {
-            /* @dqf:L415 [= MESH] */
+            /* @dqf:L418 [= MESH] */
             var s = String((raw || "")).trim();
             if ((s.length === 0)) {
               throw new Error("Empty L02 tape input.");
@@ -1111,7 +1127,7 @@
             return ops;
           }
           function expandPreimages(targetCrcIn, targetDsnapIn) {
-            /* @dqf:L492 [= MESH] */
+            /* @dqf:L495 [= MESH] */
             var targetCrc = cleanZero(Math.trunc(targetCrcIn));
             var targetDsnap = cleanZero(Math.trunc(targetDsnapIn));
             if ((((targetCrc < 0) || (targetDsnap < 0)) || ((targetCrc + targetDsnap) > 14))) {
@@ -1198,7 +1214,7 @@
             return census;
           }
           function rankNearestSubset(a0, b0, pairs, limit) {
-            /* @dqf:L595 [= MESH] */
+            /* @dqf:L598 [= MESH] */
             var cap = Math.max(1, cleanZero(Math.trunc((limit || 5))));
             var scored = [];
             for (var i = 0; i < pairs.length; i++) {
@@ -1217,7 +1233,7 @@
             return scored.slice(0, cap);
           }
           function solveNearestGate(aIn, bIn, opts) {
-            /* @dqf:L623 [= MESH] */
+            /* @dqf:L626 [= MESH] */
             var cfg = (opts || {});
             var a0 = cleanZero(Math.trunc((((typeof (aIn)) === "number") ? aIn : Number(aIn))));
             var b0 = cleanZero(Math.trunc((((typeof (bIn)) === "number") ? bIn : Number(bIn))));
@@ -1231,7 +1247,7 @@
             return { "origin": [a0, b0], "targetGate": [census.targetCrc, census.targetDsnap], "censusCounts": { "all": census.all.length, "orderedCone": census.orderedCone.length, "evenEven": census.evenEven.length, "basalWindow": census.basalWindow.length }, "nearestAll": rankNearestSubset(a0, b0, census.all, lim), "nearestOrdered": rankNearestSubset(a0, b0, census.orderedCone, lim), "nearestEvenEven": rankNearestSubset(a0, b0, census.evenEven, lim), "nearestBasal": rankNearestSubset(a0, b0, census.basalWindow, lim) };
           }
           function toSafe53OrNull(val) {
-            /* @dqf:L652 [= MESH] */
+            /* @dqf:L655 [= MESH] */
             if (((typeof (val)) === "number")) {
               if (((!Number.isInteger(val)) || (Math.abs(val) > CEIL_SQ53))) {
                 return null;
@@ -1250,14 +1266,22 @@
             return null;
           }
           function pairKeyStr(p) {
-            /* @dqf:L673 [= MESH] */
+            /* @dqf:L676 [= MESH] */
             return ((p[0].toString(10) + ",") + p[1].toString(10));
           }
           function computeNormKey(aIn, bIn, a53, b53) {
-            /* @dqf:L679 [= MESH] */
-            if (((a53 !== null) && (b53 !== null))) {
+            /* @dqf:L682 [= MESH] */
+            if (((((a53 !== null) && (b53 !== null)) && (Math.abs(a53) <= 94906265)) && (Math.abs(b53) <= 67108863))) {
               var n53 = ((a53 * a53) - ((2 * b53) * b53));
               return { "val": n53, "str": String(n53), "negStr": ((n53 === 0) ? "0" : String((-n53))), "isZero": (n53 === 0) };
+            }
+            var z2Ops = z2Port.ops;
+            if ((((((!zintPort.ops) && z2Ops) && ((typeof (z2Ops.coneReduceZ2)) === "function")) && ((typeof (aIn)) === "number")) && ((typeof (bIn)) === "number"))) {
+              var red52 = z2Ops.coneReduceZ2([aIn, bIn]);
+              if ((red52.norm53 !== null)) {
+                var nc53 = red52.norm53;
+                return { "val": nc53, "str": String(nc53), "negStr": ((nc53 === 0) ? "0" : String((-nc53))), "isZero": (nc53 === 0) };
+              }
             }
             var Z = zintPort.ops;
             if (Z) {
@@ -1267,7 +1291,7 @@
             throw new RangeError("53-bit ceiling 94,906,265 exceeded in scanCollisions \u2014 attach zint_wasm brick.");
           }
           function formatRhoScaleTag(diffCrc) {
-            /* @dqf:L694 [= MESH] */
+            /* @dqf:L705 [= MESH] */
             if ((diffCrc === 2)) {
               return "(2,0)x Binary Octave";
             }
@@ -1283,7 +1307,7 @@
             return (("Rho^" + diffCrc) + " Core Partner");
           }
           function scanCollisions(pairIn, refBank, opts) {
-            /* @dqf:L712 [= MESH] */
+            /* @dqf:L723 [= MESH] */
             var cfg = (opts || {});
             var aIn = pairIn[0];
             var bIn = pairIn[1];
@@ -1338,12 +1362,36 @@
             return { "origin": [aIn, bIn], "crcV2": enc.crcV2, "dSnap": enc.dSnap, "oddCore": enc.oddCore, "norm": normInfo.val, "isBasal44": inBasal, "counts": counts, "hits": hits };
           }
           function isBasal44(a, b) {
-            /* @dqf:L825 [= MESH] */
+            /* @dqf:L836 [= MESH] */
             return Boolean(expandPreimages(4, 4).basalSet[((cleanZero(Math.trunc(a)) + ",") + cleanZero(Math.trunc(b)))]);
           }
           function s38ForcedSign(c, d, d0) {
-            /* @dqf:L831 [= MESH] */
+            /* @dqf:L842 [= MESH] */
             return (zintPort.ops ? s38ForcedSignZ(c, d, d0) : s38ForcedSign53(c, d, d0));
+          }
+          function deshearCone(pairIn) {
+            /* @dqf:L848 [% LEVER] */
+            var z2Ops = z2Port.ops;
+            if (((!z2Ops) || ((typeof (z2Ops.coneReduceZ2)) !== "function"))) {
+              throw new Error("dqf.l02_tape.deshearCone requires z2.p0_quadrature.");
+            }
+            var red = z2Ops.coneReduceZ2(pairIn);
+            var coneEnc = encodeFull(red.pair[0], red.pair[1], false);
+            var Z = zintPort.ops;
+            var coneOut = (((Z && ((typeof (red.pair[0])) === "number")) && ((typeof (red.pair[1])) === "number")) ? [Z.from(red.pair[0]), Z.from(red.pair[1])] : red.pair);
+            return { "conePair": coneOut, "dirs": red.dirs, "steps": red.steps, "normSign": red.normSign, "norm53": red.norm53, "norm": red.norm, "ops": coneEnc.ops, "crcV2": coneEnc.crcV2, "dSnap": coneEnc.dSnap, "lRad": coneEnc.lRad };
+          }
+          function restoreCone(bundleIn) {
+            /* @dqf:L875 [% LEVER] */
+            if (((((!bundleIn) || ((typeof (bundleIn)) !== "object")) || (!Array.isArray(bundleIn.ops))) || (!Array.isArray(bundleIn.dirs)))) {
+              throw new TypeError("dqf.l02_tape.restoreCone: expected { ops, dirs } bundle.");
+            }
+            var z2Ops = z2Port.ops;
+            if (((!z2Ops) || ((typeof (z2Ops.coneRestoreZ2)) !== "function"))) {
+              throw new Error("dqf.l02_tape.restoreCone requires z2.p0_quadrature.");
+            }
+            var decCone = decodeFull(bundleIn.ops);
+            return z2Ops.coneRestoreZ2({ "pair": decCone.pair, "dirs": bundleIn.dirs });
           }
           function verifyCompiledBrick() {
             var dChamber_p0_bus = chamber_p0_bus.stepBusFwd([54794158, 54794158]);
@@ -1394,29 +1442,23 @@
               var okEq = (Z ? (dec.a.eq(qa) && dec.b.eq(qb)) : ((dec.a === qa) && (dec.b === qb)));
               if (!(((enc.reachedZero && okEq) && dec.s38Canonical))) return false;
             }
+            var l03Enc = encodeFull((-106893188), 75584900, false);
+            var l03Dec = decodeFull(l03Enc.ops);
+            var l03Eq = (Z ? (l03Dec.a.eq((-106893188)) && l03Dec.b.eq(75584900)) : ((l03Dec.a === (-106893188)) && (l03Dec.b === 75584900)));
+            if (!(((l03Enc.reachedZero && l03Eq) && l03Dec.s38Canonical))) return false;
+            if (z2Port.ops) {
+              var dsh = deshearCone([(-106893188), 75584900]);
+              var rst = restoreCone(dsh);
+              var coneEq = (Z ? (dsh.conePair[0].eq((-6844)) && dsh.conePair[1].eq(17636)) : ((dsh.conePair[0] === (-6844)) && (dsh.conePair[1] === 17636)));
+              var rstEq = (Z ? (rst[0].eq((-106893188)) && rst[1].eq(75584900)) : ((rst[0] === (-106893188)) && (rst[1] === 75584900)));
+              if (!((((dsh.steps === 10) && coneEq) && rstEq))) return false;
+            }
             return true;
           }
           var _opsObj = {
             chamber_p0_bus: chamber_p0_bus,
             chamber_odd_bus: chamber_odd_bus,
-            encodeFull: encodeFull,
-            decodeFull: decodeFull,
-            format: formatCompact,
-            parse: parseText,
-            expandPreimages: expandPreimages,
-            solveNearestGate: solveNearestGate,
-            scanCollisions: scanCollisions,
-            isBasal44: isBasal44,
-            s38ForcedSign: s38ForcedSign
-          };
-          _compiledOpsRef = _opsObj;
-          var _built = {
-            encode: encodePairToOps,
-            decode: decodeOpsToPair,
-            stepFwd: stepFwd,
-            stepRev: stepRev,
-            chamber_p0_bus: chamber_p0_bus,
-            chamber_odd_bus: chamber_odd_bus,
+            CEIL_LIN53: CEIL_LIN53,
             encodeFull: encodeFull,
             decodeFull: decodeFull,
             format: formatCompact,
@@ -1426,6 +1468,29 @@
             scanCollisions: scanCollisions,
             isBasal44: isBasal44,
             s38ForcedSign: s38ForcedSign,
+            deshearCone: deshearCone,
+            restoreCone: restoreCone
+          };
+          _compiledOpsRef = _opsObj;
+          var _built = {
+            encode: encodePairToOps,
+            decode: decodeOpsToPair,
+            stepFwd: stepFwd,
+            stepRev: stepRev,
+            chamber_p0_bus: chamber_p0_bus,
+            chamber_odd_bus: chamber_odd_bus,
+            CEIL_LIN53: CEIL_LIN53,
+            encodeFull: encodeFull,
+            decodeFull: decodeFull,
+            format: formatCompact,
+            parse: parseText,
+            expandPreimages: expandPreimages,
+            solveNearestGate: solveNearestGate,
+            scanCollisions: scanCollisions,
+            isBasal44: isBasal44,
+            s38ForcedSign: s38ForcedSign,
+            deshearCone: deshearCone,
+            restoreCone: restoreCone,
             verify: verifyCompiledBrick,
             ops: _opsObj
           };

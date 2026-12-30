@@ -12,7 +12,7 @@ CARTRIDGE dqf.l02_tape (
   outPin: "l02_ops",
   legacyAlias: "l02",
   mirrorOpsOnBrick: true,
-  rosetta: ["KERNEL", "L02", "S08", "S09", "S10", "S28", "S37", "S38"]
+  rosetta: ["KERNEL", "L02", "L03", "S08", "S09", "S10", "S28", "S37", "S38", "S52"]
 ) {
   doc {
     summary: "Bidirectional L02 (P0..P7) Syracuse contraction codec & S38 division-free preimage stepper.",
@@ -26,20 +26,23 @@ CARTRIDGE dqf.l02_tape (
   MOUNT_BASE p0_bus  = "./bases/l02_p0_chamber.base.dqf";
   MOUNT_BASE odd_bus = "./bases/l02_odd_chamber.base.dqf";
 
+  / wedge z2Port   = bind("z2.p0_quadrature", optional: true);
   / wedge zintPort = bind("zint.uleb128", optional: true);
   / wedge rKernel  = rosetta_bind(KERNEL.Ceilings53);
+  / wedge rS52     = rosetta_bind(S52.HyperbolicDeshear);
 
   @ anchor datum #@(0, 0) [0, 0]
 
   ^ incline CEIL_SQ53 : int[1..94906265] = 94906265;
   ^ incline CEIL_MUL53 : int[1..54794158] = 54794158;
+  ^ incline CEIL_LIN53 : int[1..1286742750677284] (export: true) = 1286742750677284;
   ^ incline HALF_CH_P0 : int[1..27397079] = 27397079;
   ^ incline PREIMAGE_CACHE : table = {};
 
   > gradient stepFwd53Raw (params: ["aIn", "bIn"], role: "reversible_fwd", export: false) {
     % LEVER {
-      IF (ABS_INT(aIn) > CEIL_SQ53 || ABS_INT(bIn) > CEIL_SQ53) {
-        RAISE_RANGE("53-bit ceiling 94,906,265 exceeded in L02 stepFwd53Raw.");
+      IF (!IS_SAFE_INT(aIn) || !IS_SAFE_INT(bIn) || ABS_INT(aIn) > CEIL_LIN53 || ABS_INT(bIn) > CEIL_LIN53) {
+        RAISE_RANGE("53-bit linear ceiling 1,286,742,750,677,284 exceeded in L02 stepFwd53Raw.");
       }
       IF (aIn == 0 && bIn == 0) {
         RETURN [7, 0, 0];
@@ -67,8 +70,8 @@ CARTRIDGE dqf.l02_tape (
 
   > gradient stepRev53Raw (params: ["op", "c53", "d53"], role: "reversible_rev", export: false) {
     % LEVER {
-      IF (ABS_INT(c53) > CEIL_SQ53 || ABS_INT(d53) > CEIL_SQ53) {
-        RAISE_RANGE("53-bit ceiling 94,906,265 exceeded in L02 stepRev53Raw.");
+      IF (!IS_SAFE_INT(c53) || !IS_SAFE_INT(d53) || ABS_INT(c53) > CEIL_LIN53 || ABS_INT(d53) > CEIL_LIN53) {
+        RAISE_RANGE("53-bit linear ceiling 1,286,742,750,677,284 exceeded in L02 stepRev53Raw.");
       }
       IF (op == 0) {
         IF (ABS_INT(c53) <= CEIL_MUL53 && ABS_INT(d53) <= HALF_CH_P0) {
@@ -222,8 +225,8 @@ CARTRIDGE dqf.l02_tape (
       IF (!Z && TYPEOF(pairUse[0]) == "number" && TYPEOF(pairUse[1]) == "number") {
         LET c53 = pairUse[0];
         LET d53 = pairUse[1];
-        IF (ABS_INT(c53) > CEIL_SQ53 || ABS_INT(d53) > CEIL_SQ53) {
-          RAISE_RANGE("53-bit ceiling 94,906,265 exceeded in L02 stepRev — attach zint_wasm brick.");
+        IF (!IS_SAFE_INT(c53) || !IS_SAFE_INT(d53) || ABS_INT(c53) > CEIL_LIN53 || ABS_INT(d53) > CEIL_LIN53) {
+          RAISE_RANGE("53-bit linear ceiling 1,286,742,750,677,284 exceeded in L02 stepRev — attach zint_wasm brick.");
         }
         IF (opUse == 0) {
           RETURN { prev: stepRev53Raw(0, c53, d53), s38Ok: true };
@@ -276,10 +279,10 @@ CARTRIDGE dqf.l02_tape (
     $ becklin {
       LET Z = zintPort.ops;
       LET use53 = !Z && TYPEOF(aIn) == "number" && TYPEOF(bIn) == "number";
-      LET cur = use53 ? [TRUNC_INT(aIn), TRUNC_INT(bIn)] : [Z.from(aIn), Z.from(bIn)];
-      IF (use53 && (ABS_INT(cur[0]) > CEIL_SQ53 || ABS_INT(cur[1]) > CEIL_SQ53)) {
-        RAISE_RANGE("53-bit ceiling 94,906,265 exceeded in L02 encode — attach zint_wasm brick.");
+      IF (use53 && (!IS_SAFE_INT(aIn) || !IS_SAFE_INT(bIn) || ABS_INT(aIn) > CEIL_LIN53 || ABS_INT(bIn) > CEIL_LIN53)) {
+        RAISE_RANGE("53-bit linear ceiling 1,286,742,750,677,284 exceeded in L02 encode — attach zint_wasm brick.");
       }
+      LET cur = use53 ? [CLEAN_ZERO(aIn), CLEAN_ZERO(bIn)] : [Z.from(aIn), Z.from(bIn)];
       LET ops = [];
       LET trace = recordTrace ? [] : null;
       LET crcV2 = 0;
@@ -677,9 +680,17 @@ CARTRIDGE dqf.l02_tape (
 
   > gradient computeNormKey (params: ["aIn", "bIn", "a53", "b53"], role: "diverge_view", export: false) {
     = MESH {
-      IF (a53 != null && b53 != null) {
+      IF (a53 != null && b53 != null && ABS_INT(a53) <= 94906265 && ABS_INT(b53) <= 67108863) {
         LET n53 = a53 * a53 - 2 * b53 * b53;
         RETURN { val: n53, str: STR_VAL(n53), negStr: n53 == 0 ? "0" : STR_VAL(-n53), isZero: n53 == 0 };
+      }
+      LET z2Ops = z2Port.ops;
+      IF (!zintPort.ops && z2Ops && TYPEOF(z2Ops.coneReduceZ2) == "function" && TYPEOF(aIn) == "number" && TYPEOF(bIn) == "number") {
+        LET red52 = z2Ops.coneReduceZ2([aIn, bIn]);
+        IF (red52.norm53 != null) {
+          LET nc53 = red52.norm53;
+          RETURN { val: nc53, str: STR_VAL(nc53), negStr: nc53 == 0 ? "0" : STR_VAL(-nc53), isZero: nc53 == 0 };
+        }
       }
       LET Z = zintPort.ops;
       IF (Z) {
@@ -833,6 +844,47 @@ CARTRIDGE dqf.l02_tape (
     }
   }
 
+  > gradient deshearCone (params: ["pairIn"], role: "reversible_fwd") {
+    % LEVER {
+      LET z2Ops = z2Port.ops;
+      IF (!z2Ops || TYPEOF(z2Ops.coneReduceZ2) != "function") {
+        RAISE_ERR("dqf.l02_tape.deshearCone requires z2.p0_quadrature.");
+      }
+      LET red = z2Ops.coneReduceZ2(pairIn);
+      LET coneEnc = encodeFull(red.pair[0], red.pair[1], false);
+      LET Z = zintPort.ops;
+      LET coneOut = (Z && TYPEOF(red.pair[0]) == "number" && TYPEOF(red.pair[1]) == "number")
+        ? [Z.from(red.pair[0]), Z.from(red.pair[1])]
+        : red.pair;
+      RETURN {
+        conePair: coneOut,
+        dirs: red.dirs,
+        steps: red.steps,
+        normSign: red.normSign,
+        norm53: red.norm53,
+        norm: red.norm,
+        ops: coneEnc.ops,
+        crcV2: coneEnc.crcV2,
+        dSnap: coneEnc.dSnap,
+        lRad: coneEnc.lRad
+      };
+    }
+  }
+
+  > gradient restoreCone (params: ["bundleIn"], role: "reversible_rev") {
+    % LEVER {
+      IF (!bundleIn || TYPEOF(bundleIn) != "object" || !IS_ARRAY(bundleIn.ops) || !IS_ARRAY(bundleIn.dirs)) {
+        RAISE_TYPE("dqf.l02_tape.restoreCone: expected { ops, dirs } bundle.");
+      }
+      LET z2Ops = z2Port.ops;
+      IF (!z2Ops || TYPEOF(z2Ops.coneRestoreZ2) != "function") {
+        RAISE_ERR("dqf.l02_tape.restoreCone requires z2.p0_quadrature.");
+      }
+      LET decCone = decodeFull(bundleIn.ops);
+      RETURN z2Ops.coneRestoreZ2({ pair: decCone.pair, dirs: bundleIn.dirs });
+    }
+  }
+
   ! breaker l02_tape_gate {
     prove_l02_scale_invariance: true,
     runtime_checks {
@@ -877,7 +929,18 @@ CARTRIDGE dqf.l02_tape (
         LET okEq = Z ? (dec.a.eq(qa) && dec.b.eq(qb)) : (dec.a == qa && dec.b == qb);
         ASSERT (enc.reachedZero && okEq && dec.s38Canonical);
       }
+      LET l03Enc = encodeFull(-106893188, 75584900, false);
+      LET l03Dec = decodeFull(l03Enc.ops);
+      LET l03Eq = Z ? (l03Dec.a.eq(-106893188) && l03Dec.b.eq(75584900)) : (l03Dec.a == -106893188 && l03Dec.b == 75584900);
+      ASSERT (l03Enc.reachedZero && l03Eq && l03Dec.s38Canonical);
+      IF (z2Port.ops) {
+        LET dsh = deshearCone([-106893188, 75584900]);
+        LET rst = restoreCone(dsh);
+        LET coneEq = Z ? (dsh.conePair[0].eq(-6844) && dsh.conePair[1].eq(17636)) : (dsh.conePair[0] == -6844 && dsh.conePair[1] == 17636);
+        LET rstEq = Z ? (rst[0].eq(-106893188) && rst[1].eq(75584900)) : (rst[0] == -106893188 && rst[1] == 75584900);
+        ASSERT (dsh.steps == 10 && coneEq && rstEq);
+      }
     }
   }
-  SEAL LEN:30087 | BLK:256 | CRC16:0xA544 | F257:161 | F65537:17938 | ECC62:1JQ23E4pGAtp3403b01Rg5XvCIvF0U2qkE7K4aa0ac56I3mQ5S01OEBUb2h39MG86iFDP1g16tW2Gr9mW2lgA2A73AFY644TA6Y1sKBMM55j3ms13VAyI0BuGZZ2Q02YG9htGZZ1OaDl4Bx50qaBPQ19H9G8DKR9jEFKc9DJ94x3UE79SDx2Fps9zN3Ie86r1do1Hy0qB6wBDvI0ug5OBCD89r52oF21d8FMBc40g9AEgD2fETm2rAFl33YW7k002P5gv7jRAV4CI21Gz80UEGGE2W4P50zJ8Kb2qq1TGEku8kO5bX7qXBLgGwpCXoAlM9BLD06FtlFG990S1ye7wN9EHDC92HZBkZ
+  SEAL LEN:33229 | BLK:256 | CRC16:0xC3C6 | F257:121 | F65537:25602 | ECC62:1JQ23E6k8C3g8pJ9PFGbQCQh4IJDyX98TGm6AapAefBE05ke5Zq6Yc0grCZN2fk9H04cS4EUDoIEpM8JsDcg48m9bR7XaAuW2l01OPGS88Vf0wM1j21kY1TdFVI9Xg57h2jC7Hq2ch7Mb8lE680A7v4zdFYl8Uf7Fk5ov8ZhAcs2es6O1C6z5BXF1a05L1e18ol1hd1BDDdb1UOFak97UCxm6K71K61pc5YF6D70gG3acC0P7ryGNx1vcDCL8M5Ar1BQ60og1Pg8705lsFKBCoN86c0vz67RCQs3LdEm3AhV1Bx5mG63z6WwBRj1Ru2sd3yODl9GOzGT95X14iB4uZ2xM8d8Fu386x0IgCrW2yLBFA3jyFPV5WeBSbDx0B663xoDdP
 }

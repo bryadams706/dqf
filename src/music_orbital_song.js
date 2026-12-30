@@ -5208,7 +5208,7 @@
               if (!((!((((((!Array.isArray(stems8)) || (stems8.length !== 8)) || (stems8[0].frames !== 24000)) || (stems8[3].frames !== 24000)) || (!stems8[1].active)) || (!stems8[3].active))))) return false;
               var voxSolo = renderSongPlanWithStemCacheInt24(bus8Plan, { "kxCode12": 52219, "lxCode12": 35395, "yxCode12": 54545, "zxCode12": 59573, "hxCode12": hxVerifyCode, "lvCode12": lvVerifyCode, "tonicHz": 147, "gainBps": 7800, "lead": false, "chords": false, "bass": false, "drum": false, "gtr2": false, "harm": false, "leadvox": false, "backupvox": true, "soloActive": true }, bus8Cache);
               if (!((!(((!voxSolo) || (voxSolo.peak <= 0)) || (voxSolo.overdubSlabsRebuilt !== 1))))) return false;
-              var sharedWinVb = createVoiceBank();
+              var sharedWinVb = bus8Cache.voiceBank;
               var winA = renderLiveBarWindowDeck(bus8Plan, bus8Opts, 0, 2, 2400000, sharedWinVb, false);
               var drumsAfterWinA = Object.keys(sharedWinVb.drumCache).length;
               var winB = renderLiveBarWindowDeck(bus8Plan, bus8Opts, 2, 4, 2400000, sharedWinVb, true);
