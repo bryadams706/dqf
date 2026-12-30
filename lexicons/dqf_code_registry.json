@@ -273,6 +273,14 @@
         "base": 114688,
         "span": 4096,
         "bits": 12
+      },
+      {
+        "prefix": "EX1",
+        "brickId": "dqf.env_persona",
+        "socketKind": "prose_shaper",
+        "base": 122880,
+        "span": 4096,
+        "bits": 12
       }
     ],
     "internal_descriptors": [

@@ -87,6 +87,24 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
   ^ incline WIKIPEDIA_BASE_URL : str (export: true) = "https://en.wikipedia.org/wiki/";
   ^ incline CC_BY_SA_LICENSE_LABEL : str (export: true) = "CC BY-SA 4.0";
   ^ incline CC_BY_SA_LICENSE_URL : str (export: true) = "https://creativecommons.org/licenses/by-sa/4.0/";
+  ^ incline KT1_ALLOWED_KEYS : table = {
+    code: 1,
+    __brickId: 1,
+    circuit: 1,
+    vessel: 1,
+    castFlag: 1,
+    terminal: 1,
+    genreIdx: 1,
+    circuitCode: 1,
+    vesselCode: 1,
+    terminalCode: 1,
+    genreLabel: 1,
+    castLabel: 1,
+    vesselLabel: 1
+  };
+  -- 18-bit directional motion masks: BOND_MASK {1,2,10,14,15,17,18} = 221699, SEVER_MASK {4,5,12,13,16} = 43032
+  ^ incline KT_BOND_MOTION_MASK : int[221699..221699] = 221699;
+  ^ incline KT_SEVER_MOTION_MASK : int[43032..43032] = 43032;
   ^ incline SEED_CATALOG : table (export: true) = [
     {
       id: "three_men_boat_1889",
@@ -337,27 +355,70 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
       RETURN out;
     }
   }
+  > gradient checkKtFieldInt (params: ["s", "key", "defVal", "maxVal"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (!HAS_KEY(s, key) || s[key] == undefined) {
+        RETURN defVal;
+      }
+      LET n = ASSERT_SAFE_INT(s[key], "KT1." + key);
+      IF (n < 0 || n > maxVal) {
+        RAISE_RANGE("dqf.kinematic_twin.encode: " + key + "=" + n + " outside [0.." + maxVal + "]");
+      }
+      RETURN CLEAN_ZERO(n);
+    }
+  }
   > gradient encodeKt12 (params: ["specIn"], primary: "encode", role: "mesh") {
     = MESH {
-      IF ((((TYPEOF(specIn) == "number") && (specIn >= KT1_BASE)) && (specIn < KT1_LIMIT))) {
-        RETURN TRUNC_INT(specIn);
+      IF (TYPEOF(specIn) == "number") {
+        LET cNum = ASSERT_SAFE_INT(specIn, "KT1.encode");
+        IF (cNum < KT1_BASE || cNum >= KT1_LIMIT) {
+          RAISE_RANGE("dqf.kinematic_twin.encode: out-of-keyway KT1 code " + specIn + " (expected 45056..49151)");
+        }
+        RETURN CLEAN_ZERO(cNum);
       }
-      LET s = (specIn || {});
-      LET cir = clampInt(s.circuit, 0, 7);
-      LET ves = clampInt(s.vessel, 0, 3);
-      LET cst = clampInt(s.castFlag, 0, 3);
-      LET trm = clampInt(s.terminal, 0, 3);
-      LET gen = clampInt(s.genreIdx, 0, 7);
+      IF (specIn == undefined || specIn == null) {
+        RETURN 46234;
+      }
+      IF (TYPEOF(specIn) != "object" || IS_ARRAY(specIn)) {
+        RAISE_TYPE("dqf.kinematic_twin.encode: expected KT1 spec object or integer code");
+      }
+      LET ks = MAP_KEYS(specIn);
+      FOR ki IN 0 ..< ks.length {
+        IF (!HAS_KEY(KT1_ALLOWED_KEYS, ks[ki])) {
+          RAISE_TYPE("dqf.kinematic_twin.encode: unknown KT1 field '" + ks[ki] + "'");
+        }
+      }
+      IF (ks.length == 1 && HAS_KEY(specIn, "code")) {
+        LET cOnly = ASSERT_SAFE_INT(specIn.code, "KT1.encode.code");
+        IF (cOnly < KT1_BASE || cOnly >= KT1_LIMIT) {
+          RAISE_RANGE("dqf.kinematic_twin.encode: out-of-keyway KT1 code " + cOnly);
+        }
+        RETURN CLEAN_ZERO(cOnly);
+      }
+      LET cir = checkKtFieldInt(specIn, "circuit", 2, 7);
+      LET ves = checkKtFieldInt(specIn, "vessel", 3, 3);
+      LET cst = checkKtFieldInt(specIn, "castFlag", 1, 3);
+      LET trm = checkKtFieldInt(specIn, "terminal", 1, 3);
+      LET gen = checkKtFieldInt(specIn, "genreIdx", 1, 7);
       LET off12 = (((((cir & 7) | SHL_I32((ves & 3), 3)) | SHL_I32((cst & 3), 5)) | SHL_I32((trm & 3), 7)) | SHL_I32((gen & 7), 9));
-      RETURN (KT1_BASE + off12);
+      RETURN CLEAN_ZERO(KT1_BASE + off12);
+    }
+  }
+  > gradient encodeKtFromRow (params: ["rIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET r = (rIn || {});
+      RETURN encodeKt12({
+        circuit: clampInt(r.circuit, 0, 7),
+        vessel: clampInt(r.vessel, 0, 3),
+        castFlag: clampInt(r.castFlag, 0, 3),
+        terminal: clampInt(r.terminal, 0, 3),
+        genreIdx: clampInt(r.genreIdx, 0, 7)
+      });
     }
   }
   > gradient decodeKt12 (params: ["codeIn"], role: "diverge_view") {
     = MESH {
-      IF (((TYPEOF(codeIn) != "number") || (!IS_SAFE_INT(codeIn)))) {
-        RAISE_RANGE(("KT1 descriptor must be an integer in [45056..49151]: " + STR_VAL(codeIn)));
-      }
-      LET c = TRUNC_INT(codeIn);
+      LET c = ASSERT_SAFE_INT(codeIn, "KT1.decode");
       IF ((((c < KT1_BASE) || (c >= KT1_LIMIT)) || (c > CEIL_SQ53))) {
         RAISE_RANGE(("KT1 descriptor out of [45056..49151] range: " + c));
       }
@@ -389,6 +450,9 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
   }
   > gradient healKt1Hex (params: ["patchStr"], role: "diverge_view") {
     = MESH {
+      IF (TYPEOF(patchStr) != "string") {
+        RAISE_TYPE("KT1.healKt1Hex: expected string patch wire (CLASS-39).");
+      }
       LET _ctx_healKt1Hex = {};
       LET clean = extractCleanPatchHex8Kt(patchStr, "KT1");
       IF ((clean.length != 8)) {
@@ -440,7 +504,7 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
           CONTINUE;
         }
         LET healed = (r.ktHex ? healKt1Hex(r.ktHex) : { ok: false });
-        LET code12 = (healed.ok ? healed.code : ((((TYPEOF(r.ktCode12) == "number") && (r.ktCode12 >= KT1_BASE)) && (r.ktCode12 < KT1_LIMIT)) ? TRUNC_INT(r.ktCode12) : encodeKt12(r)));
+        LET code12 = (healed.ok ? healed.code : ((((TYPEOF(r.ktCode12) == "number") && (r.ktCode12 >= KT1_BASE)) && (r.ktCode12 < KT1_LIMIT)) ? TRUNC_INT(r.ktCode12) : encodeKtFromRow(r)));
         CALL out.push({ id: STR_VAL(r.id), title: STR_VAL(r.title), year: TRUNC_INT((r.year || 1900)), ktCode12: code12, ktHex: packKt1Hex(code12), topoMask: TRUNC_INT((r.topoMask || 2)), motions: (IS_ARRAY(r.motions) ? r.motions.slice(0, 6) : [3, 15]), dcBond: TRUNC_INT(((r.dcBond == undefined) ? 40 : r.dcBond)), dcStrain: TRUNC_INT(((r.dcStrain == undefined) ? 50 : r.dcStrain)), propHint: STR_VAL((r.propHint || "shared anchor prop")), wikiSlug: deriveWikiSlug(((r.wikiSlug != undefined) ? r.wikiSlug : r.title)) });
       }
       RETURN out;
@@ -454,18 +518,49 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
       RETURN SEED_CATALOG;
     }
   }
-  > gradient motionOverlapCount (params: ["aArr", "bArr"], role: "diverge_view", export: false) {
+  > gradient motionBitmask18 (params: ["arr"], role: "diverge_view", export: false) {
     = MESH {
-      IF (((!IS_ARRAY(aArr)) || (!IS_ARRAY(bArr)))) {
+      IF (!IS_ARRAY(arr)) {
         RETURN 0;
       }
-      LET hits = 0;
-      FOR i IN 0 ..< aArr.length {
-        IF ((bArr.indexOf(aArr[i]) >= 0)) {
-          SET hits += 1;
+      LET mask = 0;
+      FOR i IN 0 ..< arr.length {
+        LET mv = TRUNC_INT((arr[i] || 0));
+        IF (mv >= 1 && mv <= 18) {
+          SET mask = mask | SHL_I32(1, mv - 1);
         }
       }
-      RETURN hits;
+      RETURN mask;
+    }
+  }
+  > gradient popcount32Kt (params: ["xIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET m = xIn & 262143;
+      LET c = 0;
+      WHILE_BOUNDED (m != 0, 32) {
+        SET m = m & (m - 1);
+        SET c = c + 1;
+      }
+      RETURN c;
+    }
+  }
+  > gradient motionArcPolarity (params: ["arr"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (!IS_ARRAY(arr) || arr.length == 0) {
+        RETURN 0;
+      }
+      LET firstV = clampInt(arr[0], 1, 18);
+      LET lastV = clampInt(arr[arr.length - 1], 1, 18);
+      LET firstBit = SHL_I32(1, firstV - 1);
+      LET lastBit = SHL_I32(1, lastV - 1);
+      LET openPol = ((KT_BOND_MOTION_MASK & firstBit) != 0) ? 1 : (((KT_SEVER_MOTION_MASK & firstBit) != 0) ? -1 : 0);
+      LET closePol = ((KT_BOND_MOTION_MASK & lastBit) != 0) ? 1 : (((KT_SEVER_MOTION_MASK & lastBit) != 0) ? -1 : 0);
+      RETURN CLEAN_ZERO(closePol - openPol);
+    }
+  }
+  > gradient motionOverlapCount (params: ["aArr", "bArr"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN popcount32Kt(motionBitmask18(aArr) & motionBitmask18(bArr));
     }
   }
   > gradient ellipticSim2Bps (params: ["a1In", "b1In", "a2In", "b2In"], role: "diverge_view") {
@@ -491,8 +586,8 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
   }
   > gradient scoreTwinPairBps (params: ["queryRec", "candRec", "axisMode"], role: "diverge_view") {
     = MESH {
-      LET qCode = ((((TYPEOF(queryRec.ktCode12) == "number") && (queryRec.ktCode12 >= KT1_BASE)) && (queryRec.ktCode12 < KT1_LIMIT)) ? TRUNC_INT(queryRec.ktCode12) : encodeKt12(queryRec));
-      LET cCode = ((((TYPEOF(candRec.ktCode12) == "number") && (candRec.ktCode12 >= KT1_BASE)) && (candRec.ktCode12 < KT1_LIMIT)) ? TRUNC_INT(candRec.ktCode12) : encodeKt12(candRec));
+      LET qCode = ((((TYPEOF(queryRec.ktCode12) == "number") && (queryRec.ktCode12 >= KT1_BASE)) && (queryRec.ktCode12 < KT1_LIMIT)) ? TRUNC_INT(queryRec.ktCode12) : encodeKtFromRow(queryRec));
+      LET cCode = ((((TYPEOF(candRec.ktCode12) == "number") && (candRec.ktCode12 >= KT1_BASE)) && (candRec.ktCode12 < KT1_LIMIT)) ? TRUNC_INT(candRec.ktCode12) : encodeKtFromRow(candRec));
       LET qDec = decodeKt12(qCode);
       LET cDec = decodeKt12(cCode);
       LET kinBps = 0;
@@ -513,7 +608,16 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
       LET topoOverlap = popcount8(((queryRec.topoMask || 0) & (candRec.topoMask || 0)));
       SET kinBps += MIN_INT(900, (topoOverlap * 450));
       LET verbHits = motionOverlapCount(queryRec.motions, candRec.motions);
-      SET kinBps += MIN_INT(900, (verbHits * 300));
+      SET kinBps += MIN_INT(600, (verbHits * 200));
+      LET qPol = motionArcPolarity(queryRec.motions);
+      LET cPol = motionArcPolarity(candRec.motions);
+      IF ((qPol == cPol)) {
+        SET kinBps += 300;
+      } ELIF (((qPol > 0 && cPol < 0) || (qPol < 0 && cPol > 0))) {
+        SET kinBps -= 300;
+      }
+      LET ellBps = twinTensionSim2Bps(queryRec, candRec);
+      SET kinBps += TRUNC_DIV((ellBps * 300), 10000);
       LET dBond = ABS_INT((TRUNC_INT(((queryRec.dcBond == undefined) ? 40 : queryRec.dcBond)) - TRUNC_INT(((candRec.dcBond == undefined) ? 40 : candRec.dcBond))));
       LET dStrain = ABS_INT((TRUNC_INT(((queryRec.dcStrain == undefined) ? 50 : queryRec.dcStrain)) - TRUNC_INT(((candRec.dcStrain == undefined) ? 50 : candRec.dcStrain))));
       LET s20Penalty = MIN_INT(1400, ((dBond + dStrain) * 12));
@@ -641,7 +745,7 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
       LET cat = resolveCatalog(optCatalog);
       LET ent = (entryIn || cat[0]);
       LET rung = clampInt((rungIn || 1), 1, 4);
-      LET code12 = ((((TYPEOF(ent.ktCode12) == "number") && (ent.ktCode12 >= KT1_BASE)) && (ent.ktCode12 < KT1_LIMIT)) ? TRUNC_INT(ent.ktCode12) : encodeKt12(ent));
+      LET code12 = ((((TYPEOF(ent.ktCode12) == "number") && (ent.ktCode12 >= KT1_BASE)) && (ent.ktCode12 < KT1_LIMIT)) ? TRUNC_INT(ent.ktCode12) : encodeKtFromRow(ent));
       LET dec = decodeKt12(code12);
       LET yr = TRUNC_INT((ent.year || 1900));
       LET decade = (TRUNC_DIV(yr, 10) * 10);
@@ -762,7 +866,21 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
         SET blockedSim = eSim INSTANCEOF RangeError;
       }
       ASSERT (blockedSim);
+      -- Verify symmetric 18-bit deduplicated motionMask & directional 3-act arc polarity (tragedy vs redemption)
+      LET recDup = { ktCode12: 46234, topoMask: 34, motions: [3, 3, 3], dcBond: 50, dcStrain: 50 };
+      LET recOne = { ktCode12: 46234, topoMask: 34, motions: [3], dcBond: 50, dcStrain: 50 };
+      ASSERT(scoreTwinPairBps(recDup, recOne, "same_vibe") == scoreTwinPairBps(recOne, recDup, "same_vibe"));
+      LET arcTragic = { ktCode12: 46234, topoMask: 34, motions: [1, 17, 16], dcBond: 40, dcStrain: 70 };
+      LET arcTragic2 = { ktCode12: 46234, topoMask: 34, motions: [2, 17, 16], dcBond: 40, dcStrain: 70 };
+      LET arcRedeem = { ktCode12: 46234, topoMask: 34, motions: [16, 17, 1], dcBond: 40, dcStrain: 70 };
+      ASSERT(scoreTwinPairBps(arcTragic, arcTragic2, "same_vibe") > scoreTwinPairBps(arcTragic, arcRedeem, "same_vibe"));
+      LET badKtRange = false;
+      TRY { CALL encodeKt12(49152); } CATCH (ek1) { SET badKtRange = ek1 INSTANCEOF RangeError; }
+      ASSERT(badKtRange);
+      LET badKtKey = false;
+      TRY { CALL encodeKt12({ foreignField: 1 }); } CATCH (ek2) { SET badKtKey = ek2 INSTANCEOF TypeError; }
+      ASSERT(badKtKey);
     }
   }
-  SEAL LEN:34257 | BLK:256 | CRC16:0x9331 | F257:255 | F65537:8309 | ECC62:5lz7To3Zq2Xi7LM7x03PkFvzBL62DPCZsFeI9mYDO2GcJ4aVAAzGYN7kACXp1xb6ww5ek3iFE8uCaI0Tx2el2L5Bcj9Rf8APEXN2lR4xZ0um7naC2p6484Ct3g68Mf5ei59yGis7R379NEfz5iA20DEXR9caARC4X90G45jV1DDEkO0qW3jS1OTEKM28p9voFAa7B28Uh8mOGCk0zD0zrAP04kH1Xe6E76WT8g04o3D4VB0P3ZU78hEffFx84Pj9FA1p51Z45102Fz5Gu2ltBNU3hHFzEF65Bhh9TS8Eq08m3iy3iqAADFsI7LWD6h43v2r07aL3Sx23aEUsAHQ5Bo1mV6o399G48R88W08N86x7vX9Nc8Nd5JOFteCN3Cm85QfElW0HHAunEuu45I
+  SEAL LEN:39288 | BLK:256 | CRC16:0xD7A2 | F257:208 | F65537:43154 | ECC62:5lz7To3Zq2Xi7LM7x03PkFvzBL62DPCZsFeI9mYDO2GcJ4aVAAzGLw7dQ2Os2np3xdElt8v2CV56kvFMu7Ar0GEAaV0ON48DB3y0Zu3CKFTm8vEG4REBr9Rt3l1A7A4EK4XFFJS7es4QNEAuGkW3Lk9f04NS0hJ2z63lN9yvDYy9Q56H56BaC2c5Ac1yk2Oz81uFYaEnpAucArVGUpGUB86CCnOEQ2EJkGJ1Gv24SY2iQ0JH32l0DpFhSCH38rYCwlGc85eoAO72LZ9RA48o597Dmz1cx1js1XQGqL8DS39i1wkB9X9SJ0Co0jSElLEx949J3Kg5znFet5WVC1UCsyAFF0jj4cy1cWBgs83B3Cp1RR5yc8LI1QfAw62tz9ZZ2fVBa93S6DiF03q8LO3yeEEl5ga1Hv6Xd5Gf85BFd98M2311FW27W3AKHGzUAgTCz79b55D4DUNEmb
 }

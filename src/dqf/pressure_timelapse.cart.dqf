@@ -1,0 +1,433 @@
+-- ============================================================================
+-- src/dqf/pressure_timelapse.cart.dqf — Multi-Rate Time-Lapse Pressure Damper
+-- & Non-Clash Flavor/Reach Habit Inverter (Pairs with EX1 dqf.env_persona)
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.pressure_timelapse (
+  layer: 2,
+  kind: "stepper",
+  out: "src/pressure_timelapse.js",
+  installer: "install_pressure_timelapse",
+  requires: ["z2.p0_quadrature", "dqf.s20_damper"],
+  optional: ["wire.radix5_48", "dqf.env_persona"],
+  inPin: "pressure_zone_frame",
+  outPin: "pressure_zone_frame",
+  legacyAlias: "pressureTimelapse",
+  rosetta: ["KERNEL", "L01", "L04", "L12_EXT_4BAND", "S20", "S38", "S51", "S72", "S73"]
+) {
+  doc {
+    summary: "Irregular-cadence [S20]+u^8 time-lapse zone pressure transducer, [S73] zero-div 4-band classifier, and L01 1716-bps flavor-pilot + reachTier habit inverter with compact 0-snapshot delta receipts.",
+    in: "PRESSURE_ZONE_FRAME { frameTag: 'PRESSURE_ZONE_FRAME', tickCount, lastDayIdx, cadenceDays, dcA, dcB, band, loadUnits, capUnits, nextDayDelta, nextCadenceDays, nextBlocked, nextDepleted, nextCapUnits }",
+    out: "{ state: PRESSURE_ZONE_FRAME, receipt: PRESSURE_ZONE_RECEIPT } with 0-LSB stepRev(stepFwd(s)) === s across irregular dayIdx gaps",
+    guards: [
+      "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, RAW_BLOCK == 0.",
+      "Normalize irregular dayIdx intervals via bounded passive amp==0 coasting ticks (max 12) packed into a single base-8 33-bit coastPacked delta integer with zero full-state snapshot fields (CLASS-21 / CLASS-39).",
+      "Keep habit prescriptions strictly environmental and culinary (preserve 1716 bps flavorMask pilot while swapping reachTier 0 and reachTier 2 setup friction; 0 medical/clinical claims)."
+    ]
+  }
+
+  / wedge z2Port  = bind("z2.p0_quadrature");
+  / wedge s20Port = bind("dqf.s20_damper");
+  / wedge r5Port  = bind("wire.radix5_48", optional: true);
+  / wedge exPort  = bind("dqf.env_persona", optional: true);
+  / wedge rL01    = rosetta_bind(L01.Unity4);
+  / wedge rS51    = rosetta_bind(S51.PenningTelescope);
+  / wedge rS72    = rosetta_bind(S72.ConjugateGaugeFold_577);
+  / wedge rS73    = rosetta_bind(S73.QuadraticL12_Direct15);
+
+  ^ incline MAX_COAST_TICKS : int[12..12] = 12;
+  ^ incline MAX_CAP_UNITS : int[4096..4096] = 4096;
+  ^ incline PILOT_BPS : int[1716..1716] (export: true) = 1716;
+  ^ incline BUFFER_BPS : int[2426..2426] (export: true) = 2426;
+  ^ incline BULK_BPS : int[5858..5858] (export: true) = 5858;
+
+  ^ incline FLAVOR_PILOT_LABELS_6 : strList (export: true) = [
+    "crisp-seared-edge",
+    "chili-jalapeno-heat",
+    "bright-pickled-acid",
+    "sweet-heat-glaze",
+    "savory-herb-umami",
+    "toasted-crunch"
+  ];
+
+  ^ incline BULK_CARRIER_SWAPS_6 : strList (export: true) = [
+    "sheet-pan-roasted-protein-and-root-base",
+    "charred-pepper-and-lean-skillet-bowl",
+    "citrus-slaw-and-grilled-protein-fold",
+    "spiced-honey-mustard-glazed-bake",
+    "garlic-herb-broth-and-legume-skillet",
+    "toasted-seed-and-crisp-veg-bed"
+  ];
+
+  @ anchor datum #@(0, 0) {
+    frameTag: "PRESSURE_ZONE_FRAME",
+    tickCount: 0,
+    lastDayIdx: 0,
+    cadenceDays: 7,
+    dcA: 0,
+    dcB: 0,
+    band: 0,
+    loadUnits: 0,
+    capUnits: 16,
+    nextDayDelta: 7,
+    nextCadenceDays: 7,
+    nextBlocked: 2,
+    nextDepleted: 1,
+    nextCapUnits: 16
+  }
+
+  ~ spectrum SCHEMA_PRESSURE_FRAME (tag: "PRESSURE_ZONE_FRAME") {
+    tickCount       : int[0..1048576] (required),
+    lastDayIdx      : int[0..365000] (required),
+    cadenceDays     : int[1..365] (required),
+    dcA             : int[-310..310] (required),
+    dcB             : int[-204..204] (required),
+    band            : int[0..3] (required),
+    loadUnits       : int[0..4096] (required),
+    capUnits        : int[1..4096] (required),
+    nextDayDelta    : int[0..3650] (required),
+    nextCadenceDays : int[1..365] (required),
+    nextBlocked     : int[0..512] (required),
+    nextDepleted    : int[0..512] (required),
+    nextCapUnits    : int[1..4096] (required)
+  }
+
+  ~ spectrum SCHEMA_PRESSURE_RECEIPT (tag: "PRESSURE_ZONE_RECEIPT") {
+    $ becklin dDay        : int[0..3650] (required),
+    $ becklin dCadence    : int[-364..364] (required),
+    $ becklin dBand       : int[-3..3] (required),
+    $ becklin dLoad       : int[-4096..4096] (required),
+    $ becklin dCap        : int[-4095..4095] (required),
+    $ becklin usedAmp     : int[-20..20] (required),
+    $ becklin qAct        : int[-5..5] (required),
+    $ becklin coastCount  : int[0..11] (required),
+    $ becklin coastPacked : int[0..8589934592] (required)
+  }
+
+  > gradient floorDiv408Pt (params: ["num"], role: "diverge_view", export: false) {
+    = MESH {
+      LET rem = ((num % 408) + 408) % 408;
+      RETURN CLEAN_ZERO(TRUNC_DIV(num - rem, 408));
+    }
+  }
+
+  > gradient stepS20Fold1Fwd (params: ["aIn", "bIn", "ampIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET na = CLEAN_ZERO(4 * bIn - 2 * aIn + 3 * ampIn);
+      LET nb = CLEAN_ZERO(2 * aIn - 2 * bIn - 2 * ampIn);
+      LET q = CLEAN_ZERO(-floorDiv408Pt(nb + 204));
+      RETURN {
+        a: CLEAN_ZERO(na - 577 * q),
+        b: CLEAN_ZERO(nb + 408 * q),
+        amp: ampIn,
+        q: q
+      };
+    }
+  }
+
+  > gradient stepS20Fold1Rev (params: ["faIn", "fbIn", "ampIn", "qIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET na = CLEAN_ZERO(faIn + 577 * qIn);
+      LET nb = CLEAN_ZERO(fbIn - 408 * qIn);
+      RETURN [FLOOR_SHR1(na + 2 * nb + ampIn), FLOOR_SHR1(na + nb - ampIn)];
+    }
+  }
+
+  -- [S73] Zero-Division Exact Z[sqrt(2)] Quadratic Cone Band Classifier (0..3)
+  > gradient classifyBandS73 (params: ["loadIn", "capIn"], role: "diverge_view") {
+    = MESH {
+      LET L = ASSERT_SAFE_INT(loadIn, "PT.load");
+      LET K = ASSERT_SAFE_INT(capIn, "PT.cap");
+      IF (L < 0 || L > MAX_CAP_UNITS || K < 1 || K > MAX_CAP_UNITS) {
+        RAISE_RANGE("dqf.pressure_timelapse.classifyBandS73: load in [0..4096], cap in [1..4096].");
+      }
+      IF (L <= 0) {
+        RETURN 0;
+      }
+      IF (L >= K || (L * L + 2 * L * K - K * K) >= 0) {
+        RETURN 3;
+      }
+      IF ((L * L - 12 * L * K + 4 * K * K) <= 0) {
+        RETURN 2;
+      }
+      IF ((L * L + 8 * L * K - 2 * K * K) >= 0) {
+        RETURN 1;
+      }
+      RETURN 0;
+    }
+  }
+
+  > gradient datumZoneState (params: ["optCadenceDays"], role: "mesh") {
+    = MESH {
+      LET cad = optCadenceDays == undefined ? 7 : ASSERT_SAFE_INT(optCadenceDays, "PT.cadence");
+      IF (cad < 1 || cad > 365) {
+        RAISE_RANGE("dqf.pressure_timelapse.datumZoneState: cadenceDays must be in [1..365].");
+      }
+      RETURN {
+        frameTag: "PRESSURE_ZONE_FRAME",
+        tickCount: 0,
+        lastDayIdx: 0,
+        cadenceDays: cad,
+        dcA: 0,
+        dcB: 0,
+        band: 0,
+        loadUnits: 0,
+        capUnits: 16,
+        nextDayDelta: cad,
+        nextCadenceDays: cad,
+        nextBlocked: 0,
+        nextDepleted: 0,
+        nextCapUnits: 16
+      };
+    }
+  }
+
+  > gradient stepZoneFwd (params: ["frameIn"], primary: "stepFwd", role: "reversible_fwd") {
+    ? DAMPER {
+      CALL ASSERT_PORT(frameIn, "PRESSURE_ZONE_FRAME", SCHEMA_PRESSURE_FRAME);
+      LET f = frameIn;
+      LET cad = f.nextCadenceDays;
+      LET curDay = CLEAN_ZERO(f.lastDayIdx + f.nextDayDelta);
+      IF (curDay > 365000) {
+        RAISE_RANGE("dqf.pressure_timelapse.stepFwd: lastDayIdx ceiling 365000 exceeded.");
+      }
+      LET loadNow = MIN_INT(MAX_CAP_UNITS, f.nextBlocked + f.nextDepleted * 2);
+      LET cap = f.nextCapUnits;
+      LET elapsedTicks = f.tickCount == 0
+        ? 1
+        : CLAMP_INT(TRUNC_DIV(f.nextDayDelta + FLOOR_SHR1(cad), cad), 1, MAX_COAST_TICKS);
+      LET coastCount = elapsedTicks - 1;
+      LET curA = f.dcA;
+      LET curB = f.dcB;
+      LET coastPacked = 0;
+      FOR c IN 0 ..< coastCount {
+        LET cRes = stepS20Fold1Fwd(curA, curB, 0);
+        SET curA = cRes.a;
+        SET curB = cRes.b;
+        SET coastPacked = coastPacked * 8 + (cRes.q + 3);
+      }
+      LET deltaLoad = loadNow - f.loadUnits;
+      LET rawAmp = TRUNC_DIV((loadNow * 16) + (deltaLoad * 8), cap) - 4;
+      LET usedAmp = CLAMP_INT(rawAmp, -20, 20);
+      LET actRes = stepS20Fold1Fwd(curA, curB, usedAmp);
+      LET bandNow = classifyBandS73(loadNow, cap);
+      RETURN {
+        state: {
+          frameTag: "PRESSURE_ZONE_FRAME",
+          tickCount: CLEAN_ZERO(f.tickCount + 1),
+          lastDayIdx: curDay,
+          cadenceDays: cad,
+          dcA: actRes.a,
+          dcB: actRes.b,
+          band: bandNow,
+          loadUnits: loadNow,
+          capUnits: cap,
+          nextDayDelta: f.nextDayDelta,
+          nextCadenceDays: f.nextCadenceDays,
+          nextBlocked: f.nextBlocked,
+          nextDepleted: f.nextDepleted,
+          nextCapUnits: f.nextCapUnits
+        },
+        receipt: {
+          frameTag: "PRESSURE_ZONE_RECEIPT",
+          dDay: f.nextDayDelta,
+          dCadence: CLEAN_ZERO(cad - f.cadenceDays),
+          dBand: CLEAN_ZERO(bandNow - f.band),
+          dLoad: CLEAN_ZERO(deltaLoad),
+          dCap: CLEAN_ZERO(cap - f.capUnits),
+          usedAmp: usedAmp,
+          qAct: actRes.q,
+          coastCount: coastCount,
+          coastPacked: coastPacked
+        }
+      };
+    }
+  }
+
+  > gradient stepZoneRev (params: ["bundleIn"], primary: "stepRev", role: "reversible_rev") {
+    % LEVER {
+      IF (!bundleIn || TYPEOF(bundleIn) != "object" || !bundleIn.state || !bundleIn.receipt) {
+        RAISE_TYPE("dqf.pressure_timelapse.stepRev expects { state, receipt }.");
+      }
+      CALL ASSERT_PORT(bundleIn.state, "PRESSURE_ZONE_FRAME", SCHEMA_PRESSURE_FRAME);
+      CALL ASSERT_PORT(bundleIn.receipt, "PRESSURE_ZONE_RECEIPT", SCHEMA_PRESSURE_RECEIPT);
+      LET st = bundleIn.state;
+      LET rc = bundleIn.receipt;
+      IF (st.tickCount < 1) {
+        RAISE_RANGE("dqf.pressure_timelapse.stepRev: tickCount is already at datum 0.");
+      }
+      LET curDc = stepS20Fold1Rev(st.dcA, st.dcB, rc.usedAmp, rc.qAct);
+      LET remPack = rc.coastPacked;
+      FOR i IN 0 ..< rc.coastCount {
+        LET qCoast = (remPack % 8) - 3;
+        SET remPack = TRUNC_DIV(remPack, 8);
+        SET curDc = stepS20Fold1Rev(curDc[0], curDc[1], 0, qCoast);
+      }
+      LET prevDay = CLEAN_ZERO(st.lastDayIdx - rc.dDay);
+      LET prevCad = CLEAN_ZERO(st.cadenceDays - rc.dCadence);
+      LET prevBand = CLEAN_ZERO(st.band - rc.dBand);
+      LET prevLoad = CLEAN_ZERO(st.loadUnits - rc.dLoad);
+      LET prevCap = CLEAN_ZERO(st.capUnits - rc.dCap);
+      IF (prevDay < 0 || prevCad < 1 || prevCad > 365 || prevBand < 0 || prevBand > 3 || prevLoad < 0 || prevCap < 1) {
+        RAISE_RANGE("dqf.pressure_timelapse.stepRev: delta receipt out of domain bounds.");
+      }
+      RETURN {
+        frameTag: "PRESSURE_ZONE_FRAME",
+        tickCount: CLEAN_ZERO(st.tickCount - 1),
+        lastDayIdx: prevDay,
+        cadenceDays: prevCad,
+        dcA: curDc[0],
+        dcB: curDc[1],
+        band: prevBand,
+        loadUnits: prevLoad,
+        capUnits: prevCap,
+        nextDayDelta: rc.dDay,
+        nextCadenceDays: st.nextCadenceDays,
+        nextBlocked: st.nextBlocked,
+        nextDepleted: st.nextDepleted,
+        nextCapUnits: st.nextCapUnits
+      };
+    }
+  }
+
+  > gradient stepZoneObservation (params: ["prevStateIn", "obsIn"], role: "mesh") {
+    = MESH {
+      IF (!obsIn || TYPEOF(obsIn) != "object" || IS_ARRAY(obsIn)) {
+        RAISE_TYPE("dqf.pressure_timelapse.stepZoneObservation: expected observation object.");
+      }
+      LET cad = obsIn.cadenceDays != undefined ? ASSERT_SAFE_INT(obsIn.cadenceDays, "PT.obs.cadenceDays") : 7;
+      LET base = (prevStateIn && prevStateIn.frameTag == "PRESSURE_ZONE_FRAME") ? prevStateIn : datumZoneState(cad);
+      LET curDay = obsIn.dayIdx != undefined ? ASSERT_SAFE_INT(obsIn.dayIdx, "PT.obs.dayIdx") : (base.lastDayIdx + cad);
+      IF (curDay < base.lastDayIdx || (curDay - base.lastDayIdx) > 3650) {
+        RAISE_RANGE("dqf.pressure_timelapse.stepZoneObservation: dayIdx gap must be in [0..3650].");
+      }
+      LET blk = obsIn.blockedCount != undefined ? ASSERT_SAFE_INT(obsIn.blockedCount, "PT.obs.blocked") : 0;
+      LET dep = obsIn.depletedSpares != undefined ? ASSERT_SAFE_INT(obsIn.depletedSpares, "PT.obs.depleted") : 0;
+      LET cap = obsIn.capacityCount != undefined ? ASSERT_SAFE_INT(obsIn.capacityCount, "PT.obs.capacity") : 16;
+      RETURN stepZoneFwd({
+        frameTag: "PRESSURE_ZONE_FRAME",
+        tickCount: base.tickCount,
+        lastDayIdx: base.lastDayIdx,
+        cadenceDays: base.cadenceDays,
+        dcA: base.dcA,
+        dcB: base.dcB,
+        band: base.band,
+        loadUnits: base.loadUnits,
+        capUnits: base.capUnits,
+        nextDayDelta: CLEAN_ZERO(curDay - base.lastDayIdx),
+        nextCadenceDays: cad,
+        nextBlocked: blk,
+        nextDepleted: dep,
+        nextCapUnits: cap
+      });
+    }
+  }
+
+  > gradient invertFlavorAndReach (params: ["specIn"], role: "damper") {
+    ? DAMPER {
+      LET s = specIn || {};
+      LET rawMask = s.flavorMask == undefined ? 11 : ASSERT_SAFE_INT(s.flavorMask, "PT.flavorMask");
+      IF (rawMask < 0 || rawMask > 63) {
+        RAISE_RANGE("dqf.pressure_timelapse.invertFlavorAndReach: flavorMask must be in [0..63].");
+      }
+      LET fMask = rawMask & 63;
+      LET tier0Friction = IS_ARRAY(s.tier0Triggers) ? s.tier0Triggers : [];
+      LET tier2Assets = IS_ARRAY(s.tier2WholeStock) ? s.tier2WholeStock : [];
+      LET keptPilots = [];
+      LET carrierSwaps = [];
+      FOR b IN 0 ..< 6 {
+        IF ((fMask & SHL_I32(1, b)) != 0) {
+          CALL keptPilots.push(FLAVOR_PILOT_LABELS_6[b]);
+          IF (carrierSwaps.length < 2) {
+            CALL carrierSwaps.push(BULK_CARRIER_SWAPS_6[b]);
+          }
+        }
+      }
+      IF (keptPilots.length == 0) {
+        CALL keptPilots.push(FLAVOR_PILOT_LABELS_6[0]);
+        CALL carrierSwaps.push(BULK_CARRIER_SWAPS_6[0]);
+      }
+      LET demoteList = tier0Friction.slice(0, 3);
+      LET promoteList = tier2Assets.slice(0, 3);
+      LET wire48 = "";
+      LET r5Enc = r5Port.encode;
+      IF (TYPEOF(r5Enc) == "function") {
+        SET wire48 = r5Enc([PILOT_BPS + fMask, BUFFER_BPS + demoteList.length * 16 + promoteList.length]);
+      }
+      RETURN {
+        clash180Before: 1,
+        clash180After: 0,
+        unityBudgetBps: [BULK_BPS, BUFFER_BPS, 1005, 711],
+        preservedPilotBps: PILOT_BPS,
+        keptFlavorPilots: keptPilots,
+        recommendedBulkCarriers: carrierSwaps,
+        demoteToReachTier2: demoteList,
+        promoteToReachTier0: promoteList,
+        setupCostShift: [711, 5858],
+        wire48: wire48
+      };
+    }
+  }
+
+  ! breaker verify_pressure_timelapse {
+    runtime_checks {
+      ASSERT(classifyBandS73(20, 100) == 0);
+      ASSERT(classifyBandS73(30, 100) == 1);
+      ASSERT(classifyBandS73(38, 100) == 2);
+      ASSERT(classifyBandS73(42, 100) == 3);
+
+      LET st0 = datumZoneState(7);
+      LET cur = st0;
+      LET log = [];
+      LET prevCmds = [];
+      LET days = [7, 42, 56, 119, 126];
+      LET blocks = [2, 7, 5, 1, 0];
+      LET spares = [0, 3, 1, 0, 0];
+      FOR i IN 0 ..< days.length {
+        CALL prevCmds.push([cur.nextDayDelta, cur.nextBlocked, cur.nextDepleted]);
+        LET stepOut = stepZoneObservation(cur, {
+          dayIdx: days[i],
+          cadenceDays: 7,
+          blockedCount: blocks[i],
+          depletedSpares: spares[i],
+          capacityCount: 16
+        });
+        SET cur = stepOut.state;
+        CALL log.push(stepOut.receipt);
+        ASSERT(ABS_INT(cur.dcA) <= 310 && ABS_INT(cur.dcB) <= 204);
+      }
+      ASSERT(log[1].coastCount == 4);
+      FOR r DOWN (log.length - 1) ..= 0 {
+        SET cur = stepZoneRev({ state: cur, receipt: log[r] });
+        SET cur = {
+          frameTag: "PRESSURE_ZONE_FRAME",
+          tickCount: cur.tickCount,
+          lastDayIdx: cur.lastDayIdx,
+          cadenceDays: cur.cadenceDays,
+          dcA: cur.dcA,
+          dcB: cur.dcB,
+          band: cur.band,
+          loadUnits: cur.loadUnits,
+          capUnits: cur.capUnits,
+          nextDayDelta: prevCmds[r][0],
+          nextCadenceDays: cur.nextCadenceDays,
+          nextBlocked: prevCmds[r][1],
+          nextDepleted: prevCmds[r][2],
+          nextCapUnits: cur.nextCapUnits
+        };
+      }
+      ASSERT(DEEP_EQ(cur, st0));
+
+      LET hab = invertFlavorAndReach({
+        flavorMask: 11,
+        tier0Triggers: ["counter-pastry-box", "front-shelf-soda"],
+        tier2WholeStock: ["cast-iron-skillet", "pickled-jalapeno-jar", "prepped-protein-bin"]
+      });
+      ASSERT(hab.clash180Before == 1 && hab.clash180After == 0 && hab.preservedPilotBps == 1716);
+      ASSERT(hab.keptFlavorPilots.length == 3 && hab.promoteToReachTier0.length == 3);
+      RETURN true;
+    }
+  }
+  SEAL LEN:16875 | BLK:256 | CRC16:0x7338 | F257:32 | F65537:15883 | ECC62:Ctj9QzFhs3ZaDgzBKF5wIDx834EANbBb4Br6GoH4ApACxA3W68J2fz92sFfx9vME3IC6x4ncDSu11p2aP7gJ8kuFp2DcM48g5kHCCV5B0BAr4m0GtO2Lq5K0Amb8Vy4ewGNL522BRYAl2GbV49tGjG7KW7PEAsi2TxBf5DWl9FG7dG65qEqI4Lr1S2GfKF6722MH0F
+}

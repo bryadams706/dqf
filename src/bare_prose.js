@@ -139,7 +139,7 @@
           summary: "Zero-echo Bare (-7,5)% kinematic narrative & 10-profile conjugate *(2,-1)\\ Domain/Genre prose synthesizer.",
           in: "15-opcode kinematic token stream (or raw passage)",
           out: "zero-echo Vessel A..D narrative prose & re-skinned domain/genre sentences",
-          rosettaRef: ["KERNEL", "L01", "L02", "S17", "S20", "S23", "S38"],
+          rosettaRef: ["KERNEL", "L01", "L02", "S17", "S20", "S23", "S38", "S71"],
           guards: ["Guarantee zero source-stem lexical echo in Bare (-7,5)% mode while preserving exact 15-opcode + T0..T3 kinematic circuit topology.", "Consume 180-deg Chiral16-sealed data.bare_prose Native Pack with zero closures and zero regexes."]
         },
         datum: function () { return [0, 0]; },
@@ -302,7 +302,7 @@
             if ((env.tier === 0)) {
               return { "prose": env.cleanProse, "vxCode12": cleanZero(Math.trunc((optVxCode12 || 0))), "vxHex": "", "seedU32": ((optSeedU32 === undefined) ? ((env.seed16) >>> 0) : ((optSeedU32) >>> 0)), "engagementBps": 0 };
             }
-            var rawVx = composeVxBareProse(BP_CACHE.data.VX_PROSE_BANKS, getVxOps(), { "tier": env.tier, "isQuestion": env.isQuestion, "vessel": env.vessel, "terminal": env.terminal, "t3Mode": env.t3Mode, "motionCodes": env.vxActCodes, "topoMask": env.topoMaskNum, "castFlag": env.castFlagNum, "midCastShift": env.midCastShift, "isIndoor": env.isIndoor, "hasTactileProp": env.hasTactileProp, "pursuitHits": env.pursuitHits, "vxCode12": ((optVxCode12 !== undefined) ? optVxCode12 : env.ctx.vxCode12), "seedU32": ((optSeedU32 !== undefined) ? optSeedU32 : env.ctx.seedU32), "regA": (((typeof (env.topoPair[0])) === "number") ? env.topoPair[0] : ((env.topoPair[0] && env.topoPair[0].toNumber) ? env.topoPair[0].toNumber() : env.seed16)), "regB": (((typeof (env.topoPair[1])) === "number") ? env.topoPair[1] : ((env.topoPair[1] && env.topoPair[1].toNumber) ? env.topoPair[1].toNumber() : env.seed16)), "tag16": env.seed16 });
+            var rawVx = composeVxBareProse(BP_CACHE.data.VX_PROSE_BANKS, getVxOps(), { "tier": env.tier, "isQuestion": env.isQuestion, "vessel": env.vessel, "terminal": env.terminal, "t3Mode": env.t3Mode, "motionCodes": env.vxActCodes, "topoMask": env.topoMaskNum, "castFlag": env.castFlagNum, "midCastShift": env.midCastShift, "isIndoor": env.isIndoor, "hasTactileProp": env.hasTactileProp, "pursuitHits": env.pursuitHits, "genreTag": ((env.ctx && env.ctx.genreTag) ? String(env.ctx.genreTag) : ""), "vxCode12": ((optVxCode12 !== undefined) ? optVxCode12 : env.ctx.vxCode12), "seedU32": ((optSeedU32 !== undefined) ? optSeedU32 : env.ctx.seedU32), "regA": (((typeof (env.topoPair[0])) === "number") ? env.topoPair[0] : ((env.topoPair[0] && env.topoPair[0].toNumber) ? env.topoPair[0].toNumber() : env.seed16)), "regB": (((typeof (env.topoPair[1])) === "number") ? env.topoPair[1] : ((env.topoPair[1] && env.topoPair[1].toNumber) ? env.topoPair[1].toNumber() : env.seed16)), "tag16": env.seed16 });
             rawVx.prose = scrubBannedProse(dedupeSentences(rawVx.prose));
             return rawVx;
           }
@@ -1549,12 +1549,14 @@
           }
           function stepRotor65537(rA, rB, g0, g1) {
             /* @dqf:L1402 [= MESH] */
-            var nA = (((((rA * g0) + ((2 * rB) * g1)) % 65537) + 65537) % 65537);
-            var nB = (((((rA * g1) + (rB * g0)) % 65537) + 65537) % 65537);
+            var pA = ((rA + 1) % 65537);
+            var pB = ((65537 - ((rB + 1) % 65537)) % 65537);
+            var nA = (((((pA * g0) + ((2 * pB) * g1)) % 65537) + 65537) % 65537);
+            var nB = (((((pA * g1) + (pB * g0)) % 65537) + 65537) % 65537);
             return [cleanZero(nA), cleanZero(nB)];
           }
           function encodeTopologySpec(specIn) {
-            /* @dqf:L1409 [= MESH] */
+            /* @dqf:L1411 [= MESH] */
             if (((specIn === null) || ((typeof (specIn)) !== "object"))) {
               throw new TypeError("dqf.bare_prose.encode: expected topology spec object or datum array.");
             }
@@ -1568,7 +1570,7 @@
             for (var i = 0; i < ns.verbCodes.length; i++) {
               var vc = ns.verbCodes[i];
               var gv = BP_CACHE.data.VERB_GENS[vc];
-              var st = stepRotor65537(rA, rB, gv[0], gv[1]);
+              var st = stepRotor65537(rA, rB, (gv[0] + vc), gv[1]);
               rA = st[0];
               rB = st[1];
             }
@@ -1590,7 +1592,7 @@
             return [cleanZero(a53), bNum];
           }
           function decodeTopologyPair(pair) {
-            /* @dqf:L1446 [= MESH] */
+            /* @dqf:L1448 [= MESH] */
             if (((!Array.isArray(pair)) || (pair.length < 2))) {
               throw new RangeError("Invalid bare_prose register pair.");
             }
@@ -1657,8 +1659,9 @@
             rA = hStep[0];
             rB = hStep[1];
             for (var i = 0; i < codesRev.length; i++) {
-              var gv = BP_CACHE.data.VERB_GENS[codesRev[i]];
-              var st = stepRotor65537(rA, rB, gv[0], gv[1]);
+              var vcr = codesRev[i];
+              var gv = BP_CACHE.data.VERB_GENS[vcr];
+              var st = stepRotor65537(rA, rB, (gv[0] + vcr), gv[1]);
               rA = st[0];
               rB = st[1];
             }
@@ -1668,7 +1671,7 @@
             return { "tier": tier, "circuit": CIRCUITS[cIdx], "vessel": VESSELS[vIdx], "terminal": TERMINALS[tIdx], "verbCodes": codesRev };
           }
           function verbNamesForCodes(codes) {
-            /* @dqf:L1521 [= MESH] */
+            /* @dqf:L1524 [= MESH] */
             var list = (Array.isArray(codes) ? codes : []);
             var out = [];
             for (var i = 0; i < list.length; i++) {
@@ -1680,7 +1683,7 @@
             return out;
           }
           function synthesizeFromRosetta(inputCtx) {
-            /* @dqf:L1534 [= MESH] */
+            /* @dqf:L1537 [= MESH] */
             var ctx = (inputCtx || {});
             if (((typeof (inputCtx)) === "string")) {
               var wOps = getWireOps();
@@ -2179,7 +2182,7 @@
             return { "_synEnv": synEnv, "prose": ((requestedProfile === "bare") ? cleanProse : evalFormatInProfileEnv(synEnv, requestedProfile, undefined)), "bareProse": cleanProse, "vxProse": vxDefault.prose, "vxCode12": vxDefault.vxCode12, "vxHex": vxDefault.vxHex, "vxSeedU32": vxDefault.seedU32, "vxEngagementBps": vxDefault.engagementBps, "composeVxTake": synMethodComposeVxTake, "profile": requestedProfile, "formatInProfile": synMethodFormatInProfile, "tier": tier, "circuit": circuit, "vessel": vessel, "terminal": terminal, "t3Mode": t3Mode, "castFlag": castFlagNum, "topoMask": topoMaskNum, "dcBondCenti": dcBondCenti, "dcStrainCenti": dcStrainCenti, "propHint": propHintStr, "s20Bond": dcBond, "s20Strain": dcStrain, "topologyAddr": (((((("[" + circuit) + " | Vessel ") + vessel) + " | ") + terminal) + "]"), "verbCodes": topoSpec.verbCodes, "motionCodes": vxActCodes, "motionVerbs": topoSpec.verbNames, "exclusionFence": exclusionFence, "pair": topoPair };
           }
           function filterIndoorAndPursuitPool(pool, isIndoor, pursuitHits, optVessel) {
-            /* @dqf:L2034 [= MESH] */
+            /* @dqf:L2037 [= MESH] */
             var out = [];
             for (var i = 0; i < pool.length; i++) {
               var c = pool[i];
@@ -2197,7 +2200,7 @@
             return ((out.length > 0) ? out : pool);
           }
           function composeVxBareProse(banks, vxOps, spec) {
-            /* @dqf:L2053 [= MESH] */
+            /* @dqf:L2056 [= MESH] */
             var s = (spec || {});
             var vessel = (Object.prototype.hasOwnProperty.call(banks.OPENERS, s.vessel) ? s.vessel : "D");
             var terminal = (Object.prototype.hasOwnProperty.call(banks.TERMINAL_TAILS, s.terminal) ? s.terminal : "T1");
@@ -2244,7 +2247,7 @@
             }
             var baseSeed = ((s.seedU32 !== undefined) ? ((s.seedU32) >>> 0) : vxOps.deriveSeedU32((s.regA || 0), (s.regB || 0), (s.tag16 || 0)));
             var beatList = (v3 ? [openerPool, v1, hingePool, v2, v3, tailPool] : [openerPool, v1, hingePool, v2, tailPool]);
-            var plan = vxOps.stabilizeRiddlePlan({ "context": { "topoMask": topoMask, "castFlag": effectiveCastFlag }, "beats": beatList }, ((vxCode12 > 0) ? vxCode12 : vxOps.encodeVx12({})), baseSeed);
+            var plan = vxOps.stabilizeRiddlePlan({ "context": { "topoMask": topoMask, "castFlag": effectiveCastFlag, "genreTag": String((s.genreTag || "")) }, "beats": beatList }, ((vxCode12 > 0) ? vxCode12 : vxOps.encodeVx12({})), baseSeed);
             var picks = plan.picks;
             var op = openerPool[(picks[0] % openerPool.length)];
             var isPl = (op.plural === 1);
@@ -2289,7 +2292,7 @@
             return { "prose": ((((sent1 + " ") + sent2) + " ") + tail.clause), "vxCode12": plan.vxCode12, "vxHex": plan.vxHex, "seedU32": plan.seedU32, "engagementBps": (plan.audit ? plan.audit.scoreBps : 3200) };
           }
           function normalizeProseProfileId(profileId) {
-            /* @dqf:L2146 [= MESH] */
+            /* @dqf:L2149 [= MESH] */
             var raw = String((profileId || "")).toLowerCase().trim();
             if (((((!raw) || (raw === "bare")) || (raw === "rosetta")) || (raw === "riddle"))) {
               return "bare";
@@ -2309,7 +2312,7 @@
             return (BP_CACHE.data.PROSE_PROFILES[raw] ? raw : "bare");
           }
           function pickProfVerb(prof, verbName, seed16, slotIdx) {
-            /* @dqf:L2167 [= MESH] */
+            /* @dqf:L2170 [= MESH] */
             var list = (prof.verbs[verbName] || BP_CACHE.data.MOTION_PHRASE_BANK[verbName]);
             if (((!list) || (!list.length))) {
               return String((verbName || "pivot"));
@@ -2317,7 +2320,7 @@
             return list[((((seed16) >>> 0) + Math.abs(cleanZero(Math.trunc((slotIdx || 0))))) % list.length)];
           }
           function composeProfiledProse(profileId, ctx, optSeedU32) {
-            /* @dqf:L2176 [= MESH] */
+            /* @dqf:L2179 [= MESH] */
             var prof = BP_CACHE.data.PROSE_PROFILES[profileId];
             if ((!prof)) {
               return "";
@@ -2408,6 +2411,20 @@
               var dec = decodeTopologyPair(encPair);
               if (!((!((((dec.tier !== s.tier) || (dec.circuit !== s.circuit)) || (dec.vessel !== s.vessel)) || (dec.terminal !== s.terminal))))) return false;
               if (!((!(dec.verbCodes.join(",") !== s.verbCodes.join(","))))) return false;
+            }
+            var seenSingleW = Object.create(null);
+            for (var vc1 = 1; vc1 <= 18; vc1++) {
+              var p1 = encodeTopologySpec({ "tier": 1, "circuit": "P0", "vessel": "A", "terminal": "T0", "verbCodes": [vc1] });
+              var w1 = (((typeof (p1[1])) === "number") ? p1[1] : p1[1].toNumber());
+              if (!((!seenSingleW[w1]))) return false;
+              seenSingleW[w1] = 1;
+              for (var vc2 = (vc1 + 1); vc2 <= 18; vc2++) {
+                var pab = encodeTopologySpec({ "tier": 1, "circuit": "P0", "vessel": "A", "terminal": "T0", "verbCodes": [vc1, vc2] });
+                var pba = encodeTopologySpec({ "tier": 1, "circuit": "P0", "vessel": "A", "terminal": "T0", "verbCodes": [vc2, vc1] });
+                var wab = (((typeof (pab[1])) === "number") ? pab[1] : pab[1].toNumber());
+                var wba = (((typeof (pba[1])) === "number") ? pba[1] : pba[1].toNumber());
+                if (!((wab !== wba))) return false;
+              }
             }
             var dirty = "He wanted a 90 degrees wedge and feared the manifold click hiss relief at 180 degrees.";
             var scrubbed = scrubBannedProse(dirty);

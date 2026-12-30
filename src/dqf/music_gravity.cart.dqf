@@ -135,6 +135,7 @@ CARTRIDGE dqf.gravity_cartridge (
 
   ^ incline GX1_ALLOWED_KEYS : table = {
     code: 1,
+    __brickId: 1,
     wellA: 1,
     pullA: 1,
     wellB: 1,
@@ -471,6 +472,7 @@ CARTRIDGE dqf.gravity_cartridge (
       IF (f.mode == "neutral") { RETURN out; }
       IF (f.mode == "series") {
         CALL applySinglePocketBias(out, f.wellA, f.pullA10, barInCycle, barLen, isFillBar, seedA, seedB);
+        CALL applySinglePocketBias(out, f.wellB, f.pullB10, barInCycle, barLen, isFillBar, seedA, seedB);
         RETURN out;
       }
       IF (f.mode == "parallel") {
@@ -701,12 +703,15 @@ CARTRIDGE dqf.gravity_cartridge (
       FOR pd IN 0 ..< mockDegs.length {
         ASSERT(pullScaleDegreeStep(mockDegs, pd, 0, 1, 8, 0, chMaj, pAB) == pullScaleDegreeStep(mockDegs, pd, 0, 1, 8, 0, chMaj, pBA));
       }
-      LET sPushFirst = resolveActiveField({ wellA: 6, pullA: 3, wellB: 1, pullB: 3, topology: 2, balance: 0, transitionMode: 0 }, "verse1", false);
-      LET sHookFirst = resolveActiveField({ wellA: 1, pullA: 3, wellB: 6, pullB: 3, topology: 2, balance: 0, transitionMode: 0 }, "verse1", false);
-      LET basePock = [1, 1, 0, 0, 1, 0, 1, 0];
-      LET pockA = biasRhythmPocket(basePock, sPushFirst, 0, 8, false, 7, 5);
-      LET pockB = biasRhythmPocket(basePock, sHookFirst, 0, 8, false, 7, 5);
+      LET sPedalPush = resolveActiveField({ wellA: 2, pullA: 3, wellB: 6, pullB: 3, topology: 2, balance: 0, transitionMode: 0 }, "verse1", false);
+      LET sPushPedal = resolveActiveField({ wellA: 6, pullA: 3, wellB: 2, pullB: 3, topology: 2, balance: 0, transitionMode: 0 }, "verse1", false);
+      LET basePock = [1, 1, 0, 0, 0, 0, 1, 0];
+      LET pockA = biasRhythmPocket(basePock, sPedalPush, 0, 8, false, 7, 5);
+      LET pockB = biasRhythmPocket(basePock, sPushPedal, 0, 8, false, 7, 5);
       ASSERT(pockA.join(",") != pockB.join(","));
+      LET fSludge = resolveActiveField(GRAVITY_PRESETS_8[4].spec, "verse1", false);
+      LET pockSludge = biasRhythmPocket([0, 0, 1, 0, 0, 0, 1, 0], fSludge, 0, 8, false, 7, 5);
+      ASSERT(pockSludge[0] == 1 && pockSludge[4] == 1);
       ASSERT(getAmmannHemiolaMask(8).join(",") == "1,0,0,1,0,0,1,0");
 
       LET badCode = false;
@@ -722,5 +727,5 @@ CARTRIDGE dqf.gravity_cartridge (
       ASSERT(badHex);
     }
   }
-  SEAL LEN:29905 | BLK:256 | CRC16:0xA2BD | F257:120 | F65537:15679 | ECC62:3fg45RGWbClGAVe8RZF9H7lI664Eac1rH7EdFcH4XL0l99jn9DY6Lb4yX1Hq1VB4I9Eaj36kGHd2tx5mGBMEEoT77m7YtC4U0FV1JA6D953D9crDNsDSwG2UAA9FkaAyu6McGRy5TxACG9qA1EkG7c6ntAEaFQT30e0O8EjU1NlGZTFAB45m3nZFGZ2E3FDzEbr2ubFq2AObAXsCowG1gCYe5ukGy0EqO4Eg9ZJ31YB6iCgf8N50d81X7AZ0GG153NBeoBMo0Wn3it4xxFtn1M66eWCRnGw46bV6zC1EUEeu8YVDsk9eU2j01oAEV46u6262BbV3si21q25f39M4MBDj45mf7cv
+  SEAL LEN:30264 | BLK:256 | CRC16:0x63A5 | F257:89 | F65537:1257 | ECC62:3fg45RGWbClGAVe8RZF9H7lI664Eac1rH7EdFcH4XL0l99jn9DY6Lb4yX1Hq1VB4I93Wm0iP7I20aKEMU7kvFLv9VY3NZ5gs6KY4o3EWxBqJF8a7zk9Qd17AApf6yjEgfChZAS9D0cFOAGg93lH25o1P9GsxCH03CG1Io3rz9THFyxAhwBlm31E3te3qTE3O8Gz6lr1Xh1xPC5h2UE37E6TdAdlBmEFB7C9qCAJBpq0tm752BYO8pYEGwA0iD2T0ED82aG1P2Uy4TM50PEMj1L55rLEBs6QPBAvApSBXg0ln39GDJY48h31a5aWCj5DRQ7c490pFIYEpI8n8F8RAAu29xDMQ0YIEVw4tg
 }

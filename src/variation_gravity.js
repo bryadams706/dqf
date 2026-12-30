@@ -135,35 +135,43 @@
         legacyAlias: "variationGravity",
         pins: { in: "xx1_spec", out: "xx1_code" },
         doc: {
-          summary: "Bijective 12-bit VX1 Variation, Gravity & Prose Consonance Brick (40960..45055): steers phrase selection via L01 [5858,2426,1005,711] topological gravity, blocks bench-jargon rubs on human cast narratives, damps verbatim repeats, and stabilizes 3-act engagement in [2426..4142 bps].",
+          summary: "Bijective 12-bit VX1 Variation, Gravity & Consonance Brick (40960..45055): steers candidate selection via L01 [5858,2426,1005,711] gravity, blocks register/genre rubs, damps hinge-bridged spoiler spikes, synthesizes O(1) [S56]+[S75] 3^K Iso-L_rad siblings, and runs Take A..D tournaments in [2426..4142 bps].",
           in: "12-bit VX1 spec {freedomLevel, gravityPull, cadenceMode, rubGuard, delayEcho, limiterLook} or {beats, context, vxCode12, seedU32}",
-          out: "Stabilized candidate selections, engagementBps receipt, reversible Weyl take state & 32-bit 1-bit self-healing VX1 patch hex",
-          rosettaRef: ["KERNEL", "L01", "L12", "S17", "S23", "S38"],
-          title: "12-Bit Bounded-Creativity, Topological Gravity & Prose Consonance Engine (VX1)",
+          out: "Stabilized candidate selections, Take A..D tournament finalists, O(1) [S56] Iso-L_rad sibling pools, reversible Weyl take state & 32-bit VX1 patch hex",
+          rosettaRef: ["KERNEL", "L01", "L12", "S17", "S23", "S38", "S56", "S75"],
+          title: "12-Bit Bounded-Creativity, Topological Gravity, Iso-L_rad Funnel & Prose Consonance Engine (VX1)",
           specRef: "PROC-02",
           patch: {"prefix": "VX1", "base": 40960, "span": 4096, "fields": [["freedomLevel", 2], ["gravityPull", 2], ["cadenceMode", 3], ["rubGuard", 2], ["delayEcho", 2], ["limiterLook", 1]]},
-          guards: ["BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, Extended_Pictographic == 0.", "Echo code: c on decodeVx12 (CLASS-17), maintain 4096-state bijection across [40960..45055], and repair all 32/32 MSB-first 1-bit VX1 flips.", "Block bench-telemetry jargon rubs on human-cast narratives when rubGuard >= 1 (prose CLASS-12 equivalent) and preserve stepRev(stepFwd(s)) === s (CLASS-21)."]
+          guards: ["BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, RAW_BLOCK == 0, Extended_Pictographic == 0.", "Reject out-of-range integers, floats, -0, NaN, and unknown keys via RangeError/TypeError (CLASS-35 / CLASS-39) while echoing code: c on decodeVx12 (CLASS-17).", "Block bench-telemetry jargon rubs on human-cast narratives when rubGuard >= 1 (prose CLASS-12), carry prevClueBps across structural hinges, and preserve stepRev(stepFwd(s)) === s (CLASS-21)."]
         },
         uiSpec: {"socketKind": "prose_shaper", "title": "VX1 Natural Prose & Creativity Shaper", "patchPrefix": "VX1", "controls": [{"key": "freedomLevel", "label": "Roam Freedom", "kind": "select", "offset": 0, "min": 0, "max": 3, "def": 2, "options": [[0, "0 - Top Lock"], [1, "1 - Top-2 Tight"], [2, "2 - Top-3 Balanced"], [3, "3 - Top-5 Wide"]]}, {"key": "gravityPull", "label": "Topology Pull", "kind": "range", "offset": 1, "min": 0, "max": 3, "def": 2}, {"key": "cadenceMode", "label": "Clause Cadence", "kind": "select", "offset": 2, "min": 0, "max": 7, "def": 1, "options": [[0, "0 - Short-Long-Short"], [1, "1 - Ammann-239"], [2, "2 - Odyssey Sweep"], [3, "3 - Crisp Noir"], [4, "4 - Flowing Stride"], [5, "5 - Ammann-Inv"], [6, "6 - Rising Build"], [7, "7 - Hook-Pivot-Close"]]}, {"key": "rubGuard", "label": "Jargon Rub Guard", "kind": "select", "offset": 3, "min": 0, "max": 3, "def": 2, "options": [[0, "0 - Off (Bench OK)"], [1, "1 - Cast-Gated"], [2, "2 - Strict Physical"], [3, "3 - Genre-Strict"]]}, {"key": "delayEcho", "label": "Act-3 Callback", "kind": "select", "offset": 4, "min": 0, "max": 3, "def": 1, "options": [[0, "0 - Dry"], [1, "1 - (3,-2)% Motif Echo"], [2, "2 - Wide Conjugate"], [3, "3 - Strong Anchor"]]}, {"key": "limiterLook", "label": "Clue-Spike Limiter", "kind": "select", "offset": 5, "min": 0, "max": 1, "def": 1, "options": [[0, "0 - Bypass"], [1, "1 - Guard Back-to-Back"]]}]},
         datum: function () { return {"freedomLevel": 2, "gravityPull": 2, "cadenceMode": 1, "rubGuard": 2, "delayEcho": 1, "limiterLook": 1}; },
         create: function (ports) {
           var z2Port = ports["z2.p0_quadrature"];
           var prngPort = ports["dqf.prng_weyl"];
+          /* Rosetta clause bound: S56.IsoLradTritFunnel */
+          /* Rosetta clause bound: S75.TritUnpack_RumerSpoof */
           var CEIL_SQ53 = 94906265;
+          var CEIL_FUNNEL_SUM = 11863283;
           var VX1_BASE = 40960;
           var VX1_SPAN = 4096;
           var VX1_LIMIT = 45056;
           var FLOOR_BPS = 2426;
+          var SPOILER_KNEE_BPS = 2500;
+          var CUSHION_TARGET_BPS = 3431;
           var CEILING_BPS = 4142;
           var WEYL_STRIDE_U32 = 2654435769;
+          var TAKE_LABELS_4 = ["Take A", "Take B", "Take C", "Take D"];
+          var VX_CACHE = {"ammann": null};
+          var VX1_ALLOWED_KEYS = {"code": 1, "__brickId": 1, "freedomLevel": 1, "gravityPull": 1, "cadenceMode": 1, "rubGuard": 1, "delayEcho": 1, "limiterLook": 1};
           var PRESETS = [{"id": "natural_riddle_studio", "label": "Natural Riddle Studio (Balanced Gravity + Human Consonance + Damped Act-3 Callback + Clue Limiter)", "spec": {"freedomLevel": 2, "gravityPull": 2, "cadenceMode": 1, "rubGuard": 2, "delayEcho": 1, "limiterLook": 1}}, {"id": "noir_thriller_tight", "label": "Tight Noir / Heist (High Root Pull + Crisp Short Cadence + Zero-Spoiler Clamp)", "spec": {"freedomLevel": 1, "gravityPull": 3, "cadenceMode": 3, "rubGuard": 2, "delayEcho": 0, "limiterLook": 1}}, {"id": "sweeping_odyssey_arc", "label": "Sweeping Odyssey Arc (Wide Roam + Let-Ring Subject Carry + Conjugate Callback)", "spec": {"freedomLevel": 3, "gravityPull": 3, "cadenceMode": 2, "rubGuard": 2, "delayEcho": 2, "limiterLook": 1}}, {"id": "ece_bench_literal", "label": "Raw Engineering Bench (Locked Canonical + Technical Register Allowed)", "spec": {"freedomLevel": 0, "gravityPull": 0, "cadenceMode": 0, "rubGuard": 0, "delayEcho": 0, "limiterLook": 0}}];
           function clampInt(v, lo, hi) {
-            /* @dqf:L123 [= MESH] */
+            /* @dqf:L140 [= MESH] */
             var n = cleanZero(Math.trunc((v || 0)));
             return ((n < lo) ? lo : ((n > hi) ? hi : cleanZero(n)));
           }
           function popcount8(x) {
-            /* @dqf:L129 [= MESH] */
+            /* @dqf:L146 [= MESH] */
             var m = (x & 255);
             var c = 0;
             var _wbCap_1 = 1048576, _wbCnt_1 = 0;
@@ -175,7 +183,7 @@
             return c;
           }
           function crc16Vx1(word16) {
-            /* @dqf:L140 [= MESH] */
+            /* @dqf:L157 [= MESH] */
             var crc = 65535;
             var w = (word16 & 65535);
             for (var b = 0; b < 16; b++) {
@@ -188,12 +196,18 @@
             return ((crc ^ 54613) & 65535);
           }
           function byteToHex2(bv) {
-            /* @dqf:L154 [= MESH] */
+            /* @dqf:L171 [= MESH] */
             var h = (bv & 255).toString(16).toUpperCase();
             return ((h.length < 2) ? ("0" + h) : h);
           }
-          function buildLocalAmmann239(frameIn) {
-            /* @dqf:L160 [= MESH] */
+          function getAmmann239Vx(frameIn) {
+            /* @dqf:L177 [= MESH] */
+            if ((prngPort.ops && prngPort.ops.AMMANN_239)) {
+              return prngPort.ops.AMMANN_239;
+            }
+            if (VX_CACHE.ammann) {
+              return VX_CACHE.ammann;
+            }
             var word = [1];
             for (var it = 0; it < 6; it++) {
               var nxt = [];
@@ -206,25 +220,59 @@
               }
               word = nxt;
             }
-            return new Uint8Array(word);
+            VX_CACHE.ammann = new Uint8Array(word);
+            return VX_CACHE.ammann;
+          }
+          function checkVxFieldInt(s, key, defVal, maxVal) {
+            /* @dqf:L201 [= MESH] */
+            if (((!Object.prototype.hasOwnProperty.call(s, key)) || (s[key] === undefined))) {
+              return defVal;
+            }
+            var n = assertSafeNonNegZeroInt(s[key], ("VX1." + key));
+            if (((n < 0) || (n > maxVal))) {
+              throw new RangeError((((((("dqf.variation_gravity.encode: " + key) + "=") + n) + " outside [0..") + maxVal) + "]"));
+            }
+            return cleanZero(n);
           }
           function encodeVx12(specIn) {
-            /* @dqf:L177 [= MESH] */
-            if (((((typeof (specIn)) === "number") && (specIn >= VX1_BASE)) && (specIn < VX1_LIMIT))) {
-              return cleanZero(Math.trunc(specIn));
+            /* @dqf:L213 [= MESH] */
+            if (((typeof (specIn)) === "number")) {
+              var cNum = assertSafeNonNegZeroInt(specIn, "VX1.encode");
+              if (((cNum < VX1_BASE) || (cNum >= VX1_LIMIT))) {
+                throw new RangeError((("dqf.variation_gravity.encode: out-of-keyway VX1 code " + specIn) + " (expected 40960..45055)"));
+              }
+              return cleanZero(cNum);
             }
-            var s = (specIn || {});
-            var free = clampInt(((s.freedomLevel === undefined) ? 2 : s.freedomLevel), 0, 3);
-            var grav = clampInt(((s.gravityPull === undefined) ? 2 : s.gravityPull), 0, 3);
-            var cad = clampInt(((s.cadenceMode === undefined) ? 1 : s.cadenceMode), 0, 7);
-            var rub = clampInt(((s.rubGuard === undefined) ? 2 : s.rubGuard), 0, 3);
-            var dly = clampInt(((s.delayEcho === undefined) ? 1 : s.delayEcho), 0, 3);
-            var lim = clampInt(((s.limiterLook === undefined) ? 1 : s.limiterLook), 0, 1);
+            if (((specIn === undefined) || (specIn === null))) {
+              return 43802;
+            }
+            if ((((typeof (specIn)) !== "object") || Array.isArray(specIn))) {
+              throw new TypeError("dqf.variation_gravity.encode: expected VX1 spec object or integer code");
+            }
+            var ks = Object.keys(specIn);
+            for (var ki = 0; ki < ks.length; ki++) {
+              if ((!Object.prototype.hasOwnProperty.call(VX1_ALLOWED_KEYS, ks[ki]))) {
+                throw new TypeError((("dqf.variation_gravity.encode: unknown VX1 field '" + ks[ki]) + "'"));
+              }
+            }
+            if ((Object.prototype.hasOwnProperty.call(specIn, "code") && (ks.length === 1))) {
+              var cOnly = assertSafeNonNegZeroInt(specIn.code, "VX1.encode.code");
+              if (((cOnly < VX1_BASE) || (cOnly >= VX1_LIMIT))) {
+                throw new RangeError(("dqf.variation_gravity.encode: out-of-keyway VX1 code " + cOnly));
+              }
+              return cleanZero(cOnly);
+            }
+            var free = checkVxFieldInt(specIn, "freedomLevel", 2, 3);
+            var grav = checkVxFieldInt(specIn, "gravityPull", 2, 3);
+            var cad = checkVxFieldInt(specIn, "cadenceMode", 1, 7);
+            var rub = checkVxFieldInt(specIn, "rubGuard", 2, 3);
+            var dly = checkVxFieldInt(specIn, "delayEcho", 1, 3);
+            var lim = checkVxFieldInt(specIn, "limiterLook", 1, 1);
             var off12 = ((((((free & 3) | ((((grav & 3)) | 0) << (2))) | ((((cad & 7)) | 0) << (4))) | ((((rub & 3)) | 0) << (7))) | ((((dly & 3)) | 0) << (9))) | ((((lim & 1)) | 0) << (11)));
-            return (VX1_BASE + off12);
+            return cleanZero((VX1_BASE + off12));
           }
           function extractCleanPatchHex8(patchStr, pfxUpper) {
-            /* @dqf:L193 [= MESH] */
+            /* @dqf:L251 [= MESH] */
             var s = String((patchStr || "")).trim();
             if ((s.slice(0, 3).toUpperCase() === pfxUpper)) {
               s = s.slice(3);
@@ -239,11 +287,8 @@
             return out;
           }
           function decodeVx12(codeIn) {
-            /* @dqf:L209 [= MESH] */
-            if ((((typeof (codeIn)) !== "number") || (!isSafeIntV3(codeIn)))) {
-              throw new RangeError(("VX1 descriptor must be an integer in [40960..45055]: " + String(codeIn)));
-            }
-            var c = cleanZero(Math.trunc(codeIn));
+            /* @dqf:L267 [= MESH] */
+            var c = assertSafeNonNegZeroInt(codeIn, "VX1.decode");
             if ((((c < VX1_BASE) || (c >= VX1_LIMIT)) || (c > CEIL_SQ53))) {
               throw new RangeError(("VX1 descriptor out of [40960..45055] range: " + c));
             }
@@ -251,8 +296,8 @@
             return { "code": c, "freedomLevel": (off & 3), "gravityPull": ((((off) >>> 0) >>> (2)) & 3), "cadenceMode": ((((off) >>> 0) >>> (4)) & 7), "rubGuard": ((((off) >>> 0) >>> (7)) & 3), "delayEcho": ((((off) >>> 0) >>> (9)) & 3), "limiterLook": ((((off) >>> 0) >>> (11)) & 1) };
           }
           function packVx1Hex(code12In) {
-            /* @dqf:L222 [= MESH] */
-            var c = ((((typeof (code12In)) === "object") && (code12In !== null)) ? encodeVx12(code12In) : cleanZero(Math.trunc(code12In)));
+            /* @dqf:L285 [= MESH] */
+            var c = ((((typeof (code12In)) === "object") && (code12In !== null)) ? encodeVx12(code12In) : assertSafeNonNegZeroInt(code12In, "VX1.packVx1Hex"));
             if (((c < VX1_BASE) || (c >= VX1_LIMIT))) {
               throw new RangeError("packVx1Hex expects code in [40960..45055].");
             }
@@ -260,17 +305,21 @@
             return (((("VX1" + byteToHex2(((((c) >>> 0) >>> (8)) & 255))) + byteToHex2((c & 255))) + byteToHex2(((((tag) >>> 0) >>> (8)) & 255))) + byteToHex2((tag & 255)));
           }
           function healVx1Hex__checkBuf(_ctx_healVx1Hex, b) {
-            /* @dqf:L232 [= MESH] */
+            /* @dqf:L295 [= MESH] */
             var w = (((((b[0]) | 0) << (8)) | b[1]) & 65535);
             var t = (((((b[2]) | 0) << (8)) | b[3]) & 65535);
             return (((w >= VX1_BASE) && (w < VX1_LIMIT)) && (crc16Vx1(w) === t));
           }
           function healVx1Hex(patchStr) {
-            /* @dqf:L239 [= MESH] */
+            /* @dqf:L302 [= MESH] */
+            if (((typeof (patchStr)) !== "string")) {
+              throw new TypeError("VX1.healVx1Hex: expected string patch wire (CLASS-39).");
+            }
             var _ctx_healVx1Hex = {};
             var clean = extractCleanPatchHex8(patchStr, "VX1");
             if ((clean.length !== 8)) {
-              return { "ok": false, "code": VX1_BASE, "decoded": decodeVx12(VX1_BASE), "healedBit": (-1), "hex": "" };
+              var dVx0 = decodeVx12(VX1_BASE);
+              return { "ok": false, "valid": 0, "healed": false, "code": VX1_BASE, "spec": dVx0, "decoded": dVx0, "healedBit": (-1), "flippedBit": (-1), "hex": "" };
             }
             var buf = new Uint8Array(4);
             for (var i = 0; i < 4; i++) {
@@ -298,7 +347,7 @@
             return { "ok": true, "valid": 1, "healed": (healedBit >= 0), "code": validCode, "spec": dVxOk, "decoded": dVxOk, "healedBit": healedBit, "flippedBit": healedBit, "hex": packVx1Hex(validCode) };
           }
           function mixLocalU32(u32In) {
-            /* @dqf:L272 [= MESH] */
+            /* @dqf:L339 [= MESH] */
             if (((typeof (prngPort.ops.mixU32)) === "function")) {
               return prngPort.ops.mixU32(((u32In) >>> 0));
             }
@@ -310,7 +359,7 @@
             return (((x ^ (((x) >>> 0) >>> (16)))) >>> 0);
           }
           function deriveSeedU32(aIn, bIn, tag16In) {
-            /* @dqf:L285 [= MESH] */
+            /* @dqf:L352 [= MESH] */
             var a = cleanZero(Math.trunc((((typeof (aIn)) === "number") ? aIn : ((aIn && aIn.toNumber) ? aIn.toNumber() : 0))));
             var b = cleanZero(Math.trunc((((typeof (bIn)) === "number") ? bIn : ((bIn && bIn.toNumber) ? bIn.toNumber() : 0))));
             var tg = (((cleanZero(Math.trunc((tag16In || 0))) & 65535)) >>> 0);
@@ -318,25 +367,96 @@
             return mixLocalU32((folded ^ WEYL_STRIDE_U32));
           }
           function stepTakeFwd(stateIn) {
-            /* @dqf:L294 [= MESH] */
+            /* @dqf:L361 [= MESH] */
             if (((typeof (stateIn)) === "number")) {
-              return (((typeof (prngPort.stepFwd)) === "function") ? prngPort.stepFwd(((stateIn) >>> 0)) : (((((stateIn) >>> 0) + WEYL_STRIDE_U32)) >>> 0));
+              var rawN = assertSafeNonNegZeroInt(stateIn, "VX1.stepFwd");
+              return (((typeof (prngPort.stepFwd)) === "function") ? prngPort.stepFwd(((rawN) >>> 0)) : (((((rawN) >>> 0) + WEYL_STRIDE_U32)) >>> 0));
             }
             var s = (stateIn || { "seedU32": WEYL_STRIDE_U32, "step": 0 });
             var nxt = (((typeof (prngPort.stepFwd)) === "function") ? prngPort.stepFwd(((s.seedU32) >>> 0)) : (((((s.seedU32) >>> 0) + WEYL_STRIDE_U32)) >>> 0));
             return { "seedU32": nxt, "step": cleanZero((cleanZero(Math.trunc((s.step || 0))) + 1)) };
           }
           function stepTakeRev(stateIn) {
-            /* @dqf:L304 [= MESH] */
+            /* @dqf:L372 [= MESH] */
             if (((typeof (stateIn)) === "number")) {
-              return (((typeof (prngPort.stepRev)) === "function") ? prngPort.stepRev(((stateIn) >>> 0)) : (((((stateIn) >>> 0) - WEYL_STRIDE_U32)) >>> 0));
+              var rawR = assertSafeNonNegZeroInt(stateIn, "VX1.stepRev");
+              return (((typeof (prngPort.stepRev)) === "function") ? prngPort.stepRev(((rawR) >>> 0)) : (((((rawR) >>> 0) - WEYL_STRIDE_U32)) >>> 0));
             }
             var s = (stateIn || { "seedU32": WEYL_STRIDE_U32, "step": 0 });
             var prv = (((typeof (prngPort.stepRev)) === "function") ? prngPort.stepRev(((s.seedU32) >>> 0)) : (((((s.seedU32) >>> 0) - WEYL_STRIDE_U32)) >>> 0));
             return { "seedU32": prv, "step": cleanZero((cleanZero(Math.trunc((s.step || 0))) - 1)) };
           }
+          function isoFunnelFwd(pairIn, tritIn) {
+            /* @dqf:L385 [= MESH] */
+            if (((!Array.isArray(pairIn)) || (pairIn.length !== 2))) {
+              throw new TypeError("dqf.variation_gravity.isoFunnelFwd: expected [c, d] coordinate pair.");
+            }
+            var c = assertSafeNonNegZeroInt(pairIn[0], "VX1.isoFunnelFwd.c");
+            var d = assertSafeNonNegZeroInt(pairIn[1], "VX1.isoFunnelFwd.d");
+            var tau = assertSafeNonNegZeroInt(tritIn, "VX1.isoFunnelFwd.trit");
+            if ((((c < 1) || (d < 1)) || ((c + d) > CEIL_FUNNEL_SUM))) {
+              throw new RangeError("dqf.variation_gravity.isoFunnelFwd: require c>=1, d>=1, c+d<=11863283 (CLASS-10).");
+            }
+            if (((tau < (-1)) || (tau > 1))) {
+              throw new RangeError("dqf.variation_gravity.isoFunnelFwd: trit must be -1, 0, or 1.");
+            }
+            return [cleanZero(((((8 * c) + (8 * d)) - 3) + tau)), cleanZero((((4 * c) + (8 * d)) - 2))];
+          }
+          function isoFunnelRev(pairIn) {
+            /* @dqf:L402 [= MESH] */
+            if (((!Array.isArray(pairIn)) || (pairIn.length !== 2))) {
+              throw new TypeError("dqf.variation_gravity.isoFunnelRev: expected [A, B] coordinate pair.");
+            }
+            var a = assertSafeNonNegZeroInt(pairIn[0], "VX1.isoFunnelRev.a");
+            var b = assertSafeNonNegZeroInt(pairIn[1], "VX1.isoFunnelRev.b");
+            if (((((a < 12) || (b < 10)) || (a > CEIL_SQ53)) || (b > CEIL_SQ53))) {
+              throw new RangeError("dqf.variation_gravity.isoFunnelRev: [A, B] outside valid [S56] funnel range.");
+            }
+            var remA = (a % 8);
+            if ((((remA < 4) || (remA > 6)) || ((b % 4) !== 2))) {
+              throw new RangeError("dqf.variation_gravity.isoFunnelRev: [A, B] residue mismatch (not an F_tau image).");
+            }
+            var tau = cleanZero((remA - 5));
+            var numC = (((a - tau) - b) + 1);
+            if (((numC < 4) || ((numC % 4) !== 0))) {
+              throw new RangeError("dqf.variation_gravity.isoFunnelRev: c-limb non-integral.");
+            }
+            var c = cleanZero(Math.trunc((numC) / 4));
+            var numD = ((b + 2) - (4 * c));
+            if (((numD < 8) || ((numD % 8) !== 0))) {
+              throw new RangeError("dqf.variation_gravity.isoFunnelRev: d-limb non-integral.");
+            }
+            var d = cleanZero(Math.trunc((numD) / 8));
+            return { "pair": [cleanZero(c), cleanZero(d)], "trit": tau };
+          }
+          function expandIsoLradPool(seedPairIn, depthKIn) {
+            /* @dqf:L430 [= MESH] */
+            if (((!Array.isArray(seedPairIn)) || (seedPairIn.length !== 2))) {
+              throw new TypeError("dqf.variation_gravity.expandIsoLradPool: expected [a, b] seed pair.");
+            }
+            var depthK = ((depthKIn === undefined) ? 2 : assertSafeNonNegZeroInt(depthKIn, "VX1.expandIsoLradPool.depthK"));
+            if (((depthK < 1) || (depthK > 3))) {
+              throw new RangeError("dqf.variation_gravity.expandIsoLradPool: depthK must be in [1..3].");
+            }
+            var rawA = assertSafeNonNegZeroInt(seedPairIn[0], "VX1.expandIsoLradPool.a");
+            var rawB = assertSafeNonNegZeroInt(seedPairIn[1], "VX1.expandIsoLradPool.b");
+            var c0 = Math.max(1, Math.abs(rawA));
+            var d0 = Math.max(1, Math.abs(rawB));
+            var curList = [[c0, d0]];
+            for (var lv = 0; lv < depthK; lv++) {
+              var nxtList = [];
+              for (var idx = 0; idx < curList.length; idx++) {
+                var basePair = curList[idx];
+                nxtList.push(isoFunnelFwd(basePair, (-1)));
+                nxtList.push(isoFunnelFwd(basePair, 0));
+                nxtList.push(isoFunnelFwd(basePair, 1));
+              }
+              curList = nxtList;
+            }
+            return curList;
+          }
           function hasRegisterRub(cand, ctx, rubGuard) {
-            /* @dqf:L314 [= MESH] */
+            /* @dqf:L457 [= MESH] */
             if ((rubGuard <= 0)) {
               return false;
             }
@@ -353,39 +473,61 @@
             }
             return false;
           }
-          function preferredClausePulse(cfg, seedU32, beatIdx) {
-            /* @dqf:L333 [= MESH] */
+          function slotToActIdx(beatIdx, totalBeats) {
+            /* @dqf:L476 [= MESH] */
+            var tot = Math.max(1, cleanZero(Math.trunc((totalBeats || 3))));
+            var b = clampInt(beatIdx, 0, (tot - 1));
+            if ((tot <= 3)) {
+              return clampInt(b, 0, 2);
+            }
+            if ((b < 2)) {
+              return 0;
+            }
+            if ((b >= (tot - 1))) {
+              return 2;
+            }
+            return 1;
+          }
+          function preferredClausePulse(cfg, seedU32, beatIdx, totalBeats) {
+            /* @dqf:L492 [= MESH] */
             var m = cfg.cadenceMode;
+            var actIdx = slotToActIdx(beatIdx, totalBeats);
+            if ((m === 0)) {
+              return ((actIdx === 1) ? 1 : 0);
+            }
+            if ((m === 2)) {
+              return ((actIdx <= 1) ? 1 : 0);
+            }
             if ((m === 3)) {
               return 0;
             }
             if ((m === 4)) {
               return 1;
             }
-            if ((m === 0)) {
-              return ((beatIdx === 1) ? 1 : 0);
-            }
             if ((m === 6)) {
-              return ((beatIdx >= 1) ? 1 : 0);
+              return ((actIdx >= 1) ? 1 : 0);
             }
             if ((m === 7)) {
-              return ((beatIdx === 1) ? 0 : 1);
+              return ((actIdx === 1) ? 0 : 1);
             }
-            var aIdx = ((((seedU32) >>> 0) + (beatIdx * 17)) % prngPort.ops.AMMANN_239.length);
-            return ((m === 5) ? ((prngPort.ops.AMMANN_239[aIdx] === 1) ? 0 : 1) : ((prngPort.ops.AMMANN_239[aIdx] === 1) ? 1 : 0));
+            var amm = getAmmann239Vx();
+            var aIdx = ((((seedU32) >>> 0) + (beatIdx * 17)) % amm.length);
+            return ((m === 5) ? ((amm[aIdx] === 1) ? 0 : 1) : ((amm[aIdx] === 1) ? 1 : 0));
           }
           function selectWeightedSlot(candidates, contextIn, vxCode12In, seedU32In, beatIdxIn) {
-            /* @dqf:L355 [= MESH] */
+            /* @dqf:L519 [= MESH] */
             if (((!Array.isArray(candidates)) || (candidates.length === 0))) {
               return null;
             }
-            var cfg = (((((typeof (vxCode12In)) === "number") && (vxCode12In >= VX1_BASE)) && (vxCode12In < VX1_LIMIT)) ? decodeVx12(vxCode12In) : decodeVx12(encodeVx12({})));
+            var cfg = (((((typeof (vxCode12In)) === "number") && (vxCode12In >= VX1_BASE)) && (vxCode12In < VX1_LIMIT)) ? decodeVx12(vxCode12In) : decodeVx12(encodeVx12(vxCode12In)));
             var ctx = (contextIn || {});
             var beatIdx = clampInt((beatIdxIn || 0), 0, 15);
+            var totalBeats = Math.max((beatIdx + 1), cleanZero(Math.trunc((ctx.totalBeats || 3))));
+            var actIdx = slotToActIdx(beatIdx, totalBeats);
             var seed = mixLocalU32((((((seedU32In) >>> 0) + Math.imul((beatIdx + 1), 1640531527))) >>> 0));
             var wL01 = ((z2Port.ops && z2Port.ops.L01_WEIGHTS_BPS) ? z2Port.ops.L01_WEIGHTS_BPS : [5858, 2426, 1005, 711]);
             var pullScale = (1 + cfg.gravityPull);
-            var wantLong = preferredClausePulse(cfg, seed, beatIdx);
+            var wantLong = preferredClausePulse(cfg, seed, beatIdx, totalBeats);
             var usedSigs = (Array.isArray(ctx.usedSigs) ? ctx.usedSigs : []);
             var usedRoots = (Array.isArray(ctx.usedRoots) ? ctx.usedRoots : []);
             var act1Motif = String((ctx.act1Motif || ""));
@@ -424,11 +566,11 @@
               var hasRootEcho = Boolean((vRoot && (usedRoots.indexOf(vRoot) >= 0)));
               if (((usedSigs.indexOf(sig) >= 0) || hasRootEcho)) {
                 gravScore = Math.max(100, (gravScore - 5858));
-              } else if (((((cfg.delayEcho >= 1) && (beatIdx >= 2)) && act1Motif) && (c.motifFamily === act1Motif))) {
+              } else if (((((cfg.delayEcho >= 1) && (actIdx >= 2)) && act1Motif) && (c.motifFamily === act1Motif))) {
                 gravScore += (1716 * cfg.delayEcho);
               }
               var clueBps = clampInt((c.clueBps || 1600), 200, 6000);
-              if ((((cfg.limiterLook === 1) && (prevClueBps >= 2500)) && (clueBps >= 2500))) {
+              if ((((cfg.limiterLook === 1) && (prevClueBps >= SPOILER_KNEE_BPS)) && (clueBps >= SPOILER_KNEE_BPS))) {
                 gravScore = Math.max(120, (gravScore - 3431));
               }
               scored.push({ "idx": item.idx, "cand": c, "weight": Math.max(64, gravScore), "sig": sig, "verbRoot": vRoot, "clueBps": clueBps });
@@ -464,7 +606,7 @@
             return scored[0];
           }
           function scoreProseWindowBps(beatSigs, wordCounts, clueBpsArr, optVerbRoots) {
-            /* @dqf:L443 [= MESH] */
+            /* @dqf:L609 [= MESH] */
             var sigs = (Array.isArray(beatSigs) ? beatSigs : []);
             var lens = (Array.isArray(wordCounts) ? wordCounts : []);
             var clues = (Array.isArray(clueBpsArr) ? clueBpsArr : []);
@@ -502,14 +644,19 @@
             var rhythmBps = Math.min(3900, (2100 + (contourMoves * 850)));
             var spoilerSpike = 0;
             var peakClue = 0;
+            var prevActiveClue = 0;
             for (var c = 0; c < clues.length; c++) {
-              var cb = cleanZero(Math.trunc((clues[c] || 1600)));
-              if ((cb > peakClue)) {
-                peakClue = cb;
+              var rawCb = cleanZero(Math.trunc(((clues[c] === undefined) ? 1600 : clues[c])));
+              if ((rawCb <= 0)) {
+                continue;
               }
-              if ((((c > 0) && (cb >= 2600)) && (cleanZero(Math.trunc((clues[(c - 1)] || 0))) >= 2600))) {
+              if ((rawCb > peakClue)) {
+                peakClue = rawCb;
+              }
+              if (((prevActiveClue >= SPOILER_KNEE_BPS) && (rawCb >= SPOILER_KNEE_BPS))) {
                 spoilerSpike += 1;
               }
+              prevActiveClue = rawCb;
             }
             var clueContourBps = ((spoilerSpike > 0) ? 4800 : clampInt((peakClue + 900), 1800, 3800));
             var cadenceBps = ((n >= 3) ? 3400 : 2400);
@@ -521,13 +668,24 @@
             var scoreBps = clampInt(rawScore, 0, 10000);
             return { "scoreBps": scoreBps, "cloneHits": cloneHits, "spoilerSpike": spoilerSpike, "inBand": ((((scoreBps >= FLOOR_BPS) && (scoreBps <= CEILING_BPS)) && (cloneHits === 0)) && (spoilerSpike === 0)) };
           }
+          function isStructuralHingeSlot(slotPick, beatIdx, totalBeats) {
+            /* @dqf:L673 [= MESH] */
+            if ((!slotPick)) {
+              return false;
+            }
+            if ((slotPick.cand && (slotPick.cand.isHinge === 1))) {
+              return true;
+            }
+            return ((((totalBeats >= 5) && (beatIdx === 2)) && (!slotPick.verbRoot)) && (slotPick.clueBps < 2000));
+          }
           function stabilizeRiddlePlan(planSpec, vxCode12In, seedU32In) {
-            /* @dqf:L502 [= MESH] */
+            /* @dqf:L684 [= MESH] */
             var beats = ((planSpec && Array.isArray(planSpec.beats)) ? planSpec.beats : []);
             var baseCtx = ((planSpec && planSpec.context) || {});
-            var vxCode = (((((typeof (vxCode12In)) === "number") && (vxCode12In >= VX1_BASE)) && (vxCode12In < VX1_LIMIT)) ? cleanZero(Math.trunc(vxCode12In)) : encodeVx12((vxCode12In || {})));
+            var vxCode = encodeVx12(vxCode12In);
             var curState = { "seedU32": ((seedU32In === undefined) ? WEYL_STRIDE_U32 : ((seedU32In) >>> 0)), "step": 0 };
             var bestOut = null;
+            var totalBeats = beats.length;
             for (var attempt = 0; attempt < 8; attempt++) {
               var picks = [];
               var sigs = [];
@@ -536,18 +694,22 @@
               var clues = [];
               var act1Motif = "";
               var prevClue = 0;
-              for (var b = 0; b < beats.length; b++) {
-                var slotPick = selectWeightedSlot(beats[b], { "topoMask": (baseCtx.topoMask || 0), "castFlag": (baseCtx.castFlag || 0), "genreTag": (baseCtx.genreTag || ""), "usedSigs": sigs, "usedRoots": roots, "act1Motif": act1Motif, "prevClueBps": prevClue }, vxCode, curState.seedU32, b);
+              for (var b = 0; b < totalBeats; b++) {
+                var slotPick = selectWeightedSlot(beats[b], { "topoMask": (baseCtx.topoMask || 0), "castFlag": (baseCtx.castFlag || 0), "genreTag": (baseCtx.genreTag || ""), "totalBeats": totalBeats, "usedSigs": sigs, "usedRoots": roots, "act1Motif": act1Motif, "prevClueBps": prevClue }, vxCode, curState.seedU32, b);
                 if (slotPick) {
                   picks.push(slotPick.idx);
                   sigs.push(slotPick.sig);
                   roots.push((slotPick.verbRoot || ""));
                   lens.push(cleanZero(Math.trunc(((slotPick.cand && slotPick.cand.wordCount) || ((b === 1) ? 10 : 7)))));
-                  clues.push(slotPick.clueBps);
-                  if ((((b === 0) && slotPick.cand) && slotPick.cand.motifFamily)) {
+                  if (isStructuralHingeSlot(slotPick, b, totalBeats)) {
+                    clues.push(0);
+                  } else {
+                    clues.push(slotPick.clueBps);
+                    prevClue = slotPick.clueBps;
+                  }
+                  if (((((b <= 1) && (!act1Motif)) && slotPick.cand) && slotPick.cand.motifFamily)) {
                     act1Motif = String(slotPick.cand.motifFamily);
                   }
-                  prevClue = slotPick.clueBps;
                 } else {
                   picks.push(0);
                 }
@@ -557,15 +719,59 @@
               if (audit.inBand) {
                 return candidateOut;
               }
-              if (((!bestOut) || (audit.cloneHits < bestOut.audit.cloneHits))) {
+              if (((!bestOut) || ((audit.cloneHits + audit.spoilerSpike) < (bestOut.audit.cloneHits + bestOut.audit.spoilerSpike)))) {
                 bestOut = candidateOut;
               }
               curState = stepTakeFwd(curState);
             }
             return bestOut;
           }
+          function auditionTakes(planSpec, vxCode12In, seedU32In, takeCountIn) {
+            /* @dqf:L749 [= MESH] */
+            var wantTakes = ((takeCountIn === undefined) ? 4 : assertSafeNonNegZeroInt(takeCountIn, "VX1.auditionTakes.takeCount"));
+            if (((wantTakes < 1) || (wantTakes > 4))) {
+              throw new RangeError("dqf.variation_gravity.auditionTakes: takeCount must be in [1..4].");
+            }
+            var vxCode = encodeVx12(vxCode12In);
+            var curState = { "seedU32": ((seedU32In === undefined) ? WEYL_STRIDE_U32 : ((seedU32In) >>> 0)), "step": 0 };
+            var seenPicks = Object.create(null);
+            var pool = [];
+            for (var trial = 0; trial < 16; trial++) {
+              if ((pool.length >= wantTakes)) {
+                break;
+              }
+              var cand = stabilizeRiddlePlan(planSpec, vxCode, curState.seedU32);
+              if ((cand && cand.picks)) {
+                var pKey = cand.picks.join(",");
+                if ((!seenPicks[pKey])) {
+                  seenPicks[pKey] = 1;
+                  var sBps = (cand.audit ? cand.audit.scoreBps : 3000);
+                  var fit = (((cand.audit && cand.audit.inBand) ? 5000 : 1000) - Math.abs((sBps - CUSHION_TARGET_BPS)));
+                  pool.push({ "plan": cand, "fitness": fit, "trialIdx": trial });
+                }
+              }
+              curState = stepTakeFwd(curState);
+            }
+            for (var si = 1; si < pool.length; si++) {
+              var curT = pool[si];
+              var sj = (si - 1);
+              var _wbCap_3 = 1024, _wbCnt_3 = 0;
+              while (((sj >= 0) && ((pool[sj].fitness < curT.fitness) || ((pool[sj].fitness === curT.fitness) && (pool[sj].trialIdx > curT.trialIdx))))) {
+                if (++_wbCnt_3 > _wbCap_3) { throw new RangeError("dqf.variation_gravity: WHILE_BOUNDED exceeded cap " + _wbCap_3); }
+                pool[(sj + 1)] = pool[sj];
+                sj -= 1;
+              }
+              pool[(sj + 1)] = curT;
+            }
+            var takes = [];
+            for (var ti = 0; ti < pool.length; ti++) {
+              var pl = pool[ti].plan;
+              takes.push({ "takeIdx": ti, "takeLabel": TAKE_LABELS_4[ti], "picks": pl.picks, "seedU32": pl.seedU32, "scoreBps": (pl.audit ? pl.audit.scoreBps : 0), "inBand": Boolean((pl.audit && pl.audit.inBand)), "audit": pl.audit });
+            }
+            return { "vxCode12": vxCode, "vxHex": packVx1Hex(vxCode), "takeCount": takes.length, "activeTake": ((takes.length > 0) ? takes[0] : null), "takes": takes };
+          }
           function decodeVx12OrHex(codeOrHex) {
-            /* @dqf:L546 [= MESH] */
+            /* @dqf:L806 [= MESH] */
             if (((typeof (codeOrHex)) === "string")) {
               var h = healVx1Hex(codeOrHex);
               if ((!h.ok)) {
@@ -580,6 +786,8 @@
               var dec = decodeVx12(c);
               if (!((!((dec.code !== c) || (encodeVx12(dec) !== c))))) return false;
             }
+            if (!((packVx1Hex({}) === "VX1AB1ABA1E"))) return false;
+            if (!((encodeVx12({ "__brickId": "dqf.variation_gravity", "freedomLevel": 2, "gravityPull": 2, "cadenceMode": 1, "rubGuard": 2, "delayEcho": 1, "limiterLook": 1 }) === 43802))) return false;
             var refCode = (VX1_BASE + 2202);
             var refHex = packVx1Hex(refCode);
             var raw4 = new Uint8Array(4);
@@ -602,39 +810,80 @@
               cur = stepTakeRev(cur);
             }
             if (!((!((cur.seedU32 !== st0.seedU32) || (cur.step !== 0))))) return false;
+            var cfgOdyssey = decodeVx12(encodeVx12({ "cadenceMode": 2 }));
+            var cfgBuild = decodeVx12(encodeVx12({ "cadenceMode": 6 }));
+            if (!(((preferredClausePulse(cfgOdyssey, st0.seedU32, 0, 5) === 1) && (preferredClausePulse(cfgOdyssey, st0.seedU32, 4, 5) === 0)))) return false;
+            if (!(((preferredClausePulse(cfgBuild, st0.seedU32, 0, 5) === 0) && (preferredClausePulse(cfgBuild, st0.seedU32, 4, 5) === 1)))) return false;
+            var hingeSpec = { "context": { "topoMask": 2, "castFlag": 1, "genreTag": "sci_fi" }, "beats": [[{ "id": "op", "sig": "op", "wordCount": 7, "clueBps": 1700, "genreTag": "sci_fi" }], [{ "id": "v1_hot", "sig": "v1_hot", "verbRoot": "press", "wordCount": 8, "clueBps": 2900, "genreTag": "sci_fi" }], [{ "id": "h_mid", "sig": "h_mid", "wordCount": 5, "clueBps": 1500 }], [{ "id": "v2_hot", "sig": "v2_hot", "verbRoot": "clamp", "topoMask": 2, "wordCount": 9, "clueBps": 2900, "genreTag": "sci_fi" }, { "id": "v2_safe", "sig": "v2_safe", "verbRoot": "pivot", "topoMask": 2, "wordCount": 9, "clueBps": 1800, "genreTag": "sci_fi" }], [{ "id": "tl", "sig": "tl", "verbRoot": "settle", "wordCount": 8, "clueBps": 1750, "genreTag": "sci_fi" }]] };
+            var limPlan = stabilizeRiddlePlan(hingeSpec, encodeVx12({ "freedomLevel": 0, "rubGuard": 3, "limiterLook": 1 }), st0.seedU32);
+            if (!((((limPlan.picks[3] === 1) && (limPlan.audit.spoilerSpike === 0)) && limPlan.audit.inBand))) return false;
+            for (var tr = (-1); tr <= 1; tr++) {
+              var fImg = isoFunnelFwd([7, 5], tr);
+              var fUnw = isoFunnelRev(fImg);
+              if (!((((fUnw.pair[0] === 7) && (fUnw.pair[1] === 5)) && (fUnw.trit === tr)))) return false;
+            }
+            var sib9 = expandIsoLradPool([7, 5], 2);
+            if (!((sib9.length === 9))) return false;
+            for (var sk = 0; sk < sib9.length; sk++) {
+              var u1 = isoFunnelRev(sib9[sk]);
+              var u0 = isoFunnelRev(u1.pair);
+              if (!(((u0.pair[0] === 7) && (u0.pair[1] === 5)))) return false;
+            }
             var rubPick = selectWeightedSlot([{ "id": "bench_vec", "sig": "vec", "registerTag": "bench", "topoMask": 2, "castMask": 2, "wordCount": 8, "clueBps": 1800 }, { "id": "human_path", "sig": "path", "registerTag": "physical", "topoMask": 2, "castMask": 2, "wordCount": 8, "clueBps": 1800 }], { "topoMask": 2, "castFlag": 1 }, encodeVx12({ "rubGuard": 2, "freedomLevel": 0 }), st0.seedU32, 0);
             if (!((!((!rubPick) || (rubPick.cand.id !== "human_path"))))) return false;
             var sampleSpec = { "context": { "topoMask": 2, "castFlag": 1 }, "beats": [[{ "id": "a0", "sig": "dup_open", "registerTag": "physical", "topoMask": 2, "wordCount": 7, "motifFamily": "road", "clueBps": 1700 }, { "id": "a1", "sig": "stride_open", "registerTag": "physical", "topoMask": 2, "wordCount": 7, "motifFamily": "road", "clueBps": 1700 }, { "id": "a2", "sig": "trail_open", "registerTag": "physical", "topoMask": 2, "wordCount": 6, "motifFamily": "road", "clueBps": 1650 }], [{ "id": "b0", "sig": "dup_open", "registerTag": "physical", "topoMask": 2, "wordCount": 11, "clueBps": 1900 }, { "id": "b1", "sig": "turn_mid", "registerTag": "physical", "topoMask": 2, "wordCount": 11, "clueBps": 1900 }, { "id": "b2", "sig": "miles_mid", "registerTag": "physical", "topoMask": 2, "wordCount": 10, "clueBps": 1850 }], [{ "id": "c0", "sig": "home_close", "registerTag": "physical", "topoMask": 34, "wordCount": 8, "motifFamily": "road", "clueBps": 1800 }, { "id": "c1", "sig": "horizon_close", "registerTag": "physical", "topoMask": 34, "wordCount": 9, "motifFamily": "road", "clueBps": 1750 }]] };
             var wideCode = encodeVx12({ "freedomLevel": 3, "gravityPull": 2, "cadenceMode": 1, "rubGuard": 2, "delayEcho": 1, "limiterLook": 1 });
-            var planA = stabilizeRiddlePlan(sampleSpec, wideCode, st0.seedU32);
-            if (!((!((((!planA) || (!planA.audit)) || (!planA.audit.inBand)) || (planA.audit.cloneHits !== 0))))) return false;
-            var diverged = false;
-            var walk = st0;
-            for (var w = 0; w < 6; w++) {
-              walk = stepTakeFwd(walk);
-              var planB = stabilizeRiddlePlan(sampleSpec, wideCode, walk.seedU32);
-              if (!((!(((!planB) || (!planB.audit)) || (!planB.audit.inBand))))) return false;
-              if ((planB.picks.join(",") !== planA.picks.join(","))) {
-                diverged = true;
-              }
-            }
+            var trn = auditionTakes(sampleSpec, wideCode, st0.seedU32, 4);
+            if (!((((trn.takeCount >= 2) && trn.activeTake) && trn.activeTake.inBand))) return false;
             var rootGuardPick = selectWeightedSlot([{ "id": "t2_dig", "sig": "t2_dig", "verbRoot": "dig_in", "registerTag": "physical", "topoMask": 12, "wordCount": 16, "clueBps": 1800 }, { "id": "t2_hold", "sig": "t2_hold", "verbRoot": "stand_locked", "registerTag": "physical", "topoMask": 12, "wordCount": 16, "clueBps": 1800 }], { "topoMask": 12, "castFlag": 3, "usedSigs": ["v02_rv"], "usedRoots": ["dig_in"] }, encodeVx12({ "freedomLevel": 0, "gravityPull": 2, "rubGuard": 2 }), st0.seedU32, 2);
             if (!((!((!rootGuardPick) || (rootGuardPick.cand.id !== "t2_hold"))))) return false;
-            if (!(diverged)) return false;
+            var badRange = false;
+            try {
+              encodeVx12(45056);
+            } catch (e1) {
+              badRange = (e1 instanceof RangeError);
+            }
+            if (!(badRange)) return false;
+            var badField = false;
+            try {
+              encodeVx12({ "freedomLevel": 9 });
+            } catch (e2) {
+              badField = (e2 instanceof RangeError);
+            }
+            if (!(badField)) return false;
+            var badForeign = false;
+            try {
+              encodeVx12({ "unknownDial": 1 });
+            } catch (e3) {
+              badForeign = (e3 instanceof TypeError);
+            }
+            if (!(badForeign)) return false;
+            var badNegZ = false;
+            try {
+              decodeVx12((-1 * 0));
+            } catch (e4) {
+              badNegZ = (e4 instanceof RangeError);
+            }
+            if (!(badNegZ)) return false;
             return true;
           }
           var _opsObj = {
             VX1_BASE: VX1_BASE,
             VX1_SPAN: VX1_SPAN,
+            TAKE_LABELS_4: TAKE_LABELS_4,
             PRESETS: PRESETS,
             encodeVx12: encodeVx12,
             decodeVx12: decodeVx12,
             packVx1Hex: packVx1Hex,
             healVx1Hex: healVx1Hex,
             deriveSeedU32: deriveSeedU32,
+            isoFunnelFwd: isoFunnelFwd,
+            isoFunnelRev: isoFunnelRev,
+            expandIsoLradPool: expandIsoLradPool,
             selectWeightedSlot: selectWeightedSlot,
             scoreProseWindowBps: scoreProseWindowBps,
             stabilizeRiddlePlan: stabilizeRiddlePlan,
+            auditionTakes: auditionTakes,
             packPatchHex: packVx1Hex,
             unpackAndHealPatchHex: healVx1Hex
           };

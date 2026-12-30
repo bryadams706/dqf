@@ -1,0 +1,700 @@
+-- ============================================================================
+-- src/dqf/env_persona.cart.dqf — 12-Bit Environment Persona, Native-Tongue
+-- Overlay & On-Hand Capability Coalition Engine (EX1 • 122880..126975)
+-- Bricks (2):
+--   1. dqf.env_persona_orbit (Layer 1 • Reversible [S72] u^8=(577,-408) Lifestyle Stepper)
+--   2. dqf.env_persona       (Layer 2 • EX1 122880..126975 Keyed Cartridge)
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.env_persona_orbit (
+  layer: 1,
+  kind: "stepper",
+  out: "src/env_persona.js",
+  installer: "install_env_persona",
+  requires: ["z2.p0_quadrature", "dqf.s20_damper"],
+  inPin: "env_persona_frame",
+  outPin: "env_persona_frame",
+  rosetta: ["KERNEL", "L01", "L04", "L12_EXT_4BAND", "S20", "S38", "S72"]
+) {
+  doc {
+    summary: "Reversible Environment Persona lifestyle stepper folding hands-on craft and modularity observations through [S72] Line-4 u^8=(577,-408) 10-bit bounded [S20] dampers with 0-LSB delta receipts.",
+    in: "ENV_PERSONA_FRAME { frameTag: 'ENV_PERSONA_FRAME', step, dcCraftA, dcCraftB, dcOrderA, dcOrderB, ex1Code, craftAmp, orderAmp, cushionHabit, voiceCadence, repairThreshold, metaphorPull }",
+    out: "{ state: ENV_PERSONA_FRAME, receipt: ENV_PERSONA_RECEIPT } where stepRev(stepFwd(x)) === x to 0 LSB with compact delta receipts (0 state snapshots)",
+    guards: [
+      "Fold S20 conjugate-rail growth via [S72] u^8=(577,-408) so lifestyle updates stay bounded inside [-310..310] x [-204..203] across unbounded photo batches and unwind to 0 LSB (CLASS-10/21).",
+      "Enforce strict ASSERT_PORT RangeError/TypeError boundaries and pure dEx1Code delta receipts (CLASS-21 / CLASS-39)."
+    ]
+  }
+
+  / wedge z2Port  = bind("z2.p0_quadrature");
+  / wedge s20Port = bind("dqf.s20_damper");
+  / wedge rS72    = rosetta_bind(S72.ConjugateGaugeFold_577);
+
+  ^ incline EX1_ORBIT_BASE : int[122880..122880] (export: true) = 122880;
+  ^ incline EX1_ORBIT_LIMIT : int[126975..126975] = 126975;
+
+  @ anchor datum #@(0, 0) {
+    frameTag: "ENV_PERSONA_FRAME",
+    step: 0,
+    dcCraftA: 0,
+    dcCraftB: 0,
+    dcOrderA: 0,
+    dcOrderB: 0,
+    ex1Code: 124522,
+    craftAmp: 12,
+    orderAmp: 10,
+    cushionHabit: 2,
+    voiceCadence: -1,
+    repairThreshold: -1,
+    metaphorPull: -1
+  }
+
+  ~ spectrum SCHEMA_ENV_PERSONA_FRAME (tag: "ENV_PERSONA_FRAME") {
+    step            : int[0..1048576] (required),
+    dcCraftA        : int[-310..310] (required),
+    dcCraftB        : int[-204..204] (required),
+    dcOrderA        : int[-310..310] (required),
+    dcOrderB        : int[-204..204] (required),
+    ex1Code         : int[122880..126975] (required),
+    craftAmp        : int[-20..20] (required),
+    orderAmp        : int[-20..20] (required),
+    cushionHabit    : int[0..3] (required),
+    voiceCadence    : int[-1..3] (required),
+    repairThreshold : int[-1..3] (required),
+    metaphorPull    : int[-1..3] (required)
+  }
+
+  ~ spectrum SCHEMA_ENV_PERSONA_RECEIPT (tag: "ENV_PERSONA_RECEIPT") {
+    $ becklin usedCraftAmp : int[-20..20] (required),
+    $ becklin qCraft       : int[-5..5] (required),
+    $ becklin usedOrderAmp : int[-20..20] (required),
+    $ becklin qOrder       : int[-5..5] (required),
+    $ becklin dEx1Code     : int[-4095..4095] (required)
+  }
+
+  > gradient floorDiv408Ex (params: ["num"], role: "diverge_view", export: false) {
+    = MESH {
+      LET rem = ((num % 408) + 408) % 408;
+      RETURN CLEAN_ZERO(TRUNC_DIV(num - rem, 408));
+    }
+  }
+
+  > gradient stepS20FoldedFwdEx (params: ["aIn", "bIn", "ampIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET na = CLEAN_ZERO(4 * bIn - 2 * aIn + 3 * ampIn);
+      LET nb = CLEAN_ZERO(2 * aIn - 2 * bIn - 2 * ampIn);
+      LET q = CLEAN_ZERO(-floorDiv408Ex(nb + 204));
+      RETURN {
+        a: CLEAN_ZERO(na - 577 * q),
+        b: CLEAN_ZERO(nb + 408 * q),
+        q: q
+      };
+    }
+  }
+
+  > gradient stepS20FoldedRevEx (params: ["faIn", "fbIn", "ampIn", "qIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET na = CLEAN_ZERO(faIn + 577 * qIn);
+      LET nb = CLEAN_ZERO(fbIn - 408 * qIn);
+      RETURN [FLOOR_SHR1(na + 2 * nb + ampIn), FLOOR_SHR1(na + nb - ampIn)];
+    }
+  }
+
+  > gradient dialFromS20PairEx (params: ["aIn", "bIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET z2Ops = z2Port.ops;
+      IF (z2Ops.cmpZ2(aIn, bIn, -5, 0) < 0) {
+        RETURN 0;
+      }
+      IF (z2Ops.cmpZ2(aIn, bIn, 2, 0) < 0) {
+        RETURN 1;
+      }
+      IF (z2Ops.cmpZ2(aIn, bIn, 9, 0) < 0) {
+        RETURN 2;
+      }
+      RETURN 3;
+    }
+  }
+
+  > gradient packOff12Ex (params: ["craft", "ord", "cush", "cad", "rep", "met"], role: "diverge_view", export: false) {
+    = MESH {
+      LET off12 = (craft & 3) |
+        SHL_I32(ord & 3, 2) |
+        SHL_I32(cush & 3, 4) |
+        SHL_I32(cad & 3, 6) |
+        SHL_I32(rep & 3, 8) |
+        SHL_I32(met & 3, 10);
+      RETURN CLEAN_ZERO(EX1_ORBIT_BASE + off12);
+    }
+  }
+
+  > gradient stepEnvOrbitFwd (params: ["frameIn"], primary: "stepFwd", role: "reversible_fwd") {
+    ? DAMPER {
+      CALL ASSERT_PORT(frameIn, "ENV_PERSONA_FRAME", SCHEMA_ENV_PERSONA_FRAME);
+      LET f = frameIn;
+      LET cStep = stepS20FoldedFwdEx(f.dcCraftA, f.dcCraftB, f.craftAmp);
+      LET oStep = stepS20FoldedFwdEx(f.dcOrderA, f.dcOrderB, f.orderAmp);
+      LET nextCraft = dialFromS20PairEx(cStep.a, cStep.b);
+      LET nextOrder = dialFromS20PairEx(oStep.a, oStep.b);
+      LET nextCad = f.voiceCadence >= 0 ? f.voiceCadence : (nextOrder >= 2 ? 0 : 1);
+      LET nextRep = f.repairThreshold >= 0 ? f.repairThreshold : nextCraft;
+      LET nextMet = f.metaphorPull >= 0 ? f.metaphorPull : ((nextCraft >= 2 || nextOrder >= 2) ? 1 : 0);
+      LET nextCode = packOff12Ex(nextCraft, nextOrder, f.cushionHabit, nextCad, nextRep, nextMet);
+      LET dCode = CLEAN_ZERO(nextCode - f.ex1Code);
+      RETURN {
+        state: {
+          frameTag: "ENV_PERSONA_FRAME",
+          step: CLEAN_ZERO(f.step + 1),
+          dcCraftA: cStep.a,
+          dcCraftB: cStep.b,
+          dcOrderA: oStep.a,
+          dcOrderB: oStep.b,
+          ex1Code: nextCode,
+          craftAmp: f.craftAmp,
+          orderAmp: f.orderAmp,
+          cushionHabit: f.cushionHabit,
+          voiceCadence: f.voiceCadence,
+          repairThreshold: f.repairThreshold,
+          metaphorPull: f.metaphorPull
+        },
+        receipt: {
+          frameTag: "ENV_PERSONA_RECEIPT",
+          usedCraftAmp: f.craftAmp,
+          qCraft: cStep.q,
+          usedOrderAmp: f.orderAmp,
+          qOrder: oStep.q,
+          dEx1Code: dCode
+        }
+      };
+    }
+  }
+
+  > gradient stepEnvOrbitRev (params: ["bundleIn"], primary: "stepRev", role: "reversible_rev") {
+    % LEVER {
+      IF (!bundleIn || TYPEOF(bundleIn) != "object" || !bundleIn.state || !bundleIn.receipt) {
+        RAISE_TYPE("dqf.env_persona_orbit.stepRev expects { state, receipt }.");
+      }
+      CALL ASSERT_PORT(bundleIn.state, "ENV_PERSONA_FRAME", SCHEMA_ENV_PERSONA_FRAME);
+      CALL ASSERT_PORT(bundleIn.receipt, "ENV_PERSONA_RECEIPT", SCHEMA_ENV_PERSONA_RECEIPT);
+      LET st = bundleIn.state;
+      LET rc = bundleIn.receipt;
+      IF (st.step < 1) {
+        RAISE_RANGE("dqf.env_persona_orbit.stepRev: step is already at datum 0.");
+      }
+      LET prevCraft = stepS20FoldedRevEx(st.dcCraftA, st.dcCraftB, rc.usedCraftAmp, rc.qCraft);
+      LET prevOrder = stepS20FoldedRevEx(st.dcOrderA, st.dcOrderB, rc.usedOrderAmp, rc.qOrder);
+      LET prevCode = CLEAN_ZERO(st.ex1Code - rc.dEx1Code);
+      IF (prevCode < EX1_ORBIT_BASE || prevCode > EX1_ORBIT_LIMIT) {
+        RAISE_RANGE("dqf.env_persona_orbit.stepRev: reconstructed ex1Code out of [122880..126975].");
+      }
+      RETURN {
+        frameTag: "ENV_PERSONA_FRAME",
+        step: CLEAN_ZERO(st.step - 1),
+        dcCraftA: prevCraft[0],
+        dcCraftB: prevCraft[1],
+        dcOrderA: prevOrder[0],
+        dcOrderB: prevOrder[1],
+        ex1Code: prevCode,
+        craftAmp: rc.usedCraftAmp,
+        orderAmp: rc.usedOrderAmp,
+        cushionHabit: st.cushionHabit,
+        voiceCadence: st.voiceCadence,
+        repairThreshold: st.repairThreshold,
+        metaphorPull: st.metaphorPull
+      };
+    }
+  }
+
+  ! breaker env_persona_orbit_proofs {
+    runtime_checks {
+      LET f0 = {
+        frameTag: "ENV_PERSONA_FRAME",
+        step: 0,
+        dcCraftA: 0,
+        dcCraftB: 0,
+        dcOrderA: 0,
+        dcOrderB: 0,
+        ex1Code: 124522,
+        craftAmp: 18,
+        orderAmp: -17,
+        cushionHabit: 2,
+        voiceCadence: -1,
+        repairThreshold: -1,
+        metaphorPull: -1
+      };
+      LET cur = f0;
+      LET log = [];
+      FOR t IN 0 ..< 64 {
+        SET cur = {
+          frameTag: "ENV_PERSONA_FRAME",
+          step: cur.step,
+          dcCraftA: cur.dcCraftA,
+          dcCraftB: cur.dcCraftB,
+          dcOrderA: cur.dcOrderA,
+          dcOrderB: cur.dcOrderB,
+          ex1Code: cur.ex1Code,
+          craftAmp: (t & 1) == 0 ? 18 : -18,
+          orderAmp: (t & 1) == 0 ? -17 : 17,
+          cushionHabit: 2,
+          voiceCadence: -1,
+          repairThreshold: -1,
+          metaphorPull: -1
+        };
+        LET nxt = stepEnvOrbitFwd(cur);
+        SET cur = nxt.state;
+        CALL log.push(nxt.receipt);
+        ASSERT(ABS_INT(cur.dcCraftA) <= 310 && ABS_INT(cur.dcCraftB) <= 204);
+        ASSERT(ABS_INT(cur.dcOrderA) <= 310 && ABS_INT(cur.dcOrderB) <= 204);
+      }
+      FOR r DOWN 63 ..= 0 {
+        SET cur = stepEnvOrbitRev({ state: cur, receipt: log[r] });
+      }
+      ASSERT(DEEP_EQ(cur, f0));
+      RETURN true;
+    }
+  }
+}
+
+CARTRIDGE dqf.env_persona (
+  layer: 2,
+  kind: "codec",
+  socket: "prose_shaper",
+  pack: "prose",
+  uiTitle: "EX1 Environment Persona & On-Hand Solver",
+  presetAlias: "EX_PRESETS_3",
+  out: "src/env_persona.js",
+  installer: "install_env_persona",
+  requires: ["z2.p0_quadrature", "dqf.s20_damper", "dqf.env_persona_orbit", "dqf.lattice_cover"],
+  optional: ["dqf.variation_gravity", "dqf.domain_skin", "dqf.problem_solver"],
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  rosetta: ["KERNEL", "L01", "L04", "L12_EXT_4BAND", "S20", "S23", "S38", "S47", "S72", "S74"]
+) {
+  doc {
+    summary: "Bijective 12-bit EX1 Environment Persona Brick (122880..126975): distills privacy-scrubbed workspace/home/yard/vehicle observations into reversible [S20]+u^8 behavioral habits, maps reachTier-0 nouns onto a 15-Op Native-Tongue overlay + VX1 cadence, and routes k<=3 on-hand tool coalitions via dqf.lattice_cover.",
+    in: "12-bit EX1 spec { craftBias, orderStyle, cushionHabit, voiceCadence, repairThreshold, metaphorPull } or EX1XXXXXXXX patch hex",
+    out: "Bijective EX1 code (122880..126975), 32/32 1-bit self-healing EX1XXXXXXXX patch hex, 15-Op Native-Tongue glosses & k<=3 on-hand coalition plan",
+    guards: [
+      "Scrub all proper-case names, digits, addresses, serials, and coordinates at ingress so zero PII enters local capability tables or EX1 wires (ESSENCE-01).",
+      "Enforce disjoint EX1 122880..126975 XX1 keyway with 32/32 MSB-first 1-bit Chiral16 healing and RangeError/TypeError port firewalls (CLASS-34/35/39)."
+    ]
+  }
+
+  UI_LAYOUT L01_4TAP [5858, 2426, 1005, 711] BG #050912FF FG #E2E8F0FF
+
+  # lattice EX1 keyway(122880..126975, mask: 58737) {
+    / craftBias       : u2 = 2 "Hands-On Depth" options: [[0, "0: Turnkey Outcome"], [1, "1: Everyday DIY"], [2, "2: Diagnostic Bench"], [3, "3: Full Fabrication"]]
+    / orderStyle      : u2 = 2 "Seam Modularity" options: [[0, "0: Ad-Hoc Direct"], [1, "1: Grouped Zones"], [2, "2: Quick-Disconnect"], [3, "3: Indexed Datum"]]
+    / cushionHabit    : u2 = 2 "Headroom Buffer" options: [[0, "0: 4142 bps Redline"], [1, "1: 3431 bps Cushion"], [2, "2: 2426 bps Laminar"], [3, "3: 1716 bps Pilot"]]
+    / voiceCadence    : u2 = 1 "Native Cadence" options: [[0, "0: Shop-Floor Crisp"], [1, "1: Balanced Builder"], [2, "2: Step Walkthrough"], [3, "3: Dry Understated"]]
+    / repairThreshold : u2 = 2 "Fix vs Swap Bias" options: [[0, "0: Clean Swap (T3)"], [1, "1: Drop-In Adapter"], [2, "2: Re-Pin & Bypass (T1)"], [3, "3: Build & Invert (T0)"]]
+    / metaphorPull    : u2 = 1 "Analogy Pull" options: [[0, "0: Cadence Only"], [1, "1: Light Physical"], [2, "2: Native Bench"], [3, "3: Rich Analogies"]]
+
+    @ preset modular_fab_bench "Modular Fabrication & Diagnostic Bench (Quick-Disconnect + Scope/Drive + 2426 bps Headroom)" {
+      craftBias: 2, orderStyle: 2, cushionHabit: 2, voiceCadence: 1, repairThreshold: 2, metaphorPull: 1
+    }
+    @ preset turnkey_minimalist "Clean Turnkey Household (Zero Shop Jargon + Fast Assembly Swap + Crisp Direct Voice)" {
+      craftBias: 0, orderStyle: 3, cushionHabit: 1, voiceCadence: 0, repairThreshold: 0, metaphorPull: 0
+    }
+    @ preset field_rig_expedition "Mobile Field & Cargo Rig (High Spare Reserve + On-Hand Jury-Rig + Story Stride)" {
+      craftBias: 2, orderStyle: 1, cushionHabit: 3, voiceCadence: 2, repairThreshold: 3, metaphorPull: 2
+    }
+  }
+
+  / wedge z2Port     = bind("z2.p0_quadrature");
+  / wedge orbitPort  = bind("dqf.env_persona_orbit");
+  / wedge coverPort  = bind("dqf.lattice_cover");
+  / wedge vxPort     = bind("dqf.variation_gravity", optional: true);
+  / wedge skinPort   = bind("dqf.domain_skin", optional: true);
+  / wedge solverPort = bind("dqf.problem_solver", optional: true);
+  / wedge rL01       = rosetta_bind(L01.Unity4);
+  / wedge rS47       = rosetta_bind(S47.EllipticSim2);
+  / wedge rS74       = rosetta_bind(S74.BalancedP0P6_Coalition);
+
+  ^ incline MAX_CAP_MASK10 : int[1023..1023] (export: true) = 1023;
+  ^ incline L01_REACH_WEIGHTS : intList = [5858, 2426, 711];
+  ^ incline L01_SETUP_COSTS : intList = [711, 2426, 5858];
+  ^ incline CUSHION_SETPOINTS_BPS : intList = [4142, 3431, 2426, 1716];
+
+  ^ incline CAP_GATE_LABELS_10 : strList (export: true) = [
+    "G1:Power/Feed",
+    "G2:Modular-Splice",
+    "G3:Datum/Ground",
+    "G4:Frame/Torque",
+    "G5:Relief/Vent",
+    "G6:Diag/Inspect",
+    "G7:Drive/Control",
+    "G8:Cargo/Transit",
+    "G9:Weather/Seal",
+    "G10:Spare/Buffer"
+  ];
+
+  ^ incline PROBLEM_CUE_MASKS : table = {
+    "power": 1, "feed": 1, "cord": 1, "supply": 1, "voltage": 1, "current": 1,
+    "splice": 2, "connect": 2, "connector": 2, "junction": 2, "terminal": 2, "plug": 2,
+    "ground": 4, "corridor": 4, "trench": 4, "bedplate": 4, "yard": 4, "sprinkler": 4,
+    "weld": 8, "bracket": 8, "torque": 8, "gear": 8, "jam": 8, "mount": 8, "frame": 8,
+    "vent": 16, "drain": 16, "bleed": 16, "heat": 16, "thermal": 16, "pressure": 16, "exhaust": 16,
+    "inspect": 32, "probe": 32, "scope": 32, "measure": 32, "intermittent": 32, "fault": 32,
+    "motor": 64, "stepper": 64, "drive": 64, "speed": 64, "frequency": 64, "servo": 64,
+    "haul": 128, "hitch": 128, "cargo": 128, "camper": 128, "driveway": 128, "mobile": 128,
+    "rain": 256, "weather": 256, "outdoor": 256, "exposed": 256, "seal": 256, "breaker": 256,
+    "spare": 512, "backup": 512, "reserve": 512, "storage": 512, "buffer": 512
+  };
+
+  ^ incline DEFAULT_NATIVE_OPS_15 : table = {
+    1: "ground-corridor",
+    2: "layout-grid",
+    3: "bench-anchor",
+    4: "quick-adapter",
+    5: "load-climb",
+    6: "line-noise",
+    7: "feed-line",
+    8: "safety-breaker",
+    9: "junction-gate",
+    10: "relief-drain",
+    11: "LOCK-IN",
+    12: "STEP-UP",
+    13: "ROUTE",
+    14: "PROBE-CHECK",
+    15: "ISOLATE-VENT"
+  };
+
+  -- [S74] Balanced P0-P6 Zero-Crosstalk Z[sqrt(2)] Pair Bank
+  ^ incline S74_ASSET_COORDS_6 : table = [
+    [17, 12],
+    [24, 17],
+    [3, 2],
+    [4, 3],
+    [7, 5],
+    [10, 7]
+  ];
+
+  > gradient encodeEx12 (inParam: "specOrCode", role: "bijective_codec", export: true) {
+    = MESH { RETURN encodeEX1Strict(specOrCode); }
+  }
+
+  > gradient decodeEx12 (inParam: "codeOrHex", role: "bijective_codec", export: true) {
+    = MESH {
+      LET d = decodeEX1Strict(codeOrHex);
+      RETURN {
+        code: d.code,
+        craftBias: d.craftBias,
+        orderStyle: d.orderStyle,
+        cushionHabit: d.cushionHabit,
+        voiceCadence: d.voiceCadence,
+        repairThreshold: d.repairThreshold,
+        metaphorPull: d.metaphorPull,
+        targetCushionBps: CUSHION_SETPOINTS_BPS[d.cushionHabit]
+      };
+    }
+  }
+
+  > gradient scrubAssetStem (params: ["rawStemIn"], role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(rawStemIn) != "string") {
+        RETURN "";
+      }
+      LET s = rawStemIn.trim();
+      IF (s.length < 3 || s.length > 28) {
+        RETURN "";
+      }
+      LET out = "";
+      FOR i IN 0 ..< s.length {
+        LET cc = s.charCodeAt(i);
+        IF ((cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 90) || cc == 36 || cc == 64 || cc == 35) {
+          RETURN "";
+        }
+        IF ((cc >= 97 && cc <= 122) || cc == 45) {
+          SET out = out + s.charAt(i);
+        } ELIF (cc == 32 || cc == 95) {
+          SET out = out + "-";
+        } ELSE {
+          RETURN "";
+        }
+      }
+      IF (out.charAt(0) == "-" || out.charAt(out.length - 1) == "-") {
+        RETURN "";
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient harvestObservations (params: ["obsListIn", "optPrevFrame"], role: "mesh") {
+    = MESH {
+      LET rawObs = IS_ARRAY(obsListIn) ? obsListIn : [];
+      LET inventory = [];
+      LET opBestStem = EMPTY_MAP();
+      LET opBestWeight = EMPTY_MAP();
+      LET fencedDropped = 0;
+      LET totalWeight = 0;
+      LET fabWeight = 0;
+      LET modWeight = 0;
+      LET spareWeight = 0;
+      LET unionCapMask = 0;
+
+      FOR i IN 0 ..< rawObs.length {
+        LET item = rawObs[i] || {};
+        LET cleanStem = scrubAssetStem(item.stem || "");
+        IF (!cleanStem) {
+          SET fencedDropped = fencedDropped + 1;
+          CONTINUE;
+        }
+        LET tier = CLAMP_INT(TRUNC_INT(item.reachTier == undefined ? 1 : item.reachTier), 0, 2);
+        LET wL01 = L01_REACH_WEIGHTS[tier];
+        LET costL01 = L01_SETUP_COSTS[tier];
+        LET opId = CLAMP_INT(TRUNC_INT(item.op || 3), 1, 15);
+        LET subIdx = CLAMP_INT(TRUNC_INT(item.subRole || 0), 0, 7);
+        LET cMask = TRUNC_INT(item.capMask || 0) & MAX_CAP_MASK10;
+        LET isMod = item.modularFlag ? 1 : 0;
+
+        SET totalWeight = totalWeight + wL01;
+        IF ((cMask & 104) != 0) {
+          SET fabWeight = fabWeight + wL01;
+        }
+        IF (isMod == 1 || (cMask & 262) != 0) {
+          SET modWeight = modWeight + wL01;
+        }
+        IF ((cMask & 640) != 0 || tier == 2) {
+          SET spareWeight = spareWeight + wL01;
+        }
+        SET unionCapMask = unionCapMask | cMask;
+        IF (tier <= 1 && wL01 > (opBestWeight[opId] || 0)) {
+          SET opBestWeight[opId] = wL01;
+          SET opBestStem[opId] = cleanStem;
+        }
+        LET s74Idx = ((opId + tier) % 3) * 2 + (isMod == 1 ? 0 : 1);
+        LET coord = S74_ASSET_COORDS_6[s74Idx];
+        CALL inventory.push({
+          id: cleanStem,
+          op: opId,
+          subRole: subIdx,
+          a: coord[0],
+          b: coord[1],
+          mask: cMask,
+          reachTier: tier,
+          cost: costL01
+        });
+      }
+
+      LET safeDen = MAX_INT(1, totalWeight);
+      LET craftAmp = CLAMP_INT(TRUNC_DIV(fabWeight * 36, safeDen) - 10, -20, 20);
+      LET orderAmp = CLAMP_INT(TRUNC_DIV(modWeight * 32, safeDen) - 10, -20, 20);
+      LET cushDial = CLAMP_INT(TRUNC_DIV(spareWeight * 6, safeDen), 0, 3);
+      LET baseF = (optPrevFrame && optPrevFrame.frameTag == "ENV_PERSONA_FRAME")
+        ? optPrevFrame
+        : orbitPort.datum();
+      LET stepped = orbitPort.stepFwd({
+        frameTag: "ENV_PERSONA_FRAME",
+        step: baseF.step,
+        dcCraftA: baseF.dcCraftA,
+        dcCraftB: baseF.dcCraftB,
+        dcOrderA: baseF.dcOrderA,
+        dcOrderB: baseF.dcOrderB,
+        ex1Code: baseF.ex1Code,
+        craftAmp: craftAmp,
+        orderAmp: orderAmp,
+        cushionHabit: cushDial,
+        voiceCadence: -1,
+        repairThreshold: -1,
+        metaphorPull: -1
+      });
+      RETURN {
+        state: stepped.state,
+        receipt: stepped.receipt,
+        ex1Code: stepped.state.ex1Code,
+        ex1Hex: packEX1HexStrict(stepped.state.ex1Code),
+        unionCapMask: unionCapMask,
+        fencedDropped: fencedDropped,
+        nativeOpGloss: opBestStem,
+        inventory: inventory
+      };
+    }
+  }
+
+  > gradient deriveVx1Spec (params: ["ex1In"], role: "diverge_view") {
+    = MESH {
+      LET d = (ex1In == undefined || ex1In == null) ? decodeEx12(encodeEX1Strict({})) : ((TYPEOF(ex1In) == "string" || TYPEOF(ex1In) == "number") ? decodeEx12(ex1In) : decodeEx12(encodeEX1Strict(ex1In)));
+      LET cadMap = [3, 1, 7, 0];
+      LET freeMap = [1, 2, 2, 1];
+      LET rub = d.metaphorPull == 0 ? 2 : (d.craftBias >= 2 ? 1 : 2);
+      LET spec = {
+        freedomLevel: freeMap[d.voiceCadence],
+        gravityPull: CLAMP_INT(1 + TRUNC_DIV(d.orderStyle, 2), 1, 3),
+        cadenceMode: cadMap[d.voiceCadence],
+        rubGuard: rub,
+        delayEcho: d.orderStyle >= 2 ? 1 : 0,
+        limiterLook: 1
+      };
+      LET vxOps = vxPort.ops;
+      LET code12 = (vxOps && TYPEOF(vxOps.encodeVx12) == "function") ? vxOps.encodeVx12(spec) : 43802;
+      RETURN { spec: spec, vxCode12: code12 };
+    }
+  }
+
+  > gradient translateInNativeTongue (params: ["opsArr", "ex1In", "optNativeGlossMap"], role: "diverge_view") {
+    = MESH {
+      LET d = (ex1In == undefined || ex1In == null) ? decodeEx12(encodeEX1Strict({})) : ((TYPEOF(ex1In) == "string" || TYPEOF(ex1In) == "number") ? decodeEx12(ex1In) : decodeEx12(encodeEX1Strict(ex1In)));
+      LET ops = IS_ARRAY(opsArr) ? opsArr : [];
+      LET customMap = optNativeGlossMap || {};
+      LET skOps = skinPort.ops;
+      LET baseSkin = d.craftBias >= 2 ? "mech" : "simple";
+      LET out = [];
+      FOR i IN 0 ..< ops.length {
+        LET opId = CLAMP_INT(TRUNC_INT(ops[i] || 3), 1, 15);
+        LET useCustom = d.metaphorPull >= 1 && HAS_KEY(customMap, opId) && customMap[opId];
+        LET tok = "";
+        IF (useCustom) {
+          SET tok = "[" + STR_VAL(customMap[opId]) + "]";
+        } ELIF (d.metaphorPull >= 2 && DEFAULT_NATIVE_OPS_15[opId]) {
+          SET tok = opId >= 11 ? DEFAULT_NATIVE_OPS_15[opId] : ("[" + DEFAULT_NATIVE_OPS_15[opId] + "]");
+        } ELIF (skOps && TYPEOF(skOps.opLabel) == "function") {
+          LET lbl = skOps.opLabel(opId, d.metaphorPull == 0 ? "simple" : baseSkin);
+          SET tok = opId >= 11 ? lbl.toUpperCase() : ("[" + lbl + "]");
+        } ELSE {
+          SET tok = DEFAULT_NATIVE_OPS_15[opId] || "anchor";
+        }
+        CALL out.push(tok);
+      }
+      RETURN out.join(" ");
+    }
+  }
+
+  > gradient inferTargetCapMask (params: ["problemText"], role: "diverge_view") {
+    = MESH {
+      LET low = STR_VAL(problemText || "").toLowerCase();
+      LET mask = 0;
+      LET n = low.length;
+      LET i = 0;
+      WHILE_BOUNDED (i < n, 65536) {
+        LET cc = low.charCodeAt(i);
+        IF ((cc >= 97 && cc <= 122) || cc == 45) {
+          LET s0 = i;
+          WHILE_BOUNDED (i < n && ((low.charCodeAt(i) >= 97 && low.charCodeAt(i) <= 122) || low.charCodeAt(i) == 45), 256) {
+            SET i = i + 1;
+          }
+          LET w = low.slice(s0, i);
+          IF (HAS_KEY(PROBLEM_CUE_MASKS, w)) {
+            SET mask = mask | PROBLEM_CUE_MASKS[w];
+          }
+        } ELSE {
+          SET i = i + 1;
+        }
+      }
+      RETURN mask > 0 ? mask : 7;
+    }
+  }
+
+  > gradient solveWithEnvironment (params: ["problemText", "ex1In", "inventoryIn"], role: "damper") {
+    ? DAMPER {
+      LET d = (ex1In == undefined || ex1In == null) ? decodeEx12(encodeEX1Strict({})) : ((TYPEOF(ex1In) == "string" || TYPEOF(ex1In) == "number") ? decodeEx12(ex1In) : decodeEx12(encodeEX1Strict(ex1In)));
+      LET inv = IS_ARRAY(inventoryIn) ? inventoryIn : [];
+      LET targetMask = inferTargetCapMask(problemText);
+      LET availMask = 0;
+      FOR i IN 0 ..< inv.length {
+        IF (inv[i] && inv[i].mask > 0) {
+          SET availMask = availMask | (TRUNC_INT(inv[i].mask) & MAX_CAP_MASK10);
+        }
+      }
+      LET coveredMask = targetMask & availMask;
+      LET missingMask = targetMask & (MAX_CAP_MASK10 ^ availMask);
+      LET coverOps = coverPort.ops;
+      LET coalition = null;
+      IF (coveredMask > 0 && inv.length > 0) {
+        LET rankMode = d.orderStyle >= 2 ? "rosetta" : "cost";
+        LET covRes = coverOps.solveBitmaskCover({
+          targetMask: coveredMask,
+          candidates: inv,
+          maxK: 3,
+          rankMode: rankMode
+        });
+        IF (covRes.solutions.length > 0) {
+          SET coalition = covRes.solutions[0];
+        }
+      }
+      LET slvOps = solverPort.ops;
+      LET skinChoice = d.craftBias >= 2 ? "mech" : "simple";
+      LET baseSolve = (slvOps && TYPEOF(slvOps.solve) == "function")
+        ? slvOps.solve(problemText, { skin: skinChoice })
+        : { recommendedGate: "T1", beforeBps: 4800, afterBps: 2400 };
+      LET recGate = baseSolve.recommendedGate;
+      IF (missingMask == 0 && coalition && d.repairThreshold >= 2 && recGate == "T3") {
+        SET recGate = "T1";
+      } ELIF (d.repairThreshold == 0 && missingMask != 0) {
+        SET recGate = "T3";
+      }
+      LET missingLabels = [];
+      FOR b IN 0 ..< 10 {
+        IF ((missingMask & SHL_I32(1, b)) != 0) {
+          CALL missingLabels.push(CAP_GATE_LABELS_10[b]);
+        }
+      }
+      RETURN {
+        ex1Code: d.code,
+        ex1Hex: packEX1HexStrict(d.code),
+        targetCushionBps: d.targetCushionBps,
+        targetMask: targetMask,
+        coveredFull: (missingMask == 0 && coalition != null),
+        missingMask: missingMask,
+        missingGates: missingLabels,
+        onHandCoalition: coalition ? coalition.ids : [],
+        coalitionStraddle: BOOL_VAL(coalition && coalition.straddle),
+        recommendedGate: recGate,
+        baseAudit: baseSolve
+      };
+    }
+  }
+
+  ! breaker verify_env_persona {
+    runtime_checks {
+      FOR c IN 122880 ..< 126976 {
+        LET dec = decodeEX1Strict(c);
+        ASSERT(dec.code == c && encodeEX1Strict(dec) == c);
+      }
+      LET refCode = encodeEX1Strict({});
+      ASSERT(refCode == 124522);
+      LET refHex = packEX1HexStrict(refCode);
+      LET raw4 = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET raw4[bi] = PARSE_INT16(refHex.slice(3 + bi * 2, 5 + bi * 2)) & 255;
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = FROM_U8(raw4);
+        LET bIdx = SHR_U32(bit, 3);
+        SET mut[bIdx] = mut[bIdx] ^ SHL_I32(1, 7 - (bit & 7));
+        LET badHex = "EX1" +
+          mut[0].toString(16).toUpperCase().padStart(2, "0") +
+          mut[1].toString(16).toUpperCase().padStart(2, "0") +
+          mut[2].toString(16).toUpperCase().padStart(2, "0") +
+          mut[3].toString(16).toUpperCase().padStart(2, "0");
+        LET healed = unpackAndHealEX1Strict(badHex);
+        ASSERT(healed.code == refCode);
+      }
+
+      ASSERT(scrubAssetStem("BryansAddress123") == "");
+      ASSERT(scrubAssetStem("Plate-7JQX99") == "");
+      ASSERT(scrubAssetStem("locking-cord") == "locking-cord");
+      ASSERT(scrubAssetStem("lever_nut") == "lever-nut");
+
+      LET harv = harvestObservations([
+        { stem: "Plate-8821", op: 3, capMask: 1, reachTier: 0 },
+        { stem: "locking-cord", op: 7, subRole: 2, capMask: 1, reachTier: 0, modularFlag: 1 },
+        { stem: "lever-nut", op: 9, subRole: 1, capMask: 258, reachTier: 0, modularFlag: 1 },
+        { stem: "ground-bar", op: 1, subRole: 0, capMask: 4, reachTier: 1, modularFlag: 1 },
+        { stem: "buried-cord", op: 7, subRole: 2, capMask: 1, reachTier: 2, modularFlag: 0 }
+      ]);
+      ASSERT(harv.fencedDropped == 1 && harv.inventory.length == 4);
+      LET plan = solveWithEnvironment(
+        "Temporary outdoor power feed trips breaker when rain hits exposed splice without ground.",
+        harv.ex1Code,
+        harv.inventory
+      );
+      ASSERT(plan.coveredFull && plan.onHandCoalition.length == 3 && plan.onHandCoalition.indexOf("locking-cord") >= 0 && plan.onHandCoalition.indexOf("buried-cord") < 0);
+      LET gloss = translateInNativeTongue([7, 9, 1, 14], harv.ex1Code, harv.nativeOpGloss);
+      ASSERT(gloss.indexOf("[locking-cord]") >= 0 && gloss.indexOf("[lever-nut]") >= 0);
+      RETURN true;
+    }
+  }
+  SEAL LEN:28146 | BLK:256 | CRC16:0x3680 | F257:229 | F65537:50576 | ECC62:6FiDMnCqs7xQ6MK1U07uk9vw9h36x45Yf5lcDNZ1zV2XBAOx9uS74OBQFDiC4BTE3s8cZ74FBeUGqVCW20Dh3aNBuPGDa3RY04TCPW3z85t09Vm4Du4THGVHAE5ABP7gAFycB9WGkKD8A8E0Clm7Jb3tV839Fwc7lyE8712H3X6GqD7rT7OZByR1IY1ey2si220FnT8rD10tDtyDYy7FLGLYGbHFkf3fXBUiG2TCipDAf4mW9ZT9yD6CiArPErr7Vr2ZsEo90UTDbZGw0Co667A2b43DT6Ey12d8MYGi72BcFmGDELElFDWSByTEeaDeDFv76ulC8i
+}

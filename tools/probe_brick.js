@@ -39,6 +39,7 @@ const BRICK_TO_FILE = {
   "host.mic_int16": "host_bridge.js",
   "host.entropy": "host_bridge.js",
   "host.ext_chat_bridge": "host_bridge.js",
+  "host.vision_peel": "host_bridge.js",
   "dqf.sfx_cartridge": "audio_sfx.js",
   "dqf.ambient_loop": "audio_sfx.js",
   "ui.lens": "ui_lens.js",
@@ -73,6 +74,9 @@ const BRICK_TO_FILE = {
   "wire.agent_0xdb": "agent_link.js",
   "dqf.dc_manifold_orbit": "dc_manifold.js",
   "dqf.dc_manifold": "dc_manifold.js",
+  "dqf.env_persona_orbit": "env_persona.js",
+  "dqf.env_persona": "env_persona.js",
+  "dqf.pressure_timelapse": "pressure_timelapse.js",
   "dqf.music_core": "music_core.js",
   "dqf.osc_rotor": "rosetta_atoms.js",
   "dqf.env_s20": "rosetta_atoms.js",
@@ -171,6 +175,8 @@ const FILE_DEPS = {
   "problem_solver.js": ["siso_bus.js", "z2_alu.js", "l02_tape.js", "lz62_bundle.js", "../packs/domain_skin_data.pack.js", "domain_skin.js", "wire_ecc.js"],
   "agent_link.js": ["siso_bus.js", "z2_alu.js", "l02_tape.js", "pll_stencil.js", "lz62_bundle.js", "../packs/domain_skin_data.pack.js", "../packs/kinematic_lexicon_data.pack.js", "../packs/bare_prose_data.pack.js", "kinematic_lexicon.js", "bare_prose.js", "domain_skin.js", "wire_ecc.js"],
   "dc_manifold.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "zint_wasm.js", "nafrho.js", "l02_tape.js", "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js", "../packs/domain_skin_data.pack.js", "../packs/kinematic_lexicon_data.pack.js", "../packs/bare_prose_data.pack.js", "kinematic_lexicon.js", "bare_prose.js", "domain_skin.js", "wire_ecc.js", "agent_link.js"],
+  "env_persona.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "zint_wasm.js", "nafrho.js", "l02_tape.js", "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js", "../packs/domain_skin_data.pack.js", "../packs/kinematic_lexicon_data.pack.js", "../packs/bare_prose_data.pack.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "domain_skin.js", "wire_ecc.js", "problem_solver.js"],
+  "pressure_timelapse.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "zint_wasm.js", "nafrho.js", "l02_tape.js", "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js", "../packs/domain_skin_data.pack.js", "../packs/kinematic_lexicon_data.pack.js", "../packs/bare_prose_data.pack.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "domain_skin.js", "wire_ecc.js", "problem_solver.js", "env_persona.js"],
   "audio_sfx.js": ["siso_bus.js", "host_bridge.js", "prng_weyl.js"],
   "music_core.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js"],
   "rosetta_atoms.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js"],
@@ -221,7 +227,7 @@ const ALL_CORE_FILES = [
   "z2_alu.js", "prng_weyl.js", "zint_wasm.js", "nafrho.js",
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "../packs/domain_skin_data.pack.js", "../packs/kinematic_lexicon_data.pack.js", "../packs/bare_prose_data.pack.js", "../packs/style_harvester_data.pack.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
-  "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js", "problem_solver.js", "agent_link.js", "dc_manifold.js",
+  "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js", "problem_solver.js", "agent_link.js", "dc_manifold.js", "env_persona.js", "pressure_timelapse.js",
   "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_dsp_filter.js", "music_distortion.js", "music_fx_rack.js", "music_cymbal.js", "music_lattice.js", "music_gravity.js", "music_chord_progression.js", "music_genre.js", "music_song_producer.js", "music_orbital_song.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "prime_kernel.js", "feedback_seal.js", "ui_math_q64.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
 ];
 
@@ -318,6 +324,7 @@ function collectRequiredFiles(fileList) {
 function parseArgs(argv) {
   const out = {
     brickId: "",
+    brickIds: [],
     sandboxPath: "",
     encodeJson: "",
     decodeJson: "",
@@ -347,7 +354,10 @@ function parseArgs(argv) {
     else if (a === "--limiter" && argv[i + 1]) { out.limiterMode = parseInt(argv[++i], 10) || 2; }
     else if (a === "--cue" && argv[i + 1]) { out.cueId = argv[++i]; }
     else if (a === "--wav" && argv[i + 1]) { out.wavOut = argv[++i]; }
-    else if (a.indexOf("--") !== 0 && !out.brickId) { out.brickId = a; }
+    else if (a.indexOf("--") !== 0) {
+      if (!out.brickId) out.brickId = a;
+      if (out.brickIds.indexOf(a) < 0) out.brickIds.push(a);
+    }
   }
   return out;
 }
@@ -490,10 +500,15 @@ function main() {
 
   const ctx = makeHeadlessVm();
   let filesToLoad = ALL_CORE_FILES;
-  if (opts.brickId && !opts.sandboxPath) {
-    const targetFile = BRICK_TO_FILE[opts.brickId];
-    if (targetFile) {
-      const seeds = [targetFile];
+  if (opts.brickIds.length > 0 && !opts.sandboxPath) {
+    const seeds = [];
+    let allMapped = true;
+    for (let bi = 0; bi < opts.brickIds.length; bi++) {
+      const tf = BRICK_TO_FILE[opts.brickIds[bi]];
+      if (!tf) { allMapped = false; break; }
+      if (seeds.indexOf(tf) < 0) seeds.push(tf);
+    }
+    if (allMapped && seeds.length > 0) {
       if (opts.audioMode && seeds.indexOf("host_bridge.js") < 0) seeds.unshift("host_bridge.js");
       filesToLoad = collectRequiredFiles(seeds);
     }
@@ -534,24 +549,33 @@ function main() {
     return;
   }
 
-  const targetId = opts.brickId || (opts.audioMode === "sfx" ? "dqf.sfx_cartridge" : "dqf.music_lattice");
-  const brick = D.bricks[targetId];
-  if (!brick) {
-    console.error("[DQF PROBE FAIL] Unknown SISO brick '" + targetId + "'. Run with --list to see all IDs.");
-    process.exit(1);
+  const verifyTargets = opts.brickIds.length > 0
+    ? opts.brickIds
+    : [opts.brickId || (opts.audioMode === "sfx" ? "dqf.sfx_cartridge" : "dqf.music_lattice")];
+  let verMs = 0;
+  for (let ti = 0; ti < verifyTargets.length; ti++) {
+    const tid = verifyTargets[ti];
+    const br = D.bricks[tid];
+    if (!br) {
+      console.error("[DQF PROBE FAIL] Unknown SISO brick '" + tid + "'. Run with --list to see all IDs.");
+      process.exit(1);
+    }
+    const td0 = typeof br.datum === "function" ? br.datum() : [0, 0];
+    assertPureIntegerTree(td0, tid + ".datum()");
+    const t0 = Date.now();
+    const ok = Boolean(br.verify());
+    verMs += (Date.now() - t0);
+    if (!ok) {
+      console.error("[DQF PROBE FAIL] " + tid + ".verify() returned false!");
+      process.exit(1);
+    }
   }
 
+  const targetId = verifyTargets[0];
+  const brick = D.bricks[targetId];
   const desc = D.describe(targetId);
   const d0 = typeof brick.datum === "function" ? brick.datum() : [0, 0];
-  assertPureIntegerTree(d0, targetId + ".datum()");
-
-  const tVer0 = Date.now();
-  const verOk = Boolean(brick.verify());
-  const verMs = Date.now() - tVer0;
-  if (!verOk) {
-    console.error("[DQF PROBE FAIL] " + targetId + ".verify() returned false!");
-    process.exit(1);
-  }
+  const verOk = true;
 
   const report = {
     id: targetId,

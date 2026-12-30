@@ -1,4 +1,4 @@
-CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "writersRoom", rosetta: ["KERNEL", "L01", "L02", "S17", "S23", "S38"]) {
+CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "writersRoom", rosetta: ["KERNEL", "L01", "L02", "S17", "S23", "S38", "S56"]) {
   doc {
     title: "12-Bit Songwriters' Room, 4-Role Band Jam & Melody-First Harmonizer (WX1)",
     summary: "Symbolic < 2 ms Z[sqrt(2)] riff/melody tournament engine (WX1 36864..40959): auditions 4..16 candidate hooks via 4-role Band Coalition voting, harmonizes CX1 chords & call-and-response rhythm pockets around a winning top-line melody, derives Verse DNA via L02 contraction, and exposes Take A..D finalists + Hook/Verse locks.",
@@ -80,7 +80,26 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
   ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
   ^ incline WX_BASE : int[36864..36864] (export: true) = 36864;
   ^ incline WX_SPAN : int[4096..4096] (export: true) = 4096;
+  ^ incline WX_LIMIT : int[40960..40960] = 40960;
   ^ incline WX_CRC_XOR : int[39449..39449] = 39449;
+  ^ incline WX1_ALLOWED_KEYS : table = {
+    code: 1,
+    __brickId: 1,
+    writingMode: 1,
+    poolSizeIdx: 1,
+    activeTakeIdx: 1,
+    contrastStrictness: 1,
+    melodyContourBias: 1,
+    lockMask2: 1,
+    modeName: 1,
+    modeLabel: 1,
+    poolSize: 1,
+    takeLabel: 1,
+    minContrastBits: 1,
+    contourName: 1,
+    lockChorus: 1,
+    lockVerse: 1
+  };
   ^ incline MODE_NAMES_4 : strList = ["off", "band_coalition", "chorus_first", "melody_first"];
   ^ incline MODE_LABELS_4 : strList = ["Off (Single Riff Seed)", "4-Role Band Riff Jam", "Chorus-First -> L02 Verse DNA", "Melody-First -> Write Band Around Hook"];
   ^ incline POOL_SIZES_4 : intList = [4, 8, 12, 16];
@@ -248,6 +267,17 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
       RETURN c;
     }
   }
+  > gradient popcount16 (params: ["maskIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET m = (maskIn & 65535);
+      LET c = 0;
+      WHILE_BOUNDED ((m != 0), 64) {
+        SET m = m & (m - 1);
+        SET c = c + 1;
+      }
+      RETURN c;
+    }
+  }
   > gradient crc16WxBytes (params: ["bytes", "len"], role: "diverge_view", export: false) {
     = MESH {
       LET crc = 32897;
@@ -297,25 +327,59 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
       RETURN decodeWx12(codeOrHex);
     }
   }
+  > gradient checkWxFieldInt (params: ["s", "key", "defVal", "maxVal"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (!HAS_KEY(s, key) || s[key] == undefined) {
+        RETURN defVal;
+      }
+      LET n = ASSERT_SAFE_INT(s[key], "WX1." + key);
+      IF (n < 0 || n > maxVal) {
+        RAISE_RANGE("dqf.writers_room.encode: " + key + "=" + n + " outside [0.." + maxVal + "]");
+      }
+      RETURN CLEAN_ZERO(n);
+    }
+  }
   > gradient encodeWx12 (params: ["specIn"], primary: "encode", role: "mesh") {
     = MESH {
-      IF (((((TYPEOF(specIn) == "number") && IS_SAFE_INT(specIn)) && (specIn >= WX_BASE)) && (specIn < (WX_BASE + WX_SPAN)))) {
-        RETURN specIn;
+      IF (TYPEOF(specIn) == "number") {
+        LET cNum = ASSERT_SAFE_INT(specIn, "WX1.encode");
+        IF (cNum < WX_BASE || cNum >= WX_LIMIT) {
+          RAISE_RANGE("dqf.writers_room.encode: out-of-keyway WX1 code " + specIn + " (expected 36864..40959)");
+        }
+        RETURN CLEAN_ZERO(cNum);
       }
-      LET s = (specIn || {});
-      LET mode = clampInt(((s.writingMode == undefined) ? 3 : s.writingMode), 0, 3);
-      LET pool = clampInt(((s.poolSizeIdx == undefined) ? 2 : s.poolSizeIdx), 0, 3);
-      LET take = clampInt(((s.activeTakeIdx == undefined) ? 0 : s.activeTakeIdx), 0, 3);
-      LET cont = clampInt(((s.contrastStrictness == undefined) ? 2 : s.contrastStrictness), 0, 3);
-      LET arch = clampInt(((s.melodyContourBias == undefined) ? 0 : s.melodyContourBias), 0, 3);
-      LET lock = clampInt(((s.lockMask2 == undefined) ? 0 : s.lockMask2), 0, 3);
-      RETURN ((((((WX_BASE | mode) | SHL_I32(pool, 2)) | SHL_I32(take, 4)) | SHL_I32(cont, 6)) | SHL_I32(arch, 8)) | SHL_I32(lock, 10));
+      IF (specIn == undefined || specIn == null) {
+        RETURN 37011;
+      }
+      IF (TYPEOF(specIn) != "object" || IS_ARRAY(specIn)) {
+        RAISE_TYPE("dqf.writers_room.encode: expected WX1 spec object or integer code");
+      }
+      LET ks = MAP_KEYS(specIn);
+      FOR ki IN 0 ..< ks.length {
+        IF (!HAS_KEY(WX1_ALLOWED_KEYS, ks[ki])) {
+          RAISE_TYPE("dqf.writers_room.encode: unknown WX1 field '" + ks[ki] + "'");
+        }
+      }
+      IF (ks.length == 1 && HAS_KEY(specIn, "code")) {
+        LET cOnly = ASSERT_SAFE_INT(specIn.code, "WX1.encode.code");
+        IF (cOnly < WX_BASE || cOnly >= WX_LIMIT) {
+          RAISE_RANGE("dqf.writers_room.encode: out-of-keyway WX1 code " + cOnly);
+        }
+        RETURN CLEAN_ZERO(cOnly);
+      }
+      LET mode = checkWxFieldInt(specIn, "writingMode", 3, 3);
+      LET pool = checkWxFieldInt(specIn, "poolSizeIdx", 2, 3);
+      LET take = checkWxFieldInt(specIn, "activeTakeIdx", 0, 3);
+      LET cont = checkWxFieldInt(specIn, "contrastStrictness", 2, 3);
+      LET arch = checkWxFieldInt(specIn, "melodyContourBias", 0, 3);
+      LET lock = checkWxFieldInt(specIn, "lockMask2", 0, 3);
+      RETURN CLEAN_ZERO((WX_BASE | mode) | SHL_I32(pool, 2) | SHL_I32(take, 4) | SHL_I32(cont, 6) | SHL_I32(arch, 8) | SHL_I32(lock, 10));
     }
   }
   > gradient decodeWx12 (params: ["codeIn"], role: "diverge_view") {
     = MESH {
-      LET w = TRUNC_INT(codeIn);
-      IF ((((!IS_SAFE_INT(w)) || (w < WX_BASE)) || (w >= (WX_BASE + WX_SPAN)))) {
+      LET w = ASSERT_SAFE_INT(codeIn, "WX1.decode");
+      IF ((((w < WX_BASE) || (w >= WX_LIMIT)) || (w > CEIL_SQ53))) {
         RAISE_RANGE(("Invalid 12-bit WX1 Writers' Room code: " + codeIn));
       }
       LET raw = (w - WX_BASE);
@@ -351,10 +415,13 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
   }
   > gradient unpackAndHealPatchHex (params: ["hexIn"], role: "diverge_view") {
     = MESH {
+      IF (TYPEOF(hexIn) != "string") {
+        RAISE_TYPE("WX1.unpackAndHealPatchHex: expected string wire (CLASS-39).");
+      }
       LET _ctx_unpackAndHealPatchHex = {};
       LET s = STR_VAL((hexIn || "")).trim().toUpperCase();
       IF ((((s.slice(0, 3) != "WX1") || (s.length != 11)) || (!isHex8UpperWx(s.slice(3))))) {
-        RAISE_ERR(("Malformed WX1 patch hex: " + hexIn));
+        RAISE_RANGE(("Malformed WX1 patch hex: " + hexIn));
       }
       LET buf = NEW_U8(4);
       FOR i IN 0 ..< 4 {
@@ -374,7 +441,37 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
           RETURN { ok: true, valid: 1, healed: true, code: healedCode, spec: dSpecH, decoded: dSpecH, alreadyValid: false, healedBit: bit, flippedBit: bit, hex: packPatchHex(healedCode) };
         }
       }
-      RAISE_ERR(("Unrecoverable multi-bit fault in WX1 patch hex: " + hexIn));
+      RAISE_RANGE(("Unrecoverable multi-bit fault in WX1 patch hex: " + hexIn));
+    }
+  }
+  -- [S56] Search-Free O(1) Iso-(CRC_v2, D_snap, L_rad) Sibling Pool Expander
+  > gradient expandIsoLradSiblings (params: ["seedPairIn", "depthKIn"], role: "diverge_view") {
+    = MESH {
+      IF (!IS_ARRAY(seedPairIn) || seedPairIn.length < 2) {
+        RAISE_TYPE("dqf.writers_room.expandIsoLradSiblings: expected [a, b] pair.");
+      }
+      LET depthK = (depthKIn == undefined) ? 1 : ASSERT_SAFE_INT(depthKIn, "WX1.expandIsoLradSiblings.depthK");
+      IF (depthK < 1 || depthK > 3) {
+        RAISE_RANGE("dqf.writers_room.expandIsoLradSiblings: depthK must be in [1..3].");
+      }
+      LET c0 = MAX_INT(1, ABS_INT(ASSERT_SAFE_INT(seedPairIn[0], "WX1.isoA")));
+      LET d0 = MAX_INT(1, ABS_INT(ASSERT_SAFE_INT(seedPairIn[1], "WX1.isoB")));
+      LET cur = [[c0, d0]];
+      FOR lv IN 0 ..< depthK {
+        LET nxt = [];
+        FOR idx IN 0 ..< cur.length {
+          LET bp = cur[idx];
+          LET ca = bp[0];
+          LET cb = bp[1];
+          IF ((ca + cb) <= 11863283) {
+            CALL nxt.push([CLEAN_ZERO(8 * ca + 8 * cb - 4), CLEAN_ZERO(4 * ca + 8 * cb - 2)]);
+            CALL nxt.push([CLEAN_ZERO(8 * ca + 8 * cb - 3), CLEAN_ZERO(4 * ca + 8 * cb - 2)]);
+            CALL nxt.push([CLEAN_ZERO(8 * ca + 8 * cb - 2), CLEAN_ZERO(4 * ca + 8 * cb - 2)]);
+          }
+        }
+        SET cur = nxt;
+      }
+      RETURN cur;
     }
   }
   > gradient selectHookArchetype (params: ["contourBias", "barLen", "seedU32"], role: "diverge_view", export: false) {
@@ -507,16 +604,17 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
       LET bar2 = genrePort.ops.buildRiffBarNotes(seedPair, code29, 2, riffSec, pocket8, [8, 5], barLen, grav16, refCh);
       LET bar3 = genrePort.ops.buildRiffBarNotes(seedPair, code29, 3, riffSec, pocket8, [1, 1], barLen, grav16, refCh);
       LET notes01 = bar0.notes.concat(bar1.notes);
-      LET gate8 = 0;
+      LET gate16 = 0;
       LET activePulses0 = 0;
       FOR i IN 0 ..< bar0.notes.length {
         LET rn0 = bar0.notes[i];
-        LET rp = clampInt((rn0.relPulse || 0), 0, 7);
-        SET gate8 = (gate8) | (SHL_I32(1, rp));
+        LET rp16 = clampInt((rn0.relPulse || 0), 0, 15);
+        SET gate16 = (gate16) | (SHL_I32(1, rp16));
         IF ((!rn0.palm)) {
           SET activePulses0 += MAX_INT(1, TRUNC_INT((rn0.durPulses || 1)));
         }
       }
+      LET gate8 = (gate16 & 255);
       LET pitchCents = [];
       LET uniqMap = EMPTY_MAP();
       LET uniqCount = 0;
@@ -579,10 +677,11 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
       LET archGateMatch = (8 - popcount8(((gate8 ^ hookArch.gateMask8) & 255)));
       LET archFitBonus = MIN_INT(750, (((archGateMatch * 75) + ((leapCount > 0) ? TRUNC_DIV(hookArch.leapBonus, 4) : 0)) + ((stepCount > 0) ? TRUNC_DIV(hookArch.stepBonus, 4) : 0)));
       LET melodyHookBps = clampInt(((((varietyScore + breathScore) + archScore) + contourBonus) + archFitBonus), 0, 10000);
-      LET onsets = popcount8(gate8);
-      LET hasDownbeatOrPush = (((gate8 & 1) != 0) || ((gate8 & 8) != 0));
-      LET backbeatClutter = ((((gate8 & 4) != 0) && ((gate8 & 64) != 0)) && (onsets >= 7));
-      LET pocketOverlap = popcount8((gate8 & pocket8));
+      LET pocket16 = ((opts.pocketMask16 != undefined) ? (TRUNC_INT(opts.pocketMask16) & 65535) : ((barLen > 8) ? (pocket8 | SHL_I32(pocket8, 8)) : pocket8)) & (SHL_I32(1, MIN_INT(16, barLen)) - 1);
+      LET onsets = (barLen > 8) ? popcount16(gate16) : popcount8(gate8);
+      LET hasDownbeatOrPush = (((gate16 & 1) != 0) || ((gate16 & 8) != 0));
+      LET backbeatClutter = ((((gate16 & 4) != 0) && ((gate16 & 64) != 0)) && (onsets >= (barLen - 1)));
+      LET pocketOverlap = (barLen > 8) ? popcount16((gate16 & pocket16)) : popcount8((gate8 & pocket8));
       LET pocketLockBps = clampInt(((((hasDownbeatOrPush ? 3600 : 1400) + (((onsets >= 3) && (onsets <= 6)) ? 3200 : 1500)) + MIN_INT(2400, (pocketOverlap * 600))) - (backbeatClutter ? 1600 : 0)), 0, 10000);
       LET harmonicColorBps = clampInt(((2400 + (nonRootLong * 1450)) + (MIN_INT(3, uniqCount) * 950)), 0, 10000);
       LET eng0 = interestPort.ops.scanBarEngagementBps({ pulses: barLen, isFillBar: false, loud: (secRole == "chorus") }, bar0.notes, "", (secRole == "chorus"));
@@ -601,7 +700,7 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
       LET hookAdj = MAX_INT(0, (melodyHookBps + TRUNC_INT((opts.hookBonusBps || 0))));
       LET pockAdj = MAX_INT(0, (pocketLockBps + TRUNC_INT((opts.pocketBonusBps || 0))));
       LET totalBps = TRUNC_DIV(((((hookAdj * w[0]) + (pockAdj * w[1])) + (harmonicColorBps * w[2])) + (sectionEnvelopeBps * w[3])), 10000);
-      RETURN { seed: [seedPair[0], seedPair[1]], totalBps: totalBps, melodyHookBps: melodyHookBps, pocketLockBps: pocketLockBps, harmonicColorBps: harmonicColorBps, sectionEnvelopeBps: sectionEnvelopeBps, gateMask8: (gate8 & 255), anchors4: anchors4 };
+      RETURN { seed: [seedPair[0], seedPair[1]], totalBps: totalBps, melodyHookBps: melodyHookBps, pocketLockBps: pocketLockBps, harmonicColorBps: harmonicColorBps, sectionEnvelopeBps: sectionEnvelopeBps, gateMask8: (gate8 & 255), gateMask16: (gate16 & 65535), anchors4: anchors4 };
     }
   }
   > gradient harmonizeMelodyToRoman4 (params: ["anchors4", "scaleMask18", "seedU32"], role: "diverge_view") {
@@ -721,11 +820,19 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
   > gradient runWritersRoomTournament (params: ["optsIn"], role: "diverge_view") {
     = MESH {
       LET o = (optsIn || {});
-      LET cfg = decodeWx12(((o.writersRoomCode12 != undefined) ? o.writersRoomCode12 : encodeWx12(o)));
+      LET cfg = decodeWx12(((o.writersRoomCode12 != undefined) ? o.writersRoomCode12 : encodeWx12({
+        writingMode: o.writingMode,
+        poolSizeIdx: o.poolSizeIdx,
+        activeTakeIdx: o.activeTakeIdx,
+        contrastStrictness: o.contrastStrictness,
+        melodyContourBias: o.melodyContourBias,
+        lockMask2: o.lockMask2
+      })));
       LET baseRiff = sanitizeCandidatePair((((o.baseRiffSeed && o.baseRiffSeed[0]) != undefined) ? o.baseRiffSeed[0] : 7), (((o.baseRiffSeed && o.baseRiffSeed[1]) != undefined) ? o.baseRiffSeed[1] : 5));
       LET basePocket8 = (((o.pocketMask8 == undefined) ? 181 : TRUNC_INT(o.pocketMask8)) & 255);
       IF ((cfg.writingMode == 0)) {
-        RETURN { active: false, code: cfg.code, wx1Hex: packPatchHex(cfg.code), modeName: cfg.modeName, takes: [{ takeIdx: 0, takeLabel: "Take A", seed: baseRiff, scoreBps: 0, gateMask8: basePocket8 }], activeTakeIdx: 0, chorusSeed: baseRiff, verseSeed: baseRiff, prechorusSeed: baseRiff, bridgeSeed: sanitizeCandidatePair((baseRiff[0] + baseRiff[1]), (baseRiff[0] + baseRiff[1])), pocketMask8: basePocket8, melodyProgCode16: -1, melodyProgIndices4: null, verseProgCode16: -1, verseProgIndices4: null, melodyProgSummary: "", summary: "Writers' Room Off (Direct Seed)" };
+        LET pellOff = z2Port.ops.mul(baseRiff, [1, 1]);
+        RETURN { active: false, code: cfg.code, wx1Hex: packPatchHex(cfg.code), modeName: cfg.modeName, takes: [{ takeIdx: 0, takeLabel: "Take A", seed: baseRiff, scoreBps: 0, gateMask8: basePocket8, gateMask16: basePocket8 }], activeTakeIdx: 0, chorusSeed: baseRiff, verseSeed: baseRiff, prechorusSeed: baseRiff, bridgeSeed: sanitizeCandidatePair(pellOff[0], pellOff[1]), pocketMask8: basePocket8, melodyProgCode16: -1, melodyProgIndices4: null, verseProgCode16: -1, verseProgIndices4: null, melodyProgSummary: "", summary: "Writers' Room Off (Direct Seed)" };
       }
       LET code29 = TRUNC_INT((o.genreCode29 || 271092897));
       LET genreCfg = ((code29 > 0) ? genrePort.ops.decodeCartridge29(code29) : { scaleMask18: 36001, voicingMode: 1 });
@@ -860,7 +967,19 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
       LET codeLockHook = encodeWx12({ writingMode: 3, poolSizeIdx: 2, activeTakeIdx: 0, contrastStrictness: 2, melodyContourBias: 0, lockMask2: 1 });
       LET trnLocked = runWritersRoomTournament({ seedU32: sNext, writersRoomCode12: codeLockHook, genreCode29: gCode, barLen: 8, lockedChorusSeed: trnA.chorusSeed });
       ASSERT(BOOL_VAL((((((HARVESTED_HOOK_ARCHETYPES_12.length == 12) && BOOL_VAL(trnA.hookArchetypeId)) && (trnLocked.chorusSeed[0] == trnA.chorusSeed[0])) && (trnLocked.chorusSeed[1] == trnA.chorusSeed[1])) && (CEIL_SQ53 == 94906265))));
+      LET trnOff = runWritersRoomTournament({ writingMode: 0, baseRiffSeed: [7, 5] });
+      ASSERT(trnOff.bridgeSeed[0] == 17 && trnOff.bridgeSeed[1] == 12);
+      LET trn128 = runWritersRoomTournament({ seedU32: 2654435769, writersRoomCode12: sampleCode, genreCode29: gCode, barLen: 12, baseRiffSeed: [7, 5], pocketMask8: 181 });
+      ASSERT(trn128.active && trn128.takes.length >= 3);
+      LET isoSibs = expandIsoLradSiblings([3, 2], 1);
+      ASSERT(isoSibs.length == 3 && isoSibs[0][0] == 36 && isoSibs[1][0] == 37 && isoSibs[2][0] == 38 && isoSibs[0][1] == 26);
+      LET badWxRange = false;
+      TRY { CALL encodeWx12(40960); } CATCH (ew1) { SET badWxRange = ew1 INSTANCEOF RangeError; }
+      ASSERT(badWxRange);
+      LET badWxForeign = false;
+      TRY { CALL encodeWx12({ unknownDial: 1 }); } CATCH (ew2) { SET badWxForeign = ew2 INSTANCEOF TypeError; }
+      ASSERT(badWxForeign);
     }
   }
-  SEAL LEN:41804 | BLK:256 | CRC16:0xDFE9 | F257:108 | F65537:32919 | ECC62:8dy5H9EpZ1gQ71Z1TiDbpEtR6um45x2wK0h11v15bU8xV9HS5RSDDAFFPFKK97s2bM9LzA3ADiL30EGEW66453Y8Sa3le0SXESrBAKF9861XBgjAxU9kQFHr78aFtv05g3sU9IXBBSGRt6TpADa8Dp55iBL3H11FFB0wR4NcGcbCyH5uOCCtDof58ECEJ1IF2zYBRb5Q9E0nBY8BbD1b685L85UDLnBOiDScDf86AB2jk2Kh287DKNGNqCK56AKCpZ2rJEm9DrX4I48ndCUL6NY7MfGGU06o8tc9aD8ZX7jZFl00YO1kyC5r0s0G6D9Iz5I49IKBGTFUf2bk2MZACB9Zx4wlEfC2BG2ux7jvGoMFGbCRJBpL9gNBfKCyX0UiAn96w59GcA7X7OFBgP4yvAH2CAi0Hy8Aa2o35DSEZuCc6EQu8IiGw8Avu1g86h1Cz76nQDew6f0DZvCmSAxm4gAEk5AoV7eV5no3QQCgwDL7
+  SEAL LEN:46735 | BLK:256 | CRC16:0x16D3 | F257:170 | F65537:62013 | ECC62:59v5OSBI0AMAEYED9OC5q6Bf40P6JXBbb1aTCtp3CxArFBycFqN4P846CG8MALXD3O0in2D75Nd7Nw0fACVh9Pu0eg9UbGbt4Km7uxDbV7595AtBhNEAw8PUFD7G2c6ZzEINGGEE5z4THCcO9KL78n6Yi6vo4Tj6sE4jKEI54q6BKMEMW4DACBBBW09ubG8w8NXAgqGEPA6YENaBEz7cP0427whG8IGOHE0C4GYH2i1hQ7WSCbLALa7h57GZ2AA9zg35C4lUBMFCjd7CZ0g2As1GE38qKEBW0UO3htGm0Dtd2dEGmR0C22kdDJ8E4p6puD9AFtx58u68p5d4Ge157LCDY3Mv4PW9nVERb93z3cpCOKDeM2SL23jGnJ6MmBGgEbs3e5GCh12z3L61P2FqW0oD46EGrw1jVFKb5ztFpZCRx1N4EOxDy5Dno77x8UH05BFBqCYv8y23Cx4WA65eDDj8QUC5XBkIDLu74M2ak8q20P56FVBfSC2I03G0rE3Ws4ID0zdCDK8mUAAeC6n9cmBmd7iY7iz6n59Gg
 }
