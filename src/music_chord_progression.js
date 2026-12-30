@@ -348,7 +348,7 @@
               return { "quality": "pow5", "suffix": "5", "intervals": [[1, 1], [3, 2], [2, 1]] };
             }
             if ((vMode === 2)) {
-              var isTri2 = (((rootNum === 17) && (rootDen === 12)) || ((rootNum === 7) && (rootDen === 5)));
+              var isTri2 = ((((rootNum === 17) && (rootDen === 12)) || ((rootNum === 7) && (rootDen === 5))) || (((rootNum === 1) && (rootDen === 1)) && isMinor));
               if (isTri2) {
                 return { "quality": "pow5", "suffix": "5", "intervals": [[1, 1], [3, 2], [2, 1]] };
               }
@@ -373,7 +373,8 @@
             }
             var isSeptimalDom = ((!isMinor) && (((((rootNum === 3) && (rootDen === 2)) && isPreResolutionV) || ((rootNum === 7) && (rootDen === 4))) || ((rootNum === 8) && (rootDen === 7))));
             if (isSeptimalDom) {
-              return { "quality": "dom7", "suffix": "7", "intervals": [[1, 1], [5, 4], [3, 2], [7, 4]] };
+              var dom7Iv = ((((rootNum === 7) && (rootDen === 4)) || ((rootNum === 8) && (rootDen === 7))) ? [7, 4] : [16, 9]);
+              return { "quality": "dom7", "suffix": "7", "intervals": [[1, 1], [5, 4], [3, 2], dom7Iv] };
             }
             if (isMinor) {
               return { "quality": "min", "suffix": "m", "intervals": [[1, 1], [6, 5], [3, 2]] };
@@ -381,7 +382,7 @@
             return { "quality": "maj", "suffix": "", "intervals": [[1, 1], [5, 4], [3, 2]] };
           }
           function buildVoiceLedChordTenths(chordStage, tonicHzIn, optPrevVoices) {
-            /* @dqf:L404 [= MESH] */
+            /* @dqf:L405 [= MESH] */
             var tonicT = Math.max(400, (cleanZero(Math.trunc((tonicHzIn || 264))) * 10));
             var halfT = cleanZero(Math.trunc((tonicT) / 2));
             var twoT = (tonicT * 2);
@@ -476,7 +477,7 @@
             return { "bassTenths": bassT, "voiceTenths": bestVoices };
           }
           function voiceLeadSequence(chords, tonicHzIn) {
-            /* @dqf:L485 [= MESH] */
+            /* @dqf:L486 [= MESH] */
             var list = (Array.isArray(chords) ? chords : []);
             var out = [];
             var prev = null;
@@ -488,7 +489,7 @@
             return out;
           }
           function findNearestRomanPaletteIdx(chordObj) {
-            /* @dqf:L499 [= MESH] */
+            /* @dqf:L500 [= MESH] */
             if ((!chordObj)) {
               return 0;
             }
@@ -512,14 +513,14 @@
             return bestIdx;
           }
           function stripTrailingCharCx(s, ch) {
-            /* @dqf:L523 [= MESH] */
+            /* @dqf:L524 [= MESH] */
             if (((s.length > 0) && (s.charAt((s.length - 1)) === ch))) {
               return s.slice(0, (s.length - 1));
             }
             return s;
           }
           function compileCustomRomanProgression(codeOrIndices, optVoicingMode) {
-            /* @dqf:L532 [= MESH] */
+            /* @dqf:L533 [= MESH] */
             var mOps = mPort.ops;
             var vMode = cleanZero(Math.trunc((optVoicingMode || 0)));
             var idxs = (((typeof (codeOrIndices)) === "number") ? decodeCustomProg16(codeOrIndices) : decodeCustomProg16(encodeCustomProg16(codeOrIndices)));
@@ -530,7 +531,7 @@
               var p = (ROMAN_PALETTE_16[idxs[i]] || ROMAN_PALETTE_16[0]);
               var cls = classifyChordIntervals(p.rootNum, p.rootDen, p.minor, Boolean(p.forceDom7), vMode);
               if ((p.forceDom7 && (vMode === 0))) {
-                cls = { "quality": "dom7", "suffix": "7", "intervals": [[1, 1], [5, 4], [3, 2], [7, 4]] };
+                cls = { "quality": "dom7", "suffix": "7", "intervals": [[1, 1], [5, 4], [3, 2], [16, 9]] };
               }
               var roman = p.roman;
               if ((vMode === 1)) {
@@ -551,7 +552,7 @@
             return { "seed": [(-27), (-17)], "customCode16": code16, "cx1Hex": packProgPatchHex(code16), "l02Ops": [0, 2, 1, 7], "crcV2": 1, "dSnap": 2, "lRad": 5, "chords": chords, "summary": romList.join(" \u2192 ") };
           }
           function compileChordProgression(pairIn, optVoicingMode) {
-            /* @dqf:L590 [= MESH] */
+            /* @dqf:L591 [= MESH] */
             var mOps = mPort.ops;
             var vMode = cleanZero(Math.trunc((optVoicingMode || 0)));
             var a = cleanZero(Math.trunc(((pairIn && (pairIn[0] !== undefined)) ? pairIn[0] : (-3))));
@@ -650,7 +651,7 @@
             return { "seed": [a, b], "l02Ops": syr.ops.slice(0), "crcV2": syr.crcV2, "dSnap": syr.dSnap, "lRad": syr.lRad, "chords": chords, "summary": romSummary.join(" \u2192 ") };
           }
           function decodeChordProgression(progObj) {
-            /* @dqf:L732 [= MESH] */
+            /* @dqf:L733 [= MESH] */
             if ((((!progObj) || ((typeof (progObj)) !== "object")) || (!Array.isArray(progObj.l02Ops)))) {
               throw new TypeError("dqf.chord_progression.decode requires compiled progression with l02Ops.");
             }
@@ -658,7 +659,7 @@
             return [toNum53Cx(dec[0]), toNum53Cx(dec[1])];
           }
           function mixSegProgInt24(mixL, mixR, totalSamples, seg, startSample, gainPct) {
-            /* @dqf:L742 [= MESH] */
+            /* @dqf:L743 [= MESH] */
             var maxK = Math.min(seg.pcmL.length, (totalSamples - startSample));
             for (var k = 0; k < maxK; k++) {
               mixL[(startSample + k)] = (mixL[(startSample + k)] + cleanZero(Math.trunc(((seg.pcmL[k] * gainPct)) / 100)));
@@ -667,7 +668,7 @@
             return maxK;
           }
           function renderChordProgressionInt24(progObj, opts) {
-            /* @dqf:L753 [= MESH] */
+            /* @dqf:L754 [= MESH] */
             var mOps = mPort.ops;
             var dspOps = dspPort.ops;
             var o = (opts || {});
@@ -712,7 +713,7 @@
             return { "pcmL": mixL, "pcmR": mixR, "peak": peak, "totalPulses": totalPulses, "pulseMs": pulseMs };
           }
           function enrichSectionChordStage(chIn, nxtIn, localBarIdx, secBars, secKind, isLoud, optVoicingMode, optSeedU32) {
-            /* @dqf:L806 [= MESH] */
+            /* @dqf:L807 [= MESH] */
             if ((!chIn)) {
               return chIn;
             }
@@ -734,7 +735,7 @@
             var bassDen = rDen;
             var slashTag = "";
             if (((nxtIn && ((nxtIn.rootNum !== rNum) || (nxtIn.rootDen !== rDen))) && (sec !== "outro"))) {
-              if ((((((!isMin) && (rNum === 3)) && (rDen === 2)) && (((nxtIn.rootNum === 5) && (nxtIn.rootDen === 3)) || ((nxtIn.rootNum === 1) && (nxtIn.rootDen === 1)))) && ((mix & 1) === 0))) {
+              if (((((((!isMin) && (!Boolean(nxtIn.minor))) && (rNum === 3)) && (rDen === 2)) && (((nxtIn.rootNum === 5) && (nxtIn.rootDen === 3)) || ((nxtIn.rootNum === 1) && (nxtIn.rootDen === 1)))) && ((mix & 1) === 0))) {
                 bassNum = 15;
                 bassDen = 8;
                 slashTag = "/7";
@@ -820,7 +821,7 @@
             return outCh;
           }
           function encodeCxPrimary(pairOrCxSpec) {
-            /* @dqf:L913 [= MESH] */
+            /* @dqf:L914 [= MESH] */
             if (((typeof (pairOrCxSpec)) === "number")) {
               return encodeCustomProg16(pairOrCxSpec);
             }
@@ -841,7 +842,7 @@
             throw new TypeError("dqf.chord_progression.encode: expected pair array, CX1 spec, or integer code");
           }
           function decodeCxPrimary(progOrCx) {
-            /* @dqf:L934 [= MESH] */
+            /* @dqf:L935 [= MESH] */
             if (((typeof (progOrCx)) === "number")) {
               var idxN = decodeCustomProg16(progOrCx);
               return { "code": cleanZero(Math.trunc(progOrCx)), "c0": idxN[0], "c1": idxN[1], "c2": idxN[2], "c3": idxN[3], "indices": idxN };
@@ -877,6 +878,9 @@
             }
             var cxProg = compileCustomRomanProgression(cxCode, 0);
             if (!((((cxProg.chords.length === 4) && (cxProg.chords[0].roman === "bVI")) && (cxProg.chords[3].roman === "i")))) return false;
+            if (!(((p1.chords[2].intervals[3][0] === 16) && (p1.chords[2].intervals[3][1] === 9)))) return false;
+            var cxPlaned = compileCustomRomanProgression(cxCode, 2);
+            if (!(((cxPlaned.chords[3].intervals[1][0] === 3) && (cxPlaned.chords[3].intervals[1][1] === 2)))) return false;
             var vl = buildVoiceLedChordTenths(p1.chords[0], 264);
             var seq = voiceLeadSequence(p1.chords, 264);
             if (!(((((vl.voiceTenths.length >= 3) && (vl.voiceTenths[0] >= 2640)) && (vl.voiceTenths[2] < 5280)) && (seq.length === p1.chords.length)))) return false;

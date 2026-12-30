@@ -767,21 +767,50 @@ CARTRIDGE dqf.music_lattice (
       IF (mode == "dqf_dist" || mode == "tube" || mode == "fuzz" || mode == "wall_fuzz" || mode == "palm" || mode == "chorus" || mode == "wah") {
         LET isPalmGtr = BOOL_VAL(mode == "palm" || artic.palmMute);
         LET isLegatoGtr = BOOL_VAL(!isPalmGtr && artic.legatoSlur);
+        LET isWahGtr = (mode == "wah");
         LET hasExplicitDist = (artic.distCode != undefined && artic.distCode > 0);
         LET distCfgGtr = (mode == "dqf_dist" || hasExplicitDist)
           ? distOps.decodeDist13(artic.distCode || distOps.encodeDist13(distOps.DISTORTION_PRESETS_6[0]))
           : null;
-        LET isCleanGtr = BOOL_VAL(!isPalmGtr && (mode == "chorus" || (distCfgGtr && distCfgGtr.topology == 1 && distCfgGtr.driveIdx <= 2)));
-        LET effDriveIdx = distCfgGtr
-          ? distCfgGtr.driveIdx
-          : (isCleanGtr ? 1 : (mode == "tube" ? 3 : (mode == "wall_fuzz" ? 6 : 5)));
+        LET isCleanGtr = BOOL_VAL(!isPalmGtr && !isWahGtr && (mode == "chorus" || (mode == "dqf_dist" && distCfgGtr && (distCfgGtr.topology == 0 || (distCfgGtr.topology == 1 && distCfgGtr.driveIdx <= 2)))));
+        LET effTopo = isCleanGtr
+          ? 0
+          : (mode == "wall_fuzz"
+              ? ((distCfgGtr && distCfgGtr.topology >= 3) ? distCfgGtr.topology : 4)
+              : (mode == "fuzz"
+                  ? ((distCfgGtr && distCfgGtr.topology >= 2) ? distCfgGtr.topology : 5)
+                  : (mode == "tube"
+                      ? ((distCfgGtr && distCfgGtr.topology >= 1) ? distCfgGtr.topology : 1)
+                      : ((distCfgGtr && distCfgGtr.topology >= 1) ? distCfgGtr.topology : 2))));
+        LET effDriveIdx = isCleanGtr
+          ? (distCfgGtr ? MIN_INT(2, distCfgGtr.driveIdx) : 1)
+          : (mode == "wall_fuzz"
+              ? MAX_INT(6, distCfgGtr ? distCfgGtr.driveIdx : 6)
+              : (mode == "fuzz"
+                  ? MAX_INT(5, distCfgGtr ? distCfgGtr.driveIdx : 5)
+                  : (mode == "tube"
+                      ? (distCfgGtr ? MAX_INT(3, distCfgGtr.driveIdx) : 4)
+                      : (distCfgGtr ? distCfgGtr.driveIdx : 5))));
+        LET effMidFocus = distCfgGtr ? distCfgGtr.midFocus : (mode == "wall_fuzz" ? 1 : (mode == "fuzz" ? 2 : 1));
+        LET effCabBody = distCfgGtr ? distCfgGtr.cabBody : (mode == "wall_fuzz" ? 1 : (mode == "tube" ? 2 : 3));
+        LET effSustainComp = isCleanGtr
+          ? 0
+          : (mode == "wall_fuzz"
+              ? MAX_INT(2, distCfgGtr ? distCfgGtr.sustainComp : 3)
+              : (distCfgGtr ? MAX_INT(1, distCfgGtr.sustainComp) : 2));
         LET isLeadMicGtr = BOOL_VAL(artic.isLeadMic || (!isCleanGtr && !isPalmGtr && nV == 1));
         LET outGtr = raOps.renderIdealGuitarMikedInt24(freqTenthsArr, durationMs, {
           palmMute: isPalmGtr,
           legatoSlur: isLegatoGtr,
           isClean: isCleanGtr,
           isLeadMic: isLeadMicGtr,
+          topology: effTopo,
           driveIdx: effDriveIdx,
+          midFocus: effMidFocus,
+          cabBody: effCabBody,
+          sustainComp: effSustainComp,
+          wahEnable: isWahGtr,
+          allowVibrato: BOOL_VAL(artic.allowVibrato),
           panBias: panBias,
           gainBps: gainBps,
           velQ10: CLAMP_INT(TRUNC_INT(artic.velQ10 || 900), 380, 1024),
@@ -791,7 +820,7 @@ CARTRIDGE dqf.music_lattice (
           fsCode12: artic.fsCode12,
           vfCode12: artic.vfCode12
         });
-        IF (mode == "dqf_dist" && TYPEOF(artic.tfCode12) == "number" && artic.tfCode12 >= 86016 && artic.tfCode12 < 90112) {
+        IF (!isCleanGtr && TYPEOF(artic.tfCode12) == "number" && artic.tfCode12 >= 86016 && artic.tfCode12 < 90112) {
           LET tfBlend = SHR_U32(TRUNC_INT(artic.tfCode12) - 86016, 10) & 3;
           IF (tfBlend > 0 && tfPort && tfPort.ops) {
             LET tmRes = tfPort.ops.applyToneMatchStereoInt24(outGtr.pcmL, outGtr.pcmR, artic.tfCode12);
@@ -2714,9 +2743,27 @@ CARTRIDGE dqf.music_lattice (
       ASSERT(ABS_INT(TRUNC_DIV(rhoDcSum, MAX_INT(1, rhoChk.pcmL.length - 2400))) <= 280000);
       LET tubeChord4 = renderVoicesInt24([1470, 1837, 2205, 2940], 120, "tube", 9200, 0);
       ASSERT(tubeChord4.peak > 0 && tubeChord4.peak < INT24_MAX);
-      LET dstChk = renderVoicesInt24([2940], 120, "dqf_dist", 8500, 1, { pickupMode: 1 });
+      LET dstChk = renderVoicesInt24([2940], 120, "dqf_dist", 8500, -900, { pickupMode: 1 });
       LET moltenCode = distOps.encodeDist13({ topology: 4, driveIdx: 7, midFocus: 2, cabBody: 3, sustainComp: 3 });
-      LET dstHiChk = renderVoicesInt24([2940], 120, "dqf_dist", 8500, 1, { distCode: moltenCode, pickupMode: 0 });
+      LET dstHiChk = renderVoicesInt24([2940], 120, "wall_fuzz", 8500, 900, { distCode: moltenCode, pickupMode: 0 });
+      LET clnGtrChk = renderVoicesInt24([2940], 120, "chorus", 8500, 0, { pickupMode: 1, allowVibrato: false });
+      LET clnAbs = 0;
+      LET drvAbs = 0;
+      LET mufAbs = 0;
+      LET topoDiff = 0;
+      LET wallSideAbs = 0;
+      LET wallMidAbs = 0;
+      FOR c51i IN 960 ..< 4800 {
+        SET clnAbs = clnAbs + ABS_INT(clnGtrChk.pcmL[c51i]);
+        SET drvAbs = drvAbs + ABS_INT(dstChk.pcmL[c51i]);
+        SET mufAbs = mufAbs + ABS_INT(dstHiChk.pcmR[c51i]);
+        SET topoDiff = topoDiff + ABS_INT(dstChk.pcmL[c51i] - dstHiChk.pcmR[c51i]);
+        LET wL = dstChk.pcmL[c51i] + dstHiChk.pcmL[c51i];
+        LET wR = dstChk.pcmR[c51i] + dstHiChk.pcmR[c51i];
+        SET wallSideAbs = wallSideAbs + ABS_INT(wL - wR);
+        SET wallMidAbs = wallMidAbs + ABS_INT(wL + wR);
+      }
+      ASSERT(drvAbs >= clnAbs && mufAbs >= clnAbs && topoDiff > 0 && wallSideAbs * 100 >= wallMidAbs * 40);
       ASSERT(pnoChk.peak > 0 && pnoChk.peak < INT24_MAX && rhoChk.peak > 0 && rhoChk.peak < INT24_MAX && dstChk.peak > 0 && dstChk.peak < INT24_MAX && dstHiChk.peak > 0 && dstHiChk.peak < INT24_MAX);
       LET svtChk = renderVoicesInt24([550], 120, "bass_svt", 8200, 0);
       LET wahChk = renderVoicesInt24([2940], 120, "wah", 8200, 0, { slideFromTenths: 2640 });
@@ -2737,5 +2784,5 @@ CARTRIDGE dqf.music_lattice (
       ASSERT(badRange);
     }
   }
-  SEAL LEN:132444 | BLK:256 | CRC16:0x5CB2 | F257:66 | F65537:53502 | ECC62:FmQ5ovBMjGF2CMV7RY6hV2Sl9cMF14EYk1BZ462BFl6v22d53Tz65OClIGL5A5PDFAAVp5jC0OH17jEYO2hV2ku3pT1qu1B609h9rH0gcF99Bjt9VZ51xBqo22s0E60Eb2HlBEb6KD37S3W07Wx3TuH0s6Lo5Rj37m9KZ9uE0BPGHj0BFGbnC5z1L24faH1v1tjCvOFdp94dFtQ3oW6iL8cGAVuGWz8OK5S0DPt7102zB8Ga4miDwDAKYH0m8uXEOcDNgC3m2k20mB3OK76O2mF9EI9xa4to2duCUY1uS10i5vK3kh6LzB7qGIH3i77Y49fN9SABuzF447nvDmlA3W9e25wYGrO4Dz4PDAWW9ZwCaPG74Abo0Z29JY87U3hX1oBCBv7zO6Ib2gv3ZZD1N5q49lU2aZFBaE3U0QI3T55xX3EG756ET8Bjn6FhFet50b6Vf0pw1oK4Tn9uyBsiEeY3Ba8dB67DFsiCzqAC2Ci4Az6Ah23Lb12Y1N1BBxCxFDDe6o92TB8DQ1Y419M9HjEEHAFT6OJDVu93lFf1FQL42XBGI8hy2Q40oh1kO5kG2NR5ViGsvBmg58Q3ml5oCEjuAAr68hDi3ANA50E7KH6LvCQdDRu33IAmd3BC90k3wc5LG8GTCAv6ET7JB97s9PV8VlAd1BhX3RS8tU3k2EWuAlmBQDC3h6De36w3Nb3qw1ES48p0j4ElD9U706T15x8KSEW11Gf2qi81DB9MEv1FKyC4X4qLBraF5wDhq44ZEmD4IrGepGHKBmx3FpFEI6DK6P52LnBZS6Cn80cFTxABTGSbAmpBkFCfLE0X3tgD3E57F8ux6hu8n70ThEPq3pUCzt4rSFXc5066c9EUx7YZ9zPB4tBQg0Lj00oBeFBKm6KJFxk48uCWa2bu0DhF2K9p6CQ39vpCpIBvxFcWEl71GHCRfDumCvZ8a37gZ7qtD0lDUt0TS30iCzWEPE0eY8Dd6Pk6V406FGeN4BnByO4gZEc41EK9bOEhV5ko3MO6Oy9JF4442uq7Mv0aUG8A34ZGpOFOR0vr873784Gbh3r2FuCDqAA1Y0Q89qr5L8AxC6yO3v6FEX4je7Fl9fiDtQ9gw5bi1cJ9HOAmU5ZZ5ZC7NoDsw5XW7ZAEGN7xzDsF4H5EJSFyZ9Ww5Yy1aaBa04B4BJRDRi5qD11xBy31BK8we2VeDUICaN2zE1z52TK5doACiFE7AEo66H9udCnUATSAlr1O65qv3QM4zW4D53JK1tFEbQ9Cj2KG0gAClX5sKFuGERy716045CYH4DE1zzEIs7ED5jg0kJD8b9TICPUGSE05x0UYG1g8Rv6YpEfhB51AKZ5ta82UAXa0cL2eLF1NAH4651DWA1svCzZGNi0Y741L5sT9LE9ZS9Hr5Pi4eC1Lh4JSBRrGbK0Ru7FVCxoDCD1Ke0bQAzJ7Qq7JF9XU8ajBQy9gbDDa0To2Hd52ZFCK5UN3LM0RZ2DlAPs6ycEnr6Mh2c93yv5pT0Ni1Cc2zf5KL8PU3eh4gd729BAA6Bt8azDOY0qz4cEAqD
+  SEAL LEN:134955 | BLK:256 | CRC16:0xCA1E | F257:123 | F65537:5039 | ECC62:FmQ5ovBMjGF2CMV7RY6hV2Sl9cMF14EYk1BZ462BFl6v22d53Tz65OClIGL5A5PDFAAVp5jC0OH17jEYO2hV2ku3pT1qu1B609h9rH0gcF99Bjt9VZ51xBqo22s0E60Eb2HlBEb6KD37S3W07Wx3TuH0s6Lo5Rj37m9KZ9uE0BPGHj0BFGbnC5z1L24faH1v1tjCvOFdp94dFtQ3oW6iL8cGAVuGWz8OK5S0DPt7102zB8Ga4miDwDAKYH0m8uXEOcDNgC3m2k20mB3OK76O2mF9EI9xa4to2duCUY1uS10i5vK3kh6LzB7qGIH3i77Y49fN9SABuzF447nvDmlA3W9e25wYGrO4Dz4PDAWW9ZwCaPG74Abo0Z29JY87U3hX1oBCBv7zO6Ib2gv3ZZD1N5q4C4N3i9GSw7H7EVg4hN6TzBpv0D6FVKGmQ3ZhE71Er32ZPEmJ3WY1ml7zJ7br2ao59yAhU2fRCZjFIPGRoDSPEIt5CU2Q60IABCuD23E6rDvO0kxH2e8275qn3aLCWqGD2Fq9Ge49lQ0cpAVk1Fu3Gz3aL60TEGY3383q4GXV9963MwCrCDdP1lu65P7nN1uzB14H2vFsc8f92Sq8Ii9md4tP0Yj2Bq4Rx7P6CXMAJR4oKChC5vw76vEU73PSDZs2V6CfuDxs8asGtb3go4cA6mQEhVGUU64G7bj4fSAnlD8NCJW7qB8GqCIkG1WBOl85H5GhBeS7vD7H6GXrCuq59RDju1zs4gCBIWBmN5th4N5Giw6EE5vnAKOBtPCCYEx18kP05GBTO612C7qGKbELd8JYCfk2WqEOY6nQGRm4L04Gz7uG4aS6oY1oy7VE2Xb1PHGgoFSQ0gy7rE3Wm3nM6yKGXEBAjGBjBqCGtv5B29epEnv1z95dIAj8BMAGU6B7QDAPFYO8109iWEijDrs6A0GSI8zg7pX31TFHK0FEDqCEdd0sY7E7GB5GeqDEz8N85jLCCt07NB73Gk915J2Q4Cd3Flj1tMC7n347B5RCwAAP93dXEay1uu2fi99R8QN1Un9GxEjA9qd3nT7ST2SpFBoAqM3AA4rM764GC1H2u1Aa14i7yN5IM57C60z6k86fzGmy3qwD5PFI625r6qL37CBFTBDgGbAFIw4fO9SO6onEUXE5L3ky3Xr1la71i5Ul2UN2ZmEsMAkmAfK1hT9Fj52fDR84a1FvG4G003zDpYEds1sl6vQ0M6GvFFqKELo6G746TBS71xEFWQFA658Y3Yn2oR7O56Q79xe1IgBGjCG5BPlAvnDgo4xzGp33O75LQ63HE1QFDSA8EDg5BeC3CU78d23F7y24wd0hV5t3BMIEtRCc9BAY1yN68pDmSGF37MFGwS8Mw1DB7hmEg2Dol9mX5GQ2e86cJ84A8aM9eE7BuFXi1IhD5O20F31dAOE3Iw1FJ6fJ1sd4q6Flz9OS3FvFBXBAN2Jv4ANFKuDay8vHGth89J3aR6N79rN7VzB2T3jo1B6F5yFCjBjK2VF7Ux1h41BCDzz6BZEi25v42uZB1P7ftCrx5Ji5CDC5LABz8s90dz2COCTuG54EWxEDdBAI
 }

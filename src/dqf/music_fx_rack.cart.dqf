@@ -376,14 +376,14 @@ CARTRIDGE dqf.fx_rack (
       LET ringR = NEW_I32(2048);
       LET wPtr = 0;
       LET lfoPh24 = 0;
-      LET lfoInc = mode == 1 ? 288 : (mode == 2 ? 336 : 392);
-      LET depthQ6 = mode == 1 ? (16 * 64) : (mode == 2 ? (26 * 64) : (38 * 64));
-      LET wetQ10 = mode == 1 ? 268 : (mode == 2 ? 384 : 480);
+      LET lfoInc = mode == 1 ? 184 : (mode == 2 ? 228 : 268);
+      LET depthQ6 = mode == 1 ? (6 * 64) : (mode == 2 ? (10 * 64) : (15 * 64));
+      LET wetQ10 = mode == 1 ? 176 : (mode == 2 ? 244 : 312);
       LET lpWetL = 0;
       LET lpWetR = 0;
-      LET lpCut = mode == 3 ? 360 : 460;
-      LET baseLQ6 = 544 * 64;
-      LET baseRQ6 = 624 * 64;
+      LET lpCut = mode == 3 ? 340 : 430;
+      LET baseLQ6 = 288 * 64;
+      LET baseRQ6 = 376 * 64;
       LET choEnv10 = (hasBypass && optBypassMap[0]) ? 0 : 1024;
       FOR i IN 0 ..< n {
         LET inL = bufL[i] || 0;
@@ -454,9 +454,9 @@ CARTRIDGE dqf.fx_rack (
       LET dspOps = dspPort.ops;
       LET hasGate = BOOL_VAL(optGateMap && optGateMap.length > 0);
       LET stages = mode == 1 ? 4 : 6;
-      LET lfoInc = mode == 1 ? 156 : (mode == 2 ? 198 : 132);
-      LET fbQ10 = mode == 1 ? 135 : (mode == 2 ? 195 : 170);
-      LET wetQ10 = mode == 1 ? 204 : (mode == 2 ? 252 : 276);
+      LET lfoInc = mode == 1 ? 136 : (mode == 2 ? 172 : 118);
+      LET fbQ10 = mode == 1 ? 104 : (mode == 2 ? 148 : 132);
+      LET wetQ10 = mode == 1 ? 176 : (mode == 2 ? 220 : 244);
       LET stXL = NEW_I32(6);
       LET stYL = NEW_I32(6);
       LET stXR = NEW_I32(6);
@@ -466,8 +466,8 @@ CARTRIDGE dqf.fx_rack (
       LET dcFbL = 0;
       LET dcFbR = 0;
       LET lfoPh24 = 0;
-      LET aLQ14 = 14800;
-      LET aRQ14 = 13600;
+      LET aLQ14 = 13200;
+      LET aRQ14 = 12100;
       LET gateEnv10 = hasGate ? (optGateMap[0] ? 1024 : 0) : 1024;
       FOR i IN 0 ..< n {
         LET wantOpen = hasGate ? BOOL_VAL(optGateMap[MIN_INT(optGateMap.length - 1, SHR_U32(i, 6))]) : true;
@@ -482,8 +482,8 @@ CARTRIDGE dqf.fx_rack (
           LET uR10 = FLOOR_SHR1(sin16384Fx((p14 + 4096) & 16383) + 1024);
           LET sqL10 = FLOOR_DIV_POW2(uL10 * uL10, 1024);
           LET sqR10 = FLOOR_DIV_POW2(uR10 * uR10, 1024);
-          SET aLQ14 = 15780 - TRUNC_DIV(sqL10 * 3380, 1024);
-          SET aRQ14 = 15780 - TRUNC_DIV(sqR10 * 3380, 1024);
+          SET aLQ14 = 14480 - TRUNC_DIV(sqL10 * 4280, 1024);
+          SET aRQ14 = 14480 - TRUNC_DIV(sqR10 * 4280, 1024);
         }
         LET inL = bufL[i] || 0;
         LET inR = bufR[i] || 0;
@@ -661,9 +661,9 @@ CARTRIDGE dqf.fx_rack (
       }
       LET ptrL = 0;
       LET ptrR = 0;
-      LET fbBps = mixIdx == 0 ? 2100 : (mixIdx == 1 ? 3100 : (mixIdx == 2 ? 4200 : 5300));
-      LET wetBps = mixIdx == 0 ? 1500 : (mixIdx == 1 ? 2250 : (mixIdx == 2 ? 3200 : 4300));
-      LET cutQ10 = mixIdx == 0 ? 310 : (mixIdx == 1 ? 265 : (mixIdx == 2 ? 235 : 205));
+      LET fbBps = mixIdx == 0 ? 1650 : (mixIdx == 1 ? 2350 : (mixIdx == 2 ? 3150 : 3950));
+      LET wetBps = mixIdx == 0 ? 950 : (mixIdx == 1 ? 1450 : (mixIdx == 2 ? 2100 : 2850));
+      LET cutQ10 = mixIdx == 0 ? 248 : (mixIdx == 1 ? 216 : (mixIdx == 2 ? 188 : 164));
       LET chList = (optChordChangeSamples && optChordChangeSamples.length > 0) ? optChordChangeSamples : null;
       LET chLen = chList ? chList.length : 0;
       LET chPtr = 0;
@@ -694,7 +694,7 @@ CARTRIDGE dqf.fx_rack (
         IF (magIn > envIn) {
           SET envIn = envIn + TRUNC_DIV(magIn - envIn, 16);
         } ELSE {
-          SET envIn = envIn - TRUNC_DIV(envIn, 8192);
+          SET envIn = envIn - TRUNC_DIV(envIn, 16384);
         }
         LET rawEchoR = ringL[ptrL];
         LET rawEchoL = ringR[ptrR];
@@ -702,8 +702,8 @@ CARTRIDGE dqf.fx_rack (
         LET echoPitchForL = pitchRingR ? pitchRingR[ptrR] : -1;
         SET lpR = lpR + TRUNC_DIV((rawEchoR - lpR) * cutQ10, 1024);
         SET lpL = lpL + TRUNC_DIV((rawEchoL - lpL) * cutQ10, 1024);
-        SET hpLpR = hpLpR + TRUNC_DIV((lpR - hpLpR) * 42, 1024);
-        SET hpLpL = hpLpL + TRUNC_DIV((lpL - hpLpL) * 42, 1024);
+        SET hpLpR = hpLpR + TRUNC_DIV((lpR - hpLpR) * 54, 1024);
+        SET hpLpL = hpLpL + TRUNC_DIV((lpL - hpLpL) * 54, 1024);
         LET bandEchoR = lpR - hpLpR;
         LET bandEchoL = lpL - hpLpL;
         LET dcOutR = dspOps.stepDcBlockQ18(bandEchoR, dcAccR);
@@ -751,9 +751,9 @@ CARTRIDGE dqf.fx_rack (
 
         LET effWetBps = wetBps;
         LET inFeedScale10 = 1024;
-        IF (envIn > 140000) {
-          SET effWetBps = MAX_INT(TRUNC_DIV(wetBps * 24, 100), TRUNC_DIV(wetBps * 420000, 280000 + envIn));
-          SET inFeedScale10 = MAX_INT(540, TRUNC_DIV(1024 * 650000, 500000 + envIn));
+        IF (envIn > 120000) {
+          SET effWetBps = MAX_INT(TRUNC_DIV(wetBps * 22, 100), TRUNC_DIV(wetBps * 520000, 400000 + envIn));
+          SET inFeedScale10 = MAX_INT(480, TRUNC_DIV(1024 * 720000, 560000 + envIn));
         }
 
         LET effFbBps = fbBps;
@@ -1020,10 +1020,10 @@ CARTRIDGE dqf.fx_rack (
       IF (mode == 0 || n == 0) { RETURN false; }
       LET pkInfo = measureBlockPeak92(mixL, mixR);
       IF (pkInfo[0] == 0) { RETURN false; }
-      LET lowMidW = mode == 1 ? 780 : (mode == 2 ? 680 : 640);
-      LET upMidW = mode == 1 ? 1190 : (mode == 2 ? 1310 : 1360);
-      LET airW = mode == 1 ? 1380 : (mode == 2 ? 1620 : 1720);
-      LET ultraW = mode == 1 ? 620 : 460;
+      LET lowMidW = mode == 1 ? 980 : (mode == 2 ? 950 : 920);
+      LET upMidW = mode == 1 ? 1080 : (mode == 2 ? 1120 : 1160);
+      LET airW = mode == 1 ? 1060 : (mode == 2 ? 1100 : 1140);
+      LET ultraW = mode == 1 ? 580 : 460;
       LET lp1L = 0;
       LET lp2L = 0;
       LET lp3L = 0;
@@ -1098,11 +1098,11 @@ CARTRIDGE dqf.fx_rack (
       IF (rawPeak == 0) {
         RETURN { minGain14: 16384, grTenthsDb: 0 };
       }
-      LET slopePermil = mode == 1 ? 500 : (mode == 2 ? 750 : 833);
-      LET threshPermil = mode == 1 ? 450 : (mode == 2 ? 380 : 310);
-      LET atkDiv = mode == 1 ? 1024 : (mode == 2 ? 864 : 576);
-      LET relDiv = mode == 1 ? 6144 : (mode == 2 ? 5376 : 3840);
-      LET makeupPermil = mode == 1 ? 1080 : (mode == 2 ? 1140 : 1200);
+      LET slopePermil = mode == 1 ? 500 : (mode == 2 ? 680 : 800);
+      LET threshPermil = mode == 1 ? 540 : (mode == 2 ? 460 : 380);
+      LET atkDiv = mode == 1 ? 1280 : (mode == 2 ? 1024 : 640);
+      LET relDiv = mode == 1 ? 5600 : (mode == 2 ? 4800 : 3600);
+      LET makeupPermil = mode == 1 ? 1050 : (mode == 2 ? 1090 : 1140);
       LET thresh = MAX_INT(120000, TRUNC_DIV(bodyPeak * threshPermil, 1000));
       LET scLpL = 0;
       LET scLpR = 0;
@@ -1218,17 +1218,17 @@ CARTRIDGE dqf.fx_rack (
       LET gBps = CLAMP_INT(TRUNC_INT(o.gainBps || 7800), 1000, 9800);
       LET targetPeak = TRUNC_DIV(INT24_MAX * gBps, 10000);
       LET bodyRef = st.refBodyPeak;
-      LET lowMidW = mode == 1 ? 780 : (mode == 2 ? 680 : 640);
-      LET upMidW = mode == 1 ? 1190 : (mode == 2 ? 1310 : 1360);
-      LET airW = mode == 1 ? 1380 : (mode == 2 ? 1620 : 1720);
-      LET ultraW = mode == 1 ? 620 : 460;
+      LET lowMidW = mode == 1 ? 980 : (mode == 2 ? 950 : 920);
+      LET upMidW = mode == 1 ? 1080 : (mode == 2 ? 1120 : 1160);
+      LET airW = mode == 1 ? 1060 : (mode == 2 ? 1100 : 1140);
+      LET ultraW = mode == 1 ? 580 : 460;
       LET tapeKnee = MAX_INT(600000, TRUNC_DIV(bodyRef * (mode == 1 ? 2200 : (mode == 2 ? 1650 : 1350)), 1000));
       LET tapeNumScale = tapeKnee + TRUNC_DIV(bodyRef * 940, 1000);
-      LET slopePermil = mode == 1 ? 500 : (mode == 2 ? 750 : 833);
-      LET threshPermil = mode == 1 ? 450 : (mode == 2 ? 380 : 310);
-      LET atkDiv = mode == 1 ? 1024 : (mode == 2 ? 864 : 576);
-      LET relDiv = mode == 1 ? 6144 : (mode == 2 ? 5376 : 3840);
-      LET makeupPermil = mode == 1 ? 1080 : (mode == 2 ? 1140 : 1200);
+      LET slopePermil = mode == 1 ? 500 : (mode == 2 ? 680 : 800);
+      LET threshPermil = mode == 1 ? 540 : (mode == 2 ? 460 : 380);
+      LET atkDiv = mode == 1 ? 1280 : (mode == 2 ? 1024 : 640);
+      LET relDiv = mode == 1 ? 5600 : (mode == 2 ? 4800 : 3600);
+      LET makeupPermil = mode == 1 ? 1050 : (mode == 2 ? 1090 : 1140);
       LET thresh = MAX_INT(120000, TRUNC_DIV(bodyRef * threshPermil, 1000));
       LET rampLen = MIN_INT(n, 384);
       LET minComp14 = 16384;
@@ -1561,5 +1561,5 @@ CARTRIDGE dqf.fx_rack (
       ASSERT(badHex);
     }
   }
-  SEAL LEN:64705 | BLK:256 | CRC16:0xCDB4 | F257:15 | F65537:46565 | ECC62:4qR60V5250pV2J62nd6UHB2BFvj7rS3iZE2hEK11Bf59h9i3BD61MV1IjEhsA3BCnN1XF2eqBH3B7D9iOD3gDlQ40n3rwCZf9E4Eab6ZrEXEAR46p034x7RdE5O3Ib3SOExQ8PSFNE4qsC6l1nOGY07P669657i4jKGQpBIbF8y1nF1iP5YvDjv0YP1lf67b1iD33jEYWB4v2BY3UQEIHCZT9NOAyF9tsFwo0mC0r8Con5IaC7ZEr67WzFtC40G9gGF9S9YAAeNBwl0xw2qe0W25ma0dB2Vy4Ay49S9615r3C1W8JY3YUFxb3mZCXFELR7Q16H03AADc999i5h3AmZ8kaFF6GHMGRK04LGuh46q9b5ESS76z2Mi6znEfrFxKEhY0yh46H1uU1AR8oR3cdG9Z60v8m3EOd0XCDv3BTi6X0GvCAqw9fZ1zOAxF3Gq16RFcTAEx4tB9GR5aoGPc02CAAY7xLBy265m2aVAkS43E6lm3b80ox5Nw0sJ99h7uw9Xu5gB71X6AU2ss56t8lS2Hz0FACJ8EOOBUG3Qo6Fz4aR2Pt9DQ7hvDHsASbBSJ3lQ47qCrhB0BCcO6oi7hS3vRG3Z70m9uv72tFv1Eid35XF4c0fkGMs3Z396l05F8YA3wv2VEEQv7EFAkK9ZeBs58zv0UF7RaEMZ41uECE6wK9SG0A6Ed89mZ0bP5J2EU93WkEKxChQ6yt12JDD1F5B8G7B3pD7nBrf2laGTF6mXDFWFpw42w0Op
+  SEAL LEN:64706 | BLK:256 | CRC16:0xCDB7 | F257:108 | F65537:49771 | ECC62:4qR60V5250pV2J62nd6UHB2BFvj7rS3iZE2hEK11Bf59h9i3BD61MV1IjEhsA3BCnN1XF2eqBH3B7D9iOD3gDlQ40n3rwCZf9E4Eab6ZrEXEAR46p034x7RdE5O3Ib3SOExQ8PSFNE4qsC6l1nOGY07P66961CE5LG1nT9AF9M16hV0zYEEv66t88X75G7g87WS54Z2vV7uf70E6OCBMFEVHEB27442oFF0qD9FCxXFtU66yBuD4F59iMCAR0zTCLo06v4IR21qCTaFT035V5fhE6xCIv38N2UI04D2oZExyCEK2AB0Ds3t2F3a4SgFAp4eNBNxAoZDc23zlFc08PTAF9GRRGykGOb7AwF2h3yDBFV6e26BBEJFCHX1nl8Lr1Am1bq3ji2t3AKLEPb8Dl9y9C8LD8vDGO6T39Vd6X5EJL6GvGpBChQDQbDFl56AE647dLAcKGuz7n9CnPGkb8Nu1RM72w9pg5TR5LY0SK4JP765Fu7BESBVYAgF7Uq7FB11I5gB71X6AU2ss56t8lS2Hz0FACJ8EOOBUG3Qo6Fz4aR2Pt9DQ7hvDHsASb2aB9DwAmV7y371r39G94W08fCfO0p654d1aV5Bu1pr13f8hn6UH8le6Hs4O67Ae3X3GbDFc380r54K0R96KrBfP5lo2miBkN2779BLFZx69u9NhDvI3975a8GlI0g46aL9qV6IA8ksFBaG089OP9nbCaM2O5CHPGdUFEEAxa83LBUXG3Y2KF9yTBPo
 }

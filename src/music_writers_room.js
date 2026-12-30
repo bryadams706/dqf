@@ -528,8 +528,10 @@
             var hasMin3 = ((scaleMask18 & (((1) | 0) << (5))) !== 0);
             var hasMaj3 = ((scaleMask18 & (((1) | 0) << (6))) !== 0);
             var hasPhryg = ((scaleMask18 & (((1) | 0) << (1))) !== 0);
+            var hasLead7 = ((scaleMask18 & (((1) | 0) << (16))) !== 0);
             var isMinorKey = Boolean((hasMin3 && (!hasMaj3)));
-            var allowedIdx = (isMinorKey ? (hasPhryg ? [0, 2, 5, 8, 9, 11, 12, 13, 15] : [0, 5, 8, 9, 11, 12, 13, 15]) : [1, 3, 6, 9, 12, 13, 14, 15]);
+            var minorCore = (hasLead7 ? [0, 5, 8, 9, 11, 12, 13, 15] : [0, 5, 8, 9, 11, 13, 15]);
+            var allowedIdx = (isMinorKey ? (hasPhryg ? [2].concat(minorCore) : minorCore) : [1, 3, 6, 9, 12, 13, 14, 15]);
             var chosen4 = [(isMinorKey ? 0 : 1), 13, 5, 15];
             for (var b = 0; b < 4; b++) {
               var melR = ((anchors4 && anchors4[b]) ? anchors4[b] : [1, 1]);
@@ -574,6 +576,9 @@
                 if (((((dRoot >= 5620) && (dRoot <= 6380)) || ((dThird >= 5620) && (dThird <= 6380))) || ((dFifth >= 5620) && (dFifth <= 6380)))) {
                   sc -= 2200;
                 }
+                if (((cIdx === 2) && (dRoot > 180))) {
+                  sc -= 1050;
+                }
                 if ((((b === 0) && (cIdx !== (isMinorKey ? 0 : 1))) && ((dThird <= 240) || (dFifth <= 240)))) {
                   sc += 190;
                 }
@@ -605,7 +610,7 @@
             return { "chorusIndices4": chosen4, "chorusProgCode16": progPort.ops.encodeCustomProg16(chosen4), "chorusSummary": formatRomanSummary4Wx(pal, chosen4), "verseIndices4": verse4, "verseProgCode16": progPort.ops.encodeCustomProg16(verse4), "verseSummary": formatRomanSummary4Wx(pal, verse4) };
           }
           function buildCallResponsePocket8(melodyGate8, basePocket8) {
-            /* @dqf:L691 [= MESH] */
+            /* @dqf:L696 [= MESH] */
             var mGate = (melodyGate8 & 255);
             var gaps = ((mGate ^ (-1)) & 255);
             var resp = 1;
@@ -630,7 +635,7 @@
             return (resp & 255);
           }
           function runWritersRoomTournament(optsIn) {
-            /* @dqf:L717 [= MESH] */
+            /* @dqf:L722 [= MESH] */
             var o = (optsIn || {});
             var cfg = decodeWx12(((o.writersRoomCode12 !== undefined) ? o.writersRoomCode12 : encodeWx12(o)));
             var baseRiff = sanitizeCandidatePair((((o.baseRiffSeed && o.baseRiffSeed[0]) !== undefined) ? o.baseRiffSeed[0] : 7), (((o.baseRiffSeed && o.baseRiffSeed[1]) !== undefined) ? o.baseRiffSeed[1] : 5));

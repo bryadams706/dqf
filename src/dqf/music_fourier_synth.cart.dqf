@@ -1160,6 +1160,8 @@ CARTRIDGE dqf.fourier_synth (
       LET hasVf = BOOL_VAL(vfSpec && !isNeutralVfSpec(vfSpec));
 
       LET isPureIdeal = (fsSpec.stiffnessMode == 0 && fsSpec.bwSpread == 0);
+      LET takeSalt = CLAMP_INT(TRUNC_INT(cfg.takeSalt || 0), 0, 7);
+      LET allowVib = BOOL_VAL(cfg.allowVibrato);
       LET polyDiv = cfg.isArp6 ? 2 : 1;
       LET voiceAmp24 = TRUNC_DIV(isClean ? 2050000 : (nV >= 3 ? 1560000 : (nV == 2 ? 1880000 : 2460000)), polyDiv);
       LET ampScale10 = TRUNC_DIV(voiceAmp24 * (384 + TRUNC_DIV(velQ10 * 640, 1024)), 2097152);
@@ -1195,13 +1197,15 @@ CARTRIDGE dqf.fourier_synth (
         CALL tables.push(tbl);
         LET tSize = tbl.tableSize;
         LET wrapMod20 = tSize * 1048576;
-        CALL phaseV_Q20.push(isPureIdeal ? 0 : (((v * 677 + fT * 13) & (tSize - 1)) * 1048576));
-        CALL phaseH_Q20.push(((v * 1103 + fT * 29 + 512) & (tSize - 1)) * 1048576);
+        CALL phaseV_Q20.push((isPureIdeal && takeSalt == 0) ? 0 : (((v * 677 + fT * 13 + takeSalt * 331) & (tSize - 1)) * 1048576));
+        CALL phaseH_Q20.push(((v * 1103 + fT * 29 + 512 + takeSalt * 491) & (tSize - 1)) * 1048576);
 
         LET denomHz10 = SAMPLE_RATE * 10 * tbl.cyclesC0;
         LET st20 = MAX_INT(1024, TRUNC_DIV(fT * wrapMod20 + TRUNC_DIV(denomHz10, 2), denomHz10));
-        CALL targetStepQ20.push(st20);
-        CALL orthoStepQ20.push(st20 + MAX_INT(1, TRUNC_DIV(st20, 6144)));
+        LET detSign = (takeSalt & 1) == 1 ? -1 : 1;
+        LET takeDet20 = takeSalt == 0 ? 0 : (detSign * MAX_INT(1, TRUNC_DIV(st20, 4096)));
+        CALL targetStepQ20.push(st20 + takeDet20);
+        CALL orthoStepQ20.push(st20 + detSign * MAX_INT(1, TRUNC_DIV(st20, 6144)));
 
         IF (startStepQ20) {
           LET sT = v == 0 ? slideFromT : MAX_INT(250, TRUNC_DIV(fT * slideFromT, MAX_INT(1, freqsArr[0])));
@@ -1247,7 +1251,7 @@ CARTRIDGE dqf.fourier_synth (
         }
 
         LET vibPpm = 0;
-        IF (!isPureIdeal && nV == 1 && !isPalm && nSamples >= 22000 && i > 13440 && fsSpec.voiceFamily <= 3) {
+        IF (allowVib && !isPureIdeal && nV == 1 && !isPalm && nSamples >= 22000 && i > 13440 && fsSpec.voiceFamily <= 3) {
           LET vAge = i - 13440;
           LET vScale10 = vAge < 9600 ? TRUNC_DIV(vAge * 1024, 9600) : 1024;
           LET vPos = vAge % 9230;
@@ -1887,5 +1891,5 @@ CARTRIDGE dqf.voice_foundry (
       ASSERT((cyc.evenBps + cyc.oddBps) == 10000);
     }
   }
-  SEAL LEN:76430 | BLK:256 | CRC16:0x7509 | F257:36 | F65537:63651 | ECC62:9SXGFUDaqGp68FUBjN97n3mmAXEGza9MB9vbBC84iyEvr3Jl7P01ZZ3zR8xm2CYGk3EMj7uB637FI1Ao4E7rCPO66e2sS6L4CbDCIm3bx23h0rV8Zy9Na5Ya3Z78Qc5T10Am4dbDnmBgk2Jj8db5bv7ZHBvL8nB8TuEYm6qA6fC9Kr07P1MhEvzCrj6Gd7kK3771f2F3sDwE1gWB7g5vSArt9PC8XX4Ko02UDrREyQ7F87dRDuF0cfEhf15R4NUBXy0sj8tLEPDAX24G80caA3C8XC10K8BeAjc7OBCeaBMT8lyA2Q6FBFZ2CS5ELi65155C8rs6pkCj07wB0EqDWZG4D37A4BYDyfBO66pyE4V8FpGoI1eqAiqBeQ5o05LoE5U9Ib2lwGMu11WFOq5bv94M78DECx66yGer93K83b66w9Q6Dj037P0PZ6leBVYByB2wm8GK8tW22NB4iFI5BvjGyh1wGEZlEWBGfA9l65O3EeM80OEteA3S4mD1Ra2sF6kW0O2CzY7Ow5FwCmA5sI7L33j45Kc4la7FV63j6hj62A7alA1p6flBrHGty9Le9aa4LgCbFBgA0hMDYKCCGFE4EaL6Ut5Ru66M8Yj0wSAXMB6F6yAEui0Da9do9Y64ym5ui2Db0W4FS8CjiBjA9dr8Ia2eiF0PApD0o39bx8K4GO5FiyEErGwEBfk2hG8QOAZc3RQ8NF4NZCem9eeD9g7Tk0zv5hO6q93Ma0MX7at2hj0yUGQw7LS8gz63p3C16jwDXZ7Nw1d40VFGBlD2Q0k111tAPf7GrEUz7H04IY72r0vv2hjEwwA708cJ9V06aEEas2ff7p9CutAbV89n6Ee2vt54MAfrBSs3G13j3A5A6Ri0bF4gBBC65ia0nl0Ph
+  SEAL LEN:76777 | BLK:256 | CRC16:0xF7F5 | F257:108 | F65537:43961 | ECC62:9SXGFUDaqGp68FUBjN97n3mmAXEGza9MB9vbBC84iyEvr3Jl7P01ZZ3zR8xm2CYGk3EMj7uB637FI1Ao4E7rCPO66e2sS6L4CbDCIm3bx23h0rV8Zy9Na5Ya3Z78Qc5T10Am4dbDnmBgk2Jj8db5bv7ZHBvL8nB8TuEYm6qA6fC9Kr07P1MhEvzCrj6Gd7kK3771f2F3sDwE1gWB7g5vSArt9PC8XX4Ko02UDrREyQ7F87dRDuF0cfEhf15R4NUBXy0sj8tLEPDAX24G80caA3C8XC10K8BeAjc7OBCeaBMT8lyA2Q6FBFZ2CS5ELi65155C8rs6pkCj07wB0EqDWZG4D37A4BYDyfBO66pyE4V8FpGoI1eqAiqBeQ5o05LoE5U9Ib2lwGMu11WFOq5bv94M78DECx66yGer93K83b66w9Q6Dj037P0PZ6leBVYByB2wm8GK8tW22NB4iFI5BvjGyh1wGEZlEWBGfA9l65O3EeM80OEteA3S4mD1Ra2sF6kW0O2CzY7Ow5FwCmA5sI7L33j45Kc2hlDB42F5DIz5Qe2DFBx9CMhAbDDdtEFm3ax5AaDF3GWf6jm8m6GUjDMkAQBBVU1EGAPa2XE4Kl8Qy0ZdH2q9Ne1TC1xtDDbDBwF4l7T26dwAiGArA1pM5WKB7Z4gz7PeC651LoG60BiLEN5FCL0Wg95L1UKEWUGcE2r3GnsC7x4JB4sFGe88eB8yX4a5FWYBOS6d87mN5yy7UA5jl8iP8A1Bdi0VuGcxBdE0wbGu4G9a18UFlNFY53bOAm5EoiFvEBT8DfEGw69czCdUDqx77H1V8BNqAKJ9oxGFn9eDGUn74EEjsFDH4hVEv1AQq4xwFWwF6y6wcE02Gx3FrU0dQCRoEkcF5c16jAnC
 }

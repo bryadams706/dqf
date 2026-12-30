@@ -364,7 +364,7 @@ CARTRIDGE dqf.chord_progression (
         RETURN { quality: "pow5", suffix: "5", intervals: [[1, 1], [3, 2], [2, 1]] };
       }
       IF (vMode == 2) {
-        LET isTri2 = (rootNum == 17 && rootDen == 12) || (rootNum == 7 && rootDen == 5);
+        LET isTri2 = (rootNum == 17 && rootDen == 12) || (rootNum == 7 && rootDen == 5) || (rootNum == 1 && rootDen == 1 && isMinor);
         IF (isTri2) { RETURN { quality: "pow5", suffix: "5", intervals: [[1, 1], [3, 2], [2, 1]] }; }
         RETURN { quality: "planed", suffix: "", intervals: [[1, 1], [5, 4], [3, 2]] };
       }
@@ -391,7 +391,8 @@ CARTRIDGE dqf.chord_progression (
       }
       LET isSeptimalDom = (!isMinor && ((rootNum == 3 && rootDen == 2 && isPreResolutionV) || (rootNum == 7 && rootDen == 4) || (rootNum == 8 && rootDen == 7)));
       IF (isSeptimalDom) {
-        RETURN { quality: "dom7", suffix: "7", intervals: [[1, 1], [5, 4], [3, 2], [7, 4]] };
+        LET dom7Iv = (rootNum == 7 && rootDen == 4) || (rootNum == 8 && rootDen == 7) ? [7, 4] : [16, 9];
+        RETURN { quality: "dom7", suffix: "7", intervals: [[1, 1], [5, 4], [3, 2], dom7Iv] };
       }
       IF (isMinor) {
         RETURN { quality: "min", suffix: "m", intervals: [[1, 1], [6, 5], [3, 2]] };
@@ -540,7 +541,7 @@ CARTRIDGE dqf.chord_progression (
         LET p = ROMAN_PALETTE_16[idxs[i]] || ROMAN_PALETTE_16[0];
         LET cls = classifyChordIntervals(p.rootNum, p.rootDen, p.minor, BOOL_VAL(p.forceDom7), vMode);
         IF (p.forceDom7 && vMode == 0) {
-          SET cls = { quality: "dom7", suffix: "7", intervals: [[1, 1], [5, 4], [3, 2], [7, 4]] };
+          SET cls = { quality: "dom7", suffix: "7", intervals: [[1, 1], [5, 4], [3, 2], [16, 9]] };
         }
         LET roman = p.roman;
         IF (vMode == 1) {
@@ -822,7 +823,7 @@ CARTRIDGE dqf.chord_progression (
       LET slashTag = "";
 
       IF (nxtIn && (nxtIn.rootNum != rNum || nxtIn.rootDen != rDen) && sec != "outro") {
-        IF (!isMin && rNum == 3 && rDen == 2 && ((nxtIn.rootNum == 5 && nxtIn.rootDen == 3) || (nxtIn.rootNum == 1 && nxtIn.rootDen == 1)) && (mix & 1) == 0) {
+        IF (!isMin && !BOOL_VAL(nxtIn.minor) && rNum == 3 && rDen == 2 && ((nxtIn.rootNum == 5 && nxtIn.rootDen == 3) || (nxtIn.rootNum == 1 && nxtIn.rootDen == 1)) && (mix & 1) == 0) {
           SET bassNum = 15;
           SET bassDen = 8;
           SET slashTag = "/7";
@@ -971,6 +972,9 @@ CARTRIDGE dqf.chord_progression (
       }
       LET cxProg = compileCustomRomanProgression(cxCode, 0);
       ASSERT(cxProg.chords.length == 4 && cxProg.chords[0].roman == "bVI" && cxProg.chords[3].roman == "i");
+      ASSERT(p1.chords[2].intervals[3][0] == 16 && p1.chords[2].intervals[3][1] == 9);
+      LET cxPlaned = compileCustomRomanProgression(cxCode, 2);
+      ASSERT(cxPlaned.chords[3].intervals[1][0] == 3 && cxPlaned.chords[3].intervals[1][1] == 2);
       LET vl = buildVoiceLedChordTenths(p1.chords[0], 264);
       LET seq = voiceLeadSequence(p1.chords, 264);
       ASSERT(vl.voiceTenths.length >= 3 && vl.voiceTenths[0] >= 2640 && vl.voiceTenths[2] < 5280 && seq.length == p1.chords.length);
@@ -988,5 +992,5 @@ CARTRIDGE dqf.chord_progression (
       ASSERT(badHex);
     }
   }
-  SEAL LEN:41910 | BLK:256 | CRC16:0x21BB | F257:152 | F65537:17049 | ECC62:GKH4o7AVL9U1H0l3tH4sGEZ455Z8yD2VK1YKFOh2BI4gQ8tOCzF8YeBA423j3AG3nX9UM0xEFLE5Vi6e019JBzv1xJ9xS2BG6aADui40uBn59VIGTSAGA9Ec2RK85n38CEhT8Jr3YZESQ6pl8gMA9h8X4CFk6zn9z31Sk7Bf6Cp5mwCXt69Y04m9E440vERIEgD2dKBCSAtcB77AAm6g8GEk3XM5UB9r01BM2J8Ela0P42c3DR45ee6U34nB7AxBudC9qFNk25N0W2Gq38PK3Sy7791wV1u7GbdGuuFen0m75A22Zq8gADXmB1QCta5oX4pS52s71g523CzB4XH5Jc6TE5HbG5T6ncFS766ACQLGKI68G6FqDUr85q3Fc2Cr2XJ1hy5NG6pmBBB6yo4kODPfAeUEkuB1oFG1Cq5DxUGDs06D8NBCslCPH1Gl1vPC15E6m6LM4ks82X55W3XiCPN2ni0fvC12CIQCI88Zw8yG
+  SEAL LEN:42336 | BLK:256 | CRC16:0x9D3C | F257:167 | F65537:720 | ECC62:GKH4o7AVL9U1H0l3tH4sGEZ455Z8yD2VK1YKFOh2BI4gQ8tOCzF8YeBA423j3AG3nX9UM0xEFLE5Vi6e019JBzv1xJ9xS2BG6aADui40uBn59VIGTSAGA9Ec2RK85n38CEhT8Jr3YZESQ6pl8gMA9h8X4CFk6zn9z31Sk7Bf6Cp5mwCXt69Y04m9E440vAs89NZFGJ5L17j719zDi77uV9Bj97T5I5Guk66v9n5H0vGFIG70226BOgEa8ETO2ntADs1JBCeYFHs6iyE8L1189LBFqe6MQFdFCvy7dK5mb16GABKBzlEBwGZV6WO6GEBhB8lBBnr2UUBzO7dFH2v7xSD606hUFHB2jmBFU2S8BCE2k63051hF6CZ68j3rn6pPBrC8dBEsTC7iGqV2HIFhFE310wt8UWBIMBH3FyV6ac3aUB92EfT0aQDGr7KG4HH6iUEgTBj9AOQ2Y0Gmw63OBvOE4W4e52JO4OSAHj0g04wY8L467Y
 }
