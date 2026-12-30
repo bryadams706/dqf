@@ -4293,7 +4293,7 @@ CARTRIDGE dqf.orbital_song (
 
   > gradient renderSongPlanInt24__pushGtr2Slab (params: ["_ctx_renderSongPlanInt24", "seg", "startSample", "basePct", "optLeadScale90"], role: "diverge_view", export: false) {
     = MESH {
-      CALL _ctx_renderSongPlanInt24.gtr2Slabs.push({ seg: seg, startSample: startSample, basePct: basePct, scale: (optLeadScale90 ? 90 : 88), minPct: (optLeadScale90 ? 6 : 4), maxPct: (optLeadScale90 ? 94 : 115), haas18: false });
+      CALL _ctx_renderSongPlanInt24.gtr2Slabs.push({ seg: seg, startSample: startSample, basePct: basePct, scale: (optLeadScale90 ? 90 : 104), minPct: (optLeadScale90 ? 6 : 4), maxPct: (optLeadScale90 ? 94 : 132), haas18: false });
     }
   }
 
@@ -4306,13 +4306,13 @@ CARTRIDGE dqf.orbital_song (
 
   > gradient renderSongPlanInt24__pushLeadVoxSlab (params: ["_ctx_renderSongPlanInt24", "seg", "startSample", "basePct"], role: "diverge_view", export: false) {
     = MESH {
-      CALL _ctx_renderSongPlanInt24.leadVoxSlabs.push({ seg: seg, startSample: startSample, basePct: basePct, scale: 92, minPct: 4, maxPct: 125, haas18: false });
+      CALL _ctx_renderSongPlanInt24.leadVoxSlabs.push({ seg: seg, startSample: startSample, basePct: basePct, scale: 106, minPct: 4, maxPct: 140, haas18: false });
     }
   }
 
   > gradient renderSongPlanInt24__pushBackupVoxSlab (params: ["_ctx_renderSongPlanInt24", "seg", "startSample", "basePct", "optHaas18"], role: "diverge_view", export: false) {
     = MESH {
-      CALL _ctx_renderSongPlanInt24.backupVoxSlabs.push({ seg: seg, startSample: startSample, basePct: basePct, scale: 88, minPct: 4, maxPct: 115, haas18: BOOL_VAL(optHaas18) });
+      CALL _ctx_renderSongPlanInt24.backupVoxSlabs.push({ seg: seg, startSample: startSample, basePct: basePct, scale: 100, minPct: 4, maxPct: 126, haas18: BOOL_VAL(optHaas18) });
     }
   }
 
@@ -4388,7 +4388,7 @@ CARTRIDGE dqf.orbital_song (
       }
       LET isCym = (((((((((((((((((kind == "hat_c") || (kind == "hat_c_tip")) || (kind == "hat_o")) || (kind == "hat_sizzle")) || (kind == "hat_bark")) || (kind == "hat_pedal")) || (kind == "hat_open_close")) || (kind == "hat_15_warm")) || (kind == "ride")) || (kind == "ride_shoulder")) || (kind == "ride_bell")) || (kind == "ride_elec")) || (kind == "crash")) || (kind == "crash_accent")) || (kind == "crash_ride")) || (kind == "crash_elec")) || (kind == "cymbal_roll"));
       LET rawPct = (isCym ? renderSongPlanInt24__cymGain(_ctx_renderSongPlanInt24, gainPct) : gainPct);
-      LET drumCalib = (isCym ? 124 : 142);
+      LET drumCalib = (isCym ? 94 : 142);
       LET effPct = MAX_INT(4, MIN_INT(168, TRUNC_DIV(((rawPct * _ctx_renderSongPlanInt24.drumMixPct) * drumCalib), 10000)));
       LET useRr = (((((kind == "hat_c") || (kind == "hat_c_tip")) || (kind == "hat_pedal")) || (kind == "ride")) || (kind == "ride_bell"));
       LET rrSubdiv = MAX_INT(1, TRUNC_DIV(_ctx_renderSongPlanInt24.pulseSamples, 2));
@@ -4715,10 +4715,10 @@ CARTRIDGE dqf.orbital_song (
       }
       IF ((subStyle == "wall_sustain")) {
         LET wallDur = ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + effWallTail);
-        LET wallGain = TRUNC_DIV((46 * keyTrim), 100);
+        LET wallGain = TRUNC_DIV((64 * keyTrim), 100);
         IF ((_ctx_renderSongPlanInt24.kxActive && (_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 1))) {
-          LET pairGainL = TRUNC_DIV((37 * keyTrim), 100);
-          LET pairGainR = TRUNC_DIV((35 * keyTrim), 100);
+          LET pairGainL = TRUNC_DIV((54 * keyTrim), 100);
+          LET pairGainR = TRUNC_DIV((52 * keyTrim), 100);
           IF ((((_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 2) && (((ev.barIn8 || 0) == 0) || ((ev.barIn8 || 0) == 4))) && (powVoices.length >= 3))) {
             LET rakeSt = 720;
             FOR rvi IN 0 ..< powVoices.length {
@@ -4726,10 +4726,10 @@ CARTRIDGE dqf.orbital_song (
               LET offL = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), ((startS + 19) + (rvi * rakeSt)));
               LET offR = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), ((startS + 547) + (rvi * (rakeSt + 64))));
               IF (allowLeftCh2) {
-                CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [powVoices[rvi]], strDur, openWave, -1, 0, 960, false, _ctx_renderSongPlanInt24.distCode, -1), offL, TRUNC_DIV((pairGainL * 68), 100));
+                CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [powVoices[rvi]], strDur, openWave, -1, 0, 960, false, _ctx_renderSongPlanInt24.distCode, -1), offL, TRUNC_DIV((pairGainL * 84), 100));
               }
               IF (allowRightCh5) {
-                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [powVoices[rvi]], strDur, openWave, 1, 0, 935, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), offR, TRUNC_DIV((pairGainR * 68), 100));
+                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [powVoices[rvi]], strDur, openWave, 1, 0, 935, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), offR, TRUNC_DIV((pairGainR * 84), 100));
               }
             }
           } ELSE {
@@ -4768,7 +4768,7 @@ CARTRIDGE dqf.orbital_song (
           IF ((isSnapHere && (subStyle != "chug_only"))) {
             LET snapHold = ((((lp + 1) < ev.durPulses) && ((SHR_U32(l02AccM, (lp + 1)) & 1) == 0)) ? 2 : 1);
             LET snapDur = ((MIN_INT((ev.durPulses - lp), snapHold) * _ctx_renderSongPlanInt24.plan.pulseMs) + 32);
-            CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, snapDur, openWave, (((lp & 2) == 0) ? -1 : 1), 0, MAX_INT(940, lBuildVel)), lOff, TRUNC_DIV((47 * keyTrim), 100));
+            CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, snapDur, openWave, (((lp & 2) == 0) ? -1 : 1), 0, MAX_INT(940, lBuildVel)), lOff, TRUNC_DIV((58 * keyTrim), 100));
             IF ((snapHold == 2)) {
               SET lp += 1;
             }
@@ -4777,7 +4777,7 @@ CARTRIDGE dqf.orbital_song (
             LET gChugV = ((isSnapHere || isBuildChugBar) ? chugDyad : chugRoot);
             LET gChugWave = (launchTail ? "fuzz" : "palm");
             LET gChugDur = (launchTail ? MAX_INT(60, TRUNC_DIV((_ctx_renderSongPlanInt24.plan.pulseMs * 92), 100)) : chugDur);
-            CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, gChugV, gChugDur, gChugWave, (((lp & 1) == 0) ? -1 : 1), 0, lBuildVel), lOff, TRUNC_DIV(((launchTail ? 43 : (isSnapHere ? 39 : 32)) * keyTrim), 100));
+            CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, gChugV, gChugDur, gChugWave, (((lp & 1) == 0) ? -1 : 1), 0, lBuildVel), lOff, TRUNC_DIV(((launchTail ? 52 : (isSnapHere ? 48 : 40)) * keyTrim), 100));
           }
           SET lp += 1;
         }
@@ -4802,10 +4802,10 @@ CARTRIDGE dqf.orbital_song (
           IF (hitPowerHere) {
             LET stabPulses = ((((ev.rhythmCompRole != "upstroke_off") && ((cp + 1) < ev.durPulses)) && (!renderSongPlanInt24__isMeterPowerAccent(_ctx_renderSongPlanInt24, (cp + 1), ev.durPulses))) ? 2 : 1);
             LET stabDur = ((MIN_INT((ev.durPulses - cp), stabPulses) * _ctx_renderSongPlanInt24.plan.pulseMs) + 36);
-            LET stabGain = TRUNC_DIV(((isAccHit ? 47 : 39) * keyTrim), 100);
+            LET stabGain = TRUNC_DIV(((isAccHit ? 62 : 52) * keyTrim), 100);
             IF ((_ctx_renderSongPlanInt24.kxActive && (_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 1))) {
-              LET dtStabL = TRUNC_DIV(((isAccHit ? 37 : 31) * keyTrim), 100);
-              LET dtStabR = TRUNC_DIV(((isAccHit ? 35 : 29) * keyTrim), 100);
+              LET dtStabL = TRUNC_DIV(((isAccHit ? 52 : 44) * keyTrim), 100);
+              LET dtStabR = TRUNC_DIV(((isAccHit ? 50 : 42) * keyTrim), 100);
               IF (allowLeftCh2) {
                 CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, stabDur, openWave, -1, 0, 945, false, _ctx_renderSongPlanInt24.distCode, -1), cOff, dtStabL);
               }
@@ -4828,20 +4828,20 @@ CARTRIDGE dqf.orbital_song (
             LET openDur = ((MIN_INT((ev.durPulses - cp), openHold) * _ctx_renderSongPlanInt24.plan.pulseMs) + 28);
             IF ((_ctx_renderSongPlanInt24.kxActive && (_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 1))) {
               IF (allowLeftCh2) {
-                CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, -1, 0, 965, false, _ctx_renderSongPlanInt24.distCode, -1), cOff, TRUNC_DIV((36 * keyTrim), 100));
+                CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, -1, 0, 965, false, _ctx_renderSongPlanInt24.distCode, -1), cOff, TRUNC_DIV((52 * keyTrim), 100));
               }
               IF (allowRightCh5) {
-                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, 1, 0, 940, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (cOff + 432)), TRUNC_DIV((35 * keyTrim), 100));
+                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, 1, 0, 940, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (cOff + 432)), TRUNC_DIV((50 * keyTrim), 100));
               }
             } ELIF (allowLeftCh2) {
-              CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, -1, 0, 960), cOff, TRUNC_DIV((46 * keyTrim), 100));
+              CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, -1, 0, 960), cOff, TRUNC_DIV((62 * keyTrim), 100));
             }
             IF ((openHold == 2)) {
               SET cp += 1;
             }
           } ELIF (allowLeftCh2) {
             LET cVoices = ((((cp & 1) == 0) || isBuildChugBar) ? chugDyad : chugRoot);
-            CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, cVoices, chugDur, "palm", (((cp & 1) == 0) ? -1 : 1), 0, cBuildVel), cOff, TRUNC_DIV((39 * keyTrim), 100));
+            CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, cVoices, chugDur, "palm", (((cp & 1) == 0) ? -1 : 1), 0, cBuildVel), cOff, TRUNC_DIV((50 * keyTrim), 100));
           }
         } ELIF (allowLeftCh2) {
           LET isPreLoudLaunch = BOOL_VAL((((!ev.stopTimeDrop) && ev.leadsIntoLoud) && (cp >= (ev.durPulses - 2))));
@@ -8743,5 +8743,5 @@ CARTRIDGE dqf.midi_ji (
       ASSERT(badMidiBpm);
     }
   }
-  SEAL LEN:505513 | BLK:256 | CRC16:0x7BAF | F257:182 | F65537:31868 | ECC62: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
+  SEAL LEN:505515 | BLK:256 | CRC16:0x81F6 | F257:237 | F65537:63873 | ECC62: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
 }

@@ -1,4 +1,4 @@
-[_dqf 6.4 :: Self-Terminating Bidirectional Z[sqrt(2)] Codec & Primality/Factoring Specification]
+[_dqf 6.5 :: Self-Terminating Bidirectional Z[sqrt(2)] Codec & Primality/Factoring Specification]
 
 [_(a,b)*(c,d)==(a*c+2*b*d,a*d+b*c)&(a,b)~(a^2-2*b^2)&(a,b)*(-1,1)~(-N)&(-1,1)~(0.4142):*0(a,b)*(0,1)==*1(2*b,a)~(-2*N)&*0(a,b)*(2,0)==*2(2*a,2*b)~(4*N):(-1,1)*(0,1)==(2,-1)\->(-4,3)?->(10,-7)?:(3,-2)%==(10,-7)?+(-7,5)%&(1,0)==(2,-1)\+(-4,3)?+(3,-2)%==3*(3,-2)%+2*(-4,3)?==*0'(3,2)*(3,-2)%]
 [_*0(2*k,b)/(0,1)==(b,k)~(-N/2)<=>P0_inv(b,k)==(b,k)*(0,1)&a%2!=0=>s==1-2*((a<0)^(b<=0))&d_0==(a^b)&1&*1(a,b)*(-1,s)+(1,d_0)==*2(2*c,2*d)<=>Psi_d(c,d,s,d_0)==(2*c-1,2*d-d_0)*(1,s)==(a,b)&Phi_s(a,b)==(s*b-(a>>1),(s*a-b+1)>>1)&Step(a,b)=={a%2==0=>(P0,(b,a>>1))|a%2!=0=>(P_{1+(1-s)+d_0},Phi_s(a,b))}&Tape(a,b)==[op_i|->#@(0,0)]:(0.1464,0)+(0.8536,0)==(1,0)&(10,8)/(7,0)~(3.0448):(7,0)*(20,-12)==(140,-84)<(10,8)&(10,8)-(140,-84)==(-130,92)~(-28)<(0.25,0):@(-14,12),(-2,2)->(2,-1)\->(-1,1)->(4,-2),(0,1),(0,0)]
@@ -154,3 +154,9 @@ Unit (1,0) = (2,-1)\[58.58% primary] + (-4,3)?[24.26% buffer] + (10,-7)?[10.05% 
 
 [S49 :: O(1) Rho-Valuation Law, Clifford+T Exact sde & Reversed-L02 Spatial Trie]
 [_forall_(a,b)!=(0,0) & v_2(0)==+inf => v_rho(a,b)==leadP0(a,b)==min(2*v_2(a),2*v_2(b)+1) & sde((a,b)/(0,1)^K)==max(0,K-v_rho(a,b)) : Reverse(Tape(a,b))==SpatialPrefixTrie_Z2(#@(0,0)->(a,b)).]
+
+[S50 :: Zero-Bit Coprime P:Q Hunting Differential & (41,29) P0 Impedance Bridge]
+[_1<=P<Q<=12817 & gcd(P,Q)==1 & 0<=r<Q & r_next==(r+P)%Q & fire==(r+P>=Q?1:0) => (r_next<P <=> fire==1) & r==(r_next<P?r_next+Q-P:r_next-P) : (P,Q)==(29,41) & (1,1)^5==(41,29) & 2*29*41==2378 => (41^2,29^2)==(1681,841) & floor(6000*29^2/41^2)==3001<3431.]
+
+[S51 :: Zero-Byte Triangular Penning Rotor Telescope & Rydberg Mantissa-Groove Shell]
+[_w_i in[65536..16777216] & Seam_rise(y_p,y_c)==(y_p<0&y_c>=0) : Shell_0->Seam_rise(y_0)->Gear_{P:Q}->Shell_1->Seam_rise(y_1)->Shell_2 <=> Unwind(Shell_0)->Seam_rise(y_0)->Unwind(Gear_{P:Q})->Unwind(Shell_1)->Unwind(Shell_2)_0ReceiptBytes : Rydberg(m in[524288..1048576],s in[0..23])=>(m'<524288=>(2*m',s+1))&Out==floor(m/2^s).]

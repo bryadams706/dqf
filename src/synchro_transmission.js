@@ -137,7 +137,7 @@
           summary: "Layer-0 domain-blind 8-slot parity self-clocked SISO transmission & asymmetric zero-cross dog-clutch: encodes coast slots as 2*u (even P0 rail) and actuated tooth slots as 2*u + 1 (odd snap rail) for signed int24 inputs u, deducing {Neutral, 8:1, 4:1, 2:1, 1:1} with 0 dGear/dClutch/toothMask bits while keeping op-clocked S20 preload inside u27_mul_rail.",
           in: "SYNCHRO_GEAR_FRAME { frameTag: 'SYNCHRO_GEAR_FRAME', dcCur, dcMin, loadBps, accA, accB, ring8, ringHead, driveOut, inputs8 }",
           out: "{ state: SYNCHRO_GEAR_FRAME, receipt: { evictedQ, dDrive } } where odd-slot count opCount in {0,1,2,4,8} self-clocks gear with 0 dGear/dClutch/toothMask bits and stepRev(stepFwd(x)) === x to 0 LSB",
-          rosettaRef: ["KERNEL", "L02", "L12_EXT_4BAND", "S20", "S27", "S38"],
+          rosettaRef: ["KERNEL", "L02", "L12_EXT_4BAND", "S20", "S27", "S38", "S41", "S50", "S51"],
           guards: ["Encode coast slots as 2*u (even P0) and actuated tooth slots as 2*u + 1 (odd snap) for signed int24 u (|2*u + 1| <= 16,777,215 <= 54,794,158); on stepRev assert canonical tooth phase t % (8 / opCount) == 0 via RangeError and recover u = FLOOR_SHR1(slot) (CLASS-21/39).", "Advance the 8-op S20.Window8_Cancel ring strictly on actuated work strokes using bounded preload quanta q in [-4..4] (|q * gear| <= 32 -> pre-cancel 34,745,760 < 54,794,158, post-cancel 7,196,064 < 8,388,607) while scaling linear driveOut separately up to CEIL_MUL53 (CLASS-10).", "Trigger rotor clutch/gear transitions strictly on asymmetric half-open sign-crossing ((bPrev < 0 && bCur >= 0) || (bPrev > 0 && bCur <= 0)) so exact 0 hits and parked 0->0 rotors never double-fire, and reject all domain nouns at Layer 0 (CLASS-40)."]
         },
         datum: function () { return {"frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": 8192, "dcMin": 8192, "loadBps": 6000, "accA": 0, "accB": 0, "ring8": [0, 0, 0, 0, 0, 0, 0, 0], "ringHead": 0, "driveOut": 0, "inputs8": [1200000, -900000, 1600000, -600000, 1400000, -1000000, 1800000, -1200000]}; },
@@ -426,6 +426,46 @@
           }
           var ROSETTA_S20_CANCEL8_A = 860928;
           var ROSETTA_S20_CANCEL8_B = -608768;
+          var ROSETTA_S50_MAX_TEETH53 = 12817;
+          var ROSETTA_S50_PELL5_P = 29;
+          var ROSETTA_S50_PELL5_Q = 41;
+          function rosettaGcdInt(aIn, bIn) {
+            var a = Math.abs(Math.trunc(aIn || 0)), b = Math.abs(Math.trunc(bIn || 0));
+            while (b !== 0) { var t = a % b; a = b; b = t; }
+            return cleanZero(a);
+          }
+          function rosettaCoprimeGearFwdInto(r, p, q, out2) {
+            var rSum = r + p;
+            var fire = rSum >= q ? 1 : 0;
+            out2[0] = cleanZero(fire === 1 ? (rSum - q) : rSum);
+            out2[1] = fire;
+            return out2;
+          }
+          function rosettaCoprimeGearRevInto(rNext, p, q, out2) {
+            var fire = rNext < p ? 1 : 0;
+            out2[0] = cleanZero(fire === 1 ? (rNext + q - p) : (rNext - p));
+            out2[1] = fire;
+            return out2;
+          }
+          var ROSETTA_S51_MIN_WQ24 = 65536;
+          var ROSETTA_S51_Q24 = 16777216;
+          function rosettaFloorDivQ24(n) {
+            var r = ((n % 16777216) + 16777216) % 16777216;
+            return cleanZero((n - r) / 16777216);
+          }
+          function rosettaStepShellQ24FwdInto(wQ24, x, y, out2) {
+            var nx = cleanZero(x - rosettaFloorDivQ24(wQ24 * y));
+            var ny = cleanZero(y + rosettaFloorDivQ24(wQ24 * nx));
+            out2[0] = nx; out2[1] = ny;
+            return out2;
+          }
+          function rosettaStepShellQ24RevInto(wQ24, nx, ny, out2) {
+            var py = cleanZero(ny - rosettaFloorDivQ24(wQ24 * nx));
+            var px = cleanZero(nx + rosettaFloorDivQ24(wQ24 * py));
+            out2[0] = px; out2[1] = py;
+            return out2;
+          }
+          var TELESCOPE_SCRATCH2 = new Int32Array([0, 0]);
           var FRAME_TICKS = 8;
           var INV_CEIL_BPS = 4142;
           var PILOT_PASS_BPS = 1716;
@@ -440,14 +480,15 @@
           var SCHEMA_GEAR_BUNDLE = {"state": {"kind": "frame", "required": true}, "receipt": {"kind": "frame", "required": true}};
           var SCHEMA_ROTOR_TICK_STATE = {"wQ24": {"kind": "int", "min": 4, "max": 33554176, "required": true}, "x0Q24": {"kind": "int", "min": 1048576, "max": 16777216, "required": true}, "x": {"kind": "int", "min": -67108864, "max": 67108864, "required": true}, "y": {"kind": "int", "min": -67108864, "max": 67108864, "required": true}, "dcCur": {"kind": "int", "min": 0, "max": 54794158, "required": true}, "dcMin": {"kind": "int", "min": 1, "max": 54794158, "required": true}, "loadBps": {"kind": "int", "min": 0, "max": 54794158, "required": true}, "clutch": {"kind": "int", "min": 0, "max": 1, "required": true}, "gear": {"kind": "int", "min": 1, "max": 8, "values": [1, 2, 4, 8], "required": true}, "subPhase": {"kind": "int", "min": 0, "max": 7, "required": true}, "subOutQ24": {"kind": "int", "min": -67108864, "max": 67108864, "required": true}};
           var SCHEMA_ROTOR_TICK_RECEIPT = {"dClutch": {"kind": "int", "min": -1, "max": 1, "required": true}, "dGear": {"kind": "int", "min": -7, "max": 7, "required": true}, "dPhase": {"kind": "int", "min": -7, "max": 7, "required": true}, "dSubOut": {"kind": "int", "min": -134217728, "max": 134217728, "required": true}};
+          var SCHEMA_PENNING_TELESCOPE_STATE = {"pTeeth": {"kind": "int", "min": 1, "max": 12816, "required": true}, "qTeeth": {"kind": "int", "min": 2, "max": 12817, "required": true}, "gearRem": {"kind": "int", "min": 0, "max": 12816, "required": true}, "w0Q24": {"kind": "int", "min": 65536, "max": 16777216, "required": true}, "x0": {"kind": "int", "min": -33554432, "max": 33554432, "required": true}, "y0": {"kind": "int", "min": -33554432, "max": 33554432, "required": true}, "w1Q24": {"kind": "int", "min": 65536, "max": 16777216, "required": true}, "x1": {"kind": "int", "min": -33554432, "max": 33554432, "required": true}, "y1": {"kind": "int", "min": -33554432, "max": 33554432, "required": true}, "w2Q24": {"kind": "int", "min": 65536, "max": 16777216, "required": true}, "x2": {"kind": "int", "min": -33554432, "max": 33554432, "required": true}, "y2": {"kind": "int", "min": -33554432, "max": 33554432, "required": true}};
           function isTurnaroundSeam(bPrev, bCur) {
-            /* @dqf:L106 [| interface] */
+            /* @dqf:L125 [| interface] */
             var p = assertSafeNonNegZeroInt(bPrev, "dqf.synchro_gear_frame.bPrev");
             var c = assertSafeNonNegZeroInt(bCur, "dqf.synchro_gear_frame.bCur");
             return (((p < 0) && (c >= 0)) || ((p > 0) && (c <= 0)));
           }
           function quantizePreloadQ4(uIn) {
-            /* @dqf:L114 [% LEVER] */
+            /* @dqf:L133 [% LEVER] */
             var u = assertSafeNonNegZeroInt(uIn, "dqf.synchro_gear_frame.u");
             if (((u < (-FULL_SCALE_INT24)) || (u > FULL_SCALE_INT24))) {
               throw new RangeError("dqf.synchro_gear_frame.quantizePreloadQ4: signed int24 input outside [-8388607..8388607].");
@@ -461,7 +502,7 @@
             return (-clampIntV3((1 + truncDivV3(((-u) * 3), FULL_SCALE_INT24)), 1, 4));
           }
           function recoverInputs8(slotsIn) {
-            /* @dqf:L130 [= MESH] */
+            /* @dqf:L149 [= MESH] */
             if (((!Array.isArray(slotsIn)) || (slotsIn.length !== FRAME_TICKS))) {
               throw new RangeError("dqf.synchro_gear_frame.recoverInputs8: expects 8 parity-tagged slots.");
             }
@@ -476,7 +517,7 @@
             return out;
           }
           function pickFrameGear(dcCurIn, dcMinIn, loadBpsIn) {
-            /* @dqf:L147 [% LEVER] */
+            /* @dqf:L166 [% LEVER] */
             var dcCur = assertSafeNonNegZeroInt(dcCurIn, "pickFrameGear.dcCur");
             var dcMin = assertSafeNonNegZeroInt(dcMinIn, "pickFrameGear.dcMin");
             var loadBps = assertSafeNonNegZeroInt(loadBpsIn, "pickFrameGear.loadBps");
@@ -495,7 +536,7 @@
             return g;
           }
           function targetGearHysteresis(loadBpsIn, curGearIn) {
-            /* @dqf:L166 [% LEVER] */
+            /* @dqf:L185 [% LEVER] */
             var loadBps = assertSafeNonNegZeroInt(loadBpsIn, "targetGearHysteresis.loadBps");
             var curGear = assertSafeNonNegZeroInt(curGearIn, "targetGearHysteresis.curGear");
             if (((loadBps < 0) || (loadBps > ROSETTA_CEIL_MUL53))) {
@@ -519,7 +560,7 @@
             return g;
           }
           function inferGearFromOpCount(opCountIn) {
-            /* @dqf:L190 [= MESH] */
+            /* @dqf:L209 [= MESH] */
             var cnt = assertSafeNonNegZeroInt(opCountIn, "inferGearFromOpCount.opCount");
             if ((cnt === 0)) {
               return 0;
@@ -530,7 +571,7 @@
             return truncDivV3(FRAME_TICKS, cnt);
           }
           function reflectedLoadBps(loadBpsIn, gearIn) {
-            /* @dqf:L201 [% LEVER] */
+            /* @dqf:L220 [% LEVER] */
             var loadBps = assertSafeNonNegZeroInt(loadBpsIn, "reflectedLoadBps.loadBps");
             var g = assertSafeNonNegZeroInt(gearIn, "reflectedLoadBps.gear");
             if ((g === 0)) {
@@ -541,8 +582,109 @@
             }
             return cleanZero(truncDivV3(loadBps, (g * g)));
           }
+          function isRisingSeam(yPrevIn, yCurIn) {
+            /* @dqf:L232 [| interface] */
+            var yp = assertSafeNonNegZeroInt(yPrevIn, "dqf.synchro_gear_frame.yPrev");
+            var yc = assertSafeNonNegZeroInt(yCurIn, "dqf.synchro_gear_frame.yCur");
+            return ((yp < 0) && (yc >= 0));
+          }
+          function assertCoprimePair53(pIn, qIn, optRemIn) {
+            /* @dqf:L240 [| interface] */
+            var p = assertSafeNonNegZeroInt(pIn, "dqf.synchro_gear_frame.pTeeth");
+            var q = assertSafeNonNegZeroInt(qIn, "dqf.synchro_gear_frame.qTeeth");
+            if ((((p < 1) || (q > ROSETTA_S50_MAX_TEETH53)) || (p >= q))) {
+              throw new RangeError("dqf.synchro_gear_frame: require 1 <= pTeeth < qTeeth <= 12817.");
+            }
+            if ((rosettaGcdInt(p, q) !== 1)) {
+              throw new RangeError("dqf.synchro_gear_frame: pTeeth and qTeeth must be coprime (gcd == 1).");
+            }
+            if ((optRemIn !== undefined)) {
+              var rem = assertSafeNonNegZeroInt(optRemIn, "dqf.synchro_gear_frame.gearRem");
+              if (((rem < 0) || (rem >= q))) {
+                throw new RangeError("dqf.synchro_gear_frame: gearRem must be in [0..qTeeth-1].");
+              }
+            }
+            return true;
+          }
+          function reflectedLoadCoprimeBps(loadBpsIn, pTeethIn, qTeethIn) {
+            /* @dqf:L260 [% LEVER] */
+            var loadBps = assertSafeNonNegZeroInt(loadBpsIn, "reflectedLoadCoprimeBps.loadBps");
+            if (((loadBps < 0) || (loadBps > ROSETTA_CEIL_MUL53))) {
+              throw new RangeError("dqf.synchro_gear_frame.reflectedLoadCoprimeBps: loadBps outside [0..54794158].");
+            }
+            assertCoprimePair53(pTeethIn, qTeethIn, undefined);
+            return cleanZero(truncDivV3(((loadBps * pTeethIn) * pTeethIn), (qTeethIn * qTeethIn)));
+          }
+          function stepCoprimeGearFwd(remIn, pTeethIn, qTeethIn) {
+            /* @dqf:L271 [+ TORQUE] */
+            assertCoprimePair53(pTeethIn, qTeethIn, remIn);
+            rosettaCoprimeGearFwdInto(remIn, pTeethIn, qTeethIn, TELESCOPE_SCRATCH2);
+            return [TELESCOPE_SCRATCH2[0], TELESCOPE_SCRATCH2[1]];
+          }
+          function stepCoprimeGearRev(remNextIn, pTeethIn, qTeethIn) {
+            /* @dqf:L279 [+ TORQUE] */
+            assertCoprimePair53(pTeethIn, qTeethIn, remNextIn);
+            rosettaCoprimeGearRevInto(remNextIn, pTeethIn, qTeethIn, TELESCOPE_SCRATCH2);
+            return [TELESCOPE_SCRATCH2[0], TELESCOPE_SCRATCH2[1]];
+          }
+          function stepTelescopeFwd(stateIn) {
+            /* @dqf:L287 [+ TORQUE] */
+            assertOrbitalPort("dqf.synchro_gear_frame", stateIn, "PENNING_TELESCOPE_STATE", SCHEMA_PENNING_TELESCOPE_STATE);
+            assertCoprimePair53(stateIn.pTeeth, stateIn.qTeeth, stateIn.gearRem);
+            rosettaStepShellQ24FwdInto(stateIn.w0Q24, stateIn.x0, stateIn.y0, TELESCOPE_SCRATCH2);
+            var nx0 = TELESCOPE_SCRATCH2[0];
+            var ny0 = TELESCOPE_SCRATCH2[1];
+            var nextRem = stateIn.gearRem;
+            var nx1 = stateIn.x1;
+            var ny1 = stateIn.y1;
+            var nx2 = stateIn.x2;
+            var ny2 = stateIn.y2;
+            if (((stateIn.y0 < 0) && (ny0 >= 0))) {
+              rosettaCoprimeGearFwdInto(stateIn.gearRem, stateIn.pTeeth, stateIn.qTeeth, TELESCOPE_SCRATCH2);
+              nextRem = TELESCOPE_SCRATCH2[0];
+              if ((TELESCOPE_SCRATCH2[1] === 1)) {
+                rosettaStepShellQ24FwdInto(stateIn.w1Q24, stateIn.x1, stateIn.y1, TELESCOPE_SCRATCH2);
+                nx1 = TELESCOPE_SCRATCH2[0];
+                ny1 = TELESCOPE_SCRATCH2[1];
+                if (((stateIn.y1 < 0) && (ny1 >= 0))) {
+                  rosettaStepShellQ24FwdInto(stateIn.w2Q24, stateIn.x2, stateIn.y2, TELESCOPE_SCRATCH2);
+                  nx2 = TELESCOPE_SCRATCH2[0];
+                  ny2 = TELESCOPE_SCRATCH2[1];
+                }
+              }
+            }
+            return { "frameTag": "PENNING_TELESCOPE_STATE", "pTeeth": stateIn.pTeeth, "qTeeth": stateIn.qTeeth, "gearRem": nextRem, "w0Q24": stateIn.w0Q24, "x0": nx0, "y0": ny0, "w1Q24": stateIn.w1Q24, "x1": nx1, "y1": ny1, "w2Q24": stateIn.w2Q24, "x2": nx2, "y2": ny2 };
+          }
+          function stepTelescopeRev(stateNext) {
+            /* @dqf:L331 [+ TORQUE] */
+            assertOrbitalPort("dqf.synchro_gear_frame", stateNext, "PENNING_TELESCOPE_STATE", SCHEMA_PENNING_TELESCOPE_STATE);
+            assertCoprimePair53(stateNext.pTeeth, stateNext.qTeeth, stateNext.gearRem);
+            rosettaStepShellQ24RevInto(stateNext.w0Q24, stateNext.x0, stateNext.y0, TELESCOPE_SCRATCH2);
+            var px0 = TELESCOPE_SCRATCH2[0];
+            var py0 = TELESCOPE_SCRATCH2[1];
+            var prevRem = stateNext.gearRem;
+            var px1 = stateNext.x1;
+            var py1 = stateNext.y1;
+            var px2 = stateNext.x2;
+            var py2 = stateNext.y2;
+            if (((py0 < 0) && (stateNext.y0 >= 0))) {
+              rosettaCoprimeGearRevInto(stateNext.gearRem, stateNext.pTeeth, stateNext.qTeeth, TELESCOPE_SCRATCH2);
+              prevRem = TELESCOPE_SCRATCH2[0];
+              if ((TELESCOPE_SCRATCH2[1] === 1)) {
+                rosettaStepShellQ24RevInto(stateNext.w1Q24, stateNext.x1, stateNext.y1, TELESCOPE_SCRATCH2);
+                px1 = TELESCOPE_SCRATCH2[0];
+                py1 = TELESCOPE_SCRATCH2[1];
+                if (((py1 < 0) && (stateNext.y1 >= 0))) {
+                  rosettaStepShellQ24RevInto(stateNext.w2Q24, stateNext.x2, stateNext.y2, TELESCOPE_SCRATCH2);
+                  px2 = TELESCOPE_SCRATCH2[0];
+                  py2 = TELESCOPE_SCRATCH2[1];
+                }
+              }
+            }
+            return { "frameTag": "PENNING_TELESCOPE_STATE", "pTeeth": stateNext.pTeeth, "qTeeth": stateNext.qTeeth, "gearRem": prevRem, "w0Q24": stateNext.w0Q24, "x0": px0, "y0": py0, "w1Q24": stateNext.w1Q24, "x1": px1, "y1": py1, "w2Q24": stateNext.w2Q24, "x2": px2, "y2": py2 };
+          }
           function stepGearFrameFwd(frameIn) {
-            /* @dqf:L213 [$ becklin] */
+            /* @dqf:L375 [$ becklin] */
             assertOrbitalPort("dqf.synchro_gear_frame", frameIn, "SYNCHRO_GEAR_FRAME", SCHEMA_GEAR_FRAME);
             for (var chkIdx = 0; chkIdx < FRAME_TICKS; chkIdx++) {
               var uChk = frameIn.inputs8[chkIdx];
@@ -589,7 +731,7 @@
             return { "state": { "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": frameIn.dcCur, "dcMin": frameIn.dcMin, "loadBps": frameIn.loadBps, "accA": curA, "accB": curB, "ring8": nextRing, "ringHead": head, "driveOut": cleanZero(nextDrive), "inputs8": outSlots }, "receipt": { "frameTag": "SYNCHRO_GEAR_RECEIPT", "evictedQ": evicted, "dDrive": cleanZero((nextDrive - frameIn.driveOut)) } };
           }
           function stepGearFrameRev(bundleIn) {
-            /* @dqf:L282 [$ becklin] */
+            /* @dqf:L444 [$ becklin] */
             assertOrbitalPort("dqf.synchro_gear_frame", bundleIn, "SYNCHRO_GEAR_BUNDLE", SCHEMA_GEAR_BUNDLE);
             var st = bundleIn.state;
             var rc = bundleIn.receipt;
@@ -644,7 +786,7 @@
             return { "frameTag": "SYNCHRO_GEAR_FRAME", "dcCur": st.dcCur, "dcMin": st.dcMin, "loadBps": st.loadBps, "accA": curA, "accB": curB, "ring8": prevRing, "ringHead": head, "driveOut": prevDrive, "inputs8": prevInputs };
           }
           function stepSynchroRotorTickFwd(tickIn) {
-            /* @dqf:L351 [+ TORQUE] */
+            /* @dqf:L513 [+ TORQUE] */
             assertOrbitalPort("dqf.synchro_gear_frame", tickIn, "SYNCHRO_ROTOR_TICK", SCHEMA_ROTOR_TICK_STATE);
             var rNext = oscPort.stepFwd({ "frameTag": "ROTOR_STATE", "wQ24": tickIn.wQ24, "x0Q24": tickIn.x0Q24, "x": tickIn.x, "y": tickIn.y });
             var seam = isTurnaroundSeam(tickIn.y, rNext.y);
@@ -670,7 +812,7 @@
             return { "state": { "frameTag": "SYNCHRO_ROTOR_TICK", "wQ24": tickIn.wQ24, "x0Q24": tickIn.x0Q24, "x": rNext.x, "y": rNext.y, "dcCur": tickIn.dcCur, "dcMin": tickIn.dcMin, "loadBps": tickIn.loadBps, "clutch": nextClutch, "gear": nextGear, "subPhase": nextPhase, "subOutQ24": nextSubOut }, "receipt": { "frameTag": "SYNCHRO_ROTOR_RECEIPT", "dClutch": cleanZero((nextClutch - tickIn.clutch)), "dGear": cleanZero((nextGear - tickIn.gear)), "dPhase": cleanZero((nextPhase - tickIn.subPhase)), "dSubOut": cleanZero((nextSubOut - tickIn.subOutQ24)) } };
           }
           function stepSynchroRotorTickRev(bundleIn) {
-            /* @dqf:L407 [+ TORQUE] */
+            /* @dqf:L569 [+ TORQUE] */
             if (((!bundleIn) || ((typeof (bundleIn)) !== "object"))) {
               throw new TypeError("dqf.synchro_gear_frame.stepSynchroRotorTickRev expects { state, receipt }.");
             }
@@ -806,6 +948,45 @@
               }
             }
             if (!((blocked === 6))) return false;
+            if (!((reflectedLoadCoprimeBps(6000, ROSETTA_S50_PELL5_P, ROSETTA_S50_PELL5_Q) === 3001))) return false;
+            var tel0 = { "frameTag": "PENNING_TELESCOPE_STATE", "pTeeth": ROSETTA_S50_PELL5_P, "qTeeth": ROSETTA_S50_PELL5_Q, "gearRem": 0, "w0Q24": 2097152, "x0": ROSETTA_S51_Q24, "y0": 0, "w1Q24": 3145728, "x1": ROSETTA_S51_Q24, "y1": 0, "w2Q24": 1048576, "x2": ROSETTA_S51_Q24, "y2": 0 };
+            var telCur = tel0;
+            var vernierHits = 0;
+            for (var tfi = 0; tfi < 4096; tfi++) {
+              var prevGearRem = telCur.gearRem;
+              telCur = stepTelescopeFwd(telCur);
+              if (((prevGearRem !== 0) && (telCur.gearRem === 0))) {
+                vernierHits += 1;
+              }
+            }
+            if (!(((telCur.y2 !== 0) && (vernierHits >= 1)))) return false;
+            for (var tri = 0; tri < 4096; tri++) {
+              telCur = stepTelescopeRev(telCur);
+            }
+            if (!(DQF.deepEq(telCur, tel0))) return false;
+            var telBlocked = 0;
+            try {
+              reflectedLoadCoprimeBps(6000, 6, 8);
+            } catch (eT1) {
+              if ((eT1 instanceof RangeError)) {
+                telBlocked += 1;
+              }
+            }
+            try {
+              reflectedLoadCoprimeBps((-1 * 0), 29, 41);
+            } catch (eT2) {
+              if ((eT2 instanceof RangeError)) {
+                telBlocked += 1;
+              }
+            }
+            try {
+              reflectedLoadCoprimeBps(6000, 12817, 12818);
+            } catch (eT3) {
+              if ((eT3 instanceof RangeError)) {
+                telBlocked += 1;
+              }
+            }
+            if (!((telBlocked === 3))) return false;
             return true;
             return true;
           }
@@ -826,6 +1007,12 @@
             targetGearHysteresis: targetGearHysteresis,
             inferGearFromOpCount: inferGearFromOpCount,
             reflectedLoadBps: reflectedLoadBps,
+            isRisingSeam: isRisingSeam,
+            reflectedLoadCoprimeBps: reflectedLoadCoprimeBps,
+            stepCoprimeGearFwd: stepCoprimeGearFwd,
+            stepCoprimeGearRev: stepCoprimeGearRev,
+            stepTelescopeFwd: stepTelescopeFwd,
+            stepTelescopeRev: stepTelescopeRev,
             stepSynchroRotorTickFwd: stepSynchroRotorTickFwd,
             stepSynchroRotorTickRev: stepSynchroRotorTickRev
           };
@@ -1071,7 +1258,7 @@
           summary: "TX1 (110592..114687) 12-bit Chiral16-sealed Zero-Cross P0 Synchro-Gearbox & Chebyshev Octave Cartridge: drives 2:1/4:1/8:1 sub-rates via clock division on a constant-(wQ24, x0Q24) symplectic rotor and 2x/4x/8x upward octaves via Chebyshev H2/H4/H8 tap switching strictly at asymmetric half-open y-rail crossings.",
           in: "12-bit TX1 spec { clutchMode, baseGearIdx, prechargeIdx, loadProfile, subHarmBlend, seamStrict } or TX1 hex wire",
           out: "Chiral16 1-bit self-healing TX1 patch code and zero-click 24-bit stereo synchro-geared wave frame { pcmL, pcmR, shiftCount, minGear, maxGear, maxOnsetJump, peakReflectedBps }",
-          rosettaRef: ["KERNEL", "L01", "L02", "L12_EXT_4BAND", "S20", "S21", "S27", "S36", "S38"],
+          rosettaRef: ["KERNEL", "L01", "L02", "L12_EXT_4BAND", "S20", "S21", "S27", "S36", "S38", "S50", "S51"],
           patch: {"prefix": "TX1", "base": 110592, "span": 4096, "fields": [["clutchMode", 2], ["baseGearIdx", 2], ["prechargeIdx", 2], ["loadProfile", 2], ["subHarmBlend", 2], ["seamStrict", 2]]},
           guards: ["Drive 2:1/4:1/8:1 downward sub-rates via clock division on a constant-(wQ24, x0Q24) rotor and 2x/4x/8x upward octaves via Chebyshev H2/H4/H8 taps switched strictly at asymmetric y-rail crossings so the invariant ellipse never deforms mid-note.", "Keep reflected load floor(loadBps / N^2) < 4142 bps across engaged gears (or 8:1 maximum torque clamp) and regulate stereo projection through dqf.galois_dac.", "Enforce disjoint TX1 110592..114687 XX1 keyway with 32/32 MSB-first 1-bit Chiral16 healing (CLASS-34/35/39)."]
         },
@@ -1154,15 +1341,35 @@
             return rawTX1Codec.packPatchHex(encodeTX1Strict(specOrCode));
           }
           function encodeTx12(specOrCode) {
-            /* @dqf:L713 [= MESH] */
+            /* @dqf:L912 [= MESH] */
             return encodeTX1Strict(specOrCode);
           }
           function decodeTx12(codeOrHex) {
-            /* @dqf:L717 [= MESH] */
+            /* @dqf:L916 [= MESH] */
             return decodeTX1Strict(codeOrHex);
           }
+          function reflectedLoadCoprimeBps(loadBpsIn, pTeethIn, qTeethIn) {
+            /* @dqf:L920 [% LEVER] */
+            return gearPort.ops.reflectedLoadCoprimeBps(loadBpsIn, pTeethIn, qTeethIn);
+          }
+          function stepCoprimeGearFwd(remIn, pTeethIn, qTeethIn) {
+            /* @dqf:L924 [+ TORQUE] */
+            return gearPort.ops.stepCoprimeGearFwd(remIn, pTeethIn, qTeethIn);
+          }
+          function stepCoprimeGearRev(remNextIn, pTeethIn, qTeethIn) {
+            /* @dqf:L928 [+ TORQUE] */
+            return gearPort.ops.stepCoprimeGearRev(remNextIn, pTeethIn, qTeethIn);
+          }
+          function stepTelescopeFwd(stateIn) {
+            /* @dqf:L932 [+ TORQUE] */
+            return gearPort.ops.stepTelescopeFwd(stateIn);
+          }
+          function stepTelescopeRev(stateNext) {
+            /* @dqf:L936 [+ TORQUE] */
+            return gearPort.ops.stepTelescopeRev(stateNext);
+          }
           function loadEnvelopeAtSample(spec, idx, total) {
-            /* @dqf:L721 [= MESH] */
+            /* @dqf:L940 [= MESH] */
             var peakLoad = LOAD_PEAK_TABLE_4[spec.loadProfile];
             if ((spec.clutchMode === 3)) {
               var qtr = Math.max(1, cleanZero(Math.trunc((total) / 4)));
@@ -1188,7 +1395,7 @@
             return 1200;
           }
           function evalChebyshevOctaveSin(yCur, cQ20, octMult) {
-            /* @dqf:L739 [= MESH] */
+            /* @dqf:L958 [= MESH] */
             if ((octMult <= 1)) {
               return yCur;
             }
@@ -1208,7 +1415,7 @@
             return truncDivV3((yCur * uCur), ONE_Q20_TX);
           }
           function renderSynchroWaveInt24(specOrCode, freqTenthsIn, nSamplesIn) {
-            /* @dqf:L761 [+ TORQUE] */
+            /* @dqf:L980 [+ TORQUE] */
             var spec = ((((typeof (specOrCode)) === "number") || ((typeof (specOrCode)) === "string")) ? decodeTX1Strict(specOrCode) : decodeTX1Strict(encodeTX1Strict(specOrCode)));
             var fT = clampIntV3(assertSafeNonNegZeroInt(freqTenthsIn, "TX1.freqTenths"), 200, 48000);
             var n = clampIntV3(assertSafeNonNegZeroInt(nSamplesIn, "TX1.nSamples"), 64, 96000);
@@ -1397,6 +1604,11 @@
             TX_PRESETS_4: TX1_PRESETS,
             encodeTx12: encodeTx12,
             decodeTx12: decodeTx12,
+            reflectedLoadCoprimeBps: reflectedLoadCoprimeBps,
+            stepCoprimeGearFwd: stepCoprimeGearFwd,
+            stepCoprimeGearRev: stepCoprimeGearRev,
+            stepTelescopeFwd: stepTelescopeFwd,
+            stepTelescopeRev: stepTelescopeRev,
             evalChebyshevOctaveSin: evalChebyshevOctaveSin,
             renderSynchroWaveInt24: renderSynchroWaveInt24
           };

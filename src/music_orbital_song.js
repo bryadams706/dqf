@@ -1518,7 +1518,7 @@
           }
           function renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, seg, startSample, basePct, optLeadScale90) {
             /* @dqf:L4295 [= MESH] */
-            _ctx_renderSongPlanInt24.gtr2Slabs.push({ "seg": seg, "startSample": startSample, "basePct": basePct, "scale": (optLeadScale90 ? 90 : 88), "minPct": (optLeadScale90 ? 6 : 4), "maxPct": (optLeadScale90 ? 94 : 115), "haas18": false });
+            _ctx_renderSongPlanInt24.gtr2Slabs.push({ "seg": seg, "startSample": startSample, "basePct": basePct, "scale": (optLeadScale90 ? 90 : 104), "minPct": (optLeadScale90 ? 6 : 4), "maxPct": (optLeadScale90 ? 94 : 132), "haas18": false });
           }
           function renderSongPlanInt24__pushHarmSlab(_ctx_renderSongPlanInt24, seg, startSample, basePct, isSoloSec, optHaas18) {
             /* @dqf:L4301 [= MESH] */
@@ -1527,11 +1527,11 @@
           }
           function renderSongPlanInt24__pushLeadVoxSlab(_ctx_renderSongPlanInt24, seg, startSample, basePct) {
             /* @dqf:L4308 [= MESH] */
-            _ctx_renderSongPlanInt24.leadVoxSlabs.push({ "seg": seg, "startSample": startSample, "basePct": basePct, "scale": 92, "minPct": 4, "maxPct": 125, "haas18": false });
+            _ctx_renderSongPlanInt24.leadVoxSlabs.push({ "seg": seg, "startSample": startSample, "basePct": basePct, "scale": 106, "minPct": 4, "maxPct": 140, "haas18": false });
           }
           function renderSongPlanInt24__pushBackupVoxSlab(_ctx_renderSongPlanInt24, seg, startSample, basePct, optHaas18) {
             /* @dqf:L4314 [= MESH] */
-            _ctx_renderSongPlanInt24.backupVoxSlabs.push({ "seg": seg, "startSample": startSample, "basePct": basePct, "scale": 88, "minPct": 4, "maxPct": 115, "haas18": Boolean(optHaas18) });
+            _ctx_renderSongPlanInt24.backupVoxSlabs.push({ "seg": seg, "startSample": startSample, "basePct": basePct, "scale": 100, "minPct": 4, "maxPct": 126, "haas18": Boolean(optHaas18) });
           }
           function renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, seg, startSample, gainPct) {
             /* @dqf:L4320 [= MESH] */
@@ -1601,7 +1601,7 @@
             }
             var isCym = (((((((((((((((((kind === "hat_c") || (kind === "hat_c_tip")) || (kind === "hat_o")) || (kind === "hat_sizzle")) || (kind === "hat_bark")) || (kind === "hat_pedal")) || (kind === "hat_open_close")) || (kind === "hat_15_warm")) || (kind === "ride")) || (kind === "ride_shoulder")) || (kind === "ride_bell")) || (kind === "ride_elec")) || (kind === "crash")) || (kind === "crash_accent")) || (kind === "crash_ride")) || (kind === "crash_elec")) || (kind === "cymbal_roll"));
             var rawPct = (isCym ? renderSongPlanInt24__cymGain(_ctx_renderSongPlanInt24, gainPct) : gainPct);
-            var drumCalib = (isCym ? 124 : 142);
+            var drumCalib = (isCym ? 94 : 142);
             var effPct = Math.max(4, Math.min(168, cleanZero(Math.trunc((((rawPct * _ctx_renderSongPlanInt24.drumMixPct) * drumCalib)) / 10000))));
             var useRr = (((((kind === "hat_c") || (kind === "hat_c_tip")) || (kind === "hat_pedal")) || (kind === "ride")) || (kind === "ride_bell"));
             var rrSubdiv = Math.max(1, cleanZero(Math.trunc((_ctx_renderSongPlanInt24.pulseSamples) / 2)));
@@ -1932,10 +1932,10 @@
             }
             if ((subStyle === "wall_sustain")) {
               var wallDur = ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + effWallTail);
-              var wallGain = cleanZero(Math.trunc(((46 * keyTrim)) / 100));
+              var wallGain = cleanZero(Math.trunc(((64 * keyTrim)) / 100));
               if ((_ctx_renderSongPlanInt24.kxActive && (_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 1))) {
-                var pairGainL = cleanZero(Math.trunc(((37 * keyTrim)) / 100));
-                var pairGainR = cleanZero(Math.trunc(((35 * keyTrim)) / 100));
+                var pairGainL = cleanZero(Math.trunc(((54 * keyTrim)) / 100));
+                var pairGainR = cleanZero(Math.trunc(((52 * keyTrim)) / 100));
                 if ((((_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 2) && (((ev.barIn8 || 0) === 0) || ((ev.barIn8 || 0) === 4))) && (powVoices.length >= 3))) {
                   var rakeSt = 720;
                   for (var rvi = 0; rvi < powVoices.length; rvi++) {
@@ -1943,10 +1943,10 @@
                     var offL = Math.min((_ctx_renderSongPlanInt24.totalSamples - 1), ((startS + 19) + (rvi * rakeSt)));
                     var offR = Math.min((_ctx_renderSongPlanInt24.totalSamples - 1), ((startS + 547) + (rvi * (rakeSt + 64))));
                     if (allowLeftCh2) {
-                      renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [powVoices[rvi]], strDur, openWave, (-1), 0, 960, false, _ctx_renderSongPlanInt24.distCode, (-1)), offL, cleanZero(Math.trunc(((pairGainL * 68)) / 100)));
+                      renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [powVoices[rvi]], strDur, openWave, (-1), 0, 960, false, _ctx_renderSongPlanInt24.distCode, (-1)), offL, cleanZero(Math.trunc(((pairGainL * 84)) / 100)));
                     }
                     if (allowRightCh5) {
-                      renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [powVoices[rvi]], strDur, openWave, 1, 0, 935, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), offR, cleanZero(Math.trunc(((pairGainR * 68)) / 100)));
+                      renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [powVoices[rvi]], strDur, openWave, 1, 0, 935, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), offR, cleanZero(Math.trunc(((pairGainR * 84)) / 100)));
                     }
                   }
                 } else {
@@ -1987,7 +1987,7 @@
                 if ((isSnapHere && (subStyle !== "chug_only"))) {
                   var snapHold = ((((lp + 1) < ev.durPulses) && (((((l02AccM) >>> 0) >>> ((lp + 1))) & 1) === 0)) ? 2 : 1);
                   var snapDur = ((Math.min((ev.durPulses - lp), snapHold) * _ctx_renderSongPlanInt24.plan.pulseMs) + 32);
-                  renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, snapDur, openWave, (((lp & 2) === 0) ? (-1) : 1), 0, Math.max(940, lBuildVel)), lOff, cleanZero(Math.trunc(((47 * keyTrim)) / 100)));
+                  renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, snapDur, openWave, (((lp & 2) === 0) ? (-1) : 1), 0, Math.max(940, lBuildVel)), lOff, cleanZero(Math.trunc(((58 * keyTrim)) / 100)));
                   if ((snapHold === 2)) {
                     lp += 1;
                   }
@@ -1996,7 +1996,7 @@
                   var gChugV = ((isSnapHere || isBuildChugBar) ? chugDyad : chugRoot);
                   var gChugWave = (launchTail ? "fuzz" : "palm");
                   var gChugDur = (launchTail ? Math.max(60, cleanZero(Math.trunc(((_ctx_renderSongPlanInt24.plan.pulseMs * 92)) / 100))) : chugDur);
-                  renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, gChugV, gChugDur, gChugWave, (((lp & 1) === 0) ? (-1) : 1), 0, lBuildVel), lOff, cleanZero(Math.trunc((((launchTail ? 43 : (isSnapHere ? 39 : 32)) * keyTrim)) / 100)));
+                  renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, gChugV, gChugDur, gChugWave, (((lp & 1) === 0) ? (-1) : 1), 0, lBuildVel), lOff, cleanZero(Math.trunc((((launchTail ? 52 : (isSnapHere ? 48 : 40)) * keyTrim)) / 100)));
                 }
                 lp += 1;
               }
@@ -2023,10 +2023,10 @@
                 if (hitPowerHere) {
                   var stabPulses = ((((ev.rhythmCompRole !== "upstroke_off") && ((cp + 1) < ev.durPulses)) && (!renderSongPlanInt24__isMeterPowerAccent(_ctx_renderSongPlanInt24, (cp + 1), ev.durPulses))) ? 2 : 1);
                   var stabDur = ((Math.min((ev.durPulses - cp), stabPulses) * _ctx_renderSongPlanInt24.plan.pulseMs) + 36);
-                  var stabGain = cleanZero(Math.trunc((((isAccHit ? 47 : 39) * keyTrim)) / 100));
+                  var stabGain = cleanZero(Math.trunc((((isAccHit ? 62 : 52) * keyTrim)) / 100));
                   if ((_ctx_renderSongPlanInt24.kxActive && (_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 1))) {
-                    var dtStabL = cleanZero(Math.trunc((((isAccHit ? 37 : 31) * keyTrim)) / 100));
-                    var dtStabR = cleanZero(Math.trunc((((isAccHit ? 35 : 29) * keyTrim)) / 100));
+                    var dtStabL = cleanZero(Math.trunc((((isAccHit ? 52 : 44) * keyTrim)) / 100));
+                    var dtStabR = cleanZero(Math.trunc((((isAccHit ? 50 : 42) * keyTrim)) / 100));
                     if (allowLeftCh2) {
                       renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, stabDur, openWave, (-1), 0, 945, false, _ctx_renderSongPlanInt24.distCode, (-1)), cOff, dtStabL);
                     }
@@ -2049,20 +2049,20 @@
                   var openDur = ((Math.min((ev.durPulses - cp), openHold) * _ctx_renderSongPlanInt24.plan.pulseMs) + 28);
                   if ((_ctx_renderSongPlanInt24.kxActive && (_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 1))) {
                     if (allowLeftCh2) {
-                      renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, (-1), 0, 965, false, _ctx_renderSongPlanInt24.distCode, (-1)), cOff, cleanZero(Math.trunc(((36 * keyTrim)) / 100)));
+                      renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, (-1), 0, 965, false, _ctx_renderSongPlanInt24.distCode, (-1)), cOff, cleanZero(Math.trunc(((52 * keyTrim)) / 100)));
                     }
                     if (allowRightCh5) {
-                      renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, 1, 0, 940, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), Math.min((_ctx_renderSongPlanInt24.totalSamples - 1), (cOff + 432)), cleanZero(Math.trunc(((35 * keyTrim)) / 100)));
+                      renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, 1, 0, 940, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), Math.min((_ctx_renderSongPlanInt24.totalSamples - 1), (cOff + 432)), cleanZero(Math.trunc(((50 * keyTrim)) / 100)));
                     }
                   } else if (allowLeftCh2) {
-                    renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, (-1), 0, 960), cOff, cleanZero(Math.trunc(((46 * keyTrim)) / 100)));
+                    renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, (-1), 0, 960), cOff, cleanZero(Math.trunc(((62 * keyTrim)) / 100)));
                   }
                   if ((openHold === 2)) {
                     cp += 1;
                   }
                 } else if (allowLeftCh2) {
                   var cVoices = ((((cp & 1) === 0) || isBuildChugBar) ? chugDyad : chugRoot);
-                  renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, cVoices, chugDur, "palm", (((cp & 1) === 0) ? (-1) : 1), 0, cBuildVel), cOff, cleanZero(Math.trunc(((39 * keyTrim)) / 100)));
+                  renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, cVoices, chugDur, "palm", (((cp & 1) === 0) ? (-1) : 1), 0, cBuildVel), cOff, cleanZero(Math.trunc(((50 * keyTrim)) / 100)));
                 }
               } else if (allowLeftCh2) {
                 var isPreLoudLaunch = Boolean((((!ev.stopTimeDrop) && ev.leadsIntoLoud) && (cp >= (ev.durPulses - 2))));

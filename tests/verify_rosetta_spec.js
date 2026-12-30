@@ -468,9 +468,65 @@ function main() {
   }
   proofs++;
 
+  // 10. [S50..S51] Zero-Bit Coprime P:Q Hunting Differential (29:41 P0 Bridge) & Zero-Byte 3-Shell Penning Rotor Telescope + Rydberg Mantissa Groove
+  {
+    // S50: Exhaustive 0-bit coprime gear bijection across 1 <= P < Q <= 20 & 29:41 P0 impedance divisor
+    for (let q = 2; q <= 20; q++) {
+      for (let p = 1; p < q; p++) {
+        for (let r = 0; r < q; r++) {
+          const rSum = r + p;
+          const fire = rSum >= q ? 1 : 0;
+          const rNext = fire ? (rSum - q) : rSum;
+          const revFire = rNext < p ? 1 : 0;
+          const rPrev = revFire ? (rNext + q - p) : (rNext - p);
+          assert(revFire === fire && rPrev === r, "S50 0-bit coprime P:Q gear bijection at " + p + ":" + q);
+        }
+      }
+    }
+    assert(41 * 41 === 1681 && 29 * 29 === 841 && 2 * 29 * 41 === 2378, "S50 (41, 29) Pell-5 constants");
+    assert(Math.floor((6000 * 29 * 29) / (41 * 41)) === 3001, "S50 29:41 P0 half-step impedance 6000 -> 3001 bps");
+
+    // S51: 3-Shell Penning rotor telescope 2,048-tick 0-byte rewind & Rydberg mantissa-groove survival
+    const Q24 = 16777216;
+    function fDiv24(n) { const r = ((n % Q24) + Q24) % Q24; return (n - r) / Q24; }
+    function shFwd(w, x, y) { const nx = x - fDiv24(w * y); const ny = y + fDiv24(w * nx); return [nx, ny]; }
+    function shRev(w, nx, ny) { const py = ny - fDiv24(w * nx); const px = nx + fDiv24(w * py); return [px, py]; }
+    let rem = 0, x0 = Q24, y0 = 0, x1 = Q24, y1 = 0, x2 = Q24, y2 = 0;
+    const w0 = 2097152, w1 = 3145728, w2 = 1048576, pT = 29, qT = 41;
+    for (let i = 0; i < 4096; i++) {
+      const [nx0, ny0] = shFwd(w0, x0, y0);
+      if (y0 < 0 && ny0 >= 0) {
+        const rs = rem + pT, fire = rs >= qT ? 1 : 0;
+        rem = fire ? (rs - qT) : rs;
+        if (fire) {
+          const [nx1, ny1] = shFwd(w1, x1, y1);
+          if (y1 < 0 && ny1 >= 0) { const [nx2, ny2] = shFwd(w2, x2, y2); x2 = nx2; y2 = ny2; }
+          x1 = nx1; y1 = ny1;
+        }
+      }
+      x0 = nx0; y0 = ny0;
+    }
+    assert(y2 !== 0, "S51 3-shell telescope penetrated outer Shell 2");
+    for (let j = 0; j < 4096; j++) {
+      const [px0, py0] = shRev(w0, x0, y0);
+      if (py0 < 0 && y0 >= 0) {
+        const fire = rem < pT ? 1 : 0;
+        rem = fire ? (rem + qT - pT) : (rem - pT);
+        if (fire) {
+          const [px1, py1] = shRev(w1, x1, y1);
+          if (py1 < 0 && y1 >= 0) { const [px2, py2] = shRev(w2, x2, y2); x2 = px2; y2 = py2; }
+          x1 = px1; y1 = py1;
+        }
+      }
+      x0 = px0; y0 = py0;
+    }
+    assert(rem === 0 && x0 === Q24 && y0 === 0 && x1 === Q24 && y1 === 0 && x2 === Q24 && y2 === 0, "S51 4,096-tick 0-byte rewind to #@(0,0)");
+  }
+  proofs++;
+
   const elapsedMs = Date.now() - t0;
   assert(elapsedMs <= 5500, "CLASS-29 budget exceeded: " + elapsedMs + " ms > 5500 ms");
-  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/9 constructive [L01..L12] + [S08..S49] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
+  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/10 constructive [L01..L12] + [S08..S51] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
 }
 
 main();

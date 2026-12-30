@@ -191,6 +191,8 @@ VALID_ROSETTA_CLAUSES: Dict[str, str] = {
     "S47.EllipticSim2": "S47",
     "S48.DelayedS20Merge": "S48",
     "S49.LeadP0_O1": "S49",
+    "S50.CoprimeGear29_41": "S50",
+    "S51.PenningTelescope": "S51",
 }
 
 HEX_RGBA8_RE = re.compile(r"^#[0-9A-Fa-f]{8}$")
@@ -5319,6 +5321,51 @@ def emit_rosetta_clause_js(clause: str, symbols: Dict[str, Any]) -> List[str]:
             "      var va = 2 * rosettaV2Int53(a);",
             "      var vb = 2 * rosettaV2Int53(b) + 1;",
             "      return cleanZero(va < vb ? va : vb);",
+            "    }",
+        ]
+    if clause == "S50.CoprimeGear29_41":
+        return [
+            "    var ROSETTA_S50_MAX_TEETH53 = 12817;",
+            "    var ROSETTA_S50_PELL5_P = 29;",
+            "    var ROSETTA_S50_PELL5_Q = 41;",
+            "    function rosettaGcdInt(aIn, bIn) {",
+            "      var a = Math.abs(Math.trunc(aIn || 0)), b = Math.abs(Math.trunc(bIn || 0));",
+            "      while (b !== 0) { var t = a % b; a = b; b = t; }",
+            "      return cleanZero(a);",
+            "    }",
+            "    function rosettaCoprimeGearFwdInto(r, p, q, out2) {",
+            "      var rSum = r + p;",
+            "      var fire = rSum >= q ? 1 : 0;",
+            "      out2[0] = cleanZero(fire === 1 ? (rSum - q) : rSum);",
+            "      out2[1] = fire;",
+            "      return out2;",
+            "    }",
+            "    function rosettaCoprimeGearRevInto(rNext, p, q, out2) {",
+            "      var fire = rNext < p ? 1 : 0;",
+            "      out2[0] = cleanZero(fire === 1 ? (rNext + q - p) : (rNext - p));",
+            "      out2[1] = fire;",
+            "      return out2;",
+            "    }",
+        ]
+    if clause == "S51.PenningTelescope":
+        return [
+            "    var ROSETTA_S51_MIN_WQ24 = 65536;",
+            "    var ROSETTA_S51_Q24 = 16777216;",
+            "    function rosettaFloorDivQ24(n) {",
+            "      var r = ((n % 16777216) + 16777216) % 16777216;",
+            "      return cleanZero((n - r) / 16777216);",
+            "    }",
+            "    function rosettaStepShellQ24FwdInto(wQ24, x, y, out2) {",
+            "      var nx = cleanZero(x - rosettaFloorDivQ24(wQ24 * y));",
+            "      var ny = cleanZero(y + rosettaFloorDivQ24(wQ24 * nx));",
+            "      out2[0] = nx; out2[1] = ny;",
+            "      return out2;",
+            "    }",
+            "    function rosettaStepShellQ24RevInto(wQ24, nx, ny, out2) {",
+            "      var py = cleanZero(ny - rosettaFloorDivQ24(wQ24 * nx));",
+            "      var px = cleanZero(nx + rosettaFloorDivQ24(wQ24 * py));",
+            "      out2[0] = px; out2[1] = py;",
+            "      return out2;",
             "    }",
         ]
     return [f"    /* Rosetta clause bound: {clause} */"]

@@ -1663,7 +1663,8 @@
             var st = dacPort.encode({ "frameTag": "Z2_RAIL_BUS", "railA": bus.railA, "railB": bus.railB, "widthQ10": widthQ10, "fadeInSamples": 8, "fadeOutSamples": Math.min(192, Math.max(16, cleanZero(Math.trunc((nSamples) / 8)))) });
             var panL = (isMonoElec ? 1024 : (isAnyHat ? 820 : ((kind === "ride_shoulder") ? 1024 : 1010)));
             var panR = (isMonoElec ? 1024 : (isAnyHat ? 1024 : ((kind === "ride_shoulder") ? 940 : 830)));
-            var targetCeil = clampIntV3(cleanZero(Math.trunc(((6200000 * gBps)) / 10000)), 400000, INT24_MAX);
+            var cymRef24 = ((kind === "hat_sizzle") ? 1850000 : (((kind === "hat_o") || (kind === "hat_open_close")) ? 2150000 : (((kind === "hat_bark") || (kind === "hat_15_warm")) ? 2200000 : ((((kind === "ride") || (kind === "ride_shoulder")) || (kind === "ride_elec")) ? 2200000 : ((kind === "ride_bell") ? 2450000 : ((kind === "crash_elec") ? 2850000 : 2400000))))));
+            var targetCeil = clampIntV3(cleanZero(Math.trunc(((cymRef24 * gBps)) / 10000)), 400000, INT24_MAX);
             var srcPeak = Math.max(1, st.peakInt24);
             var pcmL = new Int32Array(nSamples);
             var pcmR = new Int32Array(nSamples);
@@ -1681,7 +1682,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": cleanZero(peak) };
           }
           function synthDrumVoiceInt24(kind, gainBps, optCymbalCode, optSnareStyle, optVarSlot) {
-            /* @dqf:L1804 [= MESH] */
+            /* @dqf:L1810 [= MESH] */
             var cymOps = cymPort.ops;
             var fsOps = fsPort.ops;
             var prngOps = prngPort.ops;
@@ -1793,7 +1794,7 @@
                 var knockW = ((kind === "kick_metal") ? 235 : 165);
                 var body24 = cleanZero(Math.trunc(((cleanZero(Math.trunc(((punchBody24 * eShell14)) / 16384)) * ((kind === "kick_metal") ? 820 : 770))) / 1024));
                 var rawKick24 = cleanZero(Math.trunc(((((body24 + cleanZero(Math.trunc(((woodKnock24 * knockW)) / 1024))) + cleanZero(Math.trunc(((leatherClick24 * 170)) / 1024))) * kAtk10)) / 1024));
-                sigL24 = truncDivV3((rawKick24 * 4600000), (1650000 + Math.abs(rawKick24)));
+                sigL24 = truncDivV3((rawKick24 * 5250000), (1650000 + Math.abs(rawKick24)));
                 sigR24 = sigL24;
               } else {
                 if ((((kind === "snare") || (kind === "snare_off")) || (kind === "ghost"))) {
@@ -1930,7 +1931,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": peak };
           }
           function buildRhombicClave(preset, strideIn, useTick3) {
-            /* @dqf:L2093 [= MESH] */
+            /* @dqf:L2099 [= MESH] */
             var prngOps = prngPort.ops;
             var stride = Math.max(1, cleanZero(Math.trunc((strideIn || 3))));
             var word = null;
@@ -2000,7 +2001,7 @@
             return { "len": len, "crest": crest, "ret": ret, "fill135": fill, "crestHits": crestHits, "retHits": retHits, "pinches": pinches };
           }
           function synthClaveStepInt24(claveObj, stepIdx, tonicHz, gainBps) {
-            /* @dqf:L2153 [= MESH] */
+            /* @dqf:L2159 [= MESH] */
             var len = ((claveObj && claveObj.crest) ? claveObj.crest.length : 0);
             if ((!len)) {
               return { "pcmL": new Int32Array(0), "pcmR": new Int32Array(0), "peak": 0, "label": "Empty", "ratio": "1:1", "centsTenths": 0 };
@@ -2029,7 +2030,7 @@
             return { "pcmL": new Int32Array(2400), "pcmR": new Int32Array(2400), "peak": 0, "label": "Rest", "ratio": "1:1", "centsTenths": 0, "hit": false };
           }
           function tokenizeLowerWordsLat(raw) {
-            /* @dqf:L2184 [= MESH] */
+            /* @dqf:L2190 [= MESH] */
             var s = String((raw || "")).toLowerCase();
             var words = [];
             var cur = "";
@@ -2050,7 +2051,7 @@
             return words;
           }
           function transduceTextToMotif(rawPassage) {
-            /* @dqf:L2205 [= MESH] */
+            /* @dqf:L2211 [= MESH] */
             var words = tokenizeLowerWordsLat(rawPassage);
             var list = [];
             var hasT3 = false;
@@ -2196,7 +2197,7 @@
             return { "tokens": list, "terminal": terminalId, "terminalBadge": badgeTxt, "z12Packet": z12Packet, "z12Valid": ((letters === 0) && (maxHops <= 3)), "maxColons": maxHops };
           }
           function parseZ12MotifPacket(z12Text) {
-            /* @dqf:L2386 [= MESH] */
+            /* @dqf:L2392 [= MESH] */
             var src = String((z12Text || ""));
             var tokens = [];
             var n = src.length;
@@ -2289,7 +2290,7 @@
             return tokens;
           }
           function resolveQuasicrystalStepMs(baseStepMsIn, isLongTile, ratioId) {
-            /* @dqf:L2457 [= MESH] */
+            /* @dqf:L2463 [= MESH] */
             var baseMs = Math.max(16, cleanZero(Math.trunc((baseStepMsIn || 120))));
             var rId = String((ratioId || "1:1"));
             var lNum = 1;
@@ -2314,7 +2315,7 @@
             return Math.max(14, truncDivV3(((2 * baseMs) * w), (lNum + sNum)));
           }
           function renderIsoLradCanonInt24(tonicHzIn, pulseMsIn, waveModeIn, gainBpsIn, optSeeds3) {
-            /* @dqf:L2476 [= MESH] */
+            /* @dqf:L2482 [= MESH] */
             var dspOps = dspPort.ops;
             var tonicHz = Math.max(55, cleanZero(Math.trunc((tonicHzIn || 147))));
             var tonicT = (tonicHz * 10);
@@ -2368,7 +2369,7 @@
             return { "pcmL": mixL, "pcmR": mixR, "peak": peak, "seeds": seeds, "convergePulse": convergePulse, "totalPulses": totalPulses };
           }
           function encodeLatticePair(pair) {
-            /* @dqf:L2536 [= MESH] */
+            /* @dqf:L2542 [= MESH] */
             if (((!Array.isArray(pair)) || (pair.length !== 2))) {
               throw new TypeError("dqf.music_lattice.encode: expected [a, b] integer pair");
             }
@@ -2380,7 +2381,7 @@
             return pairToRatioInfo(pair[0], pair[1]).centsTenths;
           }
           function decodeLatticeCents(ctIn) {
-            /* @dqf:L2550 [= MESH] */
+            /* @dqf:L2556 [= MESH] */
             if (((typeof (ctIn)) !== "number")) {
               throw new TypeError("dqf.music_lattice.decode: expected integer centsTenths");
             }

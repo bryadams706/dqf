@@ -347,7 +347,8 @@
             var saltU32 = (((1513922103 ^ Math.imul(code, 2654435761))) >>> 0);
             var bus = bronzePort.encode({ "frameTag": "BRONZE_CYMBAL_CMD", "articKind": (isRideWash ? 2 : 3), "freqTenths": fT, "nSamples": nSamples, "sampleRate": SAMPLE_RATE, "chokeTau": chokeTau, "sizzleQ10": sizzleQ10, "bellPingQ10": bellPingQ10, "gainQ10": 1024, "saltU32": saltU32, "sizeQ10": sizeQ10, "swellSamples": swellSamples, "airDarkenQ10": airDarkenQ10, "skipAutocorr": 1 });
             var st = dacPort.encode({ "frameTag": "Z2_RAIL_BUS", "railA": bus.railA, "railB": bus.railB, "widthQ10": 560, "fadeInSamples": 12, "fadeOutSamples": 256 });
-            var targetCeil = cleanZero(Math.trunc(((INT24_MAX * gBps)) / 10000));
+            var crashRef24 = (isRideWash ? 2650000 : 3750000);
+            var targetCeil = cleanZero(Math.trunc(((crashRef24 * gBps)) / 10000));
             var srcPeak = Math.max(1, st.peakInt24);
             var pcmL = new Int32Array(nSamples);
             var pcmR = new Int32Array(nSamples);
@@ -365,7 +366,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": cleanZero(peak) };
           }
           function renderCymbalRollInt24(codeOrSpec, gainBpsIn, optDurMs) {
-            /* @dqf:L398 [= MESH] */
+            /* @dqf:L399 [= MESH] */
             var cfg = (((typeof (codeOrSpec)) === "number") ? decodeCymbal12(codeOrSpec) : ((codeOrSpec && ((typeof (codeOrSpec)) === "object")) ? decodeCymbal12(encodeCymbal12(codeOrSpec)) : decodeCymbal12(encodeCymbal12(CYMBAL_PRESETS_6[0]))));
             var alloy = (ALLOY_SPECS_8[cfg.alloyDiameter] || ALLOY_SPECS_8[1]);
             var gainBps = clampIntV3(((gainBpsIn === undefined) ? 8200 : cleanZero(Math.trunc(gainBpsIn))), 500, 10000);

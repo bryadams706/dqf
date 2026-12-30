@@ -16,7 +16,7 @@ CARTRIDGE dqf.synchro_gear_frame (
   requires: ["z2.p0_quadrature", "dqf.osc_rotor"],
   inPin: "synchro_gear_frame",
   outPin: "synchro_gear_frame",
-  rosetta: ["KERNEL", "L02", "L12_EXT_4BAND", "S20", "S27", "S38"]
+  rosetta: ["KERNEL", "L02", "L12_EXT_4BAND", "S20", "S27", "S38", "S41", "S50", "S51"]
 ) {
   doc {
     summary: "Layer-0 domain-blind 8-slot parity self-clocked SISO transmission & asymmetric zero-cross dog-clutch: encodes coast slots as 2*u (even P0 rail) and actuated tooth slots as 2*u + 1 (odd snap rail) for signed int24 inputs u, deducing {Neutral, 8:1, 4:1, 2:1, 1:1} with 0 dGear/dClutch/toothMask bits while keeping op-clocked S20 preload inside u27_mul_rail.",
@@ -35,6 +35,10 @@ CARTRIDGE dqf.synchro_gear_frame (
   / wedge rKernel = rosetta_bind(KERNEL.Ceilings53);
   / wedge rL12    = rosetta_bind(L12_EXT_4BAND.T_k);
   / wedge rS20    = rosetta_bind(S20.Window8_Cancel);
+  / wedge rS50    = rosetta_bind(S50.CoprimeGear29_41);
+  / wedge rS51    = rosetta_bind(S51.PenningTelescope);
+
+  ^ incline TELESCOPE_SCRATCH2 : i32Table = [0, 0];
 
   ^ incline FRAME_TICKS : int[8..8] (export: true) = 8;
   ^ incline INV_CEIL_BPS : int[1..10000] (export: true) = 4142;
@@ -100,6 +104,21 @@ CARTRIDGE dqf.synchro_gear_frame (
     $ becklin dGear    : int[-7..7] (required),
     $ becklin dPhase   : int[-7..7] (required),
     $ becklin dSubOut  : int[-134217728..134217728] (required)
+  }
+
+  ~ spectrum SCHEMA_PENNING_TELESCOPE_STATE (tag: "PENNING_TELESCOPE_STATE") {
+    pTeeth  : int[1..12816] (required),
+    qTeeth  : int[2..12817] (required),
+    gearRem : int[0..12816] (required),
+    w0Q24   : int[65536..16777216] (required),
+    x0      : int[-33554432..33554432] (required),
+    y0      : int[-33554432..33554432] (required),
+    w1Q24   : int[65536..16777216] (required),
+    x1      : int[-33554432..33554432] (required),
+    y1      : int[-33554432..33554432] (required),
+    w2Q24   : int[65536..16777216] (required),
+    x2      : int[-33554432..33554432] (required),
+    y2      : int[-33554432..33554432] (required)
   }
 
   > gradient isTurnaroundSeam (params: ["bPrev", "bCur"], role: "diverge_view") {
@@ -206,6 +225,149 @@ CARTRIDGE dqf.synchro_gear_frame (
         RAISE_RANGE("dqf.synchro_gear_frame.reflectedLoadBps: gear must be in {0, 1, 2, 4, 8}.");
       }
       RETURN CLEAN_ZERO(TRUNC_DIV(loadBps, g * g));
+    }
+  }
+
+  > gradient isRisingSeam (params: ["yPrevIn", "yCurIn"], role: "diverge_view") {
+    | interface {
+      LET yp = ASSERT_SAFE_INT(yPrevIn, "dqf.synchro_gear_frame.yPrev");
+      LET yc = ASSERT_SAFE_INT(yCurIn, "dqf.synchro_gear_frame.yCur");
+      RETURN yp < 0 && yc >= 0;
+    }
+  }
+
+  > gradient assertCoprimePair53 (params: ["pIn", "qIn", "optRemIn"], role: "diverge_view", export: false) {
+    | interface {
+      LET p = ASSERT_SAFE_INT(pIn, "dqf.synchro_gear_frame.pTeeth");
+      LET q = ASSERT_SAFE_INT(qIn, "dqf.synchro_gear_frame.qTeeth");
+      IF (p < 1 || q > ROSETTA_S50_MAX_TEETH53 || p >= q) {
+        RAISE_RANGE("dqf.synchro_gear_frame: require 1 <= pTeeth < qTeeth <= 12817.");
+      }
+      IF (rosettaGcdInt(p, q) != 1) {
+        RAISE_RANGE("dqf.synchro_gear_frame: pTeeth and qTeeth must be coprime (gcd == 1).");
+      }
+      IF (optRemIn != undefined) {
+        LET rem = ASSERT_SAFE_INT(optRemIn, "dqf.synchro_gear_frame.gearRem");
+        IF (rem < 0 || rem >= q) {
+          RAISE_RANGE("dqf.synchro_gear_frame: gearRem must be in [0..qTeeth-1].");
+        }
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient reflectedLoadCoprimeBps (params: ["loadBpsIn", "pTeethIn", "qTeethIn"], role: "diverge_view") {
+    % LEVER {
+      LET loadBps = ASSERT_SAFE_INT(loadBpsIn, "reflectedLoadCoprimeBps.loadBps");
+      IF (loadBps < 0 || loadBps > ROSETTA_CEIL_MUL53) {
+        RAISE_RANGE("dqf.synchro_gear_frame.reflectedLoadCoprimeBps: loadBps outside [0..54794158].");
+      }
+      CALL assertCoprimePair53(pTeethIn, qTeethIn, undefined);
+      RETURN CLEAN_ZERO(TRUNC_DIV(loadBps * pTeethIn * pTeethIn, qTeethIn * qTeethIn));
+    }
+  }
+
+  > gradient stepCoprimeGearFwd (params: ["remIn", "pTeethIn", "qTeethIn"], role: "reversible_fwd") {
+    + TORQUE {
+      CALL assertCoprimePair53(pTeethIn, qTeethIn, remIn);
+      CALL rosettaCoprimeGearFwdInto(remIn, pTeethIn, qTeethIn, TELESCOPE_SCRATCH2);
+      RETURN [TELESCOPE_SCRATCH2[0], TELESCOPE_SCRATCH2[1]];
+    }
+  }
+
+  > gradient stepCoprimeGearRev (params: ["remNextIn", "pTeethIn", "qTeethIn"], role: "reversible_rev") {
+    + TORQUE {
+      CALL assertCoprimePair53(pTeethIn, qTeethIn, remNextIn);
+      CALL rosettaCoprimeGearRevInto(remNextIn, pTeethIn, qTeethIn, TELESCOPE_SCRATCH2);
+      RETURN [TELESCOPE_SCRATCH2[0], TELESCOPE_SCRATCH2[1]];
+    }
+  }
+
+  > gradient stepTelescopeFwd (params: ["stateIn"], role: "reversible_fwd") {
+    + TORQUE {
+      CALL ASSERT_PORT(stateIn, "PENNING_TELESCOPE_STATE", SCHEMA_PENNING_TELESCOPE_STATE);
+      CALL assertCoprimePair53(stateIn.pTeeth, stateIn.qTeeth, stateIn.gearRem);
+      CALL rosettaStepShellQ24FwdInto(stateIn.w0Q24, stateIn.x0, stateIn.y0, TELESCOPE_SCRATCH2);
+      LET nx0 = TELESCOPE_SCRATCH2[0];
+      LET ny0 = TELESCOPE_SCRATCH2[1];
+      LET nextRem = stateIn.gearRem;
+      LET nx1 = stateIn.x1;
+      LET ny1 = stateIn.y1;
+      LET nx2 = stateIn.x2;
+      LET ny2 = stateIn.y2;
+      IF (stateIn.y0 < 0 && ny0 >= 0) {
+        CALL rosettaCoprimeGearFwdInto(stateIn.gearRem, stateIn.pTeeth, stateIn.qTeeth, TELESCOPE_SCRATCH2);
+        SET nextRem = TELESCOPE_SCRATCH2[0];
+        IF (TELESCOPE_SCRATCH2[1] == 1) {
+          CALL rosettaStepShellQ24FwdInto(stateIn.w1Q24, stateIn.x1, stateIn.y1, TELESCOPE_SCRATCH2);
+          SET nx1 = TELESCOPE_SCRATCH2[0];
+          SET ny1 = TELESCOPE_SCRATCH2[1];
+          IF (stateIn.y1 < 0 && ny1 >= 0) {
+            CALL rosettaStepShellQ24FwdInto(stateIn.w2Q24, stateIn.x2, stateIn.y2, TELESCOPE_SCRATCH2);
+            SET nx2 = TELESCOPE_SCRATCH2[0];
+            SET ny2 = TELESCOPE_SCRATCH2[1];
+          }
+        }
+      }
+      RETURN {
+        frameTag: "PENNING_TELESCOPE_STATE",
+        pTeeth: stateIn.pTeeth,
+        qTeeth: stateIn.qTeeth,
+        gearRem: nextRem,
+        w0Q24: stateIn.w0Q24,
+        x0: nx0,
+        y0: ny0,
+        w1Q24: stateIn.w1Q24,
+        x1: nx1,
+        y1: ny1,
+        w2Q24: stateIn.w2Q24,
+        x2: nx2,
+        y2: ny2
+      };
+    }
+  }
+
+  > gradient stepTelescopeRev (params: ["stateNext"], role: "reversible_rev") {
+    + TORQUE {
+      CALL ASSERT_PORT(stateNext, "PENNING_TELESCOPE_STATE", SCHEMA_PENNING_TELESCOPE_STATE);
+      CALL assertCoprimePair53(stateNext.pTeeth, stateNext.qTeeth, stateNext.gearRem);
+      CALL rosettaStepShellQ24RevInto(stateNext.w0Q24, stateNext.x0, stateNext.y0, TELESCOPE_SCRATCH2);
+      LET px0 = TELESCOPE_SCRATCH2[0];
+      LET py0 = TELESCOPE_SCRATCH2[1];
+      LET prevRem = stateNext.gearRem;
+      LET px1 = stateNext.x1;
+      LET py1 = stateNext.y1;
+      LET px2 = stateNext.x2;
+      LET py2 = stateNext.y2;
+      IF (py0 < 0 && stateNext.y0 >= 0) {
+        CALL rosettaCoprimeGearRevInto(stateNext.gearRem, stateNext.pTeeth, stateNext.qTeeth, TELESCOPE_SCRATCH2);
+        SET prevRem = TELESCOPE_SCRATCH2[0];
+        IF (TELESCOPE_SCRATCH2[1] == 1) {
+          CALL rosettaStepShellQ24RevInto(stateNext.w1Q24, stateNext.x1, stateNext.y1, TELESCOPE_SCRATCH2);
+          SET px1 = TELESCOPE_SCRATCH2[0];
+          SET py1 = TELESCOPE_SCRATCH2[1];
+          IF (py1 < 0 && stateNext.y1 >= 0) {
+            CALL rosettaStepShellQ24RevInto(stateNext.w2Q24, stateNext.x2, stateNext.y2, TELESCOPE_SCRATCH2);
+            SET px2 = TELESCOPE_SCRATCH2[0];
+            SET py2 = TELESCOPE_SCRATCH2[1];
+          }
+        }
+      }
+      RETURN {
+        frameTag: "PENNING_TELESCOPE_STATE",
+        pTeeth: stateNext.pTeeth,
+        qTeeth: stateNext.qTeeth,
+        gearRem: prevRem,
+        w0Q24: stateNext.w0Q24,
+        x0: px0,
+        y0: py0,
+        w1Q24: stateNext.w1Q24,
+        x1: px1,
+        y1: py1,
+        w2Q24: stateNext.w2Q24,
+        x2: px2,
+        y2: py2
+      };
     }
   }
 
@@ -642,6 +804,43 @@ CARTRIDGE dqf.synchro_gear_frame (
         });
       } CATCH (e6) { IF (e6 INSTANCEOF TypeError) { SET blocked += 1; } }
       ASSERT (blocked == 6);
+
+      -- 4. [S50] 29:41 Twin-Prime Hunting Differential & [S51] 3-Shell Penning Rotor Telescope 4,096-tick 0-byte rewind
+      ASSERT (reflectedLoadCoprimeBps(6000, ROSETTA_S50_PELL5_P, ROSETTA_S50_PELL5_Q) == 3001);
+      LET tel0 = {
+        frameTag: "PENNING_TELESCOPE_STATE",
+        pTeeth: ROSETTA_S50_PELL5_P,
+        qTeeth: ROSETTA_S50_PELL5_Q,
+        gearRem: 0,
+        w0Q24: 2097152,
+        x0: ROSETTA_S51_Q24,
+        y0: 0,
+        w1Q24: 3145728,
+        x1: ROSETTA_S51_Q24,
+        y1: 0,
+        w2Q24: 1048576,
+        x2: ROSETTA_S51_Q24,
+        y2: 0
+      };
+      LET telCur = tel0;
+      LET vernierHits = 0;
+      FOR tfi IN 0 ..< 4096 {
+        LET prevGearRem = telCur.gearRem;
+        SET telCur = stepTelescopeFwd(telCur);
+        IF (prevGearRem != 0 && telCur.gearRem == 0) {
+          SET vernierHits += 1;
+        }
+      }
+      ASSERT (telCur.y2 != 0 && vernierHits >= 1);
+      FOR tri IN 0 ..< 4096 {
+        SET telCur = stepTelescopeRev(telCur);
+      }
+      ASSERT (DEEP_EQ(telCur, tel0));
+      LET telBlocked = 0;
+      TRY { CALL reflectedLoadCoprimeBps(6000, 6, 8); } CATCH (eT1) { IF (eT1 INSTANCEOF RangeError) { SET telBlocked += 1; } }
+      TRY { CALL reflectedLoadCoprimeBps(NEG_ZERO_PROBE(), 29, 41); } CATCH (eT2) { IF (eT2 INSTANCEOF RangeError) { SET telBlocked += 1; } }
+      TRY { CALL reflectedLoadCoprimeBps(6000, 12817, 12818); } CATCH (eT3) { IF (eT3 INSTANCEOF RangeError) { SET telBlocked += 1; } }
+      ASSERT (telBlocked == 3);
       RETURN true;
     }
   }
@@ -660,7 +859,7 @@ CARTRIDGE dqf.synchro_transmission (
   optional: ["dqf.music_core"],
   inPin: "xx1_spec",
   outPin: "xx1_code",
-  rosetta: ["KERNEL", "L01", "L02", "L12_EXT_4BAND", "S20", "S21", "S27", "S36", "S38"]
+  rosetta: ["KERNEL", "L01", "L02", "L12_EXT_4BAND", "S20", "S21", "S27", "S36", "S38", "S50", "S51"]
 ) {
   doc {
     summary: "TX1 (110592..114687) 12-bit Chiral16-sealed Zero-Cross P0 Synchro-Gearbox & Chebyshev Octave Cartridge: drives 2:1/4:1/8:1 sub-rates via clock division on a constant-(wQ24, x0Q24) symplectic rotor and 2x/4x/8x upward octaves via Chebyshev H2/H4/H8 tap switching strictly at asymmetric half-open y-rail crossings.",
@@ -715,6 +914,26 @@ CARTRIDGE dqf.synchro_transmission (
 
   > gradient decodeTx12 (inParam: "codeOrHex", role: "bijective_codec", export: true) {
     = MESH { RETURN decodeTX1Strict(codeOrHex); }
+  }
+
+  > gradient reflectedLoadCoprimeBps (params: ["loadBpsIn", "pTeethIn", "qTeethIn"], role: "diverge_view") {
+    % LEVER { RETURN gearPort.ops.reflectedLoadCoprimeBps(loadBpsIn, pTeethIn, qTeethIn); }
+  }
+
+  > gradient stepCoprimeGearFwd (params: ["remIn", "pTeethIn", "qTeethIn"], role: "reversible_fwd") {
+    + TORQUE { RETURN gearPort.ops.stepCoprimeGearFwd(remIn, pTeethIn, qTeethIn); }
+  }
+
+  > gradient stepCoprimeGearRev (params: ["remNextIn", "pTeethIn", "qTeethIn"], role: "reversible_rev") {
+    + TORQUE { RETURN gearPort.ops.stepCoprimeGearRev(remNextIn, pTeethIn, qTeethIn); }
+  }
+
+  > gradient stepTelescopeFwd (params: ["stateIn"], role: "reversible_fwd") {
+    + TORQUE { RETURN gearPort.ops.stepTelescopeFwd(stateIn); }
+  }
+
+  > gradient stepTelescopeRev (params: ["stateNext"], role: "reversible_rev") {
+    + TORQUE { RETURN gearPort.ops.stepTelescopeRev(stateNext); }
   }
 
   > gradient loadEnvelopeAtSample (params: ["spec", "idx", "total"], role: "diverge_view", export: false) {
@@ -956,5 +1175,5 @@ CARTRIDGE dqf.synchro_transmission (
       RETURN true;
     }
   }
-  SEAL LEN:40078 | BLK:256 | CRC16:0xCA36 | F257:225 | F65537:6852 | ECC62:26F5xR0PgC34Bqz9uPAWF5Br7xx2pHGSlAgZ2tL6C7EpsDsg6PYDnIGXwFo51k62kf1k88OZ3vn5fYA0Z2VCEdHB9u08g1RIEWLCxCDCnBC41bf4zOCdxC3U7ot8zdAsvDFPCS08CD6iMGc35tT9oS7knEmlDkV87QEHGFep58c974DgU4ks4PjD5mGnGCyF0Kb7A076H4lEFM38Cm6wSE7EClO2QS3zr6TW5xc6RLFzn9KQ26X66263I2h98KX7N32CN7gl4wT3Uy7jH6sHAYQ72ODsvGtlBGXGzX4xu0c5AmV4tgFMzFi282jDij8IWFHM7KNEIk4SU1t3CpUGkN6Nr4XGFAV9l62RY1NaGOSGiODPW4Fq40l6oGBHNFHT2UtATQ8kJCEI9da0nj8p12RHBj8BooDk98goEIZ5MICVe1d3G4jGYa6y40XkGWP67Y1oQ2Wu69n2l6GOrAdKAwr
+  SEAL LEN:49012 | BLK:256 | CRC16:0x763D | F257:3 | F65537:38158 | ECC62:26F5xR0PgBxQ1ou86X5lM3F3DuS1TfEJA1vDDLnB6eAmH4TG5A45qZFXL6WJBul08Q7Cg87zCbyAsNE4r3Xk5EM1b0B3i7w3GSJ4JZAjiDDiA6gDbuAfoA2754l2WPF6jG9OGtc3lzErr2Mb758E6tCZb6UQFtS3Yy1kU29J7rPF7U7GhGiq4vEG2L9rt1Wa0jRBPL4AX6D08IvBXDEgPES568yGvF00d7d05ss1jW0x75t43My4HHA32Fay4Qr91d2YLB1T2x18yd9me99d6IK73b4GVAjF7d12J8GeT69pEUA8BE629Clj4sY29r5Bu5IN3gqBEIBRQDcv57c9p61ZaFSP3VCBAq9MhGRK7aLBse6it3QcEB2EwK4BHBVM6kzAHc6auBZsDhC91tCbh3jh4Nu7AaBjN7Hd3A1B9h5ui08H6ZA5JsErg90d9Iz5W68rPC9B1RoDpD7DD5hDAjFGXK6vdCrKAZp0XBCTrDCnGLa5VR1RAEEW7nrClg4P55dE39o92G2Xb1p80gRBdECKm9PBGxo0Ie7Ts1hICyF79577c1E3FivGvl1c46Cp
 }
