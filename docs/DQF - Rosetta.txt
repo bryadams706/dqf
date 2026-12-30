@@ -1,4 +1,4 @@
-[_dqf 6.7 :: Self-Terminating Bidirectional Z[sqrt(2)] Codec & Primality/Factoring Specification]
+[_dqf 6.8 :: Self-Terminating Bidirectional Z[sqrt(2)] Codec & Primality/Factoring Specification]
 
 [_(a,b)*(c,d)==(a*c+2*b*d,a*d+b*c)&(a,b)~(a^2-2*b^2)&(a,b)*(-1,1)~(-N)&(-1,1)~(0.4142):*0(a,b)*(0,1)==*1(2*b,a)~(-2*N)&*0(a,b)*(2,0)==*2(2*a,2*b)~(4*N):(-1,1)*(0,1)==(2,-1)\->(-4,3)?->(10,-7)?:(3,-2)%==(10,-7)?+(-7,5)%&(1,0)==(2,-1)\+(-4,3)?+(3,-2)%==3*(3,-2)%+2*(-4,3)?==*0'(3,2)*(3,-2)%]
 [_*0(2*k,b)/(0,1)==(b,k)~(-N/2)<=>P0_inv(b,k)==(b,k)*(0,1)&a%2!=0=>s==1-2*((a<0)^(b<=0))&d_0==(a^b)&1&*1(a,b)*(-1,s)+(1,d_0)==*2(2*c,2*d)<=>Psi_d(c,d,s,d_0)==(2*c-1,2*d-d_0)*(1,s)==(a,b)&Phi_s(a,b)==(s*b-(a>>1),(s*a-b+1)>>1)&Step(a,b)=={a%2==0=>(P0,(b,a>>1))|a%2!=0=>(P_{1+(1-s)+d_0},Phi_s(a,b))}&Tape(a,b)==[op_i|->#@(0,0)]:(0.1464,0)+(0.8536,0)==(1,0)&(10,8)/(7,0)~(3.0448):(7,0)*(20,-12)==(140,-84)<(10,8)&(10,8)-(140,-84)==(-130,92)~(-28)<(0.25,0):@(-14,12),(-2,2)->(2,-1)\->(-1,1)->(4,-2),(0,1),(0,0)]
@@ -199,3 +199,21 @@ Unit (1,0) = (2,-1)\[58.58% primary] + (-4,3)?[24.26% buffer] + (10,-7)?[10.05% 
 
 [S64 :: Blind 2-Impulse S20 Deconvolution, P6_inv 2-Adic Spike & Degree-6 Annihilator Horizon]
 [_Z==A_1*W_{d_1}+A_2*W_{d_2} & 0<=d_1<d_2 & 1<=|A_i|<=20 & v_0==min(v_2(a),v_2(b)) & (x_k,y_k)==(Z/2^v_0)*(1,1)^k => y_{d_1+2}==(-1)^(d_2-d_1-1)*A_2*2^(d_2-v_0)*P_{d_2-d_1} & y_{d_2+2}==A_1*2^(d_1-v_0)*P_{d_2-d_1} & x_{d_2+2}-A_1*2^(d_1-v_0)*H_{d_2-d_1}==A_2*2^(d_2-v_0) : W_{d+2}+4*W_{d+1}-4*W_d==(0,0) & W_{d+6}+5*W_{d+5}+20*W_{d+2}-16*W_d==(0,0) => Unique_2Fault(d_2-d_1>=7||A_i|<=3) : (-112661942338656,79664023409312)->{(5,13),(18,-19)}.]
+
+[S65 :: Non-Abelian SO(3, Z[1/sqrt(2)]) Bijective P0 Synthesis & (K+6)-Bit Clifford+T Codec]
+[_M in M_3(Z[sqrt(2)]) & M^T*M==(2^K,0)*I_3 & det(M)==(0,1)^(3*K) & min_{i,j}(v_rho(M_{i,j}))==0 (K>=1) => max(|a_{i,j}|,|b_{i,j}|)<=2^(K/2) & UniqueRow_r0((a_{r0,0}|a_{r0,1}|a_{r0,2})&1==0) & r1<r2 : P_{r0}(Row_{r0}->P0(Row_{r0}),Row_{r1}->(Row_{r1}+Row_{r2})>>1,Row_{r2}->(Row_{r2}-Row_{r1})>>1)==>M' in M_3(Z[sqrt(2)])_(K-1)->C_0 in SO(3,Z)_24 & Count_K==72*2^(K-1) & WireBits==K+6 (K<=103_lin/49_mul53).]
+
+[S66 :: Period-4 Rotary S44 Gear Law, Adjacent-Pell Vernier CRT & Nonlinear Backward Wave Focus]
+[_forall_t,q in Z^4 : (H4_{t+3} o H4_{t+2} o H4_{t+1} o H4_t)(q)==q & (n_odd>=3 & (1,1)^n==(H_n,P_n) => P_n*H_{n-1}%H_n==1 & H_{n-1}*P_{n-1}%P_n==1 & (P_n*H_n)%H_{n-1}==H_{n-1}-1 & (2*H_n*H_{n-1}*P_n*H_n)%H_{n+2}==240%H_{n+2}) : Vernier_{17,29,41}(M_3==20213,20212%4==0) x Gear_239(M_4==4830907,C_239==82*M_3==1657466) & J_i(u)==floor((u_i-u_{(i+1)&3})^3/256) (|Delta_i|<=208063) => Unwind_TPBVP((q_T,p_T)->(q_0,p_0))_0Search_0LSB.]
+
+[S67 :: Kawahara-KdV 12-Tick Talbot Collapse, Chiral M_24 Dual-Thread Split & Staggered Soliton Unwind]
+[_M_24==16773121==433*38737 & (e_1,e_2)==(8638351,8134771) & J==(e_2-e_1)%M_24==16269541 : forall_k in Z(3*(k^5-k^3)%72==0 & 12*(k^5-k)%72==0 & 6*(k^5-k)%72==36*(k%4==2?1:0)) => D_Kawahara^6==Q_4(0,18,-36,54) & D_Kawahara^12==I_72 & (1+227)^6%433==2^41%433 : N_stag(Even:+((d_odd^2%M_24)*d_odd)%M_24,Odd:-((d_even^2%M_24)*d_even)%M_24) => Unwind_72Site_PDE(U_T->U_0)_0NTT_0LSB.]
+
+[S68 :: Inverse L12_EXT_4BAND Pell-Ceiling Sizing Law & Exact 0-LSB Bottleneck Setpoints]
+[_1<=L<=31635421 & 1<=K<=22369621 : (L/K<(-1,1) <=> K>=L+isqrt53(2*L^2)+1 <=> L<=isqrt53(2*K^2-1)-K) & (L/K<(6,-4) <=> K>=floor((3*L+isqrt53(8*L^2)+2)/2)) & (L/K<(-4,3)? <=> K>=2*L+isqrt53(floor(9*L^2/2))+1 <=> L<=isqrt53(18*K^2-1)-4*K)_0LSB.]
+
+[S69 :: ZLQ-12 Mod-3 Tuple Syndrome & O(1) Fermat-65537 Erasure Recovery Bus]
+[_Tuple_i==(u_{2*i}+2*u_{2*i+1},u_{2*i}-u_{2*i+1}) & W_i==256*u_{2*i}+u_{2*i+1} in[0..65535] & T_F4==Sum_{i=0..M-1}(W_i*3^(i+1))%65537 : (a_i-b_i)%3!=0 => W_i==((T_F4-Sum_{k!=i}(W_k*3^(k+1)))*modPow(21846,i+1,65537))%65537 => O(1)_ZeroScan_TupleHeal_1BitExact.]
+
+[S70 :: Non-Abelian Affine-Galois 0xDB Rotor & S47 Zero-Crosstalk Coalition Law]
+[_Step((r_A,r_B),g_t)==((r_A,-r_B)*g_t+(1,1))%65537 & gcd(N(g_t),65537)==1 & (g_10,g_14)==((-4,3),(10,-7)) => NonAbelian_AllPerm_OrderLock & HD1_Distinct : Coalition_Z(z_1,z_2) => N(z_1+z_2)==N(z_1)+N(z_2)+2*(a_1*a_2-2*b_1*b_2) & (a_1*a_2-2*b_1*b_2==0 <=> ZeroCrosstalk_P0_Pair((17,12),(24,17))).]

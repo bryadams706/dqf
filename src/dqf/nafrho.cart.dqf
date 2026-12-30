@@ -12,18 +12,20 @@ CARTRIDGE dqf.nafrho (
   outPin: "nafrho_packet",
   legacyAlias: "nafrho",
   mirrorOpsOnBrick: true,
-  rosetta: ["KERNEL", "L01", "L02", "L10"]
+  rosetta: ["KERNEL", "L01", "L02", "L10", "S49", "S63"]
 ) {
   doc {
-    summary: "Bidirectional sparse non-adjacent radix-sqrt(2) NafRho shell codec & canonical Chiral16 tagger.",
+    summary: "Bidirectional sparse non-adjacent radix-sqrt(2) NafRho shell codec, O(1) ctz v_rho zero-shell jumper & canonical Chiral16 tagger.",
     in: "[a, b] integer or ZInt pair in Z[sqrt(2)]",
     out: "{ shells: Int32Array, signs: Int8Array } non-adjacent rho=(0,1) expansion",
     guards: [
-      "Enforce non-adjacency (no two consecutive non-zero rho=(0,1) shells) and support both 53-bit Number and optional ZInt pairs."
+      "Enforce non-adjacency (no two consecutive non-zero rho=(0,1) shells) and support both 53-bit Number and optional ZInt pairs.",
+      "Preserve bit-exact Chiral16 tag parity while skipping trailing zero Uint32 limbs and leading rho=(0,1) zero-shells in O(1) via ctz ([S49]/[S63])."
     ]
   }
 
   / wedge zintPort = bind("zint.uleb128", optional: true);
+  / wedge rS63     = rosetta_bind(S63.TagPopcountRhoSkip);
 
   @ anchor datum #@(0, 0) [0, 0]
 
@@ -219,6 +221,9 @@ CARTRIDGE dqf.nafrho (
       LET d = z.d;
       FOR i IN 0 ..< d.length {
         LET w = TO_U32(d[i]);
+        IF (w == 0) {
+          CONTINUE;
+        }
         LET baseM = i * 32;
         WHILE_BOUNDED(w != 0, 64) {
           LET tz = 31 - CLZ32(w & (-w));
@@ -430,6 +435,83 @@ CARTRIDGE dqf.nafrho (
     }
   }
 
+  > gradient ctz53Num (params: ["valIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET v = TRUNC_INT(valIn);
+      IF (v == 0) {
+        RETURN 1073741823;
+      }
+      LET mag = v < 0 ? (-v) : v;
+      IF (mag > MAX_SAFE_INT) {
+        RAISE_RANGE("53-bit integer range exceeded in ctz53Num — attach zint_wasm brick.");
+      }
+      LET lo = TO_U32(mag);
+      IF (lo != 0) {
+        RETURN 31 - CLZ32(lo & (-lo));
+      }
+      LET hi = TO_U32(TRUNC_DIV(mag, TWO32));
+      RETURN 32 + (31 - CLZ32(hi & (-hi)));
+    }
+  }
+
+  > gradient vRho (params: ["pair"], role: "diverge_view") {
+    = MESH {
+      IF (!IS_ARRAY(pair) || pair.length < 2) {
+        RAISE_TYPE("dqf.nafrho.vRho: expected [a, b] pair.");
+      }
+      LET aIn = pair[0];
+      LET bIn = pair[1];
+      LET Z = zintPort.ops;
+      IF (Z && (TYPEOF(aIn) != "number" || TYPEOF(bIn) != "number")) {
+        LET az = Z.from(aIn);
+        LET bz = Z.from(bIn);
+        IF (az.isZero() && bz.isZero()) {
+          RETURN -1;
+        }
+        LET va = az.isZero() ? 1073741823 : (2 * az.ctz());
+        LET vb = bz.isZero() ? 1073741823 : (2 * bz.ctz() + 1);
+        RETURN MIN_INT(va, vb);
+      }
+      IF (TYPEOF(aIn) != "number" || TYPEOF(bIn) != "number" || !IS_SAFE_INT(aIn) || !IS_SAFE_INT(bIn)) {
+        RAISE_RANGE("dqf.nafrho.vRho: non-53-bit input requires zint_wasm brick.");
+      }
+      IF (aIn == 0 && bIn == 0) {
+        RETURN -1;
+      }
+      LET ca = aIn == 0 ? 1073741823 : (2 * ctz53Num(aIn));
+      LET cb = bIn == 0 ? 1073741823 : (2 * ctz53Num(bIn) + 1);
+      RETURN MIN_INT(ca, cb);
+    }
+  }
+
+  > gradient stripZeroShells (params: ["pair"], role: "diverge_view") {
+    = MESH {
+      LET kSkip = vRho(pair);
+      LET Z = zintPort.ops;
+      LET aIn = pair[0];
+      LET bIn = pair[1];
+      IF (kSkip <= 0) {
+        IF (Z && (TYPEOF(aIn) != "number" || TYPEOF(bIn) != "number")) {
+          RETURN { kSkip: kSkip < 0 ? 0 : 0, core: [Z.from(aIn), Z.from(bIn)] };
+        }
+        RETURN { kSkip: 0, core: [CLEAN_ZERO(TRUNC_INT(aIn)), CLEAN_ZERO(TRUNC_INT(bIn))] };
+      }
+      LET m = SHR_U32(kSkip, 1);
+      IF (Z && (TYPEOF(aIn) != "number" || TYPEOF(bIn) != "number")) {
+        LET az = Z.from(aIn);
+        LET bz = Z.from(bIn);
+        LET coreZ = (kSkip & 1) == 0 ? [az.shr(m), bz.shr(m)] : [bz.shr(m), az.shr(m + 1)];
+        RETURN { kSkip: kSkip, core: coreZ };
+      }
+      LET p2m = m == 0 ? 1 : (m < 31 ? SHL_I32(1, m) : (SHL_I32(1, m - 30) * 1073741824));
+      IF ((kSkip & 1) == 0) {
+        RETURN { kSkip: kSkip, core: [CLEAN_ZERO(TRUNC_DIV(aIn, p2m)), CLEAN_ZERO(TRUNC_DIV(bIn, p2m))] };
+      }
+      LET p2m1 = (m + 1) < 31 ? SHL_I32(1, m + 1) : (SHL_I32(1, m - 29) * 1073741824);
+      RETURN { kSkip: kSkip, core: [CLEAN_ZERO(TRUNC_DIV(bIn, p2m)), CLEAN_ZERO(TRUNC_DIV(aIn, p2m1))] };
+    }
+  }
+
   > gradient format (params: ["naf"], role: "diverge_view") {
     = MESH {
       IF (!naf || naf.shells.length == 0) {
@@ -471,7 +553,15 @@ CARTRIDGE dqf.nafrho (
       }
       LET t16 = tag16(17, 4);
       ASSERT t16 >= 0 && t16 <= 65535;
+      LET j53 = stripZeroShells([24, 16]);
+      ASSERT j53.kSkip == 6 && j53.core[0] == 3 && j53.core[1] == 2;
+      LET j53Odd = stripZeroShells([24, 17]);
+      ASSERT j53Odd.kSkip == 1 && j53Odd.core[0] == 17 && j53Odd.core[1] == 12;
+      IF (Z) {
+        LET spZ = stripZeroShells([Z.fromNum(3).shl(250), Z.shl1(120)]);
+        ASSERT spZ.kSkip == 241 && spZ.core[0].eq(Z.Z1) && spZ.core[1].eq(Z.fromNum(3).shl(129));
+      }
     }
   }
-  SEAL LEN:14591 | BLK:256 | CRC16:0x755E | F257:9 | F65537:42176 | ECC62:5iiEHnAFR6mH11B2alG6N8Hs9Dq16p63g5Tm0K7BVi20B7EdEZ019rE0u0Qe1Ha71X7zZ75Y0OlAaqFksAnn0bHCpI6Yb1nP6AgAwB0gFFXz6FO6PB4XTBtUENW5UqEtuCfMBcP2qF65J3mx2mU8Fq1Nl03205H9Yf8ofBi9CKA
+  SEAL LEN:18177 | BLK:256 | CRC16:0x8718 | F257:199 | F65537:47604 | ECC62:5iiEHnGgo85l3CKCZpFog4mOGjLFcZCrj1as8cj64E8xV7M13Xn4cJ0I2Eem5wCBk1EbG55S2mO8d0GIqAmrEKr9bs8OR8BB9DsGLP1ZUFqL9vZAp84p4Dvz2Fn1zgDTP6C159MBqv7Y82Vx3kt5V12Pd3LuABBBnZ4w91DI7rI0Yd4JTDjbEZ22P0C6c9od5jCCfL0T10pDGNTB1p9un58c
 }

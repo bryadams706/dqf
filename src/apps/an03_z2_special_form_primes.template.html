@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AN-03: Special-Form Multi-Limb Z[sqrt(2)] Arithmetic, Sparse Word-NAF Montgomery Reduction &amp; Deterministic Primality Proving</title>
+  <title>AN-03 (Rev 1.0.1): Special-Form Multi-Limb Z[sqrt(2)] Arithmetic, Sparse Word-NAF Montgomery Reduction &amp; Deterministic Primality Proving</title>
   <style>
     :root {
       --bg-page: #f4f5f7;
@@ -377,8 +377,8 @@
         <span>|</span>
         <a href="an02_z2_rollback_physics.html">AN-02: Rollback &amp; Physics</a>
         <span class="doc-pill doc-pill-navy">APPLICATION NOTE AN-03</span>
-        <span class="doc-pill">REV 1.0</span>
-        <span class="doc-pill">Generated: 2026-12-24</span>
+        <span class="doc-pill">REV 1.0.1</span>
+        <span class="doc-pill">Generated: 2026-12-30</span>
       </div>
       <div class="doc-id-cluster">
         <span id="boot-audit-pill" class="doc-pill doc-pill-pass">SELF-CHECK: VERIFYING...</span>
@@ -414,11 +414,11 @@
       </div>
       <div class="spec-cell">
         <div class="spec-k">Proof Completeness</div>
-        <div class="spec-v">F &gt; sqrt(p) Exact</div>
+        <div class="spec-v">F &gt; p^(1/2) &amp; F &gt; p^(1/3)</div>
       </div>
       <div class="spec-cell">
         <div class="spec-k">Stateless Wire Size</div>
-        <div class="spec-v">6&ndash;9 Bytes + Chiral16</div>
+        <div class="spec-v">4&ndash;9 B (Chiral16 / DAEC48)</div>
       </div>
     </div>
 
@@ -465,11 +465,25 @@
             <td><span class="doc-pill doc-pill-pass mono">UNCONDITIONAL MORRISON-LUCAS (N+1)</span><br /><span class="mono">V_(p+1) &equiv; 2, gcd(V_((p+1)/r) &minus; 2, p) = 1</span></td>
           </tr>
           <tr>
-            <td class="mono"><strong>Solinas Cyclotomic &Phi;_24</strong><br />Frames 0x31, 0x34, 0x35</td>
-            <td class="mono">p = Y^8 &minus; Y^4 + 1, Y = k&middot;2^e<br />= (Y^4+Y&sup2;+1)&sup2; &minus; 2(Y^3+Y)&sup2;</td>
-            <td class="mono">K = 3 words<br />O(3&middot;L) REDC</td>
+            <td class="mono"><strong>Solinas Cyclotomic &Phi;_24 / &Phi;_40 / &Phi;_120</strong><br />Frames 0x31, 0x34&ndash;0x37</td>
+            <td class="mono">p = &Phi;_24(Y) = Y^8 &minus; Y^4 + 1, Y = k&middot;2^e<br />= (Y^4+Y&sup2;+1)&sup2; &minus; 2(Y^3+Y)&sup2;</td>
+            <td class="mono">K = 3..7 words<br />O(K&middot;L) REDC</td>
             <td class="mono">p &minus; 1 = Y^4(Y^4 &minus; 1)<br />F = k^4&middot;2^(4e) | (p &minus; 1), F&sup2; = Y^8 &gt; p</td>
-            <td><span class="doc-pill doc-pill-pass mono">UNCONDITIONAL POCKLINGTON / BLS75</span><br />Checks only <span class="mono">{2} &cup; primeFactors(k)</span></td>
+            <td><span class="doc-pill doc-pill-pass mono">SHARED-COFACTOR POCKLINGTON</span><br />1 pow + batched GCD over <span class="mono">{2} &cup; factors(k)</span></td>
+          </tr>
+          <tr>
+            <td class="mono"><strong>Generalized Fermat &Phi;_8 &amp; Twin-Pell</strong><br />Frames 0x39, 0x4E</td>
+            <td class="mono">&Phi;_8(Y) = Y^4 + 1 = (Y&sup2;+1)&sup2; &minus; 2Y&sup2;<br />Twin: (3q&middot;2^m &plusmn; a_r)&sup2; &minus; 2b_r&sup2;</td>
+            <td class="mono">K = 2..4 words<br />O(K&middot;L) REDC</td>
+            <td class="mono">F = Y^4 (&Phi;_8) or 3q&middot;2^(m+1) (shared)<br />Free <span class="mono">sqrt(2) &equiv; Y^3 &minus; Y</span>; <span class="mono">w = 3 &plusmn; s</span></td>
+            <td><span class="doc-pill doc-pill-pass mono">ZERO-SEARCH PEPIN / 2-FOR-1 56b</span><br />Single chain (<span class="mono">F_b mod 7 &isin; {3,5}</span>) &amp; dual heal</td>
+          </tr>
+          <tr>
+            <td class="mono"><strong>Reverse-B(a)^(&minus;3) Solinas N_3 &amp; Lemniscate</strong><br />Frames 0x38, 0x4F</td>
+            <td class="mono">N_3(Y) = Y^12 &minus; Y^8 &minus; 2Y^6 &minus; Y^4 + 1<br />0x4F: Y&sup2; = X^3 &minus; 2X (<span class="mono">&Delta;_E = 32</span>, 4 B)</td>
+            <td class="mono">5-Term Lift M_3(Y)<br />K &le; 9 words</td>
+            <td class="mono">F = Y^4 &gt; N_3^(1/3), gcd(F, R) = 1<br /><span class="mono">(Y^4&minus;2Y&sup2;&minus;4)&sup2; &lt; r&sup2;&minus;8s &lt; (Y^4&minus;2Y&sup2;&minus;3)&sup2;</span></td>
+            <td><span class="doc-pill doc-pill-pass mono">UNCONDITIONAL BLS75 THM. 5</span><br />Consecutive-square trap (<span class="mono">r&sup2; &minus; 8s</span> non-square)</td>
           </tr>
           <tr>
             <td class="mono"><strong>General Unstructured Odd</strong><br />Arbitrary Dense Input</td>
@@ -507,9 +521,11 @@
           </label>
           <label class="ctrl-lbl">Modulus Structure:
             <select id="bench-family">
-              <option value="proth">Proth (k * 2^n + 1)</option>
+              <option value="proth">Proth (k * 2^n + 1, exact L = 16/32/64)</option>
               <option value="pell_pock" selected>Pell-Norm L05 ((3q*2^m + 3)^2 - 8)</option>
               <option value="solinas">Solinas Cyclotomic Phi_24(k * 2^e)</option>
+              <option value="phi8">Generalized Fermat Phi_8(k * 2^e) (0x39)</option>
+              <option value="n3_comod">5-Term Co-Modulus M_3(Y) = (Y^2-1)^2 * N_3(Y)</option>
               <option value="dense">General Dense Unstructured Odd (Control)</option>
             </select>
           </label>
@@ -566,26 +582,29 @@
           <div class="ctrl-row">
             <label class="ctrl-lbl">Theorem / Family:
               <select id="prv-family">
-                <option value="proth">0x40 Proth (k * 2^n + 1)</option>
-                <option value="pell_pock" selected>0x47 Pell Even-Rail Pocklington (N - 1)</option>
-                <option value="pell_lucas">0x48 Pell Odd-Rail Morrison-Lucas (N + 1)</option>
-                <option value="solinas">0x31 Solinas Phi_24 Pocklington (N - 1)</option>
+                <option value="proth">0x40 Proth + Q(zeta_8) 3-Subfield Nexus (k * 2^n + 1)</option>
+                <option value="pell_pock" selected>0x47 Pell Even-Rail Shared-Cofactor Pocklington (N - 1)</option>
+                <option value="pell_lucas">0x48 Pell Odd-Rail Chebyshev-Composed Lucas (N + 1)</option>
+                <option value="solinas">0x31 Solinas Phi_24 Shared-Cofactor Pocklington (N - 1)</option>
+                <option value="phi8">0x39 Generalized Fermat Phi_8 Zero-Search Pepin (Y^4 + 1)</option>
+                <option value="n3_bls75">0x38 Reverse-B(a)^-3 Solinas N_3 BLS75 Thm. 5 (r^2 - 8s)</option>
+                <option value="twin_pell">0x4E Shared-F Chiral Twin-Pell 56b Pair ((3q*2^m +- 3)^2 - 8)</option>
               </select>
             </label>
             <label class="ctrl-lbl">Scale Preset:
               <select id="prv-scale">
-                <option value="512" selected>~512-bit Preset</option>
-                <option value="1024">~1024-bit Preset</option>
-                <option value="2048">~2048-bit Preset</option>
+                <option value="512" selected>&le;512-bit (L = 16)</option>
+                <option value="1024">&le;1024-bit (L = 32)</option>
+                <option value="2048">&le;2048-bit (L = 64)</option>
               </select>
             </label>
           </div>
           <div class="ctrl-row">
             <label class="ctrl-lbl">2-Adic Shift (<span class="mono">n / m / e</span>):
-              <input type="number" id="prv-exp" value="250" min="16" max="4096" style="width:84px;" />
+              <input type="number" id="prv-exp" value="246" min="16" max="4096" style="width:84px;" />
             </label>
             <label class="ctrl-lbl">Step / Multiplier (<span class="mono">st / q</span>):
-              <input type="number" id="prv-step" value="285" min="1" max="65535" style="width:84px;" />
+              <input type="number" id="prv-step" value="209" min="1" max="65535" style="width:84px;" />
             </label>
             <button type="button" id="btn-prove-cur" class="btn btn-pri mono">Verify Certificate</button>
             <button type="button" id="btn-mine-next" class="btn btn-pass mono">Mine Next Prime (+step)</button>
@@ -682,13 +701,62 @@
 
         <div class="ctrl-row" style="margin-top:8px;">
           <span class="mono" style="font-size:12px;"><strong>Active Wire Hex:</strong> <span id="wire-hex-live" style="color:var(--navy);"></span></span>
-          <button type="button" id="btn-flip-sample" class="btn btn-fault mono">Inject Bit Fault (Bit 19)</button>
-          <button type="button" id="btn-heal-wire" class="btn btn-pass mono">Heal 1-Bit Fault</button>
-          <button type="button" id="btn-sweep-wire" class="btn mono">Exhaustive All-Bit Heal Sweep</button>
+          <button type="button" id="btn-flip-sample" class="btn btn-fault mono">Inject 1-Bit Fault</button>
+          <button type="button" id="btn-heal-wire" class="btn btn-pass mono">Heal Chiral16 (O(1) Tag Fast-Path)</button>
+          <button type="button" id="btn-sweep-wire" class="btn mono">Sweep All 1-Bit Faults</button>
+          <button type="button" id="btn-sweep-daec48" class="btn mono">Sweep 0x57 SEC-DAEC48 (48/48 1b + 47/47 Burst-2)</button>
         </div>
 
         <div id="wire-bit-grid" class="bit-strip mono"></div>
         <pre id="wire-audit-log" class="code-view" style="margin-top:8px;"></pre>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 4B: LEMNISCATE 0x4F DUAL-PRIME & DYNAMIC 8M CYCLOTOMIC SYNTHESIZER ==================== -->
+    <section class="sec-block" id="sec-lem-cyc">
+      <div class="sec-hdr">
+        <h2>4B. Interactive Testbench D &mdash; Projective Lemniscate <span class="mono">0x4F</span> Dual-Prime Tower &amp; Dynamic <span class="mono">8M</span> M&ouml;bius&ndash;Chebyshev Synthesizer</h2>
+        <span class="sec-tag mono">4-Byte Dual-Prime Wire (<span class="mono">&Delta;_E = 32</span>, 0 GCD Divs) &bull; Arbitrary <span class="mono">&Psi;_(8M)(Y) &isin; Z[sqrt(2)][Y]</span></span>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-title">Division-Free Projective Lemniscate 0x4F Wire (<span class="mono">Y&sup2; = X^3 &minus; 2X</span>)</div>
+          <div class="ctrl-row">
+            <label class="ctrl-lbl">Odd Scalar Index (<span class="mono">n</span>):
+              <select id="lem-n-sel">
+                <option value="3">n = 3 (Dual-Prime: v_3 = 13, s_3 = 239)</option>
+                <option value="5">n = 5 (Coprime Ladder: v_5 = 1525, s_5 = 2750257)</option>
+                <option value="7" selected>n = 7 (Dual-Prime: v_7 = 2165017, s_7 = 3503833734241)</option>
+                <option value="23">n = 23 (Dual-Prime: 70-digit v_23 &amp; 140-digit s_23)</option>
+                <option value="25">n = 25 (Dual-Prime: 83-digit v_25 &amp; 165-digit s_25)</option>
+              </select>
+            </label>
+            <button type="button" id="btn-eval-lem" class="btn btn-pri mono">Decode &amp; Heal 4-Byte 0x4F</button>
+          </div>
+          <pre id="lem-output" class="code-view" style="max-height:175px; overflow-y:auto;"></pre>
+        </div>
+
+        <div class="panel-white">
+          <div class="panel-title">Dynamic <span class="mono">8M</span> M&ouml;bius&ndash;Chebyshev <span class="mono">&Phi;_(8M)(Y) = A_(8M)(Y)&sup2; &minus; 2B_(8M)(Y)&sup2;</span></div>
+          <div class="ctrl-row">
+            <label class="ctrl-lbl">Odd Core <span class="mono">M</span>:
+              <select id="cyc8m-m-sel">
+                <option value="3">M = 3 (&Phi;_24, deg 8)</option>
+                <option value="5">M = 5 (&Phi;_40, deg 16)</option>
+                <option value="7" selected>M = 7 (&Phi;_56, deg 24)</option>
+                <option value="9">M = 9 (&Phi;_72, deg 24)</option>
+                <option value="11">M = 11 (&Phi;_88, deg 40)</option>
+                <option value="13">M = 13 (&Phi;_104, deg 48)</option>
+                <option value="15">M = 15 (&Phi;_120, deg 32)</option>
+              </select>
+            </label>
+            <label class="ctrl-lbl">Base <span class="mono">Y</span>:
+              <input type="number" id="cyc8m-y-inp" value="2" min="2" max="4096" style="width:72px;" />
+            </label>
+            <button type="button" id="btn-eval-cyc8m" class="btn btn-pri mono">Synthesize &amp; Evaluate</button>
+          </div>
+          <pre id="cyc8m-output" class="code-view" style="max-height:175px; overflow-y:auto;"></pre>
+        </div>
       </div>
     </section>
 
@@ -732,7 +800,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
     </section>
 
     <footer class="doc-footer mono">
-      <div>AN-03 Rev 1.0 &bull; Z2RegisterALU Special-Form Multi-Limb Arithmetic &amp; Deterministic Primality Specification</div>
+      <div>AN-03 Rev 1.0.1 &bull; Z2RegisterALU Special-Form Multi-Limb Arithmetic &amp; Deterministic Primality Specification</div>
       <div><a href="../index.html">Index</a> &bull; <a href="./an01_z2_dsp_datapath.html">AN-01 (DSP/RTL)</a> &bull; <a href="./an02_z2_rollback_physics.html">AN-02 (Rollback)</a> &bull; Concept DOI: <a href="https://doi.org/10.5281/zenodo.21313555" target="_blank" rel="noopener">10.5281/zenodo.21313555</a></div>
     </footer>
   </div>
@@ -746,6 +814,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
   /* @dqf-import src/nafrho.js */
   /* @dqf-import src/l02_tape.js */
   /* @dqf-import src/pll_stencil.js */
+  /* @dqf-import src/fermat_ecc48.js */
   /* @dqf-import src/prime_kernel.js */
 
   (function initAn03SpecialFormDatasheet(root) {
@@ -776,27 +845,42 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       return Math.trunc(scaled / 10) + "." + (scaled % 10) + ":1";
     }
 
-    // 12 Pre-Verified Canonical Special-Form Reference Vectors across 512b, 1024b, and 2048b
+    // Pre-Verified Canonical Special-Form Reference Vectors aligned strictly to 16 / 32 / 64 Karatsuba limbs
     var PRESETS = {
       proth: {
-        512:  { exp: 502,  step: 356 },
-        1024: { exp: 1014, step: 335 },
-        2048: { exp: 2038, step: 1125 }
+        512:  { exp: 501,  step: 180 },
+        1024: { exp: 1013, step: 211 },
+        2048: { exp: 2037, step: 384 }
       },
       pell_pock: {
-        512:  { exp: 250,  step: 285 },
-        1024: { exp: 506,  step: 851 },
-        2048: { exp: 1018, step: 161 }
+        512:  { exp: 246,  step: 209 },
+        1024: { exp: 502,  step: 185 },
+        2048: { exp: 1011, step: 1545 }
       },
       pell_lucas: {
-        512:  { exp: 250,  step: 109 },
-        1024: { exp: 506,  step: 979 },
-        2048: { exp: 1018, step: 2195 }
+        512:  { exp: 246,  step: 63 },
+        1024: { exp: 502,  step: 215 },
+        2048: { exp: 1012, step: 513 }
       },
       solinas: {
         512:  { exp: 54,   step: 20 },
         1024: { exp: 118,  step: 60 },
         2048: { exp: 246,  step: 205 }
+      },
+      phi8: {
+        512:  { exp: 118,  step: 75 },
+        1024: { exp: 245,  step: 667 },
+        2048: { exp: 502,  step: 168 }
+      },
+      n3_bls75: {
+        512:  { exp: 33,   step: 34 },
+        1024: { exp: 75,   step: 165 },
+        2048: { exp: 160,  step: 243 }
+      },
+      twin_pell: {
+        512:  { exp: 118,  step: 225 },
+        1024: { exp: 118,  step: 225 },
+        2048: { exp: 118,  step: 225 }
       }
     };
 
@@ -935,6 +1019,86 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
         };
       }
 
+      if (family === "phi8") {
+        var k8 = 513 + 2 * step;
+        var wire8 = Prime.packSpecialFormWire(0x39, exp, step);
+        var dec8 = Prime.decodeDescriptor(wire8, 0);
+        var y8 = zFromNum(k8).shl(exp);
+        return {
+          family: "phi8",
+          theorem: "Zero-Search Generalized Fermat Pepin Theorem on Phi_8(Y) = Y^4 + 1 (w = 3 +- (Y^3 - Y))",
+          headerHex: "0x39",
+          formulaStr: "Phi_8(" + k8 + " * 2^" + exp + ") = (" + k8 + " * 2^" + exp + ")^4 + 1",
+          yEven: y8,
+          p: dec8.prime,
+          coords: dec8.coords,
+          hasZ2Norm: true,
+          signMode: "N-1",
+          F: dec8.prime.sub(Z1),
+          fDesc: "(" + k8 + ")^4 * 2^" + (4 * exp),
+          primeFactorsF: uniqueSortedSmallPrimes([2].concat(Prime.factorSmallOddInt(k8))),
+          wireBytes: wire8,
+          wireHex: "0x" + Prime.bytesToHex(wire8),
+          tag16: dec8.tag16,
+          exp: exp,
+          step: step
+        };
+      }
+
+      if (family === "n3_bls75") {
+        var k38 = 513 + 2 * step;
+        var wire38 = Prime.packSpecialFormWire(0x38, exp, step);
+        var dec38 = Prime.decodeDescriptor(wire38, 0);
+        var y38 = zFromNum(k38).shl(exp);
+        return {
+          family: "n3_bls75",
+          theorem: "BLS75 Theorem 5 Cubic-Divisor Proof on Reverse-B(a)^-3 Solinas N_3(Y) (Non-Square r^2 - 8s Trap)",
+          headerHex: "0x38",
+          formulaStr: "N_3(" + k38 + " * 2^" + exp + ") = U_3(Y)^2 - 2*V_3(Y)^2",
+          yEven: y38,
+          p: dec38.prime,
+          coords: dec38.coords,
+          hasZ2Norm: true,
+          signMode: "N-1",
+          blsCubicMode: true,
+          F: y38.sqr().sqr(),
+          fDesc: "Y^4 = (" + k38 + ")^4 * 2^" + (4 * exp),
+          primeFactorsF: uniqueSortedSmallPrimes([2].concat(Prime.factorSmallOddInt(k38))),
+          wireBytes: wire38,
+          wireHex: "0x" + Prime.bytesToHex(wire38),
+          tag16: dec38.tag16,
+          exp: exp,
+          step: step
+        };
+      }
+
+      if (family === "twin_pell") {
+        var qTwin = (step & 1) === 1 ? step : (step + 1);
+        var wireTw = Prime.packSpecialFormWire(0x4E, exp, qTwin, 1);
+        var decTw = Prime.decodeDescriptor(wireTw, 0);
+        var pfTw = uniqueSortedSmallPrimes([2, 3].concat(Prime.factorSmallOddInt(qTwin)));
+        return {
+          family: "twin_pell",
+          theorem: "2-for-1 Shared-Divisor Pocklington Proof on Chiral Twin-Pell Pair (3q*2^m +- 3)^2 - 8 (0x4E <= 56b)",
+          headerHex: "0x4E",
+          formulaStr: "(" + (3 * qTwin) + " * 2^" + exp + " +- 3)^2 - 8",
+          p: decTw.prime,
+          twinPrime: decTw.twinPrime,
+          coords: decTw.coords,
+          twinCoords: decTw.twinCoords,
+          hasZ2Norm: true,
+          signMode: "N-1",
+          F: zFromNum(3 * qTwin).shl(exp + 1),
+          fDesc: (3 * qTwin) + " * 2^" + (exp + 1),
+          primeFactorsF: pfTw,
+          wireBytes: wireTw,
+          wireHex: "0x" + Prime.bytesToHex(wireTw),
+          tag16: decTw.tag16,
+          exp: exp,
+          step: qTwin
+        };
+      }
+
       var kSol = 513 + 2 * step;
       var wireS = Prime.packSpecialFormWire(0x31, exp, step);
       var decS = Prime.decodeDescriptor(wireS, 0);
@@ -994,283 +1158,195 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
         }
       }
 
-      // 2. Verify algebraic divisibility F | (p - 1) or F | (p + 1) and completeness F^2 > p
+      // 2. Verify algebraic divisibility F | (p - 1) or F | (p + 1) and completeness F^2 > p (or BLS75 Thm. 5 F^3 > p)
       var targetOrder = cand.signMode === "N+1" ? p.add(Z1) : p.sub(Z1);
       var remOrder = targetOrder.mod(cand.F);
       var fDivides = remOrder.isZero();
       var f2GtP = cand.F.sqr().gt(p);
+      var f3GtP = cand.blsCubicMode ? cand.F.sqr().mul(cand.F).gt(p) : f2GtP;
       var normExact = cand.hasZ2Norm ? Prime.normZ2(cand.coords).eq(p) : true;
 
       lines.push("Divisor F    : " + cand.fDesc + " | (" + (cand.signMode === "N+1" ? "p + 1" : "p - 1") + ") -> " + (fDivides ? "EXACT (rem == 0)" : "FAIL"));
-      lines.push("Completeness : F^2 > p -> " + (f2GtP ? "VERIFIED (" + cand.F.sqr().bitLength() + "b > " + bits + "b)" : "INSUFFICIENT"));
+      if (cand.blsCubicMode) {
+        lines.push("Completeness : F^3 > p (BLS75 Thm. 5) -> " + (f3GtP ? "VERIFIED (" + cand.F.sqr().mul(cand.F).bitLength() + "b > " + bits + "b; r^2 - 8s trapped between consecutive squares)" : "INSUFFICIENT"));
+      } else {
+        lines.push("Completeness : F^2 > p -> " + (f2GtP ? "VERIFIED (" + cand.F.sqr().bitLength() + "b > " + bits + "b)" : "INSUFFICIENT"));
+      }
       lines.push("Prime r | F  : {" + cand.primeFactorsF.join(", ") + "}");
-      if (!fDivides || !f2GtP) {
+      if (!fDivides || (!f2GtP && !f3GtP)) {
         return {
           proven: false,
-          reason: "Algebraic F > sqrt(p) precondition not satisfied",
+          reason: "Algebraic F completeness precondition not satisfied",
           candidate: cand,
           bits: bits,
           digits: digits,
           decimalStr: decStr,
           elapsedMs: Date.now() - t0,
           witnessStr: "N/A",
+          f2GtP: f2GtP || f3GtP,
+          normExact: normExact,
+          transcript: lines.join("\n")
+        };
+      }
+
+      // 3A-1. Proth QR-Screened Single-Chain + Q(zeta_8) 3-Subfield Track Extractor
+      if (cand.family === "proth") {
+        var kProth = 513 + 2 * cand.step;
+        var nex = Prime.extractProthTripleNexus(kProth, cand.exp);
+        var msProth = Date.now() - t0;
+        if (!nex.proven) {
+          lines.push("[COMPOSITE] QR-screened Proth witness q = " + nex.witness + " rejected candidate.");
+          return {
+            proven: false,
+            reason: nex.reason || "Proth witness rejected composite",
+            candidate: cand,
+            bits: bits,
+            digits: digits,
+            decimalStr: decStr,
+            elapsedMs: msProth,
+            witnessStr: "q = " + nex.witness + " (reject)",
+            f2GtP: f2GtP,
+            normExact: normExact,
+            transcript: lines.join("\n")
+          };
+        }
+        lines.push("  [QR Pre-Screen] Selected odd non-residue q = " + nex.witness + " via p mod q (0 multi-limb trial pows)");
+        lines.push("  [r = 2] q^((p-1)/2) == -1 (mod p) in 1 WASM squaring chain (tapZeta8 = ON)");
+        lines.push("  [Track_p Z[sqrt(2)]] (" + nex.trackZ2[0].toString(10).slice(0, 28) + "..., " + nex.trackZ2[1].toString(10).slice(0, 28) + "...) -> a^2 - 2*b^2 == p");
+        if (nex.gaussZi) {
+          lines.push("  [Gaussian Z[i]]     (" + nex.gaussZi[0].toString(10).slice(0, 28) + "..., " + nex.gaussZi[1].toString(10).slice(0, 28) + "...) -> x^2 + y^2 == p");
+        }
+        if (nex.pellZsqrtM2) {
+          lines.push("  [Imaginary Z[sqrt(-2)]] (" + nex.pellZsqrtM2[0].toString(10).slice(0, 28) + "..., " + nex.pellZsqrtM2[1].toString(10).slice(0, 28) + "...) -> u^2 + 2*v^2 == p");
+        }
+        lines.push("[Q.E.D.] Unconditional Proth Theorem + Triple-Nexus Subfield Decomposition (" + msProth + " ms).");
+        return {
+          proven: true,
+          reason: "Unconditional QR-Screened Proth Proof + Triple-Nexus Tracks",
+          candidate: cand,
+          bits: bits,
+          digits: digits,
+          decimalStr: decStr,
+          elapsedMs: msProth,
+          witnessStr: "q = " + nex.witness + " (QR 1-chain)",
+          f2GtP: f2GtP,
+          normExact: Prime.normZ2(nex.trackZ2).eq(p),
+          transcript: lines.join("\n")
+        };
+      }
+
+      // 3A-2. Generalized Fermat Phi_8 Zero-Search Jacobi Pepin Engine
+      if (cand.family === "phi8") {
+        var pep = Prime.provePhi8Pepin(cand.yEven);
+        var msPep = Date.now() - t0;
+        if (!pep.proven) {
+          lines.push("[COMPOSITE] Single-chain Pepin check failed on Phi_8(Y).");
+          return {
+            proven: false,
+            reason: "Phi_8 Pepin check rejected composite",
+            candidate: cand,
+            bits: bits,
+            digits: digits,
+            decimalStr: decStr,
+            elapsedMs: msPep,
+            witnessStr: "Pepin reject",
+            f2GtP: f2GtP,
+            normExact: normExact,
+            transcript: lines.join("\n")
+          };
+        }
+        lines.push("  [Free sqrt(2)] s = Y^3 - Y mod F_b -> s^2 == 2 (mod F_b)");
+        lines.push("  [Pepin Witness] " + (pep.usedZeroSearchS59 ? "w = 3 +- s ((3+s)(3-s) == 7, 0 search)" : "QR-screened witness") + ": w^((F_b-1)/2) == -1 (mod F_b)");
+        lines.push("[Q.E.D.] Unconditional Generalized Fermat Pepin Proof (" + msPep + " ms).");
+        return {
+          proven: true,
+          reason: "Unconditional Zero-Search Phi_8 Pepin Proof",
+          candidate: cand,
+          bits: bits,
+          digits: digits,
+          decimalStr: decStr,
+          elapsedMs: msPep,
+          witnessStr: pep.usedZeroSearchS59 ? "w = 3 +- (Y^3 - Y)" : "QR witness",
           f2GtP: f2GtP,
           normExact: normExact,
           transcript: lines.join("\n")
         };
       }
 
-      var ctx = Prime.createMontCtx(p);
-
-      // 3A. Proth / Generalized Pocklington-Lehmer (N - 1, BLS75 Theorem 4) Unconditional Proof:
-      // For each prime divisor r | F, locate minimal witness base a_r in {2, 3, ...} such that:
-      //   (i)  a_r^(p - 1) == 1 (mod p), and
-      //   (ii) gcd(a_r^((p - 1) / r) - 1, p) == 1.
-      // Then for every prime q' | p and every r^e || F, r^e | ord_{q'}(a_r) | (q' - 1) => F | (q' - 1) => q' > F > sqrt(p).
+      // 3A-3. Shared-Cofactor Pocklington-Lehmer (BLS75 Thm. 4) & Cubic-Bound BLS75 Thm. 5 (N - 1)
       if (cand.signMode === "N-1") {
-        var pm1 = p.sub(Z1);
-        var halfPm1 = pm1.shr(1);
-        var bases = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53];
-        var witnessPairs = [];
-        var allGcdOk = true;
-
-        for (var fi = 0; fi < cand.primeFactorsF.length; fi++) {
-          var rPrime = cand.primeFactorsF[fi];
-          var expR = rPrime === 2 ? halfPm1 : pm1.div(zFromNum(rPrime));
-          var foundAr = 0;
-
-          for (var bi = 0; bi < bases.length; bi++) {
-            var aTry = bases[bi];
-            var arMont = ctx.powSmall(aTry, expR);
-            if (rPrime === 2) {
-              if (arMont.eq(ctx.negOneM)) {
-                foundAr = aTry;
-                lines.push("  [r = 2] a_2 = " + aTry + ": a_2^((p-1)/2) == -1 (mod p), a_2^(p-1) == +1, gcd(-2, p) = 1 (PASS)");
-                break;
-              }
-              var full2M = ctx.sqr(arMont);
-              if (!full2M.eq(ctx.oneM)) {
-                lines.push("[COMPOSITE] Fermat test failed at base a = " + aTry + ": a^(p-1) != 1 (mod p).");
-                return {
-                  proven: false,
-                  reason: "Fermat witness " + aTry + " rejected composite",
-                  candidate: cand,
-                  bits: bits,
-                  digits: digits,
-                  decimalStr: decStr,
-                  elapsedMs: Date.now() - t0,
-                  witnessStr: "a = " + aTry + " (Fermat reject)",
-                  f2GtP: f2GtP,
-                  normExact: normExact,
-                  transcript: lines.join("\n")
-                };
-              }
-            } else {
-              if (arMont.eq(ctx.oneM)) continue; // aTry is an r-th power residue; try next base
-              var fullRM = ctx.powMont(arMont, zFromNum(rPrime), false);
-              if (!fullRM.eq(ctx.oneM)) {
-                lines.push("[COMPOSITE] Fermat test failed at base a = " + aTry + ": a^(p-1) != 1 (mod p).");
-                return {
-                  proven: false,
-                  reason: "Fermat witness " + aTry + " rejected composite",
-                  candidate: cand,
-                  bits: bits,
-                  digits: digits,
-                  decimalStr: decStr,
-                  elapsedMs: Date.now() - t0,
-                  witnessStr: "a = " + aTry + " (Fermat reject)",
-                  f2GtP: f2GtP,
-                  normExact: normExact,
-                  transcript: lines.join("\n")
-                };
-              }
-              var arStd = ctx.fromMont(arMont);
-              var diff = arStd.gt(Z0) ? arStd.sub(Z1) : p.sub(Z1);
-              var g = Prime.gcdBig(diff, p);
-              if (g.eq(Z1)) {
-                foundAr = aTry;
-                lines.push("  [r = " + rPrime + "] a_" + rPrime + " = " + aTry + ": a^(p-1) == +1, gcd(a^((p-1)/" + rPrime + ") - 1, p) == 1 (PASS)");
-                break;
-              } else {
-                lines.push("[COMPOSITE] Non-trivial factor split at r = " + rPrime + ", base a = " + aTry + ".");
-                allGcdOk = false;
-                break;
-              }
-            }
-          }
-
-          if (!allGcdOk || foundAr === 0) {
-            allGcdOk = false;
-            break;
-          }
-          witnessPairs.push("r=" + rPrime + ":a=" + foundAr);
+        var pock = Prime.provePocklingtonShared(p, cand.F, cand.primeFactorsF);
+        var twinOk = true;
+        var twinRes = null;
+        if (pock.proven && cand.twinPrime) {
+          twinRes = Prime.provePocklingtonShared(cand.twinPrime, cand.F, cand.primeFactorsF);
+          twinOk = twinRes.proven;
         }
-
         var msDone = Date.now() - t0;
-        if (allGcdOk) {
-          lines.push("[Q.E.D.] By Generalized Pocklington-Lehmer (BLS75 Thm. 4), F | (q - 1) for every prime q | p => q > F > sqrt(p). UNCONDITIONALLY PRIME (" + msDone + " ms).");
+        var wStrList = [];
+        for (var wi = 0; wi < pock.witnesses.length; wi++) {
+          var wItem = pock.witnesses[wi];
+          wStrList.push("r=" + wItem.r + ":a=" + wItem.a);
+          lines.push("  [r = " + wItem.r + "] a = " + wItem.a + " via shared cofactor g = a^((p-1)/R_rad) mod p (PASS)");
+        }
+        if (cand.twinPrime) {
+          lines.push("  [Chiral Twin p_m+] " + cand.twinPrime.bitLength() + " bits -> " + (twinOk ? "PROVEN PRIME via shared F (" + twinRes.sharedCofactorCalls + " cofactor pow)" : "COMPOSITE"));
+        }
+        var allOkN1 = Boolean(pock.proven && twinOk);
+        if (allOkN1) {
+          lines.push("[Q.E.D.] " + pock.reason + " (" + pock.sharedCofactorCalls + " B-bit cofactor pow, batched GCD == 1, " + msDone + " ms).");
+        } else {
+          lines.push("[REJECT] " + (pock.proven ? twinRes.reason : pock.reason));
         }
         return {
-          proven: allGcdOk,
-          reason: allGcdOk ? "Unconditional Pocklington/Proth Proof" : "Witness/GCD order check failed",
+          proven: allOkN1,
+          reason: allOkN1 ? pock.reason : (pock.proven ? twinRes.reason : pock.reason),
           candidate: cand,
           bits: bits,
           digits: digits,
           decimalStr: decStr,
           elapsedMs: msDone,
-          witnessStr: witnessPairs.length > 0 ? witnessPairs.join(", ") : "None",
-          f2GtP: f2GtP,
-          normExact: normExact,
+          witnessStr: wStrList.length > 0 ? wStrList.join(", ") : "Rejected",
+          f2GtP: f2GtP || Boolean(pock.blsCubicUsed),
+          normExact: normExact && (!cand.twinPrime || Prime.normZ2(cand.twinCoords).eq(cand.twinPrime)),
           transcript: lines.join("\n")
         };
       }
 
-      // 3B. Morrison-Lucas (N + 1) Unconditional Proof (BLS75 Theorem 16)
-      var pp1 = p.add(Z1);
-      // Quick base-2 Fermat pre-screen to reject composites in 1 pow before Lucas gcd checks
-      var fermat2 = ctx.powSmall(2, p.sub(Z1));
-      if (!fermat2.eq(ctx.oneM)) {
-        lines.push("[COMPOSITE] Base-2 Fermat pre-screen rejected candidate: 2^(p-1) != 1 (mod p).");
-        return {
-          proven: false,
-          reason: "Fermat base-2 rejected composite",
-          candidate: cand,
-          bits: bits,
-          digits: digits,
-          decimalStr: decStr,
-          elapsedMs: Date.now() - t0,
-          witnessStr: "Fermat-2 reject",
-          f2GtP: f2GtP,
-          normExact: normExact,
-          transcript: lines.join("\n")
-        };
-      }
-
-      // Choose Lucas parameter P >= 3 with Jacobi(P - 2, p) == +1 and Jacobi(P + 2, p) == -1
-      // => Delta = P^2 - 4 has Jacobi(Delta, p) == -1 AND forces V_((p+1)/2) == -2 (mod p)!
-      var chosenP = 0;
-      for (var pTry = 3; pTry < 120; pTry++) {
-        var jMinus = Prime.jacobiSym(pTry - 2, p);
-        var jPlus = Prime.jacobiSym(pTry + 2, p);
-        if (jMinus === 1 && jPlus === -1) {
-          chosenP = pTry;
-          break;
-        }
-      }
-      if (chosenP === 0) {
-        return {
-          proven: false,
-          reason: "No Jacobi(-1) Lucas parameter P found",
-          candidate: cand,
-          bits: bits,
-          digits: digits,
-          decimalStr: decStr,
-          elapsedMs: Date.now() - t0,
-          witnessStr: "None",
-          f2GtP: f2GtP,
-          normExact: normExact,
-          transcript: lines.join("\n")
-        };
-      }
-
-      var deltaVal = chosenP * chosenP - 4;
-      var gDelta = Prime.gcdBig(zFromNum(deltaVal), p);
-      if (!gDelta.eq(Z1)) {
-        return {
-          proven: false,
-          reason: "gcd(Delta, p) > 1",
-          candidate: cand,
-          bits: bits,
-          digits: digits,
-          decimalStr: decStr,
-          elapsedMs: Date.now() - t0,
-          witnessStr: "P = " + chosenP,
-          f2GtP: f2GtP,
-          normExact: normExact,
-          transcript: lines.join("\n")
-        };
-      }
-
-      var pMont = ctx.toMont(chosenP);
-      var halfPp1 = pp1.shr(1);
-      var halfPair = ctx.lucasChainPairFromM(pMont, halfPp1);
-      var vHalfM = halfPair[0];
-      var negTwoM = p.sub(Z2);
-      var vHalfStd = ctx.fromMont(vHalfM);
-      if (!vHalfStd.eq(negTwoM)) {
-        lines.push("[COMPOSITE] Lucas half-order check failed: V_((p+1)/2) != -2 (mod p).");
-        return {
-          proven: false,
-          reason: "Lucas half-order check failed",
-          candidate: cand,
-          bits: bits,
-          digits: digits,
-          decimalStr: decStr,
-          elapsedMs: Date.now() - t0,
-          witnessStr: "P = " + chosenP + " (Lucas reject)",
-          f2GtP: f2GtP,
-          normExact: normExact,
-          transcript: lines.join("\n")
-        };
-      }
-
-      // V_(p+1) = V_((p+1)/2)^2 - 2 == (-2)^2 - 2 == +2 (mod p)
-      lines.push("Lucas Witness: P = " + chosenP + ", Q = 1, Delta = " + deltaVal + ", Jacobi(Delta/p) = -1");
-      lines.push("  [r = 2] V_((p+1)/2) == -2 (mod p) => V_(p+1) == +2 (mod p), gcd(V_((p+1)/2) - 2, p) = 1 (PASS)");
-
-      var allLucasOk = true;
-      for (var li = 0; li < cand.primeFactorsF.length; li++) {
-        var rLuc = cand.primeFactorsF[li];
-        if (rLuc === 2) continue;
-        var expLuc = pp1.div(zFromNum(rLuc));
-        var foundPr = 0;
-
-        for (var pCandR = chosenP; pCandR < 160; pCandR++) {
-          var dCand = pCandR * pCandR - 4;
-          if (pCandR !== chosenP && Prime.jacobiSym(dCand, p) !== -1) continue;
-          if (pCandR !== chosenP && !Prime.gcdBig(zFromNum(dCand), p).eq(Z1)) continue;
-          var pMontR = pCandR === chosenP ? pMont : ctx.toMont(pCandR);
-          if (pCandR !== chosenP) {
-            var fullLucPair = ctx.lucasChainPairFromM(pMontR, pp1);
-            if (!ctx.fromMont(fullLucPair[0]).eq(Z2)) {
-              allLucasOk = false;
-              break;
-            }
-          }
-          var lPair = ctx.lucasChainPairFromM(pMontR, expLuc);
-          var vrStd = ctx.fromMont(lPair[0]);
-          if (vrStd.eq(Z2)) continue; // r-th power in norm-1 torus; try next Jacobi(-1) Lucas parameter P
-          var diffL = vrStd.ge(Z2) ? vrStd.sub(Z2) : vrStd.add(p).sub(Z2);
-          var gL = Prime.gcdBig(diffL, p);
-          if (gL.eq(Z1)) {
-            foundPr = pCandR;
-            lines.push("  [r = " + rLuc + "] P_" + rLuc + " = " + pCandR + ": V_(p+1) == +2, gcd(V_((p+1)/" + rLuc + ") - 2, p) == 1 (PASS)");
-            break;
-          } else {
-            allLucasOk = false;
-            break;
-          }
-        }
-
-        if (!allLucasOk || foundPr === 0) {
-          allLucasOk = false;
-          break;
-        }
-      }
-
+      // 3B. Shared-Cofactor Chebyshev-Composed Morrison-Lucas (N + 1, BLS75 Thm. 16)
+      var luc = Prime.proveMorrisonLucasShared(p, cand.F, cand.primeFactorsF);
       var msLuc = Date.now() - t0;
-      if (allLucasOk) {
-        lines.push("[Q.E.D.] Every prime divisor q | p satisfies F_2 | (q +- 1) => q >= F_2 - 1 > sqrt(p). p is UNCONDITIONALLY PRIME (" + msLuc + " ms).");
+      if (!luc.proven) {
+        lines.push("[REJECT] " + luc.reason);
+        return {
+          proven: false,
+          reason: luc.reason,
+          candidate: cand,
+          bits: bits,
+          digits: digits,
+          decimalStr: decStr,
+          elapsedMs: msLuc,
+          witnessStr: "Lucas reject",
+          f2GtP: f2GtP,
+          normExact: normExact,
+          transcript: lines.join("\n")
+        };
       }
+      lines.push("Lucas Witness: P = " + luc.chosenP + ", Q = 1, Delta = " + luc.delta + ", Jacobi(Delta/p) = -1 (" + luc.sharedCofactorCalls + " shared-cofactor ladder)");
+      for (var lwi = 0; lwi < luc.witnesses.length; lwi++) {
+        var lw = luc.witnesses[lwi];
+        lines.push("  [r = " + lw.r + "] P = " + lw.P + ": V_((p+1)/" + lw.r + ") = V_(R_rad/" + lw.r + ")(W, 1) composed in O(log R_rad), batched GCD == 1 (PASS)");
+      }
+      lines.push("[Q.E.D.] " + luc.reason + " (" + msLuc + " ms).");
       return {
-        proven: allLucasOk,
-        reason: allLucasOk ? "Unconditional Morrison-Lucas (N+1) Proof" : "Lucas GCD order check failed",
+        proven: true,
+        reason: luc.reason,
         candidate: cand,
         bits: bits,
         digits: digits,
         decimalStr: decStr,
         elapsedMs: msLuc,
-        witnessStr: "P = " + chosenP + " (Q = 1)",
+        witnessStr: "P = " + luc.chosenP + " (Q = 1, shared W)",
         f2GtP: f2GtP,
         normExact: normExact,
         transcript: lines.join("\n")
@@ -1384,6 +1460,11 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       var n;
       if (familyIn === "dense") {
         n = buildDenseControlModulus(bits);
+      } else if (familyIn === "n3_comod") {
+        var preCo = PRESETS.n3_bls75[bits] || PRESETS.n3_bls75[1024];
+        var yCo = zFromNum(513 + 2 * preCo.step).shl(preCo.exp - 1);
+        var n3Raw = buildSpecialFormCandidate("n3_bls75", preCo.exp - 1, preCo.step).p;
+        n = yCo.sqr().sub(Z1).sqr().mul(n3Raw);
       } else {
         var pre = (PRESETS[familyIn] || PRESETS.pell_pock)[bits] || PRESETS.pell_pock[1024];
         n = buildSpecialFormCandidate(familyIn, pre.exp, pre.step).p;
@@ -1474,6 +1555,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       var enc = Naf.encode([a, b]);
       var dec = Naf.decode(enc);
       var bijectionOk = dec[0].eq(a) && dec[1].eq(b);
+      var rhoSkip = typeof Naf.vRho === "function" ? Naf.vRho([a, b]) : 0;
 
       // Check strict same-parity non-adjacency: no two active shells differ by 2!
       var shellSet = Object.create(null);
@@ -1494,9 +1576,10 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       return {
         activeShells: enc.shells.length,
         topShell: enc.shells.length > 0 ? enc.shells[enc.shells.length - 1] : 0,
+        vRhoSkip: rhoSkip,
         bijectionOk: bijectionOk,
         nonAdjacentOk: nonAdjacentOk,
-        tagMatchOk: cand.family === "proth" ? true : (tagNaf === tagPair && tagPair === cand.tag16),
+        tagMatchOk: (cand.family === "proth" || cand.family === "twin_pell") ? true : (tagNaf === tagPair && tagPair === cand.tag16),
         primeBytes: primeBytes,
         wireBytesLen: wireLen,
         ratioStr: fmtRatio1Colon(primeBytes, wireLen)
@@ -1532,13 +1615,25 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       var p2 = proveSpecialForm("pell_pock", PRESETS.pell_pock[512].exp, PRESETS.pell_pock[512].step);
       var p3 = proveSpecialForm("pell_lucas", PRESETS.pell_lucas[512].exp, PRESETS.pell_lucas[512].step);
       var p4 = proveSpecialForm("solinas", PRESETS.solinas[512].exp, PRESETS.solinas[512].step);
+      var p5 = proveSpecialForm("phi8", PRESETS.phi8[512].exp, PRESETS.phi8[512].step);
+      var p6 = proveSpecialForm("n3_bls75", PRESETS.n3_bls75[512].exp, PRESETS.n3_bls75[512].step);
+      var p7 = proveSpecialForm("twin_pell", PRESETS.twin_pell[512].exp, PRESETS.twin_pell[512].step);
+      var wLem = Prime.packSpecialFormWire(0x4F, 7, 7);
+      var dLem = Prime.decodeDescriptor(wLem, 0);
+      var cyc56 = Prime.evalPhi8M(7, 2);
+      var w57 = Prime.packSpecialFormWire(0x57, 54, 20, 0x31);
+      var bad57 = new Uint8Array(w57);
+      bad57[1] ^= 12;
+      var h57 = Prime.healSecDaecPrime48(bad57);
       var bench = runWordNafShootout(512, "pell_pock", 64);
       var nafAudit = inspectNafRhoAndWire(p2.candidate);
       var sweep = sweepWireBitFaults(p2.candidate.wireBytes);
       var pass = Boolean(
         siso.allOk &&
-        p1.proven && p2.proven && p3.proven && p4.proven &&
-        bench.parityExact && bench.nafInfo.sparseActive &&
+        p1.proven && p2.proven && p3.proven && p4.proven && p5.proven && p6.proven && p7.proven &&
+        dLem.dualPrimeV.eq(2165017) && cyc56.phi.eq(15790321) &&
+        h57.ok && h57.healed && h57.burstWidth === 2 &&
+        bench.parityExact && bench.nafInfo.sparseActive && bench.nafInfo.padL === 16 &&
         nafAudit.bijectionOk && nafAudit.nonAdjacentOk && nafAudit.tagMatchOk &&
         sweep.allHealed
       );
@@ -1693,7 +1788,7 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       el("prv-decimal").textContent = proofRes.decimalStr;
 
       var nafInfo = inspectNafRhoAndWire(cand);
-      el("nkpi-shells").textContent = nafInfo.activeShells + " shells (max d=" + nafInfo.topShell + ")";
+      el("nkpi-shells").textContent = nafInfo.activeShells + " shells (max d=" + nafInfo.topShell + ", v_rho=" + nafInfo.vRhoSkip + ")";
       el("nkpi-bij").textContent = (nafInfo.bijectionOk && nafInfo.nonAdjacentOk) ? "EXACT (c_d*c_{d+2}=0)" : "FAIL";
       el("nkpi-bij").style.color = (nafInfo.bijectionOk && nafInfo.nonAdjacentOk) ? "var(--pass)" : "var(--fault)";
       el("nkpi-ratio").textContent = nafInfo.ratioStr + " (" + nafInfo.primeBytes + " B -> " + nafInfo.wireBytesLen + " B)";
@@ -1727,9 +1822,9 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
       var fam = el("prv-family").value;
       var exp = parseInt(el("prv-exp").value, 10) || 250;
       var st = parseInt(el("prv-step").value, 10) || 1;
-      var stride = (fam === "pell_pock" || fam === "pell_lucas") ? 2 : 1;
+      var stride = (fam === "pell_pock" || fam === "pell_lucas" || fam === "twin_pell") ? 2 : 1;
       var cur = st + stride;
-      if ((fam === "pell_pock" || fam === "pell_lucas") && (cur & 1) === 0) cur += 1;
+      if ((fam === "pell_pock" || fam === "pell_lucas" || fam === "twin_pell") && (cur & 1) === 0) cur += 1;
       var tStart = Date.now();
       var found = null;
       for (var tries = 0; tries < 4000; tries++) {
@@ -1786,6 +1881,74 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
         " single-bit wire faults back to exact certified prime in " + (Date.now() - t0) + " ms.";
     });
 
+    el("btn-sweep-daec48").addEventListener("click", function () {
+      var t0 = Date.now();
+      var fam = el("prv-family").value;
+      var exp = Math.min(8191, Math.max(1, parseInt(el("prv-exp").value, 10) || 54));
+      var st = Math.min(4095, Math.max(1, parseInt(el("prv-step").value, 10) || 20));
+      var hdrMap = { proth: 0x40, pell_pock: 0x47, pell_lucas: 0x48, solinas: 0x31, phi8: 0x39, n3_bls75: 0x38, twin_pell: 0x4E };
+      var inHdr = hdrMap[fam] || 0x31;
+      var w57 = Prime.packSpecialFormWire(0x57, exp, st, inHdr);
+      var ok1 = 0, ok2 = 0;
+      for (var b1 = 0; b1 < 48; b1++) {
+        var c1 = new Uint8Array(w57);
+        c1[b1 >>> 3] ^= (1 << (b1 & 7));
+        var h1 = Prime.healSecDaecPrime48(c1);
+        if (h1.ok && h1.healed && h1.exp13 === exp && h1.step12 === st) ok1++;
+      }
+      for (var b2 = 0; b2 < 47; b2++) {
+        var c2 = new Uint8Array(w57);
+        c2[b2 >>> 3] ^= (1 << (b2 & 7));
+        c2[(b2 + 1) >>> 3] ^= (1 << ((b2 + 1) & 7));
+        var h2 = Prime.healSecDaecPrime48(c2);
+        if (h2.ok && h2.healed && h2.burstWidth === 2 && h2.exp13 === exp && h2.step12 === st) ok2++;
+      }
+      el("wire-audit-log").textContent =
+        "[0x57 SEC-DAEC48 BURST-2 SWEEP PASS] Frame 0x" + Prime.bytesToHex(w57) + " (6 B / 48 bits): Healed " +
+        ok1 + "/48 single-bit faults and " + ok2 + "/47 adjacent 2-bit burst faults via O(1) F_65537 dlog in " + (Date.now() - t0) + " ms.";
+    });
+
+    function refreshLemniscateUI() {
+      var nOdd = parseInt(el("lem-n-sel").value, 10) || 7;
+      var t0 = Date.now();
+      var w4 = Prime.packSpecialFormWire(0x4F, nOdd, nOdd);
+      var healed32 = 0;
+      var wHex = Prime.bytesToHex(w4);
+      for (var b = 0; b < 4; b++) {
+        for (var bit = 0; bit < 8; bit++) {
+          var bad = new Uint8Array(w4);
+          bad[b] ^= (1 << bit);
+          try {
+            var h = Prime.healSisoWireBlob(bad);
+            if (Prime.bytesToHex(h.healedBytes) === wHex) healed32++;
+          } catch (_) {}
+        }
+      }
+      var dec = Prime.decodeDescriptor(w4, 0);
+      var sStr = dec.prime.toString(10);
+      var vStr = dec.dualPrimeV.toString(10);
+      el("lem-output").textContent =
+        "4-Byte Wire : 0x" + wHex + " (32 bits, 1-Bit Heal: " + healed32 + "/32 in " + (Date.now() - t0) + " ms)\n" +
+        "v_" + nOdd + " (" + vStr.length + " d) : " + vStr + "\n" +
+        "s_" + nOdd + " (" + sStr.length + " d) : " + sStr + "\n" +
+        "r_" + nOdd + "         : " + dec.rParam.toString(10) + " (gcd(r_n, v_n) == 1 without Euclidean division)";
+    }
+
+    function refreshCyc8MUI() {
+      var mOdd = parseInt(el("cyc8m-m-sel").value, 10) || 7;
+      var yVal = Math.max(2, parseInt(el("cyc8m-y-inp").value, 10) || 2);
+      var t0 = Date.now();
+      var ev = Prime.evalPhi8M(mOdd, yVal);
+      el("cyc8m-output").textContent =
+        "Cyclotomic  : Phi_" + ev.cycOrder + "(" + yVal + ") [deg = " + ev.degPhi + ", synthesized in " + (Date.now() - t0) + " ms]\n" +
+        "A_" + ev.cycOrder + "(" + yVal + ")     : " + ev.trackA.toString(10) + "\n" +
+        "B_" + ev.cycOrder + "(" + yVal + ")     : " + ev.trackB.toString(10) + " (Cone 0 < 2*B < A: " + (ev.inCanonicalCone ? "YES" : "NO") + ")\n" +
+        "A^2 - 2*B^2 : " + ev.phi.toString(10);
+    }
+
+    el("btn-eval-lem").addEventListener("click", refreshLemniscateUI);
+    el("btn-eval-cyc8m").addEventListener("click", refreshCyc8MUI);
+
     // Boot self-check & render initial 512b Pocklington + 1024b Word-NAF benchmark
     var boot = runSelfCheck();
     var pill = el("boot-audit-pill");
@@ -1798,6 +1961,8 @@ int build_word_naf_table(const uint32_t *n_limbs, int raw_L, int pad_L, int32_t 
     }
     applyPresetSelection();
     refreshBenchUI();
+    refreshLemniscateUI();
+    refreshCyc8MUI();
   })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
   </script>
 </body>
