@@ -21,7 +21,7 @@ Canonical Process Reference: [DQF_CARTRIDGE_STANDARD_AND_PROCESS_INDEX.md](DQF_C
    - Preserve untagged personal files in `Ingest - Needs Full Review` in place and ask before routing them.
 4. **ONB-4 — Feature Branch, Preflight Context, `PG1` UI Readiness & Cartridge Extraction Scan (`ARC-02` / `PROC-02` / `UI-03`):**
    - Create a scoped feature branch (`git switch -c feat/<short-name>`) across each repository touched by the task, saving a snapshot to `archive/snapshots/` ahead of multi-file structural updates.
-   - Run `node tools/preflight_context.js <targetBrickOrAppId>` (`< 185 ms`, adding `--rosetta <Lxx|Sxx|keyword>` for new design) to load live `DQF.describe()` pinouts, `Rosetta.txt` equations, in-brick `doc.guards`, per-app `[PG1 UI]` conversion readiness (`node tools/diagnose_fault.js --ui-format <app>` for full per-tab detail), and `docs/LESSONS_LEARNED.md` (`CLASS-01..47`) + `.agents/rules/{siso-bricks,studio-ui}.md` layer guards.
+   - Run `node tools/preflight_context.js <targetBrickOrAppId>` (`< 185 ms`, adding `--rosetta <Lxx|Sxx|keyword>` for new design) to load live `DQF.describe()` pinouts, `Rosetta.txt` equations, in-brick `doc.guards`, per-app `[PG1 UI]` conversion readiness (`node tools/diagnose_fault.js --ui-format <app>` for full per-tab detail), and `docs/LESSONS_LEARNED.md` (`CLASS-01..51`) + `.agents/rules/{siso-bricks,studio-ui}.md` layer guards.
    - Check whether the requested feature qualifies for a standalone SISO cartridge (`ARC-02`: reusable across `>= 2` apps or `>= 400` lines of cohesive domain DSP/logic) and vet every candidate snippet or `Ingest - Needs Full Review` drop into 100% pure-integer DQF primitives (`PROC-03`).
 
 ---
