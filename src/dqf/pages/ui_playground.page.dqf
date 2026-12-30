@@ -17,6 +17,8 @@ PAGE app.ui_playground (deck_slot: true, pg1: "PG171BC91D2") {
     "dqf.feedback_seal",
     "dqf.synchro_gear_frame",
     "dqf.synchro_transmission",
+    "dqf.dc_manifold_orbit",
+    "dqf.dc_manifold",
     "ui.lens"
   ]
 
@@ -33,5 +35,5 @@ PAGE app.ui_playground (deck_slot: true, pg1: "PG171BC91D2") {
     ],
     select_domains: []
   }
-  SEAL LEN:1102 | BLK:256 | CRC16:0xC344 | F257:199 | F65537:10524 | ECC62:415DjmH1uBOsEj2
+  SEAL LEN:1154 | BLK:256 | CRC16:0xD19B | F257:159 | F65537:20998 | ECC62:415DjmFAOAA3Dxs
 }

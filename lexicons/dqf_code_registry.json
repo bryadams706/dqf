@@ -265,6 +265,14 @@
         "base": 45056,
         "span": 4096,
         "bits": 12
+      },
+      {
+        "prefix": "DM1",
+        "brickId": "dqf.dc_manifold",
+        "socketKind": "prose_shaper",
+        "base": 114688,
+        "span": 4096,
+        "bits": 12
       }
     ],
     "internal_descriptors": [

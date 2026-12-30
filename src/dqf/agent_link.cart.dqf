@@ -889,32 +889,35 @@ CARTRIDGE wire.agent_0xdb (
         IF ((chRes.flagsByte & 4) != 0) { SET hasNeg = true; }
         IF ((chRes.flagsByte & 8) != 0) { SET hasCond = true; }
 
-        LET speechWords = [];
+        LET condSpeechWords = [];
+        LET negSpeechWords = [];
         FOR v IN 0 ..< chRes.visualTokens.length {
           LET vt = chRes.visualTokens[v];
           IF (vt.role == "speech") {
-            CALL speechWords.push(stripOuterNonAlphaQuoteDb(vt.raw));
+            LET sw = stripOuterNonAlphaQuoteDb(vt.raw);
+            IF (HAS_KEY(COND_WORD_SUB, sw)) {
+              CALL condSpeechWords.push(sw);
+            } ELIF (HAS_KEY(NEG_WORD_SUB, sw)) {
+              CALL negSpeechWords.push(sw);
+            }
           }
         }
-        LET spCursor = 0;
+        LET condCursor = 0;
+        LET negCursor = 0;
 
         FOR k IN 0 ..< chRes.seqCodes.length {
           LET opId = chRes.seqCodes[k] & 15;
           LET subId = (chRes.seqSubs[k] || 0) & 15;
-          IF (opId == 9 && subId == 3 && spCursor < speechWords.length) {
-            LET sw9 = speechWords[spCursor];
-            SET spCursor = spCursor + 1;
-            IF (HAS_KEY(COND_WORD_SUB, sw9)) {
-              SET subId = COND_WORD_SUB[sw9];
-              SET hasCond = true;
-            }
-          } ELIF (opId == 15 && subId == 1 && spCursor < speechWords.length) {
-            LET sw15 = speechWords[spCursor];
-            IF (HAS_KEY(NEG_WORD_SUB, sw15)) {
-              SET subId = NEG_WORD_SUB[sw15];
-              SET spCursor = spCursor + 1;
-              SET hasNeg = true;
-            }
+          IF (opId == 9 && subId == 3 && condCursor < condSpeechWords.length) {
+            LET sw9 = condSpeechWords[condCursor];
+            SET condCursor = condCursor + 1;
+            SET subId = COND_WORD_SUB[sw9];
+            SET hasCond = true;
+          } ELIF (opId == 15 && subId == 1 && negCursor < negSpeechWords.length) {
+            LET sw15 = negSpeechWords[negCursor];
+            SET negCursor = negCursor + 1;
+            SET subId = NEG_WORD_SUB[sw15];
+            SET hasNeg = true;
           }
           CALL allTokens.push({ op: opId, subRole: subId });
         }
@@ -1281,6 +1284,10 @@ CARTRIDGE wire.agent_0xdb (
       ASSERT(rxBefore.gloss.indexOf("BEFORE-guard") >= 0 && rxBefore.gloss.indexOf("WITHOUT") >= 0);
       ASSERT(rxAfter.gloss.indexOf("AFTER-guard") >= 0 && rxAfter.gloss.indexOf("NOT") >= 0);
 
+      LET txWh = sendTurn("Inspect which gateway drops packets after writing records without exposing keys.", datum0, { addGateMask: 3 });
+      LET rxWh = receiveTurn(txWh.frames, 0);
+      ASSERT(rxWh.gloss.indexOf("AFTER-guard") >= 0 && rxWh.gloss.indexOf("WITHOUT") >= 0);
+
       LET longTokens = [];
       FOR k IN 0 ..< 75 {
         CALL longTokens.push({ op: (k % 15) + 1, subRole: k & 3 });
@@ -1305,5 +1312,5 @@ CARTRIDGE wire.agent_0xdb (
       }
     }
   }
-  SEAL LEN:47791 | BLK:256 | CRC16:0xC643 | F257:217 | F65537:60077 | ECC62:FMMDQ2Aks9Lt29c0GMGXb0gd1TREdWDrDB3wDjY9an8ac1qa3203ix9CL0DG3Ai1Pa3nj20y1wQ8SeD5D5Ac8BK2Ja8Ue0zV4yq75N5gO0BFDNcAoq7zNC0G02z9vB62X2LrGmOGljC3xFE1ET752qEwPFGK1M7G31BSu4ub96D4Hy8teGQv4Az61B5eJ3h94uH9wxDHo1YlFrjE596nx45w7x8Ca197U9yQCK528eCySC4l6VA67T0JCGdE06zD7nAe2CXAFkmAsnFj83U45mb0iG90S4mT02w9Bj6ZWGB3Bn7EGSCqv29zAcY1Eh3l84VlDYk4VlBA95po5PgGxW3ki5ymFCR2oP5Mv4iq2T43UTB0RBtb5ew2p2A6N7iN6eU27AG49D6Y5rvCj21VY22Z3Ry4rb5X59uk8ZQAsJ5jPFfZGtx1aI9w5CamB7y2KwCG66OpBqr2U75Hr7fiFh376nEVM3Vi3Kx6nICPx9Re07j6Xv2JB59R30kDIx71Y4MWDERDdVB1h7wIAld4M0ABzBssA5ABfMFel5nA0y78RbBA5
+  SEAL LEN:48213 | BLK:256 | CRC16:0xC526 | F257:123 | F65537:37026 | ECC62:FMMDQ2Aks9Lt29c0GMGXb0gd1TREdWDrDB3wDjY9an8ac1qa3203ix9CL0DG3Ai1Pa3nj20y1wQ8SeD5D5Ac8BK2Ja8Ue0zV4yq75N5gO0BFDNcAoq7zNC0G02z9vB62X2LrGmOGljC3xFE1ET752qEwPFGK1M7G31BSu4ub96D4Hy8teGQv4Az61B5eJ3h94uH9wxDHo1YlFrjE596nx45w7x8Ca197U9yQCK528eCySC4l6VA67T0JCGdE06zD7nAe2CXAFkmAsnFj83U45mb0iG90S4mT02w9Bj6ZWGB3Bn7EGSCqv29zAcY1Eh3l84VlDYk4VlBA95po5PgGxW3ki5ymFCR2oP5Mv4iq2T43UTB0RBtb5ew2p2A6NG9C0it1OdEz5DPyADvENqC698mP6XE6gM5dg4Pl19WAc3DpOAlDFBpEBM3SL0Jh6LN2owAeTGDn7Ep5s5F3fFHK7Zm6ai1i35QcC7F1YqAIoDON0Ou5LhEGUCys5fq5M5Br66QSBP38NRDfSCpvAoFBUo2jTCTw0Ex1HYGrsCER4iSGTcD8t04K9Jv
 }

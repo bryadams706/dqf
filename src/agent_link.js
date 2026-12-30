@@ -876,31 +876,34 @@
               if (((chRes.flagsByte & 8) !== 0)) {
                 hasCond = true;
               }
-              var speechWords = [];
+              var condSpeechWords = [];
+              var negSpeechWords = [];
               for (var v = 0; v < chRes.visualTokens.length; v++) {
                 var vt = chRes.visualTokens[v];
                 if ((vt.role === "speech")) {
-                  speechWords.push(stripOuterNonAlphaQuoteDb(vt.raw));
+                  var sw = stripOuterNonAlphaQuoteDb(vt.raw);
+                  if (Object.prototype.hasOwnProperty.call(COND_WORD_SUB, sw)) {
+                    condSpeechWords.push(sw);
+                  } else if (Object.prototype.hasOwnProperty.call(NEG_WORD_SUB, sw)) {
+                    negSpeechWords.push(sw);
+                  }
                 }
               }
-              var spCursor = 0;
+              var condCursor = 0;
+              var negCursor = 0;
               for (var k = 0; k < chRes.seqCodes.length; k++) {
                 var opId = (chRes.seqCodes[k] & 15);
                 var subId = ((chRes.seqSubs[k] || 0) & 15);
-                if ((((opId === 9) && (subId === 3)) && (spCursor < speechWords.length))) {
-                  var sw9 = speechWords[spCursor];
-                  spCursor = (spCursor + 1);
-                  if (Object.prototype.hasOwnProperty.call(COND_WORD_SUB, sw9)) {
-                    subId = COND_WORD_SUB[sw9];
-                    hasCond = true;
-                  }
-                } else if ((((opId === 15) && (subId === 1)) && (spCursor < speechWords.length))) {
-                  var sw15 = speechWords[spCursor];
-                  if (Object.prototype.hasOwnProperty.call(NEG_WORD_SUB, sw15)) {
-                    subId = NEG_WORD_SUB[sw15];
-                    spCursor = (spCursor + 1);
-                    hasNeg = true;
-                  }
+                if ((((opId === 9) && (subId === 3)) && (condCursor < condSpeechWords.length))) {
+                  var sw9 = condSpeechWords[condCursor];
+                  condCursor = (condCursor + 1);
+                  subId = COND_WORD_SUB[sw9];
+                  hasCond = true;
+                } else if ((((opId === 15) && (subId === 1)) && (negCursor < negSpeechWords.length))) {
+                  var sw15 = negSpeechWords[negCursor];
+                  negCursor = (negCursor + 1);
+                  subId = NEG_WORD_SUB[sw15];
+                  hasNeg = true;
                 }
                 allTokens.push({ "op": opId, "subRole": subId });
               }
@@ -916,11 +919,11 @@
             return { "tokens": allTokens, "isQuestion": isQuestion, "isDirective": isDirective, "hasNeg": hasNeg, "hasCond": hasCond };
           }
           function packFlags7Db(seg) {
-            /* @dqf:L940 [= MESH] */
+            /* @dqf:L943 [= MESH] */
             return (((((((((seg.commitAnchor ? 1 : 0)) | 0) << (5)) | ((((seg.isQuestion ? 1 : 0)) | 0) << (4))) | ((((seg.isDirective ? 1 : 0)) | 0) << (3))) | ((((seg.hasNeg ? 1 : 0)) | 0) << (2))) | ((((seg.hasCond ? 1 : 0)) | 0) << (1))) | (seg.blindFence ? 1 : 0));
           }
           function encodeZ12TurnPacket(unpackedSegments) {
-            /* @dqf:L951 [= MESH] */
+            /* @dqf:L954 [= MESH] */
             var lines = [];
             for (var i = 0; i < unpackedSegments.length; i++) {
               var seg = unpackedSegments[i];
@@ -931,7 +934,7 @@
             return lines.join("\n");
           }
           function extractParenPairsZ12(lineStr) {
-            /* @dqf:L971 [= MESH] */
+            /* @dqf:L974 [= MESH] */
             var pairs = [];
             var n = lineStr.length;
             var i = 0;
@@ -956,7 +959,7 @@
             return pairs;
           }
           function decodeZ12TurnPacket(z12Text) {
-            /* @dqf:L992 [= MESH] */
+            /* @dqf:L995 [= MESH] */
             var Wire = ensureDbRegistered();
             var Z = zintPort.ops;
             if (((!Wire) || (!Z))) {
@@ -1013,7 +1016,7 @@
             return received;
           }
           function sendTurn(rawTextOrTokens, turnState, opts) {
-            /* @dqf:L1082 [= MESH] */
+            /* @dqf:L1085 [= MESH] */
             var cfg = (opts || {});
             var parsed = (Array.isArray(rawTextOrTokens) ? { "tokens": normalizeTokensListDb(rawTextOrTokens), "isQuestion": false, "isDirective": false, "hasNeg": false, "hasCond": false } : extractAgentTokens(rawTextOrTokens));
             var allTokens = parsed.tokens;
@@ -1056,7 +1059,7 @@
             return { "frames": frames, "state": stepped.state, "receipt": stepped.receipt, "tag16": lastTag16, "tagHex": lastTag16.toString(16).toUpperCase().padStart(4, "0"), "prevTag16": prevTagBefore, "prevTagHex": prevTagBefore.toString(16).toUpperCase().padStart(4, "0"), "segCount": segCount, "tokenCount": totalLen, "tokens": allTokens, "_codes": allCodes, "_subs": allSubs, "gloss": formatAgentTokensInSkin(allCodes, allSubs, "rosetta"), "formatInSkin": turnFormatInSkinDb, "fencedTokens": fenceTokens, "z12Packet": encodeZ12TurnPacket(unpackedSegs) };
           }
           function receiveTurn(framesIn, expectedPrevTag16) {
-            /* @dqf:L1174 [= MESH] */
+            /* @dqf:L1177 [= MESH] */
             var list = (Array.isArray(framesIn) ? framesIn : [framesIn]);
             if ((!list.length)) {
               throw new RangeError("Empty 0xDB frame list.");
@@ -1089,7 +1092,7 @@
             return { "hop": last.hop, "commitAnchor": last.commitAnchor, "prevTag16": first.prevTag16, "tag16": last.tag16, "tagHex": last.tag16.toString(16).toUpperCase().padStart(4, "0"), "dc": last.dc, "amp": last.amp, "gateMask": last.gateMask, "segCount": list.length, "tokens": combinedTokens, "_codes": allCodes, "_subs": allSubs, "gloss": formatAgentTokensInSkin(allCodes, allSubs, "rosetta"), "formatInSkin": turnFormatInSkinDb };
           }
           function routeCoalition(agentRoster, targetMask, opts) {
-            /* @dqf:L1230 [= MESH] */
+            /* @dqf:L1233 [= MESH] */
             var coverOps = coverPort.ops;
             if ((!coverOps)) {
               throw new Error("routeCoalition requires @dqf/lattice-cover.");
@@ -1120,6 +1123,9 @@
             var rxAfter = receiveTurn(txAfter.frames, 0);
             if (!(((rxBefore.gloss.indexOf("BEFORE-guard") >= 0) && (rxBefore.gloss.indexOf("WITHOUT") >= 0)))) return false;
             if (!(((rxAfter.gloss.indexOf("AFTER-guard") >= 0) && (rxAfter.gloss.indexOf("NOT") >= 0)))) return false;
+            var txWh = sendTurn("Inspect which gateway drops packets after writing records without exposing keys.", datum0, { "addGateMask": 3 });
+            var rxWh = receiveTurn(txWh.frames, 0);
+            if (!(((rxWh.gloss.indexOf("AFTER-guard") >= 0) && (rxWh.gloss.indexOf("WITHOUT") >= 0)))) return false;
             var longTokens = [];
             for (var k = 0; k < 75; k++) {
               longTokens.push({ "op": ((k % 15) + 1), "subRole": (k & 3) });

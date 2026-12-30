@@ -213,6 +213,15 @@ VALID_ROSETTA_CLAUSES: Dict[str, str] = {
     "S68.InverseL12_Sizing": "S68",
     "S69.Mod3Tuple_F4Erasure": "S69",
     "S70.AffineGalois_0xDB": "S70",
+    "S71.PreAffineGalois_0xDB": "S71",
+    "S72.ConjugateGaugeFold_577": "S72",
+    "S73.QuadraticL12_Direct15": "S73",
+    "S74.BalancedP0P6_Coalition": "S74",
+    "S75.TritUnpack_RumerSpoof": "S75",
+    "S76.BackwardsL02_AffineLoop": "S76",
+    "S77.BackwardsS20_Mod4Brake": "S77",
+    "S78.ZeroFloor_L01Rotor24": "S78",
+    "S79.BackwardsPsi_Unlatch": "S79",
 }
 
 HEX_RGBA8_RE = re.compile(r"^#[0-9A-Fa-f]{8}$")

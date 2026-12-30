@@ -84,6 +84,7 @@ const CORE_BRICK_FILES = [
   "csv_cartridge.js",
   "problem_solver.js",
   "agent_link.js",
+  "dc_manifold.js",
   "music_core.js",
   "rosetta_atoms.js",
   "synchro_transmission.js",

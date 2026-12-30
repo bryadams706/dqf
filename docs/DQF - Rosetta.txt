@@ -1,4 +1,4 @@
-[_dqf 6.8 :: Self-Terminating Bidirectional Z[sqrt(2)] Codec & Primality/Factoring Specification]
+[_dqf 6.9 :: Self-Terminating Bidirectional Z[sqrt(2)] Codec & Primality/Factoring Specification]
 
 [_(a,b)*(c,d)==(a*c+2*b*d,a*d+b*c)&(a,b)~(a^2-2*b^2)&(a,b)*(-1,1)~(-N)&(-1,1)~(0.4142):*0(a,b)*(0,1)==*1(2*b,a)~(-2*N)&*0(a,b)*(2,0)==*2(2*a,2*b)~(4*N):(-1,1)*(0,1)==(2,-1)\->(-4,3)?->(10,-7)?:(3,-2)%==(10,-7)?+(-7,5)%&(1,0)==(2,-1)\+(-4,3)?+(3,-2)%==3*(3,-2)%+2*(-4,3)?==*0'(3,2)*(3,-2)%]
 [_*0(2*k,b)/(0,1)==(b,k)~(-N/2)<=>P0_inv(b,k)==(b,k)*(0,1)&a%2!=0=>s==1-2*((a<0)^(b<=0))&d_0==(a^b)&1&*1(a,b)*(-1,s)+(1,d_0)==*2(2*c,2*d)<=>Psi_d(c,d,s,d_0)==(2*c-1,2*d-d_0)*(1,s)==(a,b)&Phi_s(a,b)==(s*b-(a>>1),(s*a-b+1)>>1)&Step(a,b)=={a%2==0=>(P0,(b,a>>1))|a%2!=0=>(P_{1+(1-s)+d_0},Phi_s(a,b))}&Tape(a,b)==[op_i|->#@(0,0)]:(0.1464,0)+(0.8536,0)==(1,0)&(10,8)/(7,0)~(3.0448):(7,0)*(20,-12)==(140,-84)<(10,8)&(10,8)-(140,-84)==(-130,92)~(-28)<(0.25,0):@(-14,12),(-2,2)->(2,-1)\->(-1,1)->(4,-2),(0,1),(0,0)]
@@ -198,7 +198,7 @@ Unit (1,0) = (2,-1)\[58.58% primary] + (-4,3)?[24.26% buffer] + (10,-7)?[10.05% 
 [_Tag16_exp==Chiral16(a,b) & synd16==Tag16_wire^Tag16_exp : popcount16(synd16)==1 => Heal_Tag1Bit_0CertifyScan | Wire_0x57{hdr6,exp13,step12,ecc17_F65537} => Heal_1Bit_And_Burst2_O1 : (a,b)!=(0,0) & k_skip==v_rho(a,b)==min(2*ctz(a),2*ctz(b)+1) => (a,b)/(0,1)^k_skip==((k_skip&1)==0?(a>>m,b>>m):(b>>m,a>>(m+1)))_O1.]
 
 [S64 :: Blind 2-Impulse S20 Deconvolution, P6_inv 2-Adic Spike & Degree-6 Annihilator Horizon]
-[_Z==A_1*W_{d_1}+A_2*W_{d_2} & 0<=d_1<d_2 & 1<=|A_i|<=20 & v_0==min(v_2(a),v_2(b)) & (x_k,y_k)==(Z/2^v_0)*(1,1)^k => y_{d_1+2}==(-1)^(d_2-d_1-1)*A_2*2^(d_2-v_0)*P_{d_2-d_1} & y_{d_2+2}==A_1*2^(d_1-v_0)*P_{d_2-d_1} & x_{d_2+2}-A_1*2^(d_1-v_0)*H_{d_2-d_1}==A_2*2^(d_2-v_0) : W_{d+2}+4*W_{d+1}-4*W_d==(0,0) & W_{d+6}+5*W_{d+5}+20*W_{d+2}-16*W_d==(0,0) => Unique_2Fault(d_2-d_1>=7||A_i|<=3) : (-112661942338656,79664023409312)->{(5,13),(18,-19)}.]
+[_Z==A_1*W_{d_1}+A_2*W_{d_2} & 0<=d_1<d_2 & 1<=|A_i|<=20 & v_0==min(v_2(a),v_2(b)) & (x_k,y_k)==(Z/2^v_0)*(1,1)^k => y_{d_1+2}==(-1)^(d_2-d_1-1)*A_2*2^(d_2-v_0)*P_{d_2-d_1} & y_{d_2+2}==A_1*2^(d_1-v_0)*P_{d_2-d_1} & x_{d_2+2}-A_1*2^(d_1-v_0)*H_{d_2-d_1}==A_2*2^(d_2-v_0) : W_{d+2}+4*W_{d+1}-4*W_d==(0,0) & W_{d+6}+5*W_{d+5}+20*W_{d+2}-16*W_d==(0,0) => Unique_2Fault(d_2-d_1>=7|max(|A_1|,|A_2|)<=3) : (-112661942338656,79664023409312)->{(5,13),(18,-19)}.]
 
 [S65 :: Non-Abelian SO(3, Z[1/sqrt(2)]) Bijective P0 Synthesis & (K+6)-Bit Clifford+T Codec]
 [_M in M_3(Z[sqrt(2)]) & M^T*M==(2^K,0)*I_3 & det(M)==(0,1)^(3*K) & min_{i,j}(v_rho(M_{i,j}))==0 (K>=1) => max(|a_{i,j}|,|b_{i,j}|)<=2^(K/2) & UniqueRow_r0((a_{r0,0}|a_{r0,1}|a_{r0,2})&1==0) & r1<r2 : P_{r0}(Row_{r0}->P0(Row_{r0}),Row_{r1}->(Row_{r1}+Row_{r2})>>1,Row_{r2}->(Row_{r2}-Row_{r1})>>1)==>M' in M_3(Z[sqrt(2)])_(K-1)->C_0 in SO(3,Z)_24 & Count_K==72*2^(K-1) & WireBits==K+6 (K<=103_lin/49_mul53).]
@@ -217,3 +217,30 @@ Unit (1,0) = (2,-1)\[58.58% primary] + (-4,3)?[24.26% buffer] + (10,-7)?[10.05% 
 
 [S70 :: Non-Abelian Affine-Galois 0xDB Rotor & S47 Zero-Crosstalk Coalition Law]
 [_Step((r_A,r_B),g_t)==((r_A,-r_B)*g_t+(1,1))%65537 & gcd(N(g_t),65537)==1 & (g_10,g_14)==((-4,3),(10,-7)) => NonAbelian_AllPerm_OrderLock & HD1_Distinct : Coalition_Z(z_1,z_2) => N(z_1+z_2)==N(z_1)+N(z_2)+2*(a_1*a_2-2*b_1*b_2) & (a_1*a_2-2*b_1*b_2==0 <=> ZeroCrosstalk_P0_Pair((17,12),(24,17))).]
+
+[S71 :: Pre-Affine Bijective Galois 0xDB Rotor & 15-Op Conjugate Verb Basis]
+[_(g_10,g_11,g_12,g_14)==((-4,3),(7,5),(6,-4),(10,-7)) & gcd(N(g_t),65537)==1 : StepFwd((r_A,r_B),g_t)==((r_A+1,-(r_B+1))*g_t)%65537 <=> StepRev(r',g_t)==((u_A-1)%65537,(-u_B-1)%65537)_(u==r'*conj(g_t)*N(g_t)^(-1)%65537) => DatumActive_15Of15 & ZeroSwapCollision_105Of105.]
+
+[S72 :: Line-4 u^8 Conjugate-Rail S20 Gauge Fold & 10-Bit Infinite-Horizon Trap]
+[_u^8==(577,-408)~(+1) & DC_0==(0,0) & |A_t|<=20 & (na,nb)==(-2,2)*(a,b)+(3,-2)*A_t & q==-floor((nb+204)/408) : Fold(na,nb)==(na-577*q,nb+408*q) in [-310..310]x[-204..203] & q in [-5..5] <=> Unfold(a',b',q)==(a'+577*q,b'-408*q)_0LSB.]
+
+[S73 :: Zero-Div L12 Quadratic Cone Classifier & 0xR5 Direct15 Bipolar Setpoint Law]
+[_0<=L<=6*K & 1<=K<=10355122 : (L/K>=(-4,3)? <=> L^2+8*L*K-2*K^2>=0) & (L/K>=(6,-4) <=> L^2-12*L*K+4*K^2<=0) & (L/K>=(-1,1) <=> L^2+2*L*K-K^2>=0) : Direct15_Flags(a in[0..8191],b_ext==(flags3<<12)|b in[0..32767])=>48b_0xR5_BipolarHeal.]
+
+[S74 :: Universal P0-P6 Balanced Differential Coalition & Zero-Crosstalk Pair Law]
+[_forall_z_1==(a,b)~(N) & z_2==(0,1)*z_1==(2*b,a)~(-2*N) : a*(2*b)-2*b*a==0 & z_1+z_2==z_1*(1,1)~(-N) & z_2-z_1==z_1*(-1,1)~(-N) : ((17,12),(24,17))=>{Sum==(41,29)~(-1),Diff==(7,5)~(-1),Crosstalk==0}.]
+
+[S75 :: O(1) Arithmetic Iso-L_rad Trit Unpacker & S32 Rumer Proxy-Spoof Voter]
+[_(A,B)==F_tau(c,d)==(8*c+8*d-3+tau,4*c+8*d-2) & c>=1 & d>=1 & tau in{-1,0,+1} => tau==((A%8)+8)%8-5 & c==(A-tau-B+1)/4 & d==(B+2-4*c)/8 : C_stem(s1,s2,r2)==(s1&s2)|((s1^s2)&r2) => Spoof_s1==s1^C_stem(s1,s2,r2).]
+
+[S76 :: Backwards L02 Affine Macro-Operator & L_rad <= 5 Resonant Limit-Cycle Law]
+[_W==[op_0..op_{L-1}] & K_W==Decode(W) & M_W==(-1)^(D_-)*(0,1)^(L_rad)*(1,1)^(D_+-D_-+2*U_5+U_6) => Psi_W(z)==M_W*z+K_W & Decode(W_1||W_2)==M_{W_1}*Decode(W_2)+K_{W_1} : (|N(1-M_W)|==1 & L_rad>=1 => L_rad in{1,2,3,5}) => Loops{[P1,P0]:(-1,1)<->(2,-1),[P4,P4,P0]:(3,2)->(4,3)->(-3,-2)->(3,2),[P3,P3,P0]:(1,1)->(2,1)->(-1,-1)->(1,1)}.]
+
+[S77 :: Zero-Receipt Backwards S20 Mod-4 Codec, 2-Tick Deadbeat Brake & +-7k Eigen-Loop]
+[_A_t in{-1,0,1,2} & A_1!=0 & (1<=T<=22) & DC_t==(-2,2)*DC_{t-1}+(3,-2)*A_t => A_t==(((a_t-b_t)%4+5)%4)-1 & Unwind_0Receipt(DC_T->#@(0,0)) : Brake_2Tick((a,b),[-2*b,-4*(a+b)])==#@(0,0)_0LSB & EigenLoop(DC_0==(5*k,-4*k),A==+-7*k)<=>(5*k,-4*k)<->(-5*k,4*k)_0Drift.]
+
+[S78 :: Zero-Floor L01 (2,-1) 8-Tick & 24-Tick Closed Symplectic Z[sqrt(2)] Rotor]
+[_Step8_Fwd(x,y)==(x-y,y+(2,-1)*(x-y)) <=> Step8_Rev(x',y')==(x'+(y'-(2,-1)*x'),y'-(2,-1)*x') : det(M_8)==(1,0) & tr(M_8)==(0,1) => M_8^4==-I_2 & M_8^8==+I_2_0Floor_0LSB & Period(M_8 x M_3)==24_Phi24.]
+
+[S79 :: Backwards Goal-to-Jam Psi Trajectory Planner & Safe 4142 bps Unlatch Ladder]
+[_L_f==2*D+floor(C/6) & K_star==L_f+isqrt53(2*L_f^2)+1 & G_pin==min(64,max(G,ceil((K_star-2*B-2*D)/3))) & B_pin==min(64,max(B,ceil((K_star-3*G_pin-2*D)/2))) & D_pil==max(1,ceil(1716*D/10000)) : Stage_3(D,B_pin,floor(C/6),G_pin,0)<->Stage_2(D_pil,B_pin,floor(C/6),G_pin,0)<->Stage_1(D_pil,B_pin,C,G_pin,0)<->Stage_0(D,B,C,G,clash) => AllRungs_0xR5_Bijective.]

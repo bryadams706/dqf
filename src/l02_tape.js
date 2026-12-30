@@ -139,7 +139,7 @@
           summary: "Bidirectional L02 (P0..P7) Syracuse contraction codec & S38 division-free preimage stepper.",
           in: "[a, b] coordinate in Z[sqrt(2)]",
           out: "number[] P0..P7 opcode tape to #@(0,0) (decode replays exact [a, b] from origin)",
-          rosettaRef: ["KERNEL", "L02", "L03", "S08", "S09", "S10", "S28", "S37", "S38", "S52"],
+          rosettaRef: ["KERNEL", "L02", "L03", "S08", "S09", "S10", "S28", "S37", "S38", "S52", "S76"],
           guards: ["Use floor-by-2 arithmetic across all 4 quadrants (never Math.trunc(x/2) on negative odd values) and preserve S38 Zone-II' bijection."]
         },
         datum: function () { return [0, 0]; },
@@ -700,13 +700,15 @@
           var ROSETTA_CEIL_B_NORM53 = 67108863;
           var ROSETTA_CEIL_MUL53 = 54794158;
           /* Rosetta clause bound: S52.HyperbolicDeshear */
+          /* Rosetta clause bound: S76.BackwardsL02_AffineLoop */
           var CEIL_SQ53 = 94906265;
+          var CEIL_B_NORM53 = 67108863;
           var CEIL_MUL53 = 54794158;
           var CEIL_LIN53 = 1286742750677284;
           var HALF_CH_P0 = 27397079;
           var PREIMAGE_CACHE = {};
           function stepFwd53Raw(aIn, bIn) {
-            /* @dqf:L43 [% LEVER] */
+            /* @dqf:L45 [% LEVER] */
             if (((((!isSafeIntV3(aIn)) || (!isSafeIntV3(bIn))) || (Math.abs(aIn) > CEIL_LIN53)) || (Math.abs(bIn) > CEIL_LIN53))) {
               throw new RangeError("53-bit linear ceiling 1,286,742,750,677,284 exceeded in L02 stepFwd53Raw.");
             }
@@ -733,7 +735,7 @@
             return [op, c, d];
           }
           function stepRev53Raw(op, c53, d53) {
-            /* @dqf:L72 [% LEVER] */
+            /* @dqf:L74 [% LEVER] */
             if (((((!isSafeIntV3(c53)) || (!isSafeIntV3(d53))) || (Math.abs(c53) > CEIL_LIN53)) || (Math.abs(d53) > CEIL_LIN53))) {
               throw new RangeError("53-bit linear ceiling 1,286,742,750,677,284 exceeded in L02 stepRev53Raw.");
             }
@@ -769,7 +771,7 @@
             throw new Error(("Illegal L02 opcode P" + op));
           }
           function s38ForcedSign53(c, d, d0) {
-            /* @dqf:L110 [= MESH] */
+            /* @dqf:L112 [= MESH] */
             var u = ((2 * c) - 1);
             var v = ((2 * d) - d0);
             if ((v === 0)) {
@@ -798,7 +800,7 @@
             return 0;
           }
           function s38ForcedSignZ(cIn, dIn, d0) {
-            /* @dqf:L141 [= MESH] */
+            /* @dqf:L143 [= MESH] */
             var Z = zintPort.ops;
             var c = Z.from(cIn);
             var d = Z.from(dIn);
@@ -830,7 +832,7 @@
             return 0;
           }
           function stepFwd(pair) {
-            /* @dqf:L175 [% LEVER] */
+            /* @dqf:L177 [% LEVER] */
             var aIn = pair[0];
             var bIn = pair[1];
             var Z = zintPort.ops;
@@ -870,7 +872,7 @@
             return { "op": opCode, "next": [c, d], "note": (((((("P" + opCode) + ": \u03a6_{") + ((sNum > 0) ? "+1" : "-1")) + "} (d0=") + d0) + ")") };
           }
           function stepRev(op, pair) {
-            /* @dqf:L217 [% LEVER] */
+            /* @dqf:L219 [% LEVER] */
             var opUse = op;
             var pairUse = pair;
             if (((opUse && ((typeof (opUse)) === "object")) && (pairUse === undefined))) {
@@ -930,7 +932,7 @@
             throw new Error(("Illegal L02 opcode P" + opUse));
           }
           function encodeFull(aIn, bIn, recordTrace) {
-            /* @dqf:L279 [$ becklin] */
+            /* @dqf:L281 [$ becklin] */
             var Z = zintPort.ops;
             var use53 = (((!Z) && ((typeof (aIn)) === "number")) && ((typeof (bIn)) === "number"));
             if ((use53 && ((((!isSafeIntV3(aIn)) || (!isSafeIntV3(bIn))) || (Math.abs(aIn) > CEIL_LIN53)) || (Math.abs(bIn) > CEIL_LIN53)))) {
@@ -984,7 +986,7 @@
             return { "ops": ops, "crcV2": crcV2, "dSnap": dSnap, "lRad": (crcV2 + (2 * dSnap)), "lspin": lspin, "oddCore": oddCore, "zeroTouches": zeroTouches, "reachedZero": reached, "trace": trace };
           }
           function decodeFull(opsIn) {
-            /* @dqf:L346 [$ becklin] */
+            /* @dqf:L348 [$ becklin] */
             var list = (Array.isArray(opsIn) ? opsIn.slice() : opsIn.ops.slice());
             if (((list.length > 0) && (list[(list.length - 1)] === 7))) {
               list.pop();
@@ -1008,15 +1010,15 @@
             return { "a": cur[0], "b": cur[1], "pair": cur, "s38ZoneOk": (s38Violations === 0), "s38Canonical": ((s38Violations === 0) && (unitOps === 0)), "s38Violations": s38Violations, "unitOps": unitOps };
           }
           function encodePairToOps(pair) {
-            /* @dqf:L380 [= MESH] */
+            /* @dqf:L382 [= MESH] */
             return encodeFull(pair[0], pair[1], false).ops;
           }
           function decodeOpsToPair(ops) {
-            /* @dqf:L386 [= MESH] */
+            /* @dqf:L388 [= MESH] */
             return decodeFull(ops).pair;
           }
           function formatCompact(ops) {
-            /* @dqf:L392 [= MESH] */
+            /* @dqf:L394 [= MESH] */
             if (((!ops) || (!ops.length))) {
               return "[P7]";
             }
@@ -1044,7 +1046,7 @@
             return (("[" + parts.join(", ")) + "]");
           }
           function parseText(raw) {
-            /* @dqf:L418 [= MESH] */
+            /* @dqf:L420 [= MESH] */
             var s = String((raw || "")).trim();
             if ((s.length === 0)) {
               throw new Error("Empty L02 tape input.");
@@ -1127,7 +1129,7 @@
             return ops;
           }
           function expandPreimages(targetCrcIn, targetDsnapIn) {
-            /* @dqf:L495 [= MESH] */
+            /* @dqf:L497 [= MESH] */
             var targetCrc = cleanZero(Math.trunc(targetCrcIn));
             var targetDsnap = cleanZero(Math.trunc(targetDsnapIn));
             if ((((targetCrc < 0) || (targetDsnap < 0)) || ((targetCrc + targetDsnap) > 14))) {
@@ -1214,40 +1216,223 @@
             return census;
           }
           function rankNearestSubset(a0, b0, pairs, limit) {
-            /* @dqf:L598 [= MESH] */
+            /* @dqf:L600 [= MESH] */
             var cap = Math.max(1, cleanZero(Math.trunc((limit || 5))));
             var scored = [];
             for (var i = 0; i < pairs.length; i++) {
               var pa = pairs[i][0];
               var pb = pairs[i][1];
+              if (((Math.abs(pa) > CEIL_SQ53) || (Math.abs(pb) > CEIL_B_NORM53))) {
+                throw new RangeError("53-bit asymmetric Z[sqrt(2)] ceiling (|a|<=94,906,265, |b|<=67,108,863) exceeded in solveNearestGate.");
+              }
               var da = (pa - a0);
               var db = (pb - b0);
-              if (((((Math.abs(da) > CEIL_SQ53) || (Math.abs(db) > CEIL_SQ53)) || (Math.abs(pa) > CEIL_SQ53)) || (Math.abs(pb) > CEIL_SQ53))) {
-                throw new RangeError("53-bit ceiling 94,906,265 exceeded in solveNearestGate.");
-              }
-              var dist2 = ((da * da) + (db * db));
+              var u = Math.abs(da);
+              var uH = cleanZero(Math.trunc((u) / 10000000));
+              var uL = (u - (uH * 10000000));
+              var uMid = ((2 * uH) * uL);
+              var uMidH = cleanZero(Math.trunc((uMid) / 10000000));
+              var uMidL = (uMid - (uMidH * 10000000));
+              var v = Math.abs(db);
+              var vH = cleanZero(Math.trunc((v) / 10000000));
+              var vL = (v - (vH * 10000000));
+              var vMid = ((2 * vH) * vL);
+              var vMidH = cleanZero(Math.trunc((vMid) / 10000000));
+              var vMidL = (vMid - (vMidH * 10000000));
+              var rawLo = (((uMidL * 10000000) + (uL * uL)) + ((vMidL * 10000000) + (vL * vL)));
+              var carryHi = cleanZero(Math.trunc((rawLo) / 100000000000000));
+              var distLo = (rawLo - (carryHi * 100000000000000));
+              var distHi = (((((uH * uH) + uMidH) + (vH * vH)) + vMidH) + carryHi);
+              var dist2 = (((distHi < 90) || ((distHi === 90) && (distLo <= 7199254740991))) ? ((distHi * 100000000000000) + distLo) : 9007199254740991);
               var norm = ((pa * pa) - ((2 * pb) * pb));
-              scored.push({ "a": pa, "b": pb, "da": da, "db": db, "dist2": dist2, "norm": norm });
+              scored.push({ "a": pa, "b": pb, "da": da, "db": db, "dist2": dist2, "distHi": distHi, "distLo": distLo, "norm": norm });
             }
-            (scored).sort(function (x, y) { return ((x.dist2 !== y.dist2) ? (x.dist2 - y.dist2) : ((Math.abs(x.norm) !== Math.abs(y.norm)) ? (Math.abs(x.norm) - Math.abs(y.norm)) : ((x.a !== y.a) ? (x.a - y.a) : (x.b - y.b)))); });
+            (scored).sort(function (x, y) { return ((x.distHi !== y.distHi) ? (x.distHi - y.distHi) : ((x.distLo !== y.distLo) ? (x.distLo - y.distLo) : ((Math.abs(x.norm) !== Math.abs(y.norm)) ? (Math.abs(x.norm) - Math.abs(y.norm)) : ((x.a !== y.a) ? (x.a - y.a) : (x.b - y.b))))); });
             return scored.slice(0, cap);
           }
+          function mulZ2Plain53(p, q) {
+            /* @dqf:L648 [= MESH] */
+            return [cleanZero(((p[0] * q[0]) + ((2 * p[1]) * q[1]))), cleanZero(((p[0] * q[1]) + (p[1] * q[0])))];
+          }
+          function decodePlain53Ops(opsIn) {
+            /* @dqf:L654 [= MESH] */
+            var list = (Array.isArray(opsIn) ? opsIn.slice() : opsIn.ops.slice());
+            if (((list.length > 0) && (list[(list.length - 1)] === 7))) {
+              list.pop();
+            }
+            var cur = [0, 0];
+            for (var i = (list.length - 1); i >= 0; i--) {
+              cur = stepRev53Raw(list[i], cur[0], cur[1]);
+            }
+            return cur;
+          }
+          function composeAffineRev(opsIn) {
+            /* @dqf:L668 [= MESH] */
+            var list = (Array.isArray(opsIn) ? opsIn.slice() : opsIn.ops.slice());
+            if (((list.length > 0) && (list[(list.length - 1)] === 7))) {
+              list.pop();
+            }
+            var crc = 0;
+            var dPos = 0;
+            var dNeg = 0;
+            var u5 = 0;
+            var u6 = 0;
+            for (var i = 0; i < list.length; i++) {
+              var op = list[i];
+              if ((op === 0)) {
+                crc = (crc + 1);
+              } else if (((op === 1) || (op === 2))) {
+                dPos = (dPos + 1);
+              } else if (((op === 3) || (op === 4))) {
+                dNeg = (dNeg + 1);
+              } else if ((op === 5)) {
+                u5 = (u5 + 1);
+              } else if ((op === 6)) {
+                u6 = (u6 + 1);
+              } else if ((op !== 7)) {
+                throw new RangeError((("Illegal L02 opcode P" + op) + " in composeAffineRev."));
+              }
+            }
+            var lRad = (crc + (2 * (dPos + dNeg)));
+            if ((lRad > 48)) {
+              throw new RangeError((("composeAffineRev 53-bit lRad ceiling 48 exceeded (" + lRad) + ")."));
+            }
+            var mW = (((dNeg & 1) !== 0) ? [(-1), 0] : [1, 0]);
+            for (var r = 0; r < lRad; r++) {
+              mW = mulZ2Plain53(mW, [0, 1]);
+            }
+            var eExp = (((dPos - dNeg) + (2 * u5)) + u6);
+            if ((Math.abs(eExp) > 36)) {
+              throw new RangeError((("composeAffineRev 53-bit Pell exponent ceiling 36 exceeded (" + eExp) + ")."));
+            }
+            var eUnit = ((eExp >= 0) ? [1, 1] : [(-1), 1]);
+            for (var e = 0; e < Math.abs(eExp); e++) {
+              mW = mulZ2Plain53(mW, eUnit);
+            }
+            var kW = decodePlain53Ops(list);
+            var isResLoop = false;
+            if (((((((lRad === 1) || (lRad === 2)) || (lRad === 3)) || (lRad === 5)) && (Math.abs((1 - mW[0])) <= CEIL_SQ53)) && (Math.abs(mW[1]) <= CEIL_B_NORM53))) {
+              var dmA = (1 - mW[0]);
+              var dmNorm = ((dmA * dmA) - ((2 * mW[1]) * mW[1]));
+              isResLoop = (Math.abs(dmNorm) === 1);
+            }
+            return { "mW": mW, "kW": kW, "crcV2": crc, "dPos": dPos, "dNeg": dNeg, "u5": u5, "u6": u6, "lRad": lRad, "isResonantLoop": isResLoop };
+          }
+          function spliceBackwardsTapes(prefixOps, suffixOps) {
+            /* @dqf:L732 [= MESH] */
+            var aff1 = composeAffineRev(prefixOps);
+            var dec2 = decodePlain53Ops(suffixOps);
+            if (((((Math.abs(aff1.mW[0]) > CEIL_MUL53) || (Math.abs(aff1.mW[1]) > CEIL_MUL53)) || (Math.abs(dec2[0]) > CEIL_MUL53)) || (Math.abs(dec2[1]) > CEIL_MUL53))) {
+              throw new RangeError("53-bit product ceiling 54,794,158 exceeded in spliceBackwardsTapes.");
+            }
+            var prod = mulZ2Plain53(aff1.mW, dec2);
+            return [cleanZero((prod[0] + aff1.kW[0])), cleanZero((prod[1] + aff1.kW[1]))];
+          }
           function solveNearestGate(aIn, bIn, opts) {
-            /* @dqf:L626 [= MESH] */
+            /* @dqf:L744 [= MESH] */
             var cfg = (opts || {});
             var a0 = cleanZero(Math.trunc((((typeof (aIn)) === "number") ? aIn : Number(aIn))));
             var b0 = cleanZero(Math.trunc((((typeof (bIn)) === "number") ? bIn : Number(bIn))));
-            if (((Math.abs(a0) > CEIL_SQ53) || (Math.abs(b0) > CEIL_SQ53))) {
-              throw new RangeError("53-bit ceiling 94,906,265 exceeded in solveNearestGate.");
+            if (((Math.abs(a0) > CEIL_SQ53) || (Math.abs(b0) > CEIL_B_NORM53))) {
+              throw new RangeError("53-bit asymmetric Z[sqrt(2)] ceiling (|a|<=94,906,265, |b|<=67,108,863) exceeded in solveNearestGate.");
             }
-            var tCrc = ((cfg.targetCrc !== undefined) ? cfg.targetCrc : 4);
-            var tDsnap = ((cfg.targetDsnap !== undefined) ? cfg.targetDsnap : 4);
+            var tCrc = cleanZero(Math.trunc(((cfg.targetCrc !== undefined) ? cfg.targetCrc : 4)));
+            var tDsnap = cleanZero(Math.trunc(((cfg.targetDsnap !== undefined) ? cfg.targetDsnap : 4)));
+            if ((((tCrc < 0) || (tDsnap < 0)) || ((tCrc + tDsnap) > 36))) {
+              throw new RangeError("L02 solveNearestGate depth must satisfy 0 <= CRC_v2 + D_snap <= 36.");
+            }
             var lim = (cfg.limit || 5);
-            var census = expandPreimages(tCrc, tDsnap);
-            return { "origin": [a0, b0], "targetGate": [census.targetCrc, census.targetDsnap], "censusCounts": { "all": census.all.length, "orderedCone": census.orderedCone.length, "evenEven": census.evenEven.length, "basalWindow": census.basalWindow.length }, "nearestAll": rankNearestSubset(a0, b0, census.all, lim), "nearestOrdered": rankNearestSubset(a0, b0, census.orderedCone, lim), "nearestEvenEven": rankNearestSubset(a0, b0, census.evenEven, lim), "nearestBasal": rankNearestSubset(a0, b0, census.basalWindow, lim) };
+            if (((tCrc + tDsnap) <= 14)) {
+              var census = expandPreimages(tCrc, tDsnap);
+              return { "origin": [a0, b0], "targetGate": [census.targetCrc, census.targetDsnap], "splicedPrefixOps": [], "censusCounts": { "all": census.all.length, "orderedCone": census.orderedCone.length, "evenEven": census.evenEven.length, "basalWindow": census.basalWindow.length }, "nearestAll": rankNearestSubset(a0, b0, census.all, lim), "nearestOrdered": rankNearestSubset(a0, b0, census.orderedCone, lim), "nearestEvenEven": rankNearestSubset(a0, b0, census.evenEven, lim), "nearestBasal": rankNearestSubset(a0, b0, census.basalWindow, lim) };
+            }
+            var curA = a0;
+            var curB = b0;
+            var remCrc = tCrc;
+            var remDsnap = tDsnap;
+            var prefixOps = [];
+            var _wbCap_8 = 64, _wbCnt_8 = 0;
+            while ((((remCrc + remDsnap) > 8) && (!((curA === 0) && (curB === 0))))) {
+              if (++_wbCnt_8 > _wbCap_8) { throw new RangeError("dqf.l02_tape: WHILE_BOUNDED exceeded cap " + _wbCap_8); }
+              var st = stepFwd53Raw(curA, curB);
+              if (((st[0] === 0) && (remCrc > 0))) {
+                prefixOps.push(0);
+                remCrc = (remCrc - 1);
+                curA = st[1];
+                curB = st[2];
+              } else if ((((st[0] >= 1) && (st[0] <= 4)) && (remDsnap > 0))) {
+                prefixOps.push(st[0]);
+                remDsnap = (remDsnap - 1);
+                curA = st[1];
+                curB = st[2];
+              } else {
+                break;
+              }
+            }
+            var _wbCap_9 = 64, _wbCnt_9 = 0;
+            while (((remCrc + remDsnap) > 8)) {
+              if (++_wbCnt_9 > _wbCap_9) { throw new RangeError("dqf.l02_tape: WHILE_BOUNDED exceeded cap " + _wbCap_9); }
+              if ((remCrc > 0)) {
+                prefixOps.push(0);
+                remCrc = (remCrc - 1);
+              } else if ((remDsnap > 0)) {
+                prefixOps.push(1);
+                remDsnap = (remDsnap - 1);
+              }
+            }
+            var affPre = composeAffineRev(prefixOps);
+            var subCensus = expandPreimages(remCrc, remDsnap);
+            var liftedAll = [];
+            var liftedOrd = [];
+            var liftedEven = [];
+            var liftedBasal = [];
+            for (var li = 0; li < subCensus.all.length; li++) {
+              var sp = subCensus.all[li];
+              if (((((Math.abs(affPre.mW[0]) <= CEIL_MUL53) && (Math.abs(affPre.mW[1]) <= CEIL_MUL53)) && (Math.abs(sp[0]) <= CEIL_MUL53)) && (Math.abs(sp[1]) <= CEIL_MUL53))) {
+                var mp = mulZ2Plain53(affPre.mW, sp);
+                var la = cleanZero((mp[0] + affPre.kW[0]));
+                var lb = cleanZero((mp[1] + affPre.kW[1]));
+                if (((Math.abs(la) <= CEIL_SQ53) && (Math.abs(lb) <= CEIL_B_NORM53))) {
+                  var tcA = la;
+                  var tcB = lb;
+                  var cG = 0;
+                  var cD = 0;
+                  var cSteps = 0;
+                  var _wbCap_10 = 128, _wbCnt_10 = 0;
+                  while (((!((tcA === 0) && (tcB === 0))) && (cSteps <= ((tCrc + tDsnap) + 1)))) {
+                    if (++_wbCnt_10 > _wbCap_10) { throw new RangeError("dqf.l02_tape: WHILE_BOUNDED exceeded cap " + _wbCap_10); }
+                    cSteps = (cSteps + 1);
+                    var fw = stepFwd53Raw(tcA, tcB);
+                    if ((fw[0] === 0)) {
+                      cG = (cG + 1);
+                    } else if (((fw[0] >= 1) && (fw[0] <= 4))) {
+                      cD = (cD + 1);
+                    }
+                    if (((cG > tCrc) || (cD > tDsnap))) {
+                      break;
+                    }
+                    tcA = fw[1];
+                    tcB = fw[2];
+                  }
+                  if (((((tcA === 0) && (tcB === 0)) && (cG === tCrc)) && (cD === tDsnap))) {
+                    liftedAll.push([la, lb]);
+                    if (((la >= lb) && (lb >= 1))) {
+                      liftedOrd.push([la, lb]);
+                      if ((((la & 1) === 0) && ((lb & 1) === 0))) {
+                        liftedEven.push([la, lb]);
+                      }
+                      if (((((la >= 5) && (la <= 39)) && (lb >= 1)) && (lb <= 7))) {
+                        liftedBasal.push([la, lb]);
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            return { "origin": [a0, b0], "targetGate": [tCrc, tDsnap], "splicedPrefixOps": prefixOps, "censusCounts": { "all": liftedAll.length, "orderedCone": liftedOrd.length, "evenEven": liftedEven.length, "basalWindow": liftedBasal.length }, "nearestAll": rankNearestSubset(a0, b0, liftedAll, lim), "nearestOrdered": rankNearestSubset(a0, b0, liftedOrd, lim), "nearestEvenEven": rankNearestSubset(a0, b0, liftedEven, lim), "nearestBasal": rankNearestSubset(a0, b0, liftedBasal, lim) };
           }
           function toSafe53OrNull(val) {
-            /* @dqf:L655 [= MESH] */
+            /* @dqf:L873 [= MESH] */
             if (((typeof (val)) === "number")) {
               if (((!Number.isInteger(val)) || (Math.abs(val) > CEIL_SQ53))) {
                 return null;
@@ -1266,11 +1451,11 @@
             return null;
           }
           function pairKeyStr(p) {
-            /* @dqf:L676 [= MESH] */
+            /* @dqf:L894 [= MESH] */
             return ((p[0].toString(10) + ",") + p[1].toString(10));
           }
           function computeNormKey(aIn, bIn, a53, b53) {
-            /* @dqf:L682 [= MESH] */
+            /* @dqf:L900 [= MESH] */
             if (((((a53 !== null) && (b53 !== null)) && (Math.abs(a53) <= 94906265)) && (Math.abs(b53) <= 67108863))) {
               var n53 = ((a53 * a53) - ((2 * b53) * b53));
               return { "val": n53, "str": String(n53), "negStr": ((n53 === 0) ? "0" : String((-n53))), "isZero": (n53 === 0) };
@@ -1291,7 +1476,7 @@
             throw new RangeError("53-bit ceiling 94,906,265 exceeded in scanCollisions \u2014 attach zint_wasm brick.");
           }
           function formatRhoScaleTag(diffCrc) {
-            /* @dqf:L705 [= MESH] */
+            /* @dqf:L923 [= MESH] */
             if ((diffCrc === 2)) {
               return "(2,0)x Binary Octave";
             }
@@ -1307,7 +1492,7 @@
             return (("Rho^" + diffCrc) + " Core Partner");
           }
           function scanCollisions(pairIn, refBank, opts) {
-            /* @dqf:L723 [= MESH] */
+            /* @dqf:L941 [= MESH] */
             var cfg = (opts || {});
             var aIn = pairIn[0];
             var bIn = pairIn[1];
@@ -1362,15 +1547,15 @@
             return { "origin": [aIn, bIn], "crcV2": enc.crcV2, "dSnap": enc.dSnap, "oddCore": enc.oddCore, "norm": normInfo.val, "isBasal44": inBasal, "counts": counts, "hits": hits };
           }
           function isBasal44(a, b) {
-            /* @dqf:L836 [= MESH] */
+            /* @dqf:L1054 [= MESH] */
             return Boolean(expandPreimages(4, 4).basalSet[((cleanZero(Math.trunc(a)) + ",") + cleanZero(Math.trunc(b)))]);
           }
           function s38ForcedSign(c, d, d0) {
-            /* @dqf:L842 [= MESH] */
+            /* @dqf:L1060 [= MESH] */
             return (zintPort.ops ? s38ForcedSignZ(c, d, d0) : s38ForcedSign53(c, d, d0));
           }
           function deshearCone(pairIn) {
-            /* @dqf:L848 [% LEVER] */
+            /* @dqf:L1066 [% LEVER] */
             var z2Ops = z2Port.ops;
             if (((!z2Ops) || ((typeof (z2Ops.coneReduceZ2)) !== "function"))) {
               throw new Error("dqf.l02_tape.deshearCone requires z2.p0_quadrature.");
@@ -1382,7 +1567,7 @@
             return { "conePair": coneOut, "dirs": red.dirs, "steps": red.steps, "normSign": red.normSign, "norm53": red.norm53, "norm": red.norm, "ops": coneEnc.ops, "crcV2": coneEnc.crcV2, "dSnap": coneEnc.dSnap, "lRad": coneEnc.lRad };
           }
           function restoreCone(bundleIn) {
-            /* @dqf:L875 [% LEVER] */
+            /* @dqf:L1093 [% LEVER] */
             if (((((!bundleIn) || ((typeof (bundleIn)) !== "object")) || (!Array.isArray(bundleIn.ops))) || (!Array.isArray(bundleIn.dirs)))) {
               throw new TypeError("dqf.l02_tape.restoreCone: expected { ops, dirs } bundle.");
             }
@@ -1453,17 +1638,42 @@
               var rstEq = (Z ? (rst[0].eq((-106893188)) && rst[1].eq(75584900)) : ((rst[0] === (-106893188)) && (rst[1] === 75584900)));
               if (!((((dsh.steps === 10) && coneEq) && rstEq))) return false;
             }
+            var threw67M = false;
+            try {
+              solveNearestGate(70000000, 70000000);
+            } catch (e67) {
+              threw67M = (e67 instanceof RangeError);
+            }
+            if (!(threw67M)) return false;
+            var threw95M = false;
+            try {
+              solveNearestGate(95000000, 1);
+            } catch (e95) {
+              threw95M = (e95 instanceof RangeError);
+            }
+            if (!(threw95M)) return false;
+            var near70M = solveNearestGate(70000000, 40000000, { "targetCrc": 4, "targetDsnap": 4, "limit": 2 });
+            if (!((near70M.nearestBasal.length === 2))) return false;
+            var sp17 = spliceBackwardsTapes([2, 0, 4], [2, 3]);
+            if (!(((sp17[0] === 17) && (sp17[1] === 4)))) return false;
+            if (!(((composeAffineRev([1, 0]).isResonantLoop && composeAffineRev([4, 4, 0]).isResonantLoop) && composeAffineRev([3, 3, 0]).isResonantLoop))) return false;
+            if (!(((!composeAffineRev([0, 0, 0]).isResonantLoop) && (!composeAffineRev([1, 1]).isResonantLoop)))) return false;
+            var deepNear = solveNearestGate(4161, 520, { "targetCrc": 8, "targetDsnap": 9, "limit": 3 });
+            if (!((((deepNear.nearestAll.length >= 1) && (deepNear.nearestAll[0].a === 4161)) && (deepNear.nearestAll[0].b === 520)))) return false;
             return true;
           }
           var _opsObj = {
             chamber_p0_bus: chamber_p0_bus,
             chamber_odd_bus: chamber_odd_bus,
+            CEIL_B_NORM53: CEIL_B_NORM53,
             CEIL_LIN53: CEIL_LIN53,
             encodeFull: encodeFull,
             decodeFull: decodeFull,
             format: formatCompact,
             parse: parseText,
             expandPreimages: expandPreimages,
+            composeAffineRev: composeAffineRev,
+            spliceBackwardsTapes: spliceBackwardsTapes,
             solveNearestGate: solveNearestGate,
             scanCollisions: scanCollisions,
             isBasal44: isBasal44,
@@ -1479,12 +1689,15 @@
             stepRev: stepRev,
             chamber_p0_bus: chamber_p0_bus,
             chamber_odd_bus: chamber_odd_bus,
+            CEIL_B_NORM53: CEIL_B_NORM53,
             CEIL_LIN53: CEIL_LIN53,
             encodeFull: encodeFull,
             decodeFull: decodeFull,
             format: formatCompact,
             parse: parseText,
             expandPreimages: expandPreimages,
+            composeAffineRev: composeAffineRev,
+            spliceBackwardsTapes: spliceBackwardsTapes,
             solveNearestGate: solveNearestGate,
             scanCollisions: scanCollisions,
             isBasal44: isBasal44,

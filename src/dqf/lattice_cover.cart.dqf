@@ -13,7 +13,7 @@ CARTRIDGE dqf.lattice_cover (
   outPin: "lattice_cover_set",
   legacyAlias: "cover",
   mirrorOpsOnBrick: true,
-  rosetta: ["KERNEL", "L01", "L02", "L11", "S08", "S27"]
+  rosetta: ["KERNEL", "L01", "L02", "L11", "S08", "S27", "S47", "S74"]
 ) {
   doc {
     summary: "Minkowski Z[sqrt(2)] bilinear coupling evaluator & minimal k<=4 gate-cover coalition solver.",
@@ -26,10 +26,14 @@ CARTRIDGE dqf.lattice_cover (
 
   / wedge l02Port = bind("dqf.l02_tape");
   / wedge rKernel = rosetta_bind(KERNEL.Ceilings53);
+  / wedge rS47    = rosetta_bind(S47.EllipticSim2);
+  / wedge rS74    = rosetta_bind(S74.BalancedP0P6_Coalition);
 
   @ anchor datum #@(0, 0) [0, 0]
 
   ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
+  ^ incline CEIL_B_NORM53 : int[67108863..67108863] = 67108863;
+  ^ incline CEIL_MUL53 : int[54794158..54794158] = 54794158;
   ^ incline KEYSTONE_PRIMES : intList (export: true) = [7, 17, 23, 31, 41, 47, 71, 73];
   ^ incline SMALL_PRIMES : intList = [
     3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47,
@@ -242,12 +246,38 @@ CARTRIDGE dqf.lattice_cover (
     }
   }
 
+  > gradient synthesizeBalancedPair (params: ["aIn", "bIn"], role: "diverge_view") {
+    = MESH {
+      LET a = ASSERT_SAFE_INT(aIn, "lattice_cover.synthesizeBalancedPair.a");
+      LET b = ASSERT_SAFE_INT(bIn, "lattice_cover.synthesizeBalancedPair.b");
+      IF (ABS_INT(a) > CEIL_MUL53 || ABS_INT(b) > TRUNC_DIV(CEIL_MUL53, 2)) {
+        RAISE_RANGE("53-bit balanced coalition ceiling exceeded in synthesizeBalancedPair.");
+      }
+      LET z1 = [CLEAN_ZERO(a), CLEAN_ZERO(b)];
+      LET z2 = [CLEAN_ZERO(2 * b), CLEAN_ZERO(a)];
+      LET sumP = [CLEAN_ZERO(a + 2 * b), CLEAN_ZERO(a + b)];
+      LET diffP = [CLEAN_ZERO(2 * b - a), CLEAN_ZERO(a - b)];
+      LET n1 = CLEAN_ZERO(a * a - 2 * b * b);
+      RETURN {
+        z1: z1,
+        z2: z2,
+        norm1: n1,
+        norm2: CLEAN_ZERO(-2 * n1),
+        crosstalk: CLEAN_ZERO(z1[0] * z2[0] - 2 * z1[1] * z2[1]),
+        sumPair: sumP,
+        sumNorm: CLEAN_ZERO(sumP[0] * sumP[0] - 2 * sumP[1] * sumP[1]),
+        diffPair: diffP,
+        diffNorm: CLEAN_ZERO(diffP[0] * diffP[0] - 2 * diffP[1] * diffP[1])
+      };
+    }
+  }
+
   > gradient normalizeCandidate (params: ["raw", "idx", "L02"], role: "diverge_view", export: false) {
     = MESH {
       LET a = TRUNC_INT(raw.a != undefined ? raw.a : (raw.pair ? raw.pair[0] : 0));
       LET b = TRUNC_INT(raw.b != undefined ? raw.b : (raw.pair ? raw.pair[1] : 0));
-      IF (ABS_INT(a) > CEIL_SQ53 || ABS_INT(b) > CEIL_SQ53) {
-        RAISE_RANGE("53-bit ceiling 94,906,265 exceeded in lattice_cover candidate (" + a + "," + b + ").");
+      IF (ABS_INT(a) > CEIL_SQ53 || ABS_INT(b) > CEIL_B_NORM53) {
+        RAISE_RANGE("53-bit norm ceiling (a<=94,906,265, b<=67,108,863) exceeded in lattice_cover candidate (" + a + "," + b + ").");
       }
       LET mask = raw.blocked ? -1 : TO_I32(raw.mask);
       IF (raw.gates && raw.mask == undefined) {
@@ -319,8 +349,19 @@ CARTRIDGE dqf.lattice_cover (
         }
       }
 
-      IF (ABS_INT(sumA) > CEIL_SQ53 || ABS_INT(sumB) > CEIL_SQ53) {
-        RAISE_RANGE("53-bit ceiling 94,906,265 exceeded in evaluateCompositeBundle sum.");
+      IF (ABS_INT(sumA) > CEIL_SQ53 || ABS_INT(sumB) > CEIL_B_NORM53) {
+        RAISE_RANGE("53-bit norm ceiling (a<=94,906,265, b<=67,108,863) exceeded in evaluateCompositeBundle sum.");
+      }
+
+      LET crosstalkSum = 0;
+      FOR cp IN 0 ..< members.length {
+        FOR cq IN (cp + 1) ..< members.length {
+          IF (ABS_INT(members[cp].a) <= CEIL_MUL53 && ABS_INT(members[cq].a) <= CEIL_MUL53 && ABS_INT(members[cp].b) <= CEIL_MUL53 && ABS_INT(members[cq].b) <= CEIL_MUL53) {
+            SET crosstalkSum = crosstalkSum + ABS_INT(members[cp].a * members[cq].a - 2 * members[cp].b * members[cq].b);
+          } ELSE {
+            SET crosstalkSum = crosstalkSum + 1;
+          }
+        }
       }
 
       FOR k IN 0 ..< KEYSTONE_PRIMES.length {
@@ -348,6 +389,8 @@ CARTRIDGE dqf.lattice_cover (
         sumKeystones: sumKf,
         unionMask: joinedRails && joinedRails.score.hasBlock ? -1 : unionMask,
         straddle: BOOL_VAL(hasNeg && hasPos),
+        crosstalkSum: CLEAN_ZERO(crosstalkSum),
+        zeroCrosstalk: crosstalkSum == 0,
         sharedPins: sharedPins,
         railJoin: joinedRails
       };
@@ -413,22 +456,41 @@ CARTRIDGE dqf.lattice_cover (
         }
       }
 
-      LET sumSyr = (L02 && ABS_INT(sumA) <= CEIL_SQ53 && ABS_INT(sumB) <= CEIL_SQ53)
+      LET sumSyr = (L02 && ABS_INT(sumA) <= CEIL_SQ53 && ABS_INT(sumB) <= CEIL_B_NORM53)
         ? L02.encodeFull(sumA, sumB, false)
         : { crcV2: 0, dSnap: -1 };
       LET sumConeMatch = (sumSyr.dSnap == targetSumDsnap);
       LET straddle = BOOL_VAL(hasNeg && hasPos);
       LET conflicted = hasPairConflict(items, conflictMap);
+      LET crosstalkSum = 0;
+      FOR cp IN 0 ..< items.length {
+        FOR cq IN (cp + 1) ..< items.length {
+          IF (ABS_INT(items[cp].a) <= CEIL_MUL53 && ABS_INT(items[cq].a) <= CEIL_MUL53 && ABS_INT(items[cp].b) <= CEIL_MUL53 && ABS_INT(items[cq].b) <= CEIL_MUL53) {
+            SET crosstalkSum = crosstalkSum + ABS_INT(items[cp].a * items[cq].a - 2 * items[cp].b * items[cq].b);
+          } ELSE {
+            SET crosstalkSum = crosstalkSum + 1;
+          }
+        }
+      }
+
+      LET sumNorm53 = (ABS_INT(sumA) <= CEIL_SQ53 && ABS_INT(sumB) <= CEIL_B_NORM53)
+        ? CLEAN_ZERO(sumA * sumA - 2 * sumB * sumB)
+        : 0;
 
       RETURN {
         k: k,
         ids: ids,
         items: items,
         unionMask: targetMask,
+        sumA: CLEAN_ZERO(sumA),
+        sumB: CLEAN_ZERO(sumB),
+        sumNorm: sumNorm53,
         sumPair: [CLEAN_ZERO(sumA), CLEAN_ZERO(sumB)],
         sumGate: [sumSyr.crcV2, sumSyr.dSnap],
         sumConeMatch: sumConeMatch,
         straddle: straddle,
+        crosstalkSum: CLEAN_ZERO(crosstalkSum),
+        zeroCrosstalk: crosstalkSum == 0,
         sharedPins: sharedPins,
         sumLrad: sumLrad,
         sumAbsNorm: sumAbsNorm,
@@ -466,6 +528,11 @@ CARTRIDGE dqf.lattice_cover (
         }
         RETURN u.sumAbsNorm - v.sumAbsNorm;
       }
+      IF (rankMode == "crosstalk") {
+        IF (u.crosstalkSum != v.crosstalkSum) {
+          RETURN u.crosstalkSum - v.crosstalkSum;
+        }
+      }
       IF (u.straddle != v.straddle) {
         RETURN u.straddle ? -1 : 1;
       }
@@ -477,6 +544,9 @@ CARTRIDGE dqf.lattice_cover (
       }
       IF (u.warnCnt != v.warnCnt) {
         RETURN u.warnCnt - v.warnCnt;
+      }
+      IF (u.zeroCrosstalk != v.zeroCrosstalk) {
+        RETURN u.zeroCrosstalk ? -1 : 1;
       }
       IF (u.sumLrad != v.sumLrad) {
         RETURN u.sumLrad - v.sumLrad;
@@ -502,7 +572,7 @@ CARTRIDGE dqf.lattice_cover (
       LET minimalOnly = cfg.minimalOnly != false;
       LET rankMode = cfg.rankMode || "rosetta";
       LET targetSumDsnap = cfg.targetSumDsnap != undefined ? TRUNC_INT(cfg.targetSumDsnap) : 4;
-      LET maxK = CLAMP_INT(cfg.maxK || 3, 1, 3);
+      LET maxK = CLAMP_INT(cfg.maxK || 3, 1, 4);
       LET requireAnchor = BOOL_VAL(cfg.requireAnchor && cfg.anchorId != undefined && cfg.anchorId != null);
       LET anchorId = requireAnchor ? STR_VAL(cfg.anchorId) : "";
 
@@ -557,6 +627,7 @@ CARTRIDGE dqf.lattice_cover (
       LET c1 = 0;
       LET c2 = 0;
       LET c3 = 0;
+      LET c4 = 0;
       LET n = pool.length;
 
       FOR i1 IN 0 ..< n {
@@ -635,6 +706,55 @@ CARTRIDGE dqf.lattice_cover (
         }
       }
 
+      IF (maxK >= 4) {
+        FOR x4 IN 0 ..< n {
+          IF (requireAnchor && x4 != 0) {
+            BREAK;
+          }
+          LET mx4 = pool[x4].effMask;
+          IF (minimalOnly && mx4 == targetMask) {
+            CONTINUE;
+          }
+          FOR y4 IN (x4 + 1) ..< n {
+            LET my4 = pool[y4].effMask;
+            IF (minimalOnly && my4 == targetMask) {
+              CONTINUE;
+            }
+            LET mxy4 = mx4 | my4;
+            IF (minimalOnly && mxy4 == targetMask) {
+              CONTINUE;
+            }
+            FOR z4 IN (y4 + 1) ..< n {
+              LET mz4 = pool[z4].effMask;
+              IF (minimalOnly && mz4 == targetMask) {
+                CONTINUE;
+              }
+              LET mxyz4 = mxy4 | mz4;
+              IF (minimalOnly && mxyz4 == targetMask) {
+                CONTINUE;
+              }
+              FOR w4 IN (z4 + 1) ..< n {
+                LET mw4 = pool[w4].effMask;
+                IF ((mxyz4 | mw4) != targetMask) {
+                  CONTINUE;
+                }
+                IF (minimalOnly) {
+                  LET sub3A = (my4 | mz4 | mw4) == targetMask;
+                  LET sub3B = (mx4 | mz4 | mw4) == targetMask;
+                  LET sub3C = (mx4 | my4 | mw4) == targetMask;
+                  LET dropAnch4Ok = (requireAnchor && x4 == 0 && mx4 == 0) ? (sub3A && (my4 | mz4) != targetMask && (my4 | mw4) != targetMask && (mz4 | mw4) != targetMask) : (!sub3A);
+                  IF (!dropAnch4Ok || sub3B || sub3C || mxyz4 == targetMask) {
+                    CONTINUE;
+                  }
+                }
+                CALL sols.push(buildCoverSol([x4, y4, z4, w4], pool, targetMask, targetSumDsnap, conflictMap, L02));
+                SET c4 = c4 + 1;
+              }
+            }
+          }
+        }
+      }
+
       FOR si IN 1 ..< sols.length {
         LET curSol = sols[si];
         LET sj = si - 1;
@@ -645,11 +765,11 @@ CARTRIDGE dqf.lattice_cover (
         SET sols[sj + 1] = curSol;
       }
 
-      LET minK = c1 > 0 ? 1 : (c2 > 0 ? 2 : (c3 > 0 ? 3 : 0));
+      LET minK = c1 > 0 ? 1 : (c2 > 0 ? 2 : (c3 > 0 ? 3 : (c4 > 0 ? 4 : 0)));
       RETURN {
         anchorBlocked: false,
         targetMask: targetMask,
-        counts: [c1, c2, c3],
+        counts: maxK >= 4 ? [c1, c2, c3, c4] : [c1, c2, c3],
         minK: minK,
         solutions: sols
       };
@@ -732,7 +852,27 @@ CARTRIDGE dqf.lattice_cover (
         { id: "R_B", a: 21, b: 14, gates: ["off", "off", "pass", "pass"] }
       ]);
       ASSERT comp.sumPair[0] == 26 && comp.sumPair[1] == 18 && comp.straddle && comp.unionMask == 15 && comp.railJoin.score.bps == 10000;
+      LET bal = synthesizeBalancedPair(17, 12);
+      ASSERT bal.z2[0] == 24 && bal.z2[1] == 17 && bal.crosstalk == 0 && bal.sumPair[0] == 41 && bal.sumPair[1] == 29 && bal.sumNorm == -1 && bal.diffNorm == -1;
+      LET k4Res = solveBitmaskCover({
+        targetMask: 15,
+        maxK: 4,
+        candidates: [
+          { id: "Q1", a: 17, b: 12, mask: 1 },
+          { id: "Q2", a: 24, b: 17, mask: 2 },
+          { id: "Q3", a: 7, b: 5, mask: 4 },
+          { id: "Q4", a: 10, b: 7, mask: 8 }
+        ]
+      });
+      ASSERT k4Res.minK == 4 && k4Res.counts[3] == 1 && k4Res.solutions[0].k == 4;
+      LET bad67M = false;
+      TRY {
+        CALL evaluateCompositeBundle([{ id: "B_OVF", a: 1, b: 70000000, mask: 1 }]);
+      } CATCH (eb) {
+        SET bad67M = eb INSTANCEOF RangeError;
+      }
+      ASSERT bad67M;
     }
   }
-  SEAL LEN:23697 | BLK:256 | CRC16:0xB4A2 | F257:139 | F65537:10920 | ECC62:3Jy66XCfjBG75AI81EE213fJ4ZA5Su8W2GYx7EJEHQGtDDyP7827eUBYi6JK0ZVCss5NXD1b9iP3FrDNg5ehEtcEfo9EEGuh0b0DRY11qCnd6Ll4IM10pFg0BiDFz7Cxu7Xq97ND867dG1K232A8Lh6obB066Gy2AV8575c62dU2FjGcK0xf6dR4xU5n05QnEfE9PxDP857X6gZFKiClt9uA2VY8j00IRAuED0G2aHARe8pv3PyFcGGr09FF3akGagGJ0ErvAmh2P45ET0nfGpC
+  SEAL LEN:29450 | BLK:256 | CRC16:0xEAFE | F257:79 | F65537:15676 | ECC62:3Jy66XCTb6U77uWD9V6ynAQi5xt7IzAffEpS8gN4QFBGz5qO9he2ytCfvF9dE5SAX14Qd3zYE6z2DY86xAyW4Cg9Zt8BEG32CsiAcdERXAY5G3d9GP7J43ziBDA6IFGCp9BUCny98p20QGg9GtDFaC8pn59yBus5zIAyaBiaGL673L6Pr14YFVYGqOEmI6bC00tDE13PSB828SH1hfCTf0xf6dR4xUC3c5QnEfE9PxDP857XGUCADT7u13Yg8Ph4C8ADP9uwG3T26fARDDTR1Gv3DG9UY5P16uR7xG3eD7GQ2W0E2GBFAA2y6Eg5mxEnZ7cc4C14290Pv3fN78dDNN2wwE1X
 }

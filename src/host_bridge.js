@@ -1,7 +1,7 @@
 /* @dqf-generated-from src/dqf/edges/host_bridge.edge.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/edges/host_bridge.edge.dqf) */
 /* ============================================================================
  * Auto-compiled by tools/dqfc.py (v3 Compiled Bedrock EDGE) from src/dqf/edges/host_bridge.edge.dqf
- * Bricks (6): host.storage, host.clipboard, host.file_io, host.pcm_int24, host.mic_int16, host.entropy
+ * Bricks (7): host.storage, host.clipboard, host.file_io, host.pcm_int24, host.mic_int16, host.entropy, host.ext_chat_bridge
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, RAW_BLOCK == 0.
  * ============================================================================ */
 (function initCompiledDqfModule(root) {
@@ -168,7 +168,36 @@
       return Date.now();
     }
 
-    /* @dqf-extern-host L61 ALLOW [window] */
+    /* @dqf-extern-host L61 ALLOW [window, globalThis] */
+    function hostPostExtChatEnvelope(envObj) {
+      try {
+      if (typeof window !== "undefined" && typeof window.postMessage === "function") {
+      window.postMessage(envObj, "*");
+      return 1;
+      }
+      } catch (_e) {}
+      return 0;
+    }
+
+    /* @dqf-extern-host L71 ALLOW [globalThis] */
+    function hostPushExtChatInbox(envObj) {
+      if (typeof globalThis !== "undefined" && globalThis) {
+      if (!Array.isArray(globalThis.__dqfExtChatInbox)) globalThis.__dqfExtChatInbox = [];
+      globalThis.__dqfExtChatInbox.push(envObj);
+      return globalThis.__dqfExtChatInbox.length;
+      }
+      return 0;
+    }
+
+    /* @dqf-extern-host L80 ALLOW [globalThis] */
+    function hostShiftExtChatInbox() {
+      if (typeof globalThis !== "undefined" && globalThis && Array.isArray(globalThis.__dqfExtChatInbox) && globalThis.__dqfExtChatInbox.length > 0) {
+      return globalThis.__dqfExtChatInbox.shift();
+      }
+      return null;
+    }
+
+    /* @dqf-extern-host L87 ALLOW [window] */
     function hostHistoryReplaceHash(nextHash) {
       try {
       if (typeof window !== "undefined" && window.history && typeof window.history.replaceState === "function") {
@@ -179,7 +208,7 @@
       return 0;
     }
 
-    /* @dqf-extern-host L71 ALLOW [window] */
+    /* @dqf-extern-host L97 ALLOW [window] */
     function hostReadWindowHash(fallbackHash) {
       if (typeof window !== "undefined" && window.location && typeof window.location.hash === "string" && window.location.hash.length > 1) {
       return window.location.hash;
@@ -187,7 +216,7 @@
       return fallbackHash;
     }
 
-    /* @dqf-extern-host L78 ALLOW [window] */
+    /* @dqf-extern-host L104 ALLOW [window] */
     function hostSetWindowHref(uri) {
       try {
       if (typeof window !== "undefined" && window.location) {
@@ -198,25 +227,25 @@
       return 0;
     }
 
-    /* @dqf-extern-host L88 ALLOW [document] */
+    /* @dqf-extern-host L114 ALLOW [document] */
     function hostHasDocument() {
       return typeof document !== "undefined" && Boolean(document);
     }
 
-    /* @dqf-extern-host L92 ALLOW [document] */
+    /* @dqf-extern-host L118 ALLOW [document] */
     function hostGetDocumentScope(rootEl) {
       if (typeof document === "undefined" || !document) return null;
       return rootEl || document;
     }
 
-    /* @dqf-extern-host L97 ALLOW [document] */
+    /* @dqf-extern-host L123 ALLOW [document] */
     function hostSetBodyAttr(attrName, attrVal) {
       if (typeof document !== "undefined" && document && document.body && typeof document.body.setAttribute === "function") {
       document.body.setAttribute(attrName, attrVal);
       }
     }
 
-    /* @dqf-extern-host L103 ALLOW [document] */
+    /* @dqf-extern-host L129 ALLOW [document] */
     function hostCreateOptionEl(valStr, lblStr) {
       if (typeof document === "undefined" || !document) return null;
       var opt = document.createElement("option");
@@ -225,7 +254,7 @@
       return opt;
     }
 
-    /* @dqf-extern-host L111 ALLOW [window] */
+    /* @dqf-extern-host L137 ALLOW [window] */
     function hostAddWindowKeyListener(fn) {
       if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
       window.addEventListener("keydown", fn);
@@ -234,7 +263,7 @@
       return 0;
     }
 
-    /* @dqf-extern-host L119 ALLOW [window] */
+    /* @dqf-extern-host L145 ALLOW [window] */
     function hostRemoveWindowKeyListener(fn) {
       if (typeof window !== "undefined" && window && typeof window.removeEventListener === "function") {
       window.removeEventListener("keydown", fn);
@@ -243,7 +272,7 @@
       return 0;
     }
 
-    /* @dqf-extern-host L127 ALLOW [navigator, document] */
+    /* @dqf-extern-host L153 ALLOW [navigator, document] */
     function hostWriteClipboard(txt, noopFn) {
       if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
       try { var pr = navigator.clipboard.writeText(txt); if (pr && typeof pr.catch === "function") pr.catch(noopFn); return 1; } catch (_e) {}
@@ -257,20 +286,20 @@
       return 0;
     }
 
-    /* @dqf-extern-host L140 ALLOW [Blob, URL] */
+    /* @dqf-extern-host L166 ALLOW [Blob, URL] */
     function hostCreateBlobUrl(contentOrBytes, mime) {
       if (typeof Blob === "undefined" || typeof URL === "undefined" || !URL.createObjectURL) return "";
       var blob = new Blob([contentOrBytes], { type: mime || "application/octet-stream" });
       return URL.createObjectURL(blob);
     }
 
-    /* @dqf-extern-host L146 ALLOW [URL] */
+    /* @dqf-extern-host L172 ALLOW [URL] */
     function hostRevokeBlobUrl(url) {
       if (!url || typeof URL === "undefined" || typeof URL.revokeObjectURL !== "function") return false;
       try { URL.revokeObjectURL(url); return true; } catch (_e) { return false; }
     }
 
-    /* @dqf-extern-host L151 ALLOW [document] */
+    /* @dqf-extern-host L177 ALLOW [document] */
     function hostClickDownloadLink(url, filename) {
       if (typeof document === "undefined" || !document || !document.body) return false;
       var a = document.createElement("a");
@@ -282,7 +311,7 @@
       return true;
     }
 
-    /* @dqf-extern-host L162 ALLOW [setTimeout] */
+    /* @dqf-extern-host L188 ALLOW [setTimeout] */
     function hostSetTimeout(fn, delayMs) {
       if (typeof setTimeout === "function") {
       setTimeout(fn, delayMs);
@@ -291,13 +320,13 @@
       return 0;
     }
 
-    /* @dqf-extern-host L170 ALLOW [FileReader] */
+    /* @dqf-extern-host L196 ALLOW [FileReader] */
     function hostNewFileReader() {
       if (typeof FileReader === "undefined") return null;
       return new FileReader();
     }
 
-    /* @dqf-extern-host L175 ALLOW [navigator] */
+    /* @dqf-extern-host L201 ALLOW [navigator] */
     function hostTryNavigatorShare(titleStr, textStr, onFallbackFn) {
       if (typeof navigator === "undefined" || !navigator || typeof navigator.share !== "function") return false;
       try {
@@ -307,19 +336,19 @@
       } catch (_e) { return false; }
     }
 
-    /* @dqf-extern-host L184 ALLOW [location, fetch] */
+    /* @dqf-extern-host L210 ALLOW [location, fetch] */
     function hostCanFetchHttp() {
       if (typeof location === "undefined" || !location || !location.protocol || location.protocol === "file:") return false;
       return typeof fetch === "function";
     }
 
-    /* @dqf-extern-host L189 ALLOW [fetch] */
+    /* @dqf-extern-host L215 ALLOW [fetch] */
     function hostFetchStart(urlStr, onRespFn, onErrFn) {
       fetch(urlStr).then(onRespFn).catch(onErrFn);
       return true;
     }
 
-    /* @dqf-extern-host L194 ALLOW [globalThis] */
+    /* @dqf-extern-host L220 ALLOW [globalThis] */
     function hostEnsureAudioCtx(curCtx) {
       var ctx = curCtx;
       if (!ctx) {
@@ -330,12 +359,12 @@
       return ctx;
     }
 
-    /* @dqf-extern-host L204 ALLOW [globalThis] */
+    /* @dqf-extern-host L230 ALLOW [globalThis] */
     function hostHasAudioCtxCtor() {
       return Boolean(typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext));
     }
 
-    /* @dqf-extern-host L208 ALLOW [globalThis] */
+    /* @dqf-extern-host L234 ALLOW [globalThis] */
     function hostAudioAnchorBaseSec(nowSec, curBaseSec, anchored, startFrame, sr) {
       if (!anchored || (curBaseSec + (startFrame / sr)) < nowSec) {
       return nowSec + (3600 / sr) - (startFrame / sr);
@@ -343,19 +372,19 @@
       return curBaseSec;
     }
 
-    /* @dqf-extern-host L215 ALLOW [globalThis] */
+    /* @dqf-extern-host L241 ALLOW [globalThis] */
     function hostAudioStartAt(src, baseTimeSec, startFrame, sr) {
       src.start(baseTimeSec + (startFrame / sr));
     }
 
-    /* @dqf-extern-host L219 ALLOW [globalThis] */
+    /* @dqf-extern-host L245 ALLOW [globalThis] */
     function hostAudioQueuedAheadMs(ctx, baseTimeSec, scheduledFrames, sr) {
       var endSec = baseTimeSec + (scheduledFrames / sr);
       var remMs = Math.trunc((endSec - ctx.currentTime) * 1000);
       return remMs > 0 ? remMs : 0;
     }
 
-    /* @dqf-extern-host L225 ALLOW [globalThis] */
+    /* @dqf-extern-host L251 ALLOW [globalThis] */
     function hostAudioPlayedFrames(ctx, baseTimeSec, scheduledFrames, sr) {
       var elapSec = ctx.currentTime - baseTimeSec;
       if (elapSec <= 0) return 0;
@@ -363,7 +392,7 @@
       return est > scheduledFrames ? scheduledFrames : est;
     }
 
-    /* @dqf-extern-host L232 ALLOW [globalThis] */
+    /* @dqf-extern-host L258 ALLOW [globalThis] */
     function hostRequestUserMediaAudio(onStreamFn, onErrFn) {
       var nav = (typeof globalThis !== "undefined" && globalThis.navigator) ? globalThis.navigator : null;
       var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
@@ -372,12 +401,12 @@
       return true;
     }
 
-    /* @dqf-extern-host L240 ALLOW [globalThis] */
+    /* @dqf-extern-host L266 ALLOW [globalThis] */
     function hostQuantizeAudioSample16(ch0, idx) {
       return Math.trunc(ch0[idx] * 32767);
     }
 
-    /* @dqf-extern-host L244 ALLOW [crypto] */
+    /* @dqf-extern-host L270 ALLOW [crypto] */
     function hostCryptoRandomU32() {
       if (typeof crypto !== "undefined" && crypto && typeof crypto.getRandomValues === "function") {
       try { var buf = new Uint32Array(1); crypto.getRandomValues(buf); return buf[0]; } catch (_e) {}
@@ -385,7 +414,7 @@
       return 0;
     }
 
-    /* @dqf-extern-host L251 ALLOW [globalThis] */
+    /* @dqf-extern-host L277 ALLOW [globalThis] */
     function hostSafeStopObj(obj) {
       if (obj && typeof obj.stop === "function") {
       try { obj.stop(); return 1; } catch (_e) {}
@@ -393,7 +422,7 @@
       return 0;
     }
 
-    /* @dqf-extern-host L258 ALLOW [globalThis] */
+    /* @dqf-extern-host L284 ALLOW [globalThis] */
     function hostSafeDisconnectObj(obj, clearProc) {
       if (!obj) return 0;
       try {
@@ -416,17 +445,17 @@
     var fallbackEntropyCursor = 2654435769;
 
     function hostNoop() {
-      /* @dqf:L283 [= MESH] */
+      /* @dqf:L309 [= MESH] */
       return 0;
     }
 
     function utf8Bytes(strIn) {
-      /* @dqf:L287 [= MESH] */
+      /* @dqf:L313 [= MESH] */
       return utf8EncodeV3(String((strIn || "")));
     }
 
     function computeHostChiral16(strIn) {
-      /* @dqf:L293 [= MESH] */
+      /* @dqf:L319 [= MESH] */
       var bytes = utf8Bytes(strIn);
       var crc = 32897;
       var r65537 = 0;
@@ -449,14 +478,14 @@
     }
 
     function rawStorageWrite(key, rawStr) {
-      /* @dqf:L317 [= MESH] */
+      /* @dqf:L343 [= MESH] */
       var k = String((key || ""));
       memKv[k] = rawStr;
       hostLocalStorageSet(k, rawStr);
     }
 
     function rawStorageRead(key) {
-      /* @dqf:L325 [= MESH] */
+      /* @dqf:L351 [= MESH] */
       var k = String((key || ""));
       var v = hostLocalStorageGet(k);
       if (((v !== null) && (v !== undefined))) {
@@ -466,14 +495,14 @@
     }
 
     function rawStorageRemove(key) {
-      /* @dqf:L336 [= MESH] */
+      /* @dqf:L362 [= MESH] */
       var k = String((key || ""));
       (delete (memKv)[k]);
       hostLocalStorageRemove(k);
     }
 
     function sanitizeParamName(rawName) {
-      /* @dqf:L344 [= MESH] */
+      /* @dqf:L370 [= MESH] */
       var s = String((rawName || "dqf"));
       var parts = [];
       for (var i = 0; i < s.length; i++) {
@@ -487,7 +516,7 @@
     }
 
     function sanitizeMailAddr(rawTo) {
-      /* @dqf:L359 [= MESH] */
+      /* @dqf:L385 [= MESH] */
       var s = String((rawTo || ""));
       var parts = [];
       for (var i = 0; i < s.length; i++) {
@@ -500,7 +529,7 @@
     }
 
     function sanitizeMailSubj(rawSubj) {
-      /* @dqf:L373 [= MESH] */
+      /* @dqf:L399 [= MESH] */
       var s = String((rawSubj || "[DQF-IX1-FEEDBACK] Studio Ratings"));
       var parts = [];
       var prevNl = false;
@@ -520,7 +549,7 @@
     }
 
     function drawHardwareEntropyU32(optDryRun) {
-      /* @dqf:L394 [= MESH] */
+      /* @dqf:L420 [= MESH] */
       if ((!optDryRun)) {
         var hw = ((hostCryptoRandomU32()) >>> 0);
         if ((hw !== 0)) {
@@ -539,7 +568,7 @@
     }
 
     function clampInt24(v) {
-      /* @dqf:L414 [= MESH] */
+      /* @dqf:L440 [= MESH] */
       var n = cleanZero(Math.trunc((v || 0)));
       if ((n > INT24_MAX)) {
         return INT24_MAX;
@@ -551,7 +580,7 @@
     }
 
     function encodeWav24StereoBytes(leftSamples, rightSamples, sampleRateIn) {
-      /* @dqf:L423 [= MESH] */
+      /* @dqf:L449 [= MESH] */
       var sr = Math.max(8000, cleanZero(Math.trunc((sampleRateIn || DEFAULT_SR))));
       var nFrames = (leftSamples ? leftSamples.length : 0);
       var rArr = ((rightSamples && (rightSamples.length === nFrames)) ? rightSamples : leftSamples);
@@ -607,7 +636,7 @@
     }
 
     function decodeWav24StereoBytes(u8In) {
-      /* @dqf:L475 [= MESH] */
+      /* @dqf:L501 [= MESH] */
       var u8 = ((u8In instanceof Uint8Array) ? u8In : new Uint8Array(u8In));
       if ((u8.length < 44)) {
         throw new Error("host.pcm_int24: WAV shorter than 44-byte header.");
@@ -629,7 +658,7 @@
     }
 
     function fingerprintPcmInt24(lArr, rArr, srIn) {
-      /* @dqf:L498 [= MESH] */
+      /* @dqf:L524 [= MESH] */
       var sr = Math.max(8000, cleanZero(Math.trunc((srIn || DEFAULT_SR))));
       var n = (lArr ? lArr.length : 0);
       var r = ((rArr && (rArr.length === n)) ? rArr : lArr);
@@ -657,7 +686,7 @@
     }
 
     function clampInt16(v) {
-      /* @dqf:L525 [= MESH] */
+      /* @dqf:L551 [= MESH] */
       var n = cleanZero(Math.trunc((v || 0)));
       if ((n > INT16_MAX)) {
         return INT16_MAX;
@@ -669,7 +698,7 @@
     }
 
     function packInt16MonoBytes(samplesIn, sampleRateIn) {
-      /* @dqf:L534 [= MESH] */
+      /* @dqf:L560 [= MESH] */
       var sr = Math.max(8000, cleanZero(Math.trunc((sampleRateIn || DEFAULT_SR))));
       var n = (samplesIn ? samplesIn.length : 0);
       var u8 = new Uint8Array((8 + (n * 2)));
@@ -693,7 +722,7 @@
     }
 
     function unpackInt16MonoBytes(bytesIn) {
-      /* @dqf:L557 [= MESH] */
+      /* @dqf:L583 [= MESH] */
       var u8 = ((bytesIn instanceof Uint8Array) ? bytesIn : new Uint8Array((bytesIn || 0)));
       if ((u8.length < 8)) {
         return { "samples": new Int16Array(0), "sampleRate": DEFAULT_SR, "frames": 0 };
@@ -712,7 +741,7 @@
     }
 
     function fingerprintMicInt16(samplesIn, srIn) {
-      /* @dqf:L577 [= MESH] */
+      /* @dqf:L603 [= MESH] */
       var sr = Math.max(8000, cleanZero(Math.trunc((srIn || DEFAULT_SR))));
       var n = (samplesIn ? samplesIn.length : 0);
       var r65 = ((sr + n) % 65537);
@@ -782,7 +811,7 @@
             get stepRev() { var p = _getOpt_lzOpt(); return p ? p.stepRev : null; }
           };
           function encodeKv(spec) {
-            /* @dqf:L636 [= MESH] */
+            /* @dqf:L662 [= MESH] */
             if ((((!spec) || ((typeof (spec.key)) !== "string")) || (!spec.key))) {
               throw new Error("host.storage.encode requires non-empty string 'key'.");
             }
@@ -797,7 +826,7 @@
             return { "key": spec.key, "tag16": tag16, "raw": rawEnvelope };
           }
           function decodeKv(keyOrPacket) {
-            /* @dqf:L659 [= MESH] */
+            /* @dqf:L685 [= MESH] */
             var key = "";
             var raw = null;
             if (((typeof (keyOrPacket)) === "string")) {
@@ -832,11 +861,11 @@
             return { "key": (env.key || key), "value": recovered };
           }
           function setKv(key, value) {
-            /* @dqf:L696 [= MESH] */
+            /* @dqf:L722 [= MESH] */
             return encodeKv({ "key": key, "value": value });
           }
           function getKv(key, fallbackVal) {
-            /* @dqf:L702 [= MESH] */
+            /* @dqf:L728 [= MESH] */
             try {
               var res = decodeKv(key);
               if ((res && (res.found === false))) {
@@ -848,7 +877,7 @@
             }
           }
           function writeUrlHash(rigVal, optParamName, optDryRun) {
-            /* @dqf:L716 [= MESH] */
+            /* @dqf:L742 [= MESH] */
             var pName = sanitizeParamName(optParamName);
             var jsonStr = JSON.stringify(((rigVal === undefined) ? null : rigVal));
             var tag16 = computeHostChiral16(jsonStr);
@@ -869,7 +898,7 @@
             return { "hash": nextHash, "tag16": tag16, "lz62": isLz };
           }
           function readUrlHash(optParamName, optRawHash) {
-            /* @dqf:L739 [= MESH] */
+            /* @dqf:L765 [= MESH] */
             var pName = sanitizeParamName(optParamName);
             var rawH = (((typeof (optRawHash)) === "string") ? optRawHash : hostReadWindowHash(memUrlHash));
             if (((!rawH) || (rawH.length < 3))) {
@@ -913,7 +942,7 @@
             return { "found": true, "value": JSON.parse(jsonOut), "tag16": gotTag };
           }
           function skinCurSkin(c) {
-            /* @dqf:L786 [= MESH] */
+            /* @dqf:L812 [= MESH] */
             if ((c.ctrl && ((typeof (c.ctrl.getSkin)) === "function"))) {
               return c.ctrl.getSkin();
             }
@@ -921,7 +950,7 @@
             return (((typeof (getFn)) === "function") ? getFn() : "rosetta");
           }
           function skinApplyToDomCtx(c, rootEl) {
-            /* @dqf:L796 [= MESH] */
+            /* @dqf:L822 [= MESH] */
             var activeSkin = skinCurSkin(c);
             if ((!hostHasDocument())) {
               return activeSkin;
@@ -960,7 +989,7 @@
             return activeSkin;
           }
           function onSkinSelectChange(frameIn) {
-            /* @dqf:L837 [= MESH] */
+            /* @dqf:L863 [= MESH] */
             var c = (this);
             var selVal = (c.cfg.selectEl ? c.cfg.selectEl.value : "rosetta");
             if ((c.ctrl && ((typeof (c.ctrl.setSkin)) === "function"))) {
@@ -971,7 +1000,7 @@
             }
           }
           function onSkinBadgeClick(frameIn) {
-            /* @dqf:L850 [= MESH] */
+            /* @dqf:L876 [= MESH] */
             var c = (this);
             if ((c.ctrl && ((typeof (c.ctrl.cycle)) === "function"))) {
               c.ctrl.cycle();
@@ -981,7 +1010,7 @@
             }
           }
           function onSkinWindowKey(e) {
-            /* @dqf:L862 [= MESH] */
+            /* @dqf:L888 [= MESH] */
             var c = (this);
             if ((((!e.altKey) || e.ctrlKey) || e.metaKey)) {
               return;
@@ -997,11 +1026,11 @@
             }
           }
           function skinMethodApplyToDom(rootEl) {
-            /* @dqf:L880 [= MESH] */
+            /* @dqf:L906 [= MESH] */
             return skinApplyToDomCtx((this)._ctx, rootEl);
           }
           function skinMethodUnbind(frameIn) {
-            /* @dqf:L886 [= MESH] */
+            /* @dqf:L912 [= MESH] */
             var c = (this)._ctx;
             if (c.keyHandler) {
               hostRemoveWindowKeyListener(c.keyHandler);
@@ -1009,7 +1038,7 @@
             }
           }
           function mountSkinDomAdapter(specIn) {
-            /* @dqf:L896 [= MESH] */
+            /* @dqf:L922 [= MESH] */
             var cfg = (specIn || {});
             var ctx = { "cfg": cfg, "ctrl": (cfg.ctrl || null), "targetKey": String((cfg.shortcutKey || "s")).toLowerCase(), "keyHandler": null };
             if ((cfg.selectEl && ((typeof (cfg.selectEl.addEventListener)) === "function"))) {
@@ -1112,7 +1141,7 @@
         datum: function () { return [0, 0]; },
         create: function (ports) {
           function encodeClip(textIn, opts) {
-            /* @dqf:L1000 [= MESH] */
+            /* @dqf:L1026 [= MESH] */
             var txt = String((((textIn === undefined) || (textIn === null)) ? "" : textIn));
             var dryRun = Boolean((opts && opts.dryRun));
             lastClipText = txt;
@@ -1122,7 +1151,7 @@
             return { "text": txt, "tag16": computeHostChiral16(txt), "byteLen": utf8Bytes(txt).length };
           }
           function decodeClip(packet) {
-            /* @dqf:L1012 [= MESH] */
+            /* @dqf:L1038 [= MESH] */
             if (((!packet) || ((typeof (packet.text)) !== "string"))) {
               throw new Error("host.clipboard.decode requires sealed clipboard packet.");
             }
@@ -1132,7 +1161,7 @@
             return packet.text;
           }
           function lastClip(frameIn) {
-            /* @dqf:L1024 [= MESH] */
+            /* @dqf:L1050 [= MESH] */
             return lastClipText;
           }
           function verifyCompiledBrick() {
@@ -1178,7 +1207,7 @@
         datum: function () { return [0, 0]; },
         create: function (ports) {
           function encodeFile(spec) {
-            /* @dqf:L1063 [= MESH] */
+            /* @dqf:L1089 [= MESH] */
             if ((((!spec) || ((typeof (spec.filename)) !== "string")) || (!spec.filename))) {
               throw new Error("host.file_io.encode requires 'filename'.");
             }
@@ -1187,7 +1216,7 @@
             return { "filename": spec.filename, "mime": mime, "content": content, "tag16": computeHostChiral16(((spec.filename + "\n") + content)), "byteLen": utf8Bytes(content).length };
           }
           function decodeFile(pkt) {
-            /* @dqf:L1080 [= MESH] */
+            /* @dqf:L1106 [= MESH] */
             if ((((!pkt) || ((typeof (pkt.filename)) !== "string")) || ((typeof (pkt.content)) !== "string"))) {
               throw new Error("host.file_io.decode requires file envelope.");
             }
@@ -1198,11 +1227,11 @@
             return { "filename": pkt.filename, "mime": pkt.mime, "content": pkt.content };
           }
           function onDelayedRevokeUrl(frameIn) {
-            /* @dqf:L1093 [= MESH] */
+            /* @dqf:L1119 [= MESH] */
             hostRevokeBlobUrl((this).url);
           }
           function triggerDownload(filename, mime, contentOrBytes) {
-            /* @dqf:L1099 [= MESH] */
+            /* @dqf:L1125 [= MESH] */
             if ((!hostHasDocument())) {
               return false;
             }
@@ -1215,7 +1244,7 @@
             return ok;
           }
           function onFileReaderTextDone(frameIn) {
-            /* @dqf:L1114 [= MESH] */
+            /* @dqf:L1140 [= MESH] */
             var job = (this);
             var cbFn = job.cb;
             if (((typeof (cbFn)) === "function")) {
@@ -1223,7 +1252,7 @@
             }
           }
           function onFileReaderBytesDone(frameIn) {
-            /* @dqf:L1124 [= MESH] */
+            /* @dqf:L1150 [= MESH] */
             var job = (this);
             var cbFn = job.cb;
             if (((typeof (cbFn)) === "function")) {
@@ -1232,7 +1261,7 @@
             }
           }
           function readInputFile(fileObj, cb) {
-            /* @dqf:L1135 [= MESH] */
+            /* @dqf:L1161 [= MESH] */
             if ((!fileObj)) {
               return false;
             }
@@ -1245,7 +1274,7 @@
             return true;
           }
           function readInputBytes(fileObj, cb) {
-            /* @dqf:L1146 [= MESH] */
+            /* @dqf:L1172 [= MESH] */
             if ((!fileObj)) {
               return false;
             }
@@ -1258,15 +1287,15 @@
             return true;
           }
           function createWorkerUrl(jsSource) {
-            /* @dqf:L1157 [= MESH] */
+            /* @dqf:L1183 [= MESH] */
             return hostCreateBlobUrl(String((jsSource || "")), "application/javascript");
           }
           function revokeWorkerUrl(url) {
-            /* @dqf:L1163 [= MESH] */
+            /* @dqf:L1189 [= MESH] */
             return hostRevokeBlobUrl(url);
           }
           function openMailto(specIn) {
-            /* @dqf:L1169 [= MESH] */
+            /* @dqf:L1195 [= MESH] */
             var sp = (specIn || {});
             var toAddr = sanitizeMailAddr(sp.to);
             var subj = sanitizeMailSubj(sp.subject);
@@ -1281,12 +1310,12 @@
             return { "ok": true, "uriLength": uri.length, "truncated": (rawBody.length > maxChars), "tag16": computeHostChiral16(((subj + "\n") + rawBody)) };
           }
           function onShareFallbackDownload(frameIn) {
-            /* @dqf:L1193 [= MESH] */
+            /* @dqf:L1219 [= MESH] */
             var job = (this);
             triggerDownload(job.fname, job.mime, job.text);
           }
           function shareOrDownloadText(specIn) {
-            /* @dqf:L1200 [= MESH] */
+            /* @dqf:L1226 [= MESH] */
             var sp = (specIn || {});
             var fname = String((sp.filename || "dqf_feedback.txt"));
             var title = String((sp.title || fname));
@@ -1305,7 +1334,7 @@
             return { "ok": dlOk, "mode": "download", "filename": fname, "byteLen": utf8Bytes(text).length, "tag16": tag };
           }
           function onFetchTextDone(txt) {
-            /* @dqf:L1221 [= MESH] */
+            /* @dqf:L1247 [= MESH] */
             var job = (this);
             var okFn = job.onTextCb;
             if (((typeof (okFn)) === "function")) {
@@ -1313,7 +1342,7 @@
             }
           }
           function onFetchFailed(frameIn) {
-            /* @dqf:L1231 [= MESH] */
+            /* @dqf:L1257 [= MESH] */
             var job = (this);
             var failFn = job.onFailCb;
             if (((typeof (failFn)) === "function")) {
@@ -1321,7 +1350,7 @@
             }
           }
           function onFetchResp(resp) {
-            /* @dqf:L1241 [= MESH] */
+            /* @dqf:L1267 [= MESH] */
             var job = (this);
             if (((!resp) || (!resp.ok))) {
               throw new Error(("HTTP " + String((resp ? resp.status : 0))));
@@ -1329,7 +1358,7 @@
             resp.text().then(onFetchTextDone.bind(job)).catch(onFetchFailed.bind(job));
           }
           function fetchOfflineText(urlIn, onTextCb, onFailCb, optCtx) {
-            /* @dqf:L1251 [= MESH] */
+            /* @dqf:L1277 [= MESH] */
             if (((!urlIn) || (!hostCanFetchHttp()))) {
               return false;
             }
@@ -1337,12 +1366,12 @@
             return hostFetchStart(String(urlIn), onFetchResp.bind(job), onFetchFailed.bind(job));
           }
           function isCsvInputTarget(el) {
-            /* @dqf:L1262 [= MESH] */
+            /* @dqf:L1288 [= MESH] */
             var tag = ((el && el.tagName) ? String(el.tagName).toLowerCase() : "");
             return (((tag === "input") || (tag === "textarea")) || (tag === "select"));
           }
           function csvRunApply(c, txt, srcName) {
-            /* @dqf:L1269 [= MESH] */
+            /* @dqf:L1295 [= MESH] */
             if ((c.ctrl && ((typeof (c.ctrl.loadText)) === "function"))) {
               c.ctrl.loadText(txt, srcName);
             } else if (((typeof (c.cfg.onApplyText)) === "function")) {
@@ -1351,7 +1380,7 @@
             }
           }
           function csvRunExport(c) {
-            /* @dqf:L1280 [= MESH] */
+            /* @dqf:L1306 [= MESH] */
             if ((c.ctrl && ((typeof (c.ctrl.exportCsv)) === "function"))) {
               c.ctrl.exportCsv();
             } else if (((typeof (c.cfg.onExportCsv)) === "function")) {
@@ -1360,7 +1389,7 @@
             }
           }
           function csvRunCopyTsv(c) {
-            /* @dqf:L1291 [= MESH] */
+            /* @dqf:L1317 [= MESH] */
             if ((c.ctrl && ((typeof (c.ctrl.copyTsv)) === "function"))) {
               c.ctrl.copyTsv();
             } else if (((typeof (c.cfg.onCopyTsv)) === "function")) {
@@ -1369,14 +1398,14 @@
             }
           }
           function onCsvOpenClick(frameIn) {
-            /* @dqf:L1302 [= MESH] */
+            /* @dqf:L1328 [= MESH] */
             var c = (this);
             if ((c.cfg.fileInputEl && ((typeof (c.cfg.fileInputEl.click)) === "function"))) {
               c.cfg.fileInputEl.click();
             }
           }
           function onCsvFileLoaded(txt, name) {
-            /* @dqf:L1311 [= MESH] */
+            /* @dqf:L1337 [= MESH] */
             var job = (this);
             if (job.inputEl) {
               job.inputEl.value = "";
@@ -1384,7 +1413,7 @@
             csvRunApply(job.ctx, txt, name);
           }
           function onCsvFileInputChange(ev) {
-            /* @dqf:L1321 [= MESH] */
+            /* @dqf:L1347 [= MESH] */
             var c = (this);
             var f = (((ev && ev.target) && ev.target.files) ? ev.target.files[0] : null);
             if ((!f)) {
@@ -1393,20 +1422,20 @@
             readInputFile(f, onCsvFileLoaded.bind({ "ctx": c, "inputEl": ev.target }));
           }
           function onCsvPasteClick(frameIn) {
-            /* @dqf:L1330 [= MESH] */
+            /* @dqf:L1356 [= MESH] */
             var c = (this);
             csvRunApply(c, c.cfg.pasteTextareaEl.value, "paste");
           }
           function onCsvExportClick(frameIn) {
-            /* @dqf:L1337 [= MESH] */
+            /* @dqf:L1363 [= MESH] */
             csvRunExport((this));
           }
           function onCsvTsvClick(frameIn) {
-            /* @dqf:L1341 [= MESH] */
+            /* @dqf:L1367 [= MESH] */
             csvRunCopyTsv((this));
           }
           function onCsvWindowKey(e) {
-            /* @dqf:L1345 [= MESH] */
+            /* @dqf:L1371 [= MESH] */
             var c = (this);
             if (((((!e.altKey) || e.ctrlKey) || e.metaKey) || isCsvInputTarget(e.target))) {
               return;
@@ -1426,14 +1455,14 @@
             }
           }
           function csvMethodSetBadgeText(txt) {
-            /* @dqf:L1367 [= MESH] */
+            /* @dqf:L1393 [= MESH] */
             var c = (this)._ctx;
             if (c.cfg.statusBadgeEl) {
               c.cfg.statusBadgeEl.textContent = String((txt || ""));
             }
           }
           function csvMethodUnbind(frameIn) {
-            /* @dqf:L1376 [= MESH] */
+            /* @dqf:L1402 [= MESH] */
             var c = (this)._ctx;
             if (c.onKey) {
               hostRemoveWindowKeyListener(c.onKey);
@@ -1441,7 +1470,7 @@
             }
           }
           function mountCsvIoDomAdapter(specIn) {
-            /* @dqf:L1386 [= MESH] */
+            /* @dqf:L1412 [= MESH] */
             var cfg = (specIn || {});
             var ctx = { "cfg": cfg, "ctrl": (cfg.ctrl || null), "onKey": null };
             if ((cfg.openButtonEl && cfg.openButtonEl.addEventListener)) {
@@ -1518,7 +1547,7 @@
         datum: function () { return [0, 0]; },
         create: function (ports) {
           function stopAllInt24(frameIn) {
-            /* @dqf:L1465 [= MESH] */
+            /* @dqf:L1491 [= MESH] */
             pcmGeneration = (((pcmGeneration + 1)) >>> 0);
             var _wbCap_1 = 1024, _wbCnt_1 = 0;
             while ((activePcmStreams.length > 0)) {
@@ -1535,7 +1564,7 @@
             return true;
           }
           function onSlabSourceEnded(frameIn) {
-            /* @dqf:L1481 [= MESH] */
+            /* @dqf:L1507 [= MESH] */
             var job = (this);
             var st = job.st;
             var si = st.streamSources.indexOf(job.src);
@@ -1555,7 +1584,7 @@
             }
           }
           function onSlabBufferDecoded(audioBuf) {
-            /* @dqf:L1499 [= MESH] */
+            /* @dqf:L1525 [= MESH] */
             var job = (this);
             var st = job.st;
             if ((st.closed || (st.myGen !== pcmGeneration))) {
@@ -1573,15 +1602,15 @@
             hostAudioStartAt(src, st.baseTimeSec, job.startFrame, st.sr);
           }
           function streamMethodScheduledFrames(frameIn) {
-            /* @dqf:L1524 [= MESH] */
+            /* @dqf:L1550 [= MESH] */
             return (this)._st.scheduledFrames;
           }
           function streamMethodCompletedFrames(frameIn) {
-            /* @dqf:L1527 [= MESH] */
+            /* @dqf:L1553 [= MESH] */
             return (this)._st.completedFrames;
           }
           function streamMethodPushSlabInt24(leftSamples, rightSamples, optOnEndedFn) {
-            /* @dqf:L1530 [= MESH] */
+            /* @dqf:L1556 [= MESH] */
             var st = (this)._st;
             if ((((st.closed || (st.myGen !== pcmGeneration)) || (!leftSamples)) || (!leftSamples.length))) {
               return false;
@@ -1602,7 +1631,7 @@
             return true;
           }
           function streamMethodQueuedAheadMs(frameIn) {
-            /* @dqf:L1557 [= MESH] */
+            /* @dqf:L1583 [= MESH] */
             var st = (this)._st;
             if ((st.closed || (st.scheduledFrames === 0))) {
               return 0;
@@ -1613,7 +1642,7 @@
             return hostAudioQueuedAheadMs(st.ctx, st.baseTimeSec, st.scheduledFrames, st.sr);
           }
           function streamMethodPlayedFrames(frameIn) {
-            /* @dqf:L1567 [= MESH] */
+            /* @dqf:L1593 [= MESH] */
             var st = (this)._st;
             if (((st.closed || (!st.ctx)) || (!st.baseAnchored))) {
               return st.completedFrames;
@@ -1621,7 +1650,7 @@
             return hostAudioPlayedFrames(st.ctx, st.baseTimeSec, st.scheduledFrames, st.sr);
           }
           function streamMethodStop(frameIn) {
-            /* @dqf:L1576 [= MESH] */
+            /* @dqf:L1602 [= MESH] */
             var api = (this);
             var st = api._st;
             if (st.closed) {
@@ -1645,7 +1674,7 @@
             return true;
           }
           function createInt24HardwareStream(sampleRateIn) {
-            /* @dqf:L1594 [= MESH] */
+            /* @dqf:L1620 [= MESH] */
             var sr = Math.max(8000, cleanZero(Math.trunc((sampleRateIn || DEFAULT_SR))));
             sharedAudioCtx = hostEnsureAudioCtx(sharedAudioCtx);
             var ctx = sharedAudioCtx;
@@ -1661,7 +1690,7 @@
             return streamApi;
           }
           function playHandleStop(frameIn) {
-            /* @dqf:L1632 [= MESH] */
+            /* @dqf:L1658 [= MESH] */
             var h = (this);
             h.stopped = true;
             if (h.src) {
@@ -1675,7 +1704,7 @@
             }
           }
           function onOneShotSourceEnded(frameIn) {
-            /* @dqf:L1646 [= MESH] */
+            /* @dqf:L1672 [= MESH] */
             var job = (this);
             if ((job.handle.src === job.src)) {
               job.handle.src = null;
@@ -1686,7 +1715,7 @@
             }
           }
           function startOneShotDecodedBuffer(job, audioBuf) {
-            /* @dqf:L1657 [= MESH] */
+            /* @dqf:L1683 [= MESH] */
             if ((job.handle.stopped || (!sharedAudioCtx))) {
               return;
             }
@@ -1706,7 +1735,7 @@
             }
           }
           function onOneShotDecoded(decoded) {
-            /* @dqf:L1675 [= MESH] */
+            /* @dqf:L1701 [= MESH] */
             var job = (this);
             if ((job.canCache && (!pcmAudioBufCache[job.cacheKey]))) {
               if ((pcmAudioBufKeys.length >= 48)) {
@@ -1722,7 +1751,7 @@
             startOneShotDecodedBuffer(job, decoded);
           }
           function playInt24HardwareEdge(leftSamples, rightSamples, sampleRateIn, optOnStartFn, optLoop) {
-            /* @dqf:L1693 [= MESH] */
+            /* @dqf:L1719 [= MESH] */
             if ((((!hostHasAudioCtxCtor()) || (!leftSamples)) || (!leftSamples.length))) {
               return false;
             }
@@ -1746,7 +1775,7 @@
             return handle;
           }
           function stepPcmInt24Fwd(input) {
-            /* @dqf:L1731 [= MESH] */
+            /* @dqf:L1757 [= MESH] */
             var cur = cleanZero(Math.trunc(((input && input.cursor) || 0)));
             var sr = cleanZero(Math.trunc(((input && input.sampleRate) || DEFAULT_SR)));
             var lIn = ((input && input.left) ? input.left : new Int32Array(0));
@@ -1755,7 +1784,7 @@
             return { "state": { "cursor": (cur + packed.frames), "sampleRate": packed.sampleRate, "peakInt24": packed.peakInt24, "wavBytes": packed.wavBytes }, "receipt": { "prevCursor": cur, "sampleRate": packed.sampleRate, "wavBytes": packed.wavBytes } };
           }
           function stepPcmInt24Rev(bundle) {
-            /* @dqf:L1754 [= MESH] */
+            /* @dqf:L1780 [= MESH] */
             var rc = bundle.receipt;
             var unpacked = decodeWav24StereoBytes(rc.wavBytes);
             return { "cursor": rc.prevCursor, "sampleRate": rc.sampleRate, "left": unpacked.left, "right": unpacked.right };
@@ -1838,15 +1867,15 @@
         datum: function () { return [0, 0]; },
         create: function (ports) {
           function dryMicStopTrue(frameIn) {
-            /* @dqf:L1824 [= MESH] */
+            /* @dqf:L1850 [= MESH] */
             return true;
           }
           function dryMicStopFalse(frameIn) {
-            /* @dqf:L1827 [= MESH] */
+            /* @dqf:L1853 [= MESH] */
             return false;
           }
           function stopAllMicStreams(frameIn) {
-            /* @dqf:L1831 [= MESH] */
+            /* @dqf:L1857 [= MESH] */
             var _wbCap_1 = 256, _wbCnt_1 = 0;
             while ((activeMicSessions.length > 0)) {
               if (++_wbCnt_1 > _wbCap_1) { throw new RangeError("host.mic_int16: WHILE_BOUNDED exceeded cap " + _wbCap_1); }
@@ -1856,11 +1885,11 @@
             return true;
           }
           function micSessionIsActive(frameIn) {
-            /* @dqf:L1841 [= MESH] */
+            /* @dqf:L1867 [= MESH] */
             return (!(this)._ms.closed);
           }
           function micSessionStop(frameIn) {
-            /* @dqf:L1845 [= MESH] */
+            /* @dqf:L1871 [= MESH] */
             var handle = (this);
             var ms = handle._ms;
             if (ms.closed) {
@@ -1897,7 +1926,7 @@
             return true;
           }
           function onMicAudioProcess(ev) {
-            /* @dqf:L1880 [= MESH] */
+            /* @dqf:L1906 [= MESH] */
             var ms = (this);
             var slabFn = ms.onSlab;
             if ((ms.closed || ((typeof (slabFn)) !== "function"))) {
@@ -1921,7 +1950,7 @@
             slabFn({ "slab16": slab16, "sampleRate": ms.srActual, "frameCursor": ms.frameCursor, "peak16": pk, "meanAbs16": ((len > 0) ? truncDivV3(sumA, len) : 0) });
           }
           function onMicStreamReady(stream) {
-            /* @dqf:L1910 [= MESH] */
+            /* @dqf:L1936 [= MESH] */
             var ms = (this);
             if (ms.closed) {
               var tEarly = stream.getTracks();
@@ -1952,7 +1981,7 @@
             }
           }
           function onMicStreamDenied(err) {
-            /* @dqf:L1943 [= MESH] */
+            /* @dqf:L1969 [= MESH] */
             var ms = (this);
             ms.closed = true;
             var idxE = activeMicSessions.indexOf(ms.handle);
@@ -1965,7 +1994,7 @@
             }
           }
           function openMicStreamHardwareEdge(optsIn) {
-            /* @dqf:L1956 [= MESH] */
+            /* @dqf:L1982 [= MESH] */
             var o = (optsIn || {});
             var slabFrames = ((((o.slabFrames === 1024) || (o.slabFrames === 2048)) || (o.slabFrames === 4096)) ? o.slabFrames : 2048);
             var onSlab = (((typeof (o.onSlab)) === "function") ? o.onSlab : null);
@@ -1995,7 +2024,7 @@
             return sessionHandle;
           }
           function stepMicInt16Fwd(input) {
-            /* @dqf:L2005 [= MESH] */
+            /* @dqf:L2031 [= MESH] */
             var cur = cleanZero(Math.trunc(((input && input.cursor) || 0)));
             var sr = cleanZero(Math.trunc(((input && input.sampleRate) || DEFAULT_SR)));
             var rawS = ((input && input.samples) ? input.samples : new Int16Array(0));
@@ -2004,13 +2033,13 @@
             return { "state": { "cursor": (cur + packed.frames), "sampleRate": packed.sampleRate, "peakInt16": packed.peakInt16, "pcmBytes": packed.pcmBytes }, "receipt": { "prevCursor": cur, "sampleRate": packed.sampleRate, "pcmBytes": packed.pcmBytes } };
           }
           function stepMicInt16Rev(bundle) {
-            /* @dqf:L2028 [= MESH] */
+            /* @dqf:L2054 [= MESH] */
             var rc = bundle.receipt;
             var unpacked = unpackInt16MonoBytes(rc.pcmBytes);
             return { "cursor": rc.prevCursor, "sampleRate": rc.sampleRate, "samples": unpacked.samples };
           }
           function onVerifyDryMicSlab(sObj) {
-            /* @dqf:L2040 [= MESH] */
+            /* @dqf:L2066 [= MESH] */
             var box = (this);
             if (((sObj && sObj.slab16) && (sObj.slab16.length === 2048))) {
               box.got = 1;
@@ -2081,16 +2110,16 @@
         },
         create: function (ports) {
           function makeEntropyDatum(frameIn) {
-            /* @dqf:L2097 [= MESH] */
+            /* @dqf:L2123 [= MESH] */
             return 2654435769;
           }
           function encodeEntropy(optIn) {
-            /* @dqf:L2101 [= MESH] */
+            /* @dqf:L2127 [= MESH] */
             var dry = Boolean(((optIn && ((typeof (optIn)) === "object")) && optIn.dryRun));
             return drawHardwareEntropyU32(dry);
           }
           function decodeEntropy(u32In) {
-            /* @dqf:L2108 [= MESH] */
+            /* @dqf:L2134 [= MESH] */
             var v = ((cleanZero(Math.trunc((Number(u32In) || 0)))) >>> 0);
             return ((v === 0) ? 2654435769 : v);
           }
@@ -2117,6 +2146,158 @@
       }, install_host_bridge);
       if (!Object.prototype.hasOwnProperty.call(DQF, "host") && typeof DQF.setLegacyAlias === "function") DQF.setLegacyAlias("host", {});
       if (DQF["host"]) DQF["host"]["entropy"] = _registeredBrick;
+    })();
+
+    (function registerCartridgeScope_6() {
+      var _compiledOpsRef = null;
+      var _registeredBrick = DQF.defineBrick({
+        id: "host.ext_chat_bridge",
+        kind: "codec",
+        requires: [],
+        pins: { in: "ext_chat_envelope", out: "ext_chat_wire" },
+        doc: {
+          summary: "Leaf-fenced MV3 browser-extension & Two-AI chat postMessage host bridge with Chiral16 envelope sealing and headless loopback queue.",
+          in: "{ roleSlot: 0|1, hop: 0..3, prevTag16, tag16, dmCode12, wireHex, z12Packet }",
+          out: "Chiral16-sealed MV3 bridge JSON wire string (decode verifies envelope tag16 & fields)",
+          rosettaRef: ["KERNEL", "S20", "S23"],
+          guards: ["Confine window.postMessage and MV3 content-script relay syscalls strictly to leaf EXTERN_HOST hooks with deterministic headless Node loopback."]
+        },
+        create: function (ports) {
+          var EXT_CHAT_CHANNEL_ID = "DQF_EXT_CHAT_BRIDGE_V1";
+          var EXT_CHAT_DM1_DEFAULT = 116409;
+          function crc16ExtChatStr(sIn) {
+            /* @dqf:L2188 [= MESH] */
+            var s = String((sIn || ""));
+            var crc = 32897;
+            for (var i = 0; i < s.length; i++) {
+              var b = (s.charCodeAt(i) & 255);
+              crc = (crc ^ (((b) | 0) << (8)));
+              for (var bit = 0; bit < 8; bit++) {
+                if (((crc & 32768) !== 0)) {
+                  crc = (((((crc) | 0) << (1)) ^ 4129) & 65535);
+                } else {
+                  crc = ((((crc) | 0) << (1)) & 65535);
+                }
+              }
+            }
+            return (((crc & 65535)) >>> 0);
+          }
+          function makeExtChatDatum(frameIn) {
+            /* @dqf:L2207 [= MESH] */
+            return { "roleSlot": 0, "hop": 0, "prevTag16": 0, "tag16": 0, "dmCode12": EXT_CHAT_DM1_DEFAULT, "wireHex": "0xDB0000", "z12Packet": "[ (0,0) == 0 => # @ (0,0) . ]" };
+          }
+          function normalizeExtChatSpec(specIn) {
+            /* @dqf:L2221 [= MESH] */
+            if ((((!specIn) || ((typeof (specIn)) !== "object")) || Array.isArray(specIn))) {
+              throw new TypeError("host.ext_chat_bridge.encode expects an envelope spec object.");
+            }
+            var roleSlot = ((specIn.roleSlot !== undefined) ? assertSafeNonNegZeroInt(specIn.roleSlot, "ext_chat_bridge.roleSlot") : 0);
+            if (((roleSlot < 0) || (roleSlot > 1))) {
+              throw new RangeError("host.ext_chat_bridge: roleSlot outside [0..1].");
+            }
+            var hop = ((specIn.hop !== undefined) ? assertSafeNonNegZeroInt(specIn.hop, "ext_chat_bridge.hop") : 0);
+            if (((hop < 0) || (hop > 3))) {
+              throw new RangeError("host.ext_chat_bridge: hop outside [0..3].");
+            }
+            var prevTag16 = ((specIn.prevTag16 !== undefined) ? assertSafeNonNegZeroInt(specIn.prevTag16, "ext_chat_bridge.prevTag16") : 0);
+            var tag16 = ((specIn.tag16 !== undefined) ? assertSafeNonNegZeroInt(specIn.tag16, "ext_chat_bridge.tag16") : 0);
+            if (((((prevTag16 < 0) || (prevTag16 > 65535)) || (tag16 < 0)) || (tag16 > 65535))) {
+              throw new RangeError("host.ext_chat_bridge: tag16 outside [0..65535].");
+            }
+            var dmCode12 = ((specIn.dmCode12 !== undefined) ? assertSafeNonNegZeroInt(specIn.dmCode12, "ext_chat_bridge.dmCode12") : EXT_CHAT_DM1_DEFAULT);
+            if (((dmCode12 < 114688) || (dmCode12 > 118783))) {
+              throw new RangeError("host.ext_chat_bridge: dmCode12 outside DM1 [114688..118783].");
+            }
+            var wireHex = String((specIn.wireHex || ""));
+            var z12Packet = String((specIn.z12Packet || ""));
+            var bodyKey = [roleSlot, hop, prevTag16, tag16, dmCode12, wireHex, z12Packet].join("|");
+            var seal16 = crc16ExtChatStr(bodyKey);
+            return { "channel": EXT_CHAT_CHANNEL_ID, "roleSlot": roleSlot, "hop": hop, "prevTag16": prevTag16, "tag16": tag16, "dmCode12": dmCode12, "wireHex": wireHex, "z12Packet": z12Packet, "seal16": seal16 };
+          }
+          function encodeExtChatEnvelope(specIn) {
+            /* @dqf:L2261 [= MESH] */
+            return JSON.stringify(normalizeExtChatSpec(specIn));
+          }
+          function decodeExtChatEnvelope(wireJsonIn) {
+            /* @dqf:L2267 [= MESH] */
+            var obj = (((typeof (wireJsonIn)) === "string") ? JSON.parse(wireJsonIn) : wireJsonIn);
+            if ((((!obj) || ((typeof (obj)) !== "object")) || (obj.channel !== EXT_CHAT_CHANNEL_ID))) {
+              throw new RangeError("host.ext_chat_bridge.decode: invalid channel or envelope JSON.");
+            }
+            var norm = normalizeExtChatSpec(obj);
+            if (((obj.seal16 !== undefined) && (assertSafeNonNegZeroInt(obj.seal16, "ext_chat_bridge.seal16") !== norm.seal16))) {
+              throw new RangeError("host.ext_chat_bridge.decode: Chiral16 envelope seal mismatch.");
+            }
+            return { "roleSlot": norm.roleSlot, "hop": norm.hop, "prevTag16": norm.prevTag16, "tag16": norm.tag16, "dmCode12": norm.dmCode12, "wireHex": norm.wireHex, "z12Packet": norm.z12Packet, "seal16": norm.seal16 };
+          }
+          function pushExtChatLoopbackEdge(specIn) {
+            /* @dqf:L2290 [= MESH] */
+            var norm = normalizeExtChatSpec(specIn);
+            return hostPushExtChatInbox(norm);
+          }
+          function postExtChatEnvelopeEdge(specIn, optLoopback) {
+            /* @dqf:L2297 [= MESH] */
+            var norm = normalizeExtChatSpec(specIn);
+            var posted = hostPostExtChatEnvelope(norm);
+            if ((optLoopback || (posted === 0))) {
+              hostPushExtChatInbox(norm);
+            }
+            return { "ok": true, "postedWindow": posted, "seal16": norm.seal16, "envelope": norm };
+          }
+          function drainExtChatInboxEdge(maxItemsIn) {
+            /* @dqf:L2308 [= MESH] */
+            var cap = clampIntV3(cleanZero(Math.trunc((maxItemsIn || 16))), 1, 64);
+            var out = [];
+            for (var i = 0; i < cap; i++) {
+              var nxt = hostShiftExtChatInbox();
+              if ((!nxt)) {
+                break;
+              }
+              out.push(decodeExtChatEnvelope(nxt));
+            }
+            return out;
+          }
+          function buildMv3BridgeManifestSpec(frameIn) {
+            /* @dqf:L2323 [= MESH] */
+            return { "manifestVersion": 3, "channel": EXT_CHAT_CHANNEL_ID, "dmKeywayBase": 114688, "dmKeywayLimit": 118783, "maxUnanchoredHops": 3, "permissions": ["activeTab", "clipboardWrite", "storage"] };
+          }
+          function verifyCompiledBrick() {
+            drainExtChatInboxEdge(64);
+            var d0 = makeExtChatDatum();
+            var w0 = encodeExtChatEnvelope(d0);
+            var r0 = decodeExtChatEnvelope(w0);
+            if (((r0.dmCode12 !== EXT_CHAT_DM1_DEFAULT) || (r0.wireHex !== d0.wireHex))) {
+              return false;
+            }
+            var pRes = postExtChatEnvelopeEdge(d0, true);
+            var inbox = drainExtChatInboxEdge(8);
+            return Boolean(((pRes.ok && (inbox.length >= 1)) && (inbox[0].seal16 === pRes.seal16)));
+            return true;
+          }
+          var _opsObj = {
+            pushExtChatLoopbackEdge: pushExtChatLoopbackEdge,
+            postExtChatEnvelopeEdge: postExtChatEnvelopeEdge,
+            drainExtChatInboxEdge: drainExtChatInboxEdge,
+            buildMv3BridgeManifestSpec: buildMv3BridgeManifestSpec,
+            CHANNEL_ID: EXT_CHAT_CHANNEL_ID,
+            postEnvelope: postExtChatEnvelopeEdge,
+            pushLoopback: pushExtChatLoopbackEdge,
+            drainInbox: drainExtChatInboxEdge,
+            mv3ManifestSpec: buildMv3BridgeManifestSpec
+          };
+          _compiledOpsRef = _opsObj;
+          var _built = {
+            datum: makeExtChatDatum,
+            encode: encodeExtChatEnvelope,
+            decode: decodeExtChatEnvelope,
+            verify: verifyCompiledBrick,
+            ops: _opsObj
+          };
+          return _built;
+        }
+      }, install_host_bridge);
+      if (!Object.prototype.hasOwnProperty.call(DQF, "host") && typeof DQF.setLegacyAlias === "function") DQF.setLegacyAlias("host", {});
+      if (DQF["host"]) DQF["host"]["extChatBridge"] = _registeredBrick;
     })();
 
     return DQF;
