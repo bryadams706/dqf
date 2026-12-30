@@ -942,7 +942,7 @@ const CORE_ORDER_NO_ZINT = [
   "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js",
   "../packs/domain_skin_data.pack.js", "../packs/kinematic_lexicon_data.pack.js", "../packs/bare_prose_data.pack.js", "../packs/style_harvester_data.pack.js",
   "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
-  "csv_cartridge.js", "problem_solver.js", "agent_link.js",
+  "csv_cartridge.js", "problem_solver.js", "agent_link.js", "dc_manifold.js",
   "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_dsp_filter.js", "music_distortion.js", "music_fx_rack.js", "music_cymbal.js", "music_lattice.js", "music_gravity.js", "music_chord_progression.js", "music_genre.js", "music_song_producer.js", "music_orbital_song.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "feedback_seal.js", "ui_math_q64.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
 ];
 
@@ -952,7 +952,7 @@ const CORE_ORDER_FULL = [
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "../packs/domain_skin_data.pack.js", "../packs/kinematic_lexicon_data.pack.js", "../packs/bare_prose_data.pack.js", "../packs/style_harvester_data.pack.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
   "domain_skin.js", "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js",
-  "problem_solver.js", "agent_link.js", "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js",
+  "problem_solver.js", "agent_link.js", "dc_manifold.js", "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js",
   "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_dsp_filter.js", "music_distortion.js", "music_fx_rack.js", "music_cymbal.js", "music_lattice.js", "music_gravity.js", "music_chord_progression.js", "music_genre.js", "music_song_producer.js", "music_orbital_song.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "feedback_seal.js", "ui_math_q64.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
 ];
@@ -1668,6 +1668,20 @@ function runGate3And4HeadlessFuzz() {
         fwd.receipt.emittedOps === undefined &&
         Array.isArray(fwd.receipt.evictedQ) &&
         fwd.receipt.evictedQ.length === 4 &&
+        DFull.deepEq(rev, inp)
+      );
+    }
+  );
+  checkStepperRoundTrip(
+    "dqf.dc_manifold_orbit",
+    DFull.bricks["dqf.dc_manifold_orbit"].datum(),
+    function (rev, inp, fwd) {
+      return (
+        fwd &&
+        fwd.receipt &&
+        fwd.receipt.dcA === undefined &&
+        fwd.receipt.rotorA === undefined &&
+        Number.isInteger(fwd.receipt.foldQ) &&
         DFull.deepEq(rev, inp)
       );
     }

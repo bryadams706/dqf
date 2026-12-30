@@ -15,7 +15,7 @@ EDGE host_bridge (
   doc {
     summary: "Quarantined host platform I/O edge ports (storage, clipboard, file_io, 24-bit 48 kHz PCM audio, 16-bit mic capture, and CSPRNG entropy) with headless Node fallbacks."
   }
-  PROVIDES_BRICKS ["host.storage", "host.clipboard", "host.file_io", "host.pcm_int24", "host.mic_int16", "host.entropy"];
+  PROVIDES_BRICKS ["host.storage", "host.clipboard", "host.file_io", "host.pcm_int24", "host.mic_int16", "host.entropy", "host.ext_chat_bridge"];
   CAPABILITIES ["window", "document", "navigator", "location", "Blob", "FileReader", "URL", "crypto", "Date", "setTimeout", "fetch", "globalThis"];
 
   ^ incline INT24_MAX : int [8388607..8388607] = 8388607;
@@ -56,6 +56,32 @@ EDGE host_bridge (
 
   EXTERN_HOST hostNowMs (params: []) ALLOW ["Date"] {{{
     return Date.now();
+  }}}
+
+  EXTERN_HOST hostPostExtChatEnvelope (params: ["envObj"]) ALLOW ["window", "globalThis"] {{{
+    try {
+      if (typeof window !== "undefined" && typeof window.postMessage === "function") {
+        window.postMessage(envObj, "*");
+        return 1;
+      }
+    } catch (_e) {}
+    return 0;
+  }}}
+
+  EXTERN_HOST hostPushExtChatInbox (params: ["envObj"]) ALLOW ["globalThis"] {{{
+    if (typeof globalThis !== "undefined" && globalThis) {
+      if (!Array.isArray(globalThis.__dqfExtChatInbox)) globalThis.__dqfExtChatInbox = [];
+      globalThis.__dqfExtChatInbox.push(envObj);
+      return globalThis.__dqfExtChatInbox.length;
+    }
+    return 0;
+  }}}
+
+  EXTERN_HOST hostShiftExtChatInbox (params: []) ALLOW ["globalThis"] {{{
+    if (typeof globalThis !== "undefined" && globalThis && Array.isArray(globalThis.__dqfExtChatInbox) && globalThis.__dqfExtChatInbox.length > 0) {
+      return globalThis.__dqfExtChatInbox.shift();
+    }
+    return null;
   }}}
 
   EXTERN_HOST hostHistoryReplaceHash (params: ["nextHash"]) ALLOW ["window"] {{{
@@ -2128,5 +2154,199 @@ EDGE host_bridge (
     }
   }
 
-  SEAL LEN:78344 | BLK:256 | CRC16:0x8390 | F257:127 | F65537:48497 | ECC62:GB9CuG2GRGvRFqpEnwBZ3Fol59L9fGFQw5Qs0pM2pUE6SGhF7mm128Ggk5pmCHj2J08DXCfvC9oAXB1X4GYy4GVCsK9Ou0no8rq9IwCfC1sX1DaFYPAveCWa8QzAruAyW5p1Bzk3cF6V28qz65FD13ALB0fME04DCt2q28EeDE9CE2Fv8GOBCXaAreCXWAzh0i78CI4RzC9PBIP2pK5bkF7IEaF1MqBco66q8SC449H2IFq2CMPCz6BIh9mn2bY4suBgLCuT4Wq71BGrjDBe3JgBui2bP5G4FMy8weDTR4jQ1cW5gABJiDRW0Dn7XO1udCQpBSf36V0CUEKC20M5kkDKRGdg0uN8S3Ggq7VY9paDHF9QY3DK2uXA1z4wtGVxBu24Nk2T36KFFSXEGbE1LAcXEZW1gP8AUCw6FSHFl74Yl8Kw1eeBYID9tAbz7lOAYp7CG8p01QZ4pk5NOG2EGix2yr3yH8gQDus107GpsBVs6wpEWxFwt2MzDCM8lcCLBEqD38Z6ri5Da77l4YeDyN0JN4o34PT8Ml0bu731FlE2uB5Sd0AU7HZ9jR1wY0WkCcI4x15UE6Fu7dAFtv9P6BmdEKN9KK3rr01PDlq6c21QwE5CBzo96vEwG7Oo6U05by2hp0SR7MFA1VCk75tmFpjB8W6qu9dE0lj4sL6HmCJX4ir4960ZC4iLBS6GK1A6S1VA1ReFrK0NW4LUH2T5R59es7iz9fDA1iFLgDvU7bK2j790999F7Sy7Fl3pBFw1DZf0617eA2ih7Cj2zS1kd8etGQt7xf9KF69w1PDCtx7rV6Zy4UcDcnE9NA7E1q0E319ae9LEBgaAr4ECSFkU7o153LD4YC2v7J190O54vBTjGK9Cvz8nN0D5GTc51c7mGEit2HgEOIEMmBI44C78ZM1Qz
+  -- ==========================================================================
+  -- 7. host.ext_chat_bridge (Leaf-Fenced MV3 Browser-Extension & Two-AI Chat Bridge)
+  -- ==========================================================================
+  CARTRIDGE host.ext_chat_bridge (
+    layer: 3,
+    kind: "codec",
+    inPin: "ext_chat_envelope",
+    outPin: "ext_chat_wire",
+    attachToAlias: ["host", "extChatBridge"],
+    extraOps: {
+      CHANNEL_ID: "EXT_CHAT_CHANNEL_ID",
+      postEnvelope: "postExtChatEnvelopeEdge",
+      pushLoopback: "pushExtChatLoopbackEdge",
+      drainInbox: "drainExtChatInboxEdge",
+      mv3ManifestSpec: "buildMv3BridgeManifestSpec"
+    },
+    rosetta: ["KERNEL", "S20", "S23"]
+  ) {
+    doc {
+      summary: "Leaf-fenced MV3 browser-extension & Two-AI chat postMessage host bridge with Chiral16 envelope sealing and headless loopback queue.",
+      in: "{ roleSlot: 0|1, hop: 0..3, prevTag16, tag16, dmCode12, wireHex, z12Packet }",
+      out: "Chiral16-sealed MV3 bridge JSON wire string (decode verifies envelope tag16 & fields)",
+      guards: [
+        "Confine window.postMessage and MV3 content-script relay syscalls strictly to leaf EXTERN_HOST hooks with deterministic headless Node loopback."
+      ]
+    }
+
+    ^ incline EXT_CHAT_CHANNEL_ID : str = "DQF_EXT_CHAT_BRIDGE_V1";
+    ^ incline EXT_CHAT_DM1_DEFAULT : int[114688..118783] = 116409;
+
+    > gradient crc16ExtChatStr (params: ["sIn"], role: "diverge_view", export: false) {
+      = MESH {
+        LET s = STR_VAL(sIn || "");
+        LET crc = 32897;
+        FOR i IN 0 ..< s.length {
+          LET b = s.charCodeAt(i) & 255;
+          SET crc = crc ^ SHL_I32(b, 8);
+          FOR bit IN 0 ..< 8 {
+            IF ((crc & 32768) != 0) {
+              SET crc = (SHL_I32(crc, 1) ^ 4129) & 65535;
+            } ELSE {
+              SET crc = SHL_I32(crc, 1) & 65535;
+            }
+          }
+        }
+        RETURN TO_U32(crc & 65535);
+      }
+    }
+
+    > gradient makeExtChatDatum (params: [], role: "diverge_view", primary: "datum", export: false) {
+      = MESH {
+        RETURN {
+          roleSlot: 0,
+          hop: 0,
+          prevTag16: 0,
+          tag16: 0,
+          dmCode12: EXT_CHAT_DM1_DEFAULT,
+          wireHex: "0xDB0000",
+          z12Packet: "[ (0,0) == 0 => # @ (0,0) . ]"
+        };
+      }
+    }
+
+    > gradient normalizeExtChatSpec (params: ["specIn"], role: "diverge_view", export: false) {
+      = MESH {
+        IF (!specIn || TYPEOF(specIn) != "object" || IS_ARRAY(specIn)) {
+          RAISE_TYPE("host.ext_chat_bridge.encode expects an envelope spec object.");
+        }
+        LET roleSlot = specIn.roleSlot != undefined ? ASSERT_SAFE_INT(specIn.roleSlot, "ext_chat_bridge.roleSlot") : 0;
+        IF (roleSlot < 0 || roleSlot > 1) {
+          RAISE_RANGE("host.ext_chat_bridge: roleSlot outside [0..1].");
+        }
+        LET hop = specIn.hop != undefined ? ASSERT_SAFE_INT(specIn.hop, "ext_chat_bridge.hop") : 0;
+        IF (hop < 0 || hop > 3) {
+          RAISE_RANGE("host.ext_chat_bridge: hop outside [0..3].");
+        }
+        LET prevTag16 = specIn.prevTag16 != undefined ? ASSERT_SAFE_INT(specIn.prevTag16, "ext_chat_bridge.prevTag16") : 0;
+        LET tag16 = specIn.tag16 != undefined ? ASSERT_SAFE_INT(specIn.tag16, "ext_chat_bridge.tag16") : 0;
+        IF (prevTag16 < 0 || prevTag16 > 65535 || tag16 < 0 || tag16 > 65535) {
+          RAISE_RANGE("host.ext_chat_bridge: tag16 outside [0..65535].");
+        }
+        LET dmCode12 = specIn.dmCode12 != undefined ? ASSERT_SAFE_INT(specIn.dmCode12, "ext_chat_bridge.dmCode12") : EXT_CHAT_DM1_DEFAULT;
+        IF (dmCode12 < 114688 || dmCode12 > 118783) {
+          RAISE_RANGE("host.ext_chat_bridge: dmCode12 outside DM1 [114688..118783].");
+        }
+        LET wireHex = STR_VAL(specIn.wireHex || "");
+        LET z12Packet = STR_VAL(specIn.z12Packet || "");
+        LET bodyKey = [roleSlot, hop, prevTag16, tag16, dmCode12, wireHex, z12Packet].join("|");
+        LET seal16 = crc16ExtChatStr(bodyKey);
+        RETURN {
+          channel: EXT_CHAT_CHANNEL_ID,
+          roleSlot: roleSlot,
+          hop: hop,
+          prevTag16: prevTag16,
+          tag16: tag16,
+          dmCode12: dmCode12,
+          wireHex: wireHex,
+          z12Packet: z12Packet,
+          seal16: seal16
+        };
+      }
+    }
+
+    > gradient encodeExtChatEnvelope (params: ["specIn"], role: "bijective_codec", primary: "encode", export: false) {
+      = MESH {
+        RETURN JSON_ENCODE(normalizeExtChatSpec(specIn));
+      }
+    }
+
+    > gradient decodeExtChatEnvelope (params: ["wireJsonIn"], role: "bijective_codec", primary: "decode", export: false) {
+      = MESH {
+        LET obj = TYPEOF(wireJsonIn) == "string" ? JSON_DECODE(wireJsonIn) : wireJsonIn;
+        IF (!obj || TYPEOF(obj) != "object" || obj.channel != EXT_CHAT_CHANNEL_ID) {
+          RAISE_RANGE("host.ext_chat_bridge.decode: invalid channel or envelope JSON.");
+        }
+        LET norm = normalizeExtChatSpec(obj);
+        IF (obj.seal16 != undefined && ASSERT_SAFE_INT(obj.seal16, "ext_chat_bridge.seal16") != norm.seal16) {
+          RAISE_RANGE("host.ext_chat_bridge.decode: Chiral16 envelope seal mismatch.");
+        }
+        RETURN {
+          roleSlot: norm.roleSlot,
+          hop: norm.hop,
+          prevTag16: norm.prevTag16,
+          tag16: norm.tag16,
+          dmCode12: norm.dmCode12,
+          wireHex: norm.wireHex,
+          z12Packet: norm.z12Packet,
+          seal16: norm.seal16
+        };
+      }
+    }
+
+    > gradient pushExtChatLoopbackEdge (params: ["specIn"], role: "diverge_view") {
+      = MESH {
+        LET norm = normalizeExtChatSpec(specIn);
+        RETURN hostPushExtChatInbox(norm);
+      }
+    }
+
+    > gradient postExtChatEnvelopeEdge (params: ["specIn", "optLoopback"], role: "diverge_view") {
+      = MESH {
+        LET norm = normalizeExtChatSpec(specIn);
+        LET posted = hostPostExtChatEnvelope(norm);
+        IF (optLoopback || posted == 0) {
+          CALL hostPushExtChatInbox(norm);
+        }
+        RETURN { ok: true, postedWindow: posted, seal16: norm.seal16, envelope: norm };
+      }
+    }
+
+    > gradient drainExtChatInboxEdge (params: ["maxItemsIn"], role: "diverge_view") {
+      = MESH {
+        LET cap = CLAMP_INT(TRUNC_INT(maxItemsIn || 16), 1, 64);
+        LET out = [];
+        FOR i IN 0 ..< cap {
+          LET nxt = hostShiftExtChatInbox();
+          IF (!nxt) {
+            BREAK;
+          }
+          CALL out.push(decodeExtChatEnvelope(nxt));
+        }
+        RETURN out;
+      }
+    }
+
+    > gradient buildMv3BridgeManifestSpec (params: [], role: "diverge_view") {
+      = MESH {
+        RETURN {
+          manifestVersion: 3,
+          channel: EXT_CHAT_CHANNEL_ID,
+          dmKeywayBase: 114688,
+          dmKeywayLimit: 118783,
+          maxUnanchoredHops: 3,
+          permissions: ["activeTab", "clipboardWrite", "storage"]
+        };
+      }
+    }
+
+    ! breaker host_ext_chat_bridge_proofs {
+      runtime_checks {
+        CALL drainExtChatInboxEdge(64);
+        LET d0 = makeExtChatDatum();
+        LET w0 = encodeExtChatEnvelope(d0);
+        LET r0 = decodeExtChatEnvelope(w0);
+        IF (r0.dmCode12 != EXT_CHAT_DM1_DEFAULT || r0.wireHex != d0.wireHex) {
+          RETURN false;
+        }
+        LET pRes = postExtChatEnvelopeEdge(d0, true);
+        LET inbox = drainExtChatInboxEdge(8);
+        RETURN BOOL_VAL(pRes.ok && inbox.length >= 1 && inbox[0].seal16 == pRes.seal16);
+      }
+    }
+  }
+
+  SEAL LEN:86766 | BLK:256 | CRC16:0x8DF5 | F257:178 | F65537:50830 | ECC62:GB9CuG2GR1QT16h2T4Dn0BmIBh6ByF7fIBjV6wvEnB5zY3ROB861aHAttE1VFja44n2q658XCME7VCBXs9Ql5d1AEb1uX1KqD677iYExB5U9Eqi4aDAJVC7d7rGAlh7uF1v2C1sGVfGEA8ZD1Q139E9Hz0frA5p7EeBSWDN04RO8WqDYmAeXCERBZi5Wt8P9Aml1hz2Jj37ZAaE5d3DX38DZCsK16W3h3DaFAN17Gg27mBNZ1jvCR4F4wClL1o1EFY1qfBSqBIOCD7F2n4Yl7Jw4x04HlFaM3O03rN8UIGHPDQH33XD5MGcfCer6huBx8GzU60E4PR5K491IFJTCsK2BuC9P9BD3t39NGF4d8db5cw6GxEhaEII6g7GNyABICb78wkFJ60ZF7EACGgCOg8Ia6Cs3B75Lr3rdCojAzfAe08NS3Xy2kx5qVBed3unB1q19lGWe16ZASx51DBmlDsV5sB5yF8msBxfGNAB9y3gj0127638HKDJuEApBKQ3dpG1zGKX6NLEtlET52qjCDr8d15Qe4E07CG3yNAFEGX36D36fI1kY13J94Q4jt9yg1Py1I0CafErXDR8Bib5xz8rv2ugAs11HFEog5p11ooFr0C7EBQc8sb69f54dA1iE5eD3986wEyXDiN6yBAZv6985yP6I326iC8E99l9YwAmZ8seAL07FB32LG3d2n05lWFam5BvE1g3rpGCH6jH6qy4UBC5CFiJ3ckF674XIBgs9Xf2z6DbUEyTFnb4dxEryDhwB491om3Oy7TPDQz9NoE3L4o0AxPB9I7cYEmO8zgFmI2RM8eu6pP1nc6Ce5tBAgREcb0XQ1Ey5vCAVM1gM9bqCyUCaT13t3yC9hGCuF8LwB7Z63f8EZ23Q5629d7AuyF97Gf946Z27v2ig7Gx8qk2Yl0Us9uO8hC8nc7nR9Vd9b04FNBoC2UDB8W2vW7ZlB3sBOU9rx8plG76B8vBrDChxBXkDXY6Uh30FF1TBGY55vEi98pg9zOFUX
 }

@@ -1,0 +1,835 @@
+-- ============================================================================
+-- src/dqf/dc_manifold.cart.dqf — Two-AI DC-Bias Manifold, [S71] Pre-Affine
+-- Galois 0xDB Rotor, [S72] (577,-408) 10-Bit Infinite-Horizon S20 Gauge Fold,
+-- [S77] 2-Tick Deadbeat Brake & +-7k Eigen-Loop, and DM1 (114688..118783) Codec
+-- Bricks (2):
+--   1. dqf.dc_manifold_orbit (Layer 1 • Reversible Two-AI Orbital Stepper)
+--   2. dqf.dc_manifold       (Layer 2 • DM1 114688..118783 Keyed Cartridge)
+-- Authoritative dqfc v3 Zero-Raw-JS Source (RAW_BLOCK == 0, Closures == 0).
+-- ============================================================================
+
+CARTRIDGE dqf.dc_manifold_orbit (
+  layer: 1,
+  kind: "stepper",
+  out: "src/dc_manifold.js",
+  installer: "install_dc_manifold",
+  requires: ["z2.p0_quadrature", "dqf.s20_damper"],
+  inPin: "dc_manifold_frame",
+  outPin: "dc_manifold_frame",
+  rosetta: ["KERNEL", "L04", "L12_EXT_4BAND", "S20", "S38", "S71", "S72", "S77"]
+) {
+  doc {
+    summary: "Reversible Two-AI DC-Bias Manifold stepper combining [S71] pre-affine Galois F_65537 order-locked 15-Op rotor, [S72] Line-4 u^8=(577,-408) 10-bit infinite-horizon S20 gauge fold, 3-turn phase-lock, Tick-3 (135 deg) commit interlock, and [S77] 2-tick #@(0,0) deadbeat brake.",
+    in: "DC_MANIFOLD_FRAME { frameTag: 'DC_MANIFOLD_FRAME', turnIdx, roleSlot, hop, phaseLock3, dcA, dcB, rotorA, rotorB, prevTag16, gateMask, foldEnabled, nextAmp, nextOp, nextSubRole, commitAnchor, nextTag16, addGateMask }",
+    out: "{ state: DC_MANIFOLD_FRAME, receipt: DC_MANIFOLD_RECEIPT } where stepRev(stepFwd(x)) === x to 0 LSB across infinite-horizon Two-AI turns with compact delta receipts (0 state snapshots)",
+    guards: [
+      "Fold conjugate-rail S20 growth via [S72] u^8 = (577, -408) (q = -FLOOR_DIV(nb + 204, 408) in [-5..5]) so alternating +-20 Two-AI turns stay inside [-310..310] x [-204..203] indefinitely and unwind to 0 LSB (CLASS-10/21).",
+      "Advance the [S71] F_65537 rotor via pre-affine ((r_A + 1, -(r_B + 1)) * g_t) % 65537 with conjugate verb generators ((-4,3),(7,5),(6,-4),(10,-7)) so all 15 opcodes are active at #@(0,0) with 0/105 2-op swap collisions and O(1) StepRev.",
+      "Enforce Tick-3 (135 deg) unanchored hop ceiling (hop <= 3 without commitAnchor == 1) and strict ASSERT_PORT RangeError/TypeError boundaries (CLASS-39)."
+    ]
+  }
+
+  / wedge z2Port  = bind("z2.p0_quadrature");
+  / wedge s20Port = bind("dqf.s20_damper");
+  / wedge rKernel = rosetta_bind(KERNEL.Ceilings53);
+  / wedge rL12    = rosetta_bind(L12_EXT_4BAND.T_k);
+  / wedge rS71    = rosetta_bind(S71.PreAffineGalois_0xDB);
+  / wedge rS72    = rosetta_bind(S72.ConjugateGaugeFold_577);
+  / wedge rS77    = rosetta_bind(S77.BackwardsS20_Mod4Brake);
+
+  ^ incline F4_MOD : int[65537..65537] (export: true) = 65537;
+  ^ incline U8_A : int[577..577] (export: true) = 577;
+  ^ incline U8_B_ABS : int[408..408] (export: true) = 408;
+  ^ incline MAX_GATE_MASK30 : int[1073741823..1073741823] = 1073741823;
+  ^ incline MAX_UNFOLDED_DC : int[54794158..54794158] = 54794158;
+
+  -- [S71] 16-entry generator basis (op 0 = identity (1,0), ops 1..15 disambiguated conjugate verb basis)
+  ^ incline S71_GEN_A : intList (export: true) = [1, 2, 3, 17, 4, 6, 9, 15, 8, 12, -4, 7, 6, 3, 10, -7];
+  ^ incline S71_GEN_B : intList (export: true) = [0, -1, 2, 12, 3, 4, 8, 8, 6, 8, 3, 5, -4, -2, -7, 5];
+
+  @ anchor datum #@(0, 0) {
+    frameTag: "DC_MANIFOLD_FRAME",
+    turnIdx: 0,
+    roleSlot: 0,
+    hop: 0,
+    phaseLock3: 0,
+    dcA: 0,
+    dcB: 0,
+    rotorA: 0,
+    rotorB: 0,
+    prevTag16: 0,
+    gateMask: 0,
+    foldEnabled: 1,
+    nextAmp: 12,
+    nextOp: 11,
+    nextSubRole: 0,
+    commitAnchor: 0,
+    nextTag16: 43981,
+    addGateMask: 3
+  }
+
+  ~ spectrum SCHEMA_MANIFOLD_FRAME (tag: "DC_MANIFOLD_FRAME") {
+    turnIdx      : int[0..1048576] (required),
+    roleSlot     : int[0..1] (required),
+    hop          : int[0..3] (required),
+    phaseLock3   : int[0..3] (required),
+    dcA          : int[-54794158..54794158] (required),
+    dcB          : int[-54794158..54794158] (required),
+    rotorA       : int[0..65536] (required),
+    rotorB       : int[0..65536] (required),
+    prevTag16    : int[0..65535] (required),
+    gateMask     : int[0..1073741823] (required),
+    foldEnabled  : int[0..1] (required),
+    nextAmp      : int[-20..20] (required),
+    nextOp       : int[0..15] (required),
+    nextSubRole  : int[0..15] (required),
+    commitAnchor : int[0..1] (required),
+    nextTag16    : int[0..65535] (required),
+    addGateMask  : int[0..1073741823] (required)
+  }
+
+  ~ spectrum SCHEMA_MANIFOLD_RECEIPT (tag: "DC_MANIFOLD_RECEIPT") {
+    $ becklin prevRole    : int[0..1] (required),
+    $ becklin dHop        : int[-3..3] (required),
+    $ becklin dPhaseLock  : int[-3..3] (required),
+    $ becklin dTag16      : int[-65535..65535] (required),
+    $ becklin addedBits   : int[0..1073741823] (required),
+    $ becklin usedAmp     : int[-20..20] (required),
+    $ becklin foldQ       : int[-5..5] (required),
+    $ becklin usedOp      : int[0..15] (required),
+    $ becklin usedSubRole : int[0..15] (required),
+    $ becklin usedCommit  : int[0..1] (required)
+  }
+
+  ~ spectrum SCHEMA_MANIFOLD_BUNDLE (tag: "DC_MANIFOLD_BUNDLE") {
+    state   : frame (required),
+    receipt : frame (required)
+  }
+
+  > gradient modInverseF4 (params: ["valIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET base = EUCLID_MOD(valIn, F4_MOD);
+      IF (base == 0) {
+        RAISE_RANGE("dqf.dc_manifold_orbit.modInverseF4: zero has no inverse mod 65537.");
+      }
+      LET exp = 65535;
+      LET res = 1;
+      LET cur = base;
+      WHILE_BOUNDED(exp > 0, 20) {
+        IF ((exp & 1) != 0) {
+          SET res = (res * cur) % F4_MOD;
+        }
+        SET cur = (cur * cur) % F4_MOD;
+        SET exp = SHR_U32(exp, 1);
+      }
+      RETURN CLEAN_ZERO(res);
+    }
+  }
+
+  -- [S71] Pre-Affine Bijective Galois Rotor StepFwd & O(1) StepRev
+  > gradient stepS71PairFwd (params: ["rAIn", "rBIn", "g0In", "g1In"], role: "reversible_fwd") {
+    + TORQUE {
+      LET rA = ASSERT_SAFE_INT(rAIn, "S71.rA");
+      LET rB = ASSERT_SAFE_INT(rBIn, "S71.rB");
+      IF (rA < 0 || rA >= F4_MOD || rB < 0 || rB >= F4_MOD) {
+        RAISE_RANGE("dqf.dc_manifold_orbit.stepS71PairFwd: rotor outside [0..65536].");
+      }
+      LET g0 = ASSERT_SAFE_INT(g0In, "S71.g0");
+      LET g1 = ASSERT_SAFE_INT(g1In, "S71.g1");
+      LET pA = (rA + 1) % F4_MOD;
+      LET pB = (F4_MOD - ((rB + 1) % F4_MOD)) % F4_MOD;
+      LET nA = EUCLID_MOD(pA * g0 + 2 * pB * g1, F4_MOD);
+      LET nB = EUCLID_MOD(pA * g1 + pB * g0, F4_MOD);
+      RETURN [CLEAN_ZERO(nA), CLEAN_ZERO(nB)];
+    }
+  }
+
+  > gradient stepS71PairRev (params: ["nAIn", "nBIn", "g0In", "g1In", "optInvNorm"], role: "reversible_rev") {
+    + TORQUE {
+      LET nA = ASSERT_SAFE_INT(nAIn, "S71Rev.nA");
+      LET nB = ASSERT_SAFE_INT(nBIn, "S71Rev.nB");
+      IF (nA < 0 || nA >= F4_MOD || nB < 0 || nB >= F4_MOD) {
+        RAISE_RANGE("dqf.dc_manifold_orbit.stepS71PairRev: rotor outside [0..65536].");
+      }
+      LET g0 = ASSERT_SAFE_INT(g0In, "S71Rev.g0");
+      LET g1 = ASSERT_SAFE_INT(g1In, "S71Rev.g1");
+      LET invN = optInvNorm != undefined
+        ? ASSERT_SAFE_INT(optInvNorm, "S71Rev.invNorm")
+        : modInverseF4(g0 * g0 - 2 * g1 * g1);
+      LET cA = EUCLID_MOD(nA * g0 - 2 * nB * g1, F4_MOD);
+      LET cB = EUCLID_MOD(-nA * g1 + nB * g0, F4_MOD);
+      LET uA = (cA * invN) % F4_MOD;
+      LET uB = (cB * invN) % F4_MOD;
+      LET rA = (uA + F4_MOD - 1) % F4_MOD;
+      LET rB = (2 * F4_MOD - uB - 1) % F4_MOD;
+      RETURN [CLEAN_ZERO(rA), CLEAN_ZERO(rB)];
+    }
+  }
+
+  > gradient stepS71OpFwd (params: ["rAIn", "rBIn", "opIn", "subRoleIn"], role: "reversible_fwd") {
+    + TORQUE {
+      LET op = ASSERT_SAFE_INT(opIn, "S71.op");
+      LET sub = ASSERT_SAFE_INT(subRoleIn, "S71.subRole");
+      IF (op < 0 || op > 15 || sub < 0 || sub > 15) {
+        RAISE_RANGE("dqf.dc_manifold_orbit.stepS71OpFwd: op/subRole outside [0..15].");
+      }
+      LET r1 = stepS71PairFwd(rAIn, rBIn, S71_GEN_A[op], S71_GEN_B[op]);
+      IF (sub > 0) {
+        RETURN stepS71PairFwd(r1[0], r1[1], sub + 2, 1);
+      }
+      RETURN r1;
+    }
+  }
+
+  > gradient stepS71OpRev (params: ["nAIn", "nBIn", "opIn", "subRoleIn"], role: "reversible_rev") {
+    + TORQUE {
+      LET op = ASSERT_SAFE_INT(opIn, "S71Rev.op");
+      LET sub = ASSERT_SAFE_INT(subRoleIn, "S71Rev.subRole");
+      IF (op < 0 || op > 15 || sub < 0 || sub > 15) {
+        RAISE_RANGE("dqf.dc_manifold_orbit.stepS71OpRev: op/subRole outside [0..15].");
+      }
+      LET curA = nAIn;
+      LET curB = nBIn;
+      IF (sub > 0) {
+        LET sg0 = sub + 2;
+        LET preSub = stepS71PairRev(curA, curB, sg0, 1, modInverseF4(sg0 * sg0 - 2));
+        SET curA = preSub[0];
+        SET curB = preSub[1];
+      }
+      LET g0 = S71_GEN_A[op];
+      LET g1 = S71_GEN_B[op];
+      RETURN stepS71PairRev(curA, curB, g0, g1, modInverseF4(g0 * g0 - 2 * g1 * g1));
+    }
+  }
+
+  -- [S72] Line-4 u^8 = (577, -408) Conjugate-Rail S20 Gauge Fold & 0-LSB Unfold
+  > gradient stepFoldedS20Fwd (params: ["dcAIn", "dcBIn", "ampIn", "foldOnIn"], role: "reversible_fwd") {
+    ? DAMPER {
+      LET dcA = ASSERT_SAFE_INT(dcAIn, "S72.dcA");
+      LET dcB = ASSERT_SAFE_INT(dcBIn, "S72.dcB");
+      LET amp = ASSERT_SAFE_INT(ampIn, "S72.amp");
+      IF (amp < -20 || amp > 20) {
+        RAISE_RANGE("dqf.dc_manifold_orbit.stepFoldedS20Fwd: amp outside [-20..20].");
+      }
+      LET fwd = s20Port.ops.stepDcFwd({ dc: [dcA, dcB], amp: amp });
+      LET na = fwd.dc[0];
+      LET nb = fwd.dc[1];
+      IF (!foldOnIn) {
+        RETURN { dcA: CLEAN_ZERO(na), dcB: CLEAN_ZERO(nb), foldQ: 0 };
+      }
+      LET num = nb + 204;
+      LET flr = num >= 0 ? TRUNC_DIV(num, U8_B_ABS) : (-TRUNC_DIV(407 - num, U8_B_ABS));
+      LET q = CLEAN_ZERO(-flr);
+      IF (q < -5 || q > 5) {
+        RAISE_RANGE("dqf.dc_manifold_orbit.stepFoldedS20Fwd: fold quotient q=" + q + " outside [-5..5] attractor.");
+      }
+      RETURN {
+        dcA: CLEAN_ZERO(na - U8_A * q),
+        dcB: CLEAN_ZERO(nb + U8_B_ABS * q),
+        foldQ: q
+      };
+    }
+  }
+
+  > gradient stepFoldedS20Rev (params: ["dcAIn", "dcBIn", "ampIn", "foldQIn"], role: "reversible_rev") {
+    ? DAMPER {
+      LET dcA = ASSERT_SAFE_INT(dcAIn, "S72Rev.dcA");
+      LET dcB = ASSERT_SAFE_INT(dcBIn, "S72Rev.dcB");
+      LET amp = ASSERT_SAFE_INT(ampIn, "S72Rev.amp");
+      LET q = ASSERT_SAFE_INT(foldQIn, "S72Rev.foldQ");
+      IF (amp < -20 || amp > 20 || q < -5 || q > 5) {
+        RAISE_RANGE("dqf.dc_manifold_orbit.stepFoldedS20Rev: amp or foldQ out of bounds.");
+      }
+      LET na = CLEAN_ZERO(dcA + U8_A * q);
+      LET nb = CLEAN_ZERO(dcB - U8_B_ABS * q);
+      LET rev = s20Port.ops.stepDcRev({ dc: [na, nb], amp: amp });
+      RETURN [CLEAN_ZERO(rev.dc[0]), CLEAN_ZERO(rev.dc[1])];
+    }
+  }
+
+  -- [S77] 2-Tick Exact 0-LSB Deadbeat Brake to #@(0,0) & +-7k Two-AI Eigen-Loop
+  > gradient computeDeadbeatBrake2 (params: ["dcAIn", "dcBIn"], role: "diverge_view") {
+    $ becklin {
+      LET a = ASSERT_SAFE_INT(dcAIn, "S77.dcA");
+      LET b = ASSERT_SAFE_INT(dcBIn, "S77.dcB");
+      IF (ABS_INT(a) > MAX_UNFOLDED_DC || ABS_INT(b) > MAX_UNFOLDED_DC) {
+        RAISE_RANGE("dqf.dc_manifold_orbit.computeDeadbeatBrake2: register outside 27-bit rail.");
+      }
+      LET u1 = CLEAN_ZERO(-2 * b);
+      LET u2 = CLEAN_ZERO(-4 * (a + b));
+      RETURN [u1, u2];
+    }
+  }
+
+  > gradient stepEigenLoopPair (params: ["kScaleIn", "polaritySignIn"], role: "diverge_view") {
+    % LEVER {
+      LET k = ASSERT_SAFE_INT(kScaleIn, "S77.kScale");
+      LET sgn = ASSERT_SAFE_INT(polaritySignIn, "S77.polaritySign");
+      IF (k < 1 || k > 2 || (sgn != -1 && sgn != 1)) {
+        RAISE_RANGE("dqf.dc_manifold_orbit.stepEigenLoopPair: expects k in [1..2] and sgn in {-1, +1}.");
+      }
+      LET dc0 = [CLEAN_ZERO(sgn * 5 * k), CLEAN_ZERO(-sgn * 4 * k)];
+      LET amp = CLEAN_ZERO(sgn * 7 * k);
+      LET nxt = s20Port.ops.stepDcFwd({ dc: dc0, amp: amp });
+      RETURN { dcPrev: dc0, amp: amp, dcNext: [CLEAN_ZERO(nxt.dc[0]), CLEAN_ZERO(nxt.dc[1])] };
+    }
+  }
+
+  > gradient stepManifoldFwd (params: ["frameIn"], role: "reversible_fwd", primary: "stepFwd", export: false) {
+    ? DAMPER {
+      CALL ASSERT_PORT(frameIn, "DC_MANIFOLD_FRAME", SCHEMA_MANIFOLD_FRAME);
+      IF (frameIn.commitAnchor == 0 && frameIn.hop >= 3) {
+        RAISE_RANGE("Two-AI DC-Manifold Tick-3 (135 deg) Watchdog Blocked Hop 4 — commitAnchor #@(0,0) or stepRev required.");
+      }
+      LET s20Next = stepFoldedS20Fwd(frameIn.dcA, frameIn.dcB, frameIn.nextAmp, frameIn.foldEnabled == 1);
+      LET rotNext = stepS71OpFwd(frameIn.rotorA, frameIn.rotorB, frameIn.nextOp, frameIn.nextSubRole);
+      LET nextHop = frameIn.commitAnchor == 1 ? 0 : (frameIn.hop + 1);
+      LET nextLock = frameIn.commitAnchor == 1 ? 3 : MIN_INT(3, frameIn.phaseLock3 + 1);
+      LET nextRole = frameIn.roleSlot ^ 1;
+      LET nextMask = (frameIn.gateMask | frameIn.addGateMask) & MAX_GATE_MASK30;
+
+      RETURN {
+        state: {
+          frameTag: "DC_MANIFOLD_FRAME",
+          turnIdx: frameIn.turnIdx + 1,
+          roleSlot: nextRole,
+          hop: nextHop,
+          phaseLock3: nextLock,
+          dcA: s20Next.dcA,
+          dcB: s20Next.dcB,
+          rotorA: rotNext[0],
+          rotorB: rotNext[1],
+          prevTag16: frameIn.nextTag16,
+          gateMask: nextMask,
+          foldEnabled: frameIn.foldEnabled,
+          nextAmp: frameIn.nextAmp,
+          nextOp: frameIn.nextOp,
+          nextSubRole: frameIn.nextSubRole,
+          commitAnchor: frameIn.commitAnchor,
+          nextTag16: frameIn.nextTag16,
+          addGateMask: frameIn.addGateMask
+        },
+        receipt: {
+          frameTag: "DC_MANIFOLD_RECEIPT",
+          prevRole: frameIn.roleSlot,
+          dHop: CLEAN_ZERO(nextHop - frameIn.hop),
+          dPhaseLock: CLEAN_ZERO(nextLock - frameIn.phaseLock3),
+          dTag16: CLEAN_ZERO(frameIn.nextTag16 - frameIn.prevTag16),
+          addedBits: CLEAN_ZERO(nextMask ^ frameIn.gateMask),
+          usedAmp: frameIn.nextAmp,
+          foldQ: s20Next.foldQ,
+          usedOp: frameIn.nextOp,
+          usedSubRole: frameIn.nextSubRole,
+          usedCommit: frameIn.commitAnchor
+        }
+      };
+    }
+  }
+
+  > gradient stepManifoldRev (params: ["bundleIn"], role: "reversible_rev", primary: "stepRev", export: false) {
+    $ becklin {
+      CALL ASSERT_PORT(bundleIn, "DC_MANIFOLD_BUNDLE", SCHEMA_MANIFOLD_BUNDLE);
+      LET st = bundleIn.state;
+      LET rc = bundleIn.receipt;
+      CALL ASSERT_PORT(st, "DC_MANIFOLD_FRAME", SCHEMA_MANIFOLD_FRAME);
+      CALL ASSERT_PORT(rc, "DC_MANIFOLD_RECEIPT", SCHEMA_MANIFOLD_RECEIPT);
+      IF (st.turnIdx < 1) {
+        RAISE_RANGE("dqf.dc_manifold_orbit.stepRev: cannot rewind past turnIdx == 0.");
+      }
+      LET prevDc = stepFoldedS20Rev(st.dcA, st.dcB, rc.usedAmp, rc.foldQ);
+      LET prevRot = stepS71OpRev(st.rotorA, st.rotorB, rc.usedOp, rc.usedSubRole);
+      LET prevHop = CLEAN_ZERO(st.hop - rc.dHop);
+      LET prevLock = CLEAN_ZERO(st.phaseLock3 - rc.dPhaseLock);
+      LET prevTag = CLEAN_ZERO(st.prevTag16 - rc.dTag16);
+      IF (prevHop < 0 || prevHop > 3 || prevLock < 0 || prevLock > 3 || prevTag < 0 || prevTag > 65535) {
+        RAISE_RANGE("dqf.dc_manifold_orbit.stepRev: corrupted receipt delta out of domain.");
+      }
+      RETURN {
+        frameTag: "DC_MANIFOLD_FRAME",
+        turnIdx: st.turnIdx - 1,
+        roleSlot: rc.prevRole,
+        hop: prevHop,
+        phaseLock3: prevLock,
+        dcA: prevDc[0],
+        dcB: prevDc[1],
+        rotorA: prevRot[0],
+        rotorB: prevRot[1],
+        prevTag16: prevTag,
+        gateMask: (st.gateMask ^ rc.addedBits) & MAX_GATE_MASK30,
+        foldEnabled: st.foldEnabled,
+        nextAmp: rc.usedAmp,
+        nextOp: rc.usedOp,
+        nextSubRole: rc.usedSubRole,
+        commitAnchor: rc.usedCommit,
+        nextTag16: st.prevTag16,
+        addGateMask: st.addGateMask
+      };
+    }
+  }
+
+  ! breaker dc_manifold_orbit_proofs {
+    runtime_checks {
+      -- 1. [S71] 15/15 Datum #@(0,0) Activity & 0/105 2-Op Swap Collision Proof
+      LET seenTick1 = EMPTY_MAP();
+      LET tick1Count = 0;
+      FOR op1 IN 1 ..= 15 {
+        LET s1 = stepS71OpFwd(0, 0, op1, 0);
+        LET k1 = s1[0] + "," + s1[1];
+        IF (!seenTick1[k1]) {
+          SET seenTick1[k1] = 1;
+          SET tick1Count += 1;
+        }
+        LET u1 = stepS71OpRev(s1[0], s1[1], op1, 0);
+        ASSERT (u1[0] == 0 && u1[1] == 0);
+      }
+      ASSERT (tick1Count == 15);
+      FOR i IN 1 ..= 15 {
+        FOR j IN (i + 1) ..= 15 {
+          LET ab1 = stepS71OpFwd(0, 0, i, 0);
+          LET ab2 = stepS71OpFwd(ab1[0], ab1[1], j, 0);
+          LET ba1 = stepS71OpFwd(0, 0, j, 0);
+          LET ba2 = stepS71OpFwd(ba1[0], ba1[1], i, 0);
+          ASSERT (ab2[0] != ba2[0] || ab2[1] != ba2[1]);
+        }
+      }
+
+      -- 2. [S72] 256-Turn Alternating +-20 Two-AI Infinite-Horizon Trap (past Turn-21 crash) & 0-LSB Rewind
+      LET m0 = {
+        frameTag: "DC_MANIFOLD_FRAME",
+        turnIdx: 0,
+        roleSlot: 0,
+        hop: 0,
+        phaseLock3: 0,
+        dcA: 0,
+        dcB: 0,
+        rotorA: 0,
+        rotorB: 0,
+        prevTag16: 0,
+        gateMask: 0,
+        foldEnabled: 1,
+        nextAmp: 20,
+        nextOp: 1,
+        nextSubRole: 0,
+        commitAnchor: 0,
+        nextTag16: 100,
+        addGateMask: 1
+      };
+      LET cur = m0;
+      LET recs = [];
+      LET cmdHist = [];
+      FOR t IN 0 ..< 256 {
+        LET ampT = (t & 1) == 0 ? 20 : -20;
+        LET opT = (t % 15) + 1;
+        LET subT = t & 3;
+        LET commitT = (cur.hop == 3) ? 1 : 0;
+        LET tagT = ((t + 1) * 257) & 65535;
+        LET maskT = SHL_I32(1, t & 3);
+        CALL cmdHist.push([cur.nextAmp, cur.nextOp, cur.nextSubRole, cur.commitAnchor, cur.nextTag16, cur.addGateMask]);
+        LET inFrame = {
+          frameTag: "DC_MANIFOLD_FRAME",
+          turnIdx: cur.turnIdx,
+          roleSlot: cur.roleSlot,
+          hop: cur.hop,
+          phaseLock3: cur.phaseLock3,
+          dcA: cur.dcA,
+          dcB: cur.dcB,
+          rotorA: cur.rotorA,
+          rotorB: cur.rotorB,
+          prevTag16: cur.prevTag16,
+          gateMask: cur.gateMask,
+          foldEnabled: 1,
+          nextAmp: ampT,
+          nextOp: opT,
+          nextSubRole: subT,
+          commitAnchor: commitT,
+          nextTag16: tagT,
+          addGateMask: maskT
+        };
+        LET outB = stepManifoldFwd(inFrame);
+        ASSERT (outB.state.dcA >= -310 && outB.state.dcA <= 310 && outB.state.dcB >= -204 && outB.state.dcB <= 203);
+        CALL recs.push(outB.receipt);
+        SET cur = outB.state;
+      }
+      ASSERT (cur.phaseLock3 == 3 && cur.gateMask == 15);
+      FOR r DOWN 255 ..= 0 {
+        LET prevSt = stepManifoldRev({ state: cur, receipt: recs[r] });
+        LET ch = cmdHist[r];
+        SET cur = {
+          frameTag: "DC_MANIFOLD_FRAME",
+          turnIdx: prevSt.turnIdx,
+          roleSlot: prevSt.roleSlot,
+          hop: prevSt.hop,
+          phaseLock3: prevSt.phaseLock3,
+          dcA: prevSt.dcA,
+          dcB: prevSt.dcB,
+          rotorA: prevSt.rotorA,
+          rotorB: prevSt.rotorB,
+          prevTag16: prevSt.prevTag16,
+          gateMask: prevSt.gateMask,
+          foldEnabled: prevSt.foldEnabled,
+          nextAmp: ch[0],
+          nextOp: ch[1],
+          nextSubRole: ch[2],
+          commitAnchor: ch[3],
+          nextTag16: ch[4],
+          addGateMask: ch[5]
+        };
+      }
+      ASSERT (DEEP_EQ(cur, m0));
+
+      -- 3. [S77] 2-Tick Deadbeat Brake & +-7k Eigen-Loop + Tick-3 Breaker Firewall
+      LET brk = computeDeadbeatBrake2(137, -89);
+      LET b1 = s20Port.ops.stepDcFwd({ dc: [137, -89], amp: brk[0] });
+      LET b2 = s20Port.ops.stepDcFwd({ dc: b1.dc, amp: brk[1] });
+      ASSERT (b2.dc[0] == 0 && b2.dc[1] == 0);
+      LET eigA = stepEigenLoopPair(2, 1);
+      LET eigB = stepEigenLoopPair(2, -1);
+      ASSERT (eigA.dcNext[0] == -10 && eigA.dcNext[1] == 8 && eigB.dcNext[0] == 10 && eigB.dcNext[1] == -8);
+
+      LET tripped4 = false;
+      TRY {
+        CALL stepManifoldFwd({
+          frameTag: "DC_MANIFOLD_FRAME",
+          turnIdx: 3, roleSlot: 1, hop: 3, phaseLock3: 3,
+          dcA: 10, dcB: -8, rotorA: 5, rotorB: 3, prevTag16: 7, gateMask: 3,
+          foldEnabled: 1, nextAmp: 5, nextOp: 2, nextSubRole: 0,
+          commitAnchor: 0, nextTag16: 9, addGateMask: 1
+        });
+      } CATCH (e4) {
+        SET tripped4 = e4 INSTANCEOF RangeError;
+      }
+      ASSERT (tripped4);
+      RETURN true;
+    }
+  }
+}
+
+CARTRIDGE dqf.dc_manifold (
+  layer: 2,
+  kind: "codec",
+  socket: "prose_shaper",
+  pack: "prose",
+  uiTitle: "DM1 Two-AI DC-Bias Manifold",
+  presetAlias: "DM_PRESETS_4",
+  out: "src/dc_manifold.js",
+  installer: "install_dc_manifold",
+  requires: ["z2.p0_quadrature", "dqf.s20_damper", "dqf.dc_manifold_orbit", "dqf.lattice_cover"],
+  optional: ["wire.agent_0xdb", "dqf.wire_ecc", "host.ext_chat_bridge"],
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  rosetta: ["KERNEL", "L01", "L12_EXT_4BAND", "S20", "S23", "S47", "S68", "S69", "S71", "S72", "S73", "S74", "S77"]
+) {
+  doc {
+    summary: "DM1 (114688..118783) 12-bit Chiral16-sealed Two-AI DC-Bias Manifold Cartridge: governs 3-turn S20 phase-lock, Tick-3 (135 deg) commit interlock, [S72] (577,-408) 10-bit infinite-horizon gauge folding, [S71] pre-affine F_65537 order-locking, [S68]/[S73] bottleneck sizing, [S69] O(1) ZLQ-12 erasure healing, and [S74] zero-crosstalk coalitions.",
+    in: "12-bit DM1 spec { topologyMode, phaseLockReq, rotorBasis, ceilingBand, erasureBus, coalitionMode } or DM1 hex wire",
+    out: "Chiral16 1-bit self-healing DM1 patch code (114688..118783) and Two-AI causal turn / sizing / coalition receipts",
+    guards: [
+      "Enforce disjoint DM1 114688..118783 XX1 keyway with 32/32 MSB-first 1-bit Chiral16 healing and RangeError/TypeError port firewalls (CLASS-34/35/39).",
+      "Keep legacy v1 0xDB frames 100% bit-exact while routing Two-AI manifold sessions through [S71] pre-affine order-lock and [S72] 10-bit gauge folding."
+    ]
+  }
+
+  UI_LAYOUT L01_4TAP [5858, 2426, 1005, 711] BG #050912FF FG #E2E8F0FF
+
+  # lattice DM1 keyway(114688..118783, mask: 47293) {
+    / topologyMode  : u2 = 1 "S20 Manifold Rail" options: [[0, "0: Unfolded 50-Bit Linear"], [1, "1: [S72] (577,-408) 10-Bit Trap"], [2, "2: [S77] +-7k Eigen-Loop"], [3, "3: [S77] 2-Tick Deadbeat Brake"]]
+    / phaseLockReq  : u2 = 2 "Phase-Lock Turns" options: [[0, "0: 1-Turn Fast Latch"], [1, "1: 2-Turn Dyad Handshake"], [2, "2: 3-Turn S20 Phase-Lock"], [3, "3: 3-Turn + Full Gate Cover"]]
+    / rotorBasis    : u2 = 1 "0xDB Rotor Basis" options: [[0, "0: Legacy 0xDB v1 Rotor"], [1, "1: [S71] Pre-Affine 15-Op"], [2, "2: [S71] + SubRole Lift"], [3, "3: [S71] Dual-Witness Audit"]]
+    / ceilingBand   : u2 = 2 "L12 Ceiling Gate" options: [[0, "0: Laminar (<2426 bps)"], [1, "1: Cushion (<3431 bps)"], [2, "2: Silver (<4142 bps)"], [3, "3: Emergency Shed"]]
+    / erasureBus    : u2 = 1 "ZLQ-12 Erasure ECC" options: [[0, "0: Lint Only"], [1, "1: [S69] Mod-3 F_65537 O(1)"], [2, "2: Chiral16 + [S69] Dual"], [3, "3: Strict Quarantine"]]
+    / coalitionMode : u2 = 1 "Coalition Router" options: [[0, "0: Single Lead Anchor"], [1, "1: [S74] P0 Balanced Pair"], [2, "2: Minimal k<=3 Cover"], [3, "3: Minimal k<=4 Cover"]]
+
+    @ preset dm_infinite_two_ai "[S72]+[S71] Infinite-Horizon 3-Turn Two-AI Manifold" {
+      topologyMode: 1, phaseLockReq: 2, rotorBasis: 1, ceilingBand: 2, erasureBus: 1, coalitionMode: 1
+    }
+    @ preset dm_eigen_loop_dyad "[S77] +-7k Zero-Drift Alternating Eigen-Loop Dyad" {
+      topologyMode: 2, phaseLockReq: 1, rotorBasis: 2, ceilingBand: 1, erasureBus: 1, coalitionMode: 1
+    }
+    @ preset dm_laminar_k4_council "Laminar 2426 bps k<=4 Zero-Crosstalk Coalition Council" {
+      topologyMode: 1, phaseLockReq: 3, rotorBasis: 3, ceilingBand: 0, erasureBus: 2, coalitionMode: 3
+    }
+    @ preset dm_deadbeat_brake_guard "[S77] 2-Tick #@(0,0) Deadbeat Brake & Strict Quarantine" {
+      topologyMode: 3, phaseLockReq: 2, rotorBasis: 1, ceilingBand: 2, erasureBus: 3, coalitionMode: 2
+    }
+  }
+
+  / wedge z2Port     = bind("z2.p0_quadrature");
+  / wedge s20Port    = bind("dqf.s20_damper");
+  / wedge orbitPort  = bind("dqf.dc_manifold_orbit");
+  / wedge coverPort  = bind("dqf.lattice_cover");
+  / wedge agentPort  = bind("wire.agent_0xdb", optional: true);
+  / wedge wirePort   = bind("dqf.wire_ecc", optional: true);
+  / wedge bridgePort = bind("host.ext_chat_bridge", optional: true);
+  / wedge rL01       = rosetta_bind(L01.Unity4);
+  / wedge rS68       = rosetta_bind(S68.InverseL12_Sizing);
+  / wedge rS69       = rosetta_bind(S69.Mod3Tuple_F4Erasure);
+  / wedge rS73       = rosetta_bind(S73.QuadraticL12_Direct15);
+  / wedge rS74       = rosetta_bind(S74.BalancedP0P6_Coalition);
+
+  ^ incline CEIL_S68_L : int[31635421..31635421] = 31635421;
+  ^ incline CEIL_S73_K : int[10355122..10355122] = 10355122;
+
+  > gradient encodeDm12 (inParam: "specOrCode", role: "bijective_codec", export: true) {
+    = MESH { RETURN encodeDM1Strict(specOrCode); }
+  }
+
+  > gradient decodeDm12 (inParam: "codeOrHex", role: "bijective_codec", export: true) {
+    = MESH { RETURN decodeDM1Strict(codeOrHex); }
+  }
+
+  -- [S68] + [S73] Exact 0-LSB Bottleneck Capacity Sizing & Quadratic Cone Classifier
+  > gradient sizeManifoldCapacity (params: ["loadIn", "targetBandIn"], role: "diverge_view") {
+    = MESH {
+      LET L = ASSERT_SAFE_INT(loadIn, "DM1.sizeManifoldCapacity.load");
+      LET band = targetBandIn == undefined ? 2 : ASSERT_SAFE_INT(targetBandIn, "DM1.sizeManifoldCapacity.targetBand");
+      IF (L < 1 || L > CEIL_S68_L || band < 0 || band > 2) {
+        RAISE_RANGE("dqf.dc_manifold.sizeManifoldCapacity: load must be in [1..31635421] and targetBand in [0..2].");
+      }
+      LET isq = z2Port.ops.isqrt53;
+      LET kMin = 0;
+      IF (band == 0) {
+        SET kMin = 2 * L + isq(TRUNC_DIV(9 * L * L, 2)) + 1;
+      } ELIF (band == 1) {
+        SET kMin = TRUNC_DIV(3 * L + isq(8 * L * L) + 2, 2);
+      } ELSE {
+        SET kMin = L + isq(2 * L * L) + 1;
+      }
+      LET coneBand = 0;
+      IF (kMin <= CEIL_S73_K && L <= 6 * kMin) {
+        IF ((L * L + 2 * L * kMin - kMin * kMin) >= 0) {
+          SET coneBand = 3;
+        } ELIF ((L * L - 12 * L * kMin + 4 * kMin * kMin) <= 0) {
+          SET coneBand = 2;
+        } ELIF ((L * L + 8 * L * kMin - 2 * kMin * kMin) >= 0) {
+          SET coneBand = 1;
+        }
+      }
+      RETURN {
+        load: CLEAN_ZERO(L),
+        targetBand: band,
+        minCapacity: CLEAN_ZERO(kMin),
+        achievedBand: coneBand,
+        ratioBps: z2Port.ops.ratioBps(L, kMin)
+      };
+    }
+  }
+
+  > gradient computeDeadbeatBrake (params: ["dcAIn", "dcBIn"], role: "diverge_view") {
+    $ becklin {
+      RETURN orbitPort.ops.computeDeadbeatBrake2(dcAIn, dcBIn);
+    }
+  }
+
+  > gradient buildBalancedCoalition (params: ["anchorAIn", "anchorBIn"], role: "diverge_view") {
+    = MESH {
+      RETURN coverPort.ops.synthesizeBalancedPair(anchorAIn, anchorBIn);
+    }
+  }
+
+  > gradient createSession (params: ["dmSpecOrCode"], role: "diverge_view") {
+    = MESH {
+      LET cfg = (dmSpecOrCode == undefined || dmSpecOrCode == null)
+        ? decodeDM1Strict(encodeDM1Strict({}))
+        : ((TYPEOF(dmSpecOrCode) == "number" || TYPEOF(dmSpecOrCode) == "string")
+            ? decodeDM1Strict(dmSpecOrCode)
+            : decodeDM1Strict(encodeDM1Strict(dmSpecOrCode)));
+      LET baseFrame = orbitPort.datum();
+      RETURN {
+        dmCode12: cfg.code,
+        dmHex: packDM1HexStrict(cfg.code),
+        orbit: {
+          frameTag: "DC_MANIFOLD_FRAME",
+          turnIdx: 0,
+          roleSlot: 0,
+          hop: 0,
+          phaseLock3: 0,
+          dcA: cfg.topologyMode == 2 ? 5 : 0,
+          dcB: cfg.topologyMode == 2 ? -4 : 0,
+          rotorA: 0,
+          rotorB: 0,
+          prevTag16: 0,
+          gateMask: 0,
+          foldEnabled: cfg.topologyMode == 1 ? 1 : 0,
+          nextAmp: baseFrame.nextAmp,
+          nextOp: baseFrame.nextOp,
+          nextSubRole: 0,
+          commitAnchor: 0,
+          nextTag16: 0,
+          addGateMask: 0
+        },
+        receipts: []
+      };
+    }
+  }
+
+  > gradient exchangeTwoAiTurn (params: ["sessionIn", "rawTextOrTokens", "optTurn"], role: "mesh") {
+    = MESH {
+      IF (!sessionIn || TYPEOF(sessionIn) != "object" || !sessionIn.orbit) {
+        RAISE_TYPE("dqf.dc_manifold.exchangeTwoAiTurn expects a manifold session object.");
+      }
+      LET cfg = decodeDM1Strict(sessionIn.dmCode12);
+      LET opts = optTurn || {};
+      LET curOrb = sessionIn.orbit;
+      LET commitFlag = (opts.commitAnchor || opts.commitDatum) ? 1 : 0;
+      LET addMask = opts.addGateMask != undefined ? ASSERT_SAFE_INT(opts.addGateMask, "DM1.addGateMask") : (curOrb.roleSlot == 0 ? 3 : 12);
+
+      LET tokens = [];
+      LET wireFrames = [];
+      LET z12Packet = "[ (0,0) == 0 => # @ (0,0) . ]";
+      LET nextTag16 = ((curOrb.prevTag16 * 131 + curOrb.turnIdx + 17) & 65535);
+
+      IF (IS_ARRAY(rawTextOrTokens)) {
+        SET tokens = rawTextOrTokens;
+      } ELIF (wirePort && wirePort.ops && agentPort && agentPort.ops && TYPEOF(agentPort.ops.extractTokens) == "function") {
+        LET ext = agentPort.ops.extractTokens(STR_VAL(rawTextOrTokens || ""));
+        SET tokens = ext.tokens;
+      }
+
+      LET magAmp = opts.amp != undefined
+        ? ABS_INT(ASSERT_SAFE_INT(opts.amp, "DM1.amp"))
+        : (cfg.topologyMode == 2 ? 7 : MIN_INT(20, MAX_INT(1, tokens.length)));
+      IF (magAmp > 20) {
+        RAISE_RANGE("dqf.dc_manifold.exchangeTwoAiTurn: |amp| exceeds 20.");
+      }
+      LET signedAmp = curOrb.roleSlot == 0 ? magAmp : CLEAN_ZERO(-magAmp);
+
+      -- Fold entire token sequence through [S71] pre-affine rotor witness
+      LET rA = curOrb.rotorA;
+      LET rB = curOrb.rotorB;
+      LET leadOp = tokens.length > 0 ? (tokens[0].op & 15) : 11;
+      LET leadSub = tokens.length > 0 ? ((tokens[0].subRole || 0) & 15) : 0;
+      IF (tokens.length > 1) {
+        FOR ti IN 1 ..< tokens.length {
+          LET rs = orbitPort.ops.stepS71OpFwd(rA, rB, tokens[ti].op & 15, (tokens[ti].subRole || 0) & 15);
+          SET rA = rs[0];
+          SET rB = rs[1];
+        }
+      }
+
+      IF (wirePort && wirePort.ops && agentPort && agentPort.ops && TYPEOF(agentPort.ops.sendTurn) == "function") {
+        LET agTurn = agentPort.ops.sendTurn(
+          rawTextOrTokens,
+          {
+            hop: curOrb.hop,
+            prevTag16: curOrb.prevTag16,
+            dc: [curOrb.dcA, curOrb.dcB],
+            preloadCap: 8388607,
+            gateMask: curOrb.gateMask
+          },
+          {
+            amp: signedAmp,
+            commitAnchor: commitFlag == 1,
+            blindFence: opts.blindFence != false,
+            addGateMask: addMask
+          }
+        );
+        SET wireFrames = agTurn.frames;
+        SET z12Packet = agTurn.z12Packet;
+        SET nextTag16 = agTurn.tag16;
+      }
+
+      LET stepped = orbitPort.stepFwd({
+        frameTag: "DC_MANIFOLD_FRAME",
+        turnIdx: curOrb.turnIdx,
+        roleSlot: curOrb.roleSlot,
+        hop: curOrb.hop,
+        phaseLock3: curOrb.phaseLock3,
+        dcA: curOrb.dcA,
+        dcB: curOrb.dcB,
+        rotorA: rA,
+        rotorB: rB,
+        prevTag16: curOrb.prevTag16,
+        gateMask: curOrb.gateMask,
+        foldEnabled: cfg.topologyMode == 1 ? 1 : 0,
+        nextAmp: signedAmp,
+        nextOp: leadOp,
+        nextSubRole: cfg.rotorBasis >= 2 ? leadSub : 0,
+        commitAnchor: commitFlag,
+        nextTag16: nextTag16,
+        addGateMask: addMask
+      });
+
+      LET reqTurns = cfg.phaseLockReq == 0 ? 1 : (cfg.phaseLockReq == 1 ? 2 : 3);
+      LET phaseLocked = stepped.state.phaseLock3 >= reqTurns && (cfg.phaseLockReq < 3 || (stepped.state.gateMask & 15) == 15);
+      LET nextReceipts = sessionIn.receipts.slice();
+      CALL nextReceipts.push(stepped.receipt);
+
+      LET bridgeEnvelope = null;
+      IF (opts.emitBridge && bridgePort && bridgePort.ops && TYPEOF(bridgePort.ops.postEnvelope) == "function") {
+        SET bridgeEnvelope = bridgePort.ops.postEnvelope({
+          roleSlot: curOrb.roleSlot,
+          hop: stepped.state.hop,
+          prevTag16: curOrb.prevTag16,
+          tag16: nextTag16,
+          dmCode12: cfg.code,
+          wireHex: wireFrames.length > 0 ? wireFrames[0] : "0xDB0000",
+          z12Packet: z12Packet
+        }, true);
+      }
+
+      RETURN {
+        session: {
+          dmCode12: cfg.code,
+          dmHex: sessionIn.dmHex,
+          orbit: stepped.state,
+          receipts: nextReceipts
+        },
+        phaseLocked: phaseLocked,
+        frames: wireFrames,
+        z12Packet: z12Packet,
+        tag16: nextTag16,
+        dc: [stepped.state.dcA, stepped.state.dcB],
+        rotorF4: [stepped.state.rotorA, stepped.state.rotorB],
+        foldQ: stepped.receipt.foldQ,
+        bridgeEnvelope: bridgeEnvelope
+      };
+    }
+  }
+
+  ! breaker dc_manifold_cartridge_proofs {
+    runtime_checks {
+      FOR c IN 114688 ..< 118784 {
+        LET d = decodeDM1Strict(c);
+        ASSERT (d.code == c && encodeDM1Strict(d) == c);
+      }
+      LET defCode = encodeDM1Strict({});
+      LET defHex = packDM1HexStrict(defCode);
+      LET raw4 = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET raw4[bi] = PARSE_INT16(defHex.slice(3 + bi * 2, 5 + bi * 2));
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = FROM_U8(raw4);
+        LET bp = SHR_U32(bit, 3);
+        SET mut[bp] = mut[bp] ^ SHL_I32(1, 7 - (bit & 7));
+        LET badHex = "DM1" +
+          mut[0].toString(16).toUpperCase().padStart(2, "0") +
+          mut[1].toString(16).toUpperCase().padStart(2, "0") +
+          mut[2].toString(16).toUpperCase().padStart(2, "0") +
+          mut[3].toString(16).toUpperCase().padStart(2, "0");
+        LET healed = unpackAndHealDM1Strict(badHex);
+        ASSERT (healed.code == defCode);
+      }
+
+      LET sz = sizeManifoldCapacity(112, 2);
+      ASSERT (sz.minCapacity == 271 && sz.achievedBand <= 2);
+      LET bal = buildBalancedCoalition(17, 12);
+      ASSERT (bal.crosstalk == 0 && bal.sumPair[0] == 41 && bal.sumPair[1] == 29);
+
+      -- Stress 24 Two-AI alternating turns (past Turn 21!) with Tick-3 commit every 3rd hop
+      LET sess = createSession({});
+      FOR t IN 0 ..< 24 {
+        LET res = exchangeTwoAiTurn(
+          sess,
+          [{ op: (t % 15) + 1, subRole: t & 3 }],
+          { amp: 20, commitAnchor: sess.orbit.hop == 3, emitBridge: t == 23 }
+        );
+        SET sess = res.session;
+        ASSERT (ABS_INT(res.dc[0]) <= 310 && ABS_INT(res.dc[1]) <= 204);
+      }
+      ASSERT (sess.orbit.turnIdx == 24 && sess.orbit.phaseLock3 == 3);
+      RETURN true;
+    }
+  }
+  SEAL LEN:34580 | BLK:256 | CRC16:0x493A | F257:188 | F65537:51467 | ECC62:COWDIG0gSGIa54031eGzu7XuGceCi74f1A1SF0K7IH4St3Uk5ljD4dAPxDp13oaBrI5hTEBq0Bm2y481dAtB6uEECu5zyEs82D22F0Bnn7qVCVN31mEGg7DJ2O49EB6ZEAoL3tb9BjEaNBtP5GFBVEAPnEa94qO5YEC4k2mN1yJ9eFEVN8Jl5ZY4h5Fdn7376S38EZ1Kr0VQ3bwCOa6ykAhJ3mu85a8Eq4Gk0eJEkvG8M7ZcAlUGtg6T88AN5EHBaqF4g6UkAz96ghANf69hGLKA3A0dkGAZ6s72wEFhxEgWCKQ5TnFks9zW8tY9upAfe8Oz08n1rh6ej4hZAk59qkCzzG1y0LB77X0AkE9z90pAHK1ClBJdGWl1ww23t9xD4se0hQDnu1TIGWZ9EoCHd30C
+}

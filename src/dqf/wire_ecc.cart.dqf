@@ -441,7 +441,7 @@ CARTRIDGE dqf.wire_ecc (
     bundle: "bundlePort.ops",
     radix5: "radix5Port.ops"
   },
-  rosetta: ["KERNEL", "L01", "L02", "L05", "L12", "L12_EXT_4BAND", "S20", "S23", "S26", "S33", "S35", "S38", "S39"]
+  rosetta: ["KERNEL", "L01", "L02", "L05", "L12", "L12_EXT_4BAND", "S20", "S23", "S26", "S33", "S35", "S38", "S39", "S69"]
 ) {
   doc {
     summary: "5-rail Rosetta wire codec (0xD8-K, 0xD8-B, 0xD8, 0xD7, 0xD6), 1-bit Chiral16 healer & ZLQ-12 packet linter.",
@@ -463,6 +463,7 @@ CARTRIDGE dqf.wire_ecc (
   / wedge lexPort    = bind("dqf.kinematic_lexicon", optional: true);
   / wedge barePort   = bind("dqf.bare_prose", optional: true);
   / wedge skinPort   = bind("dqf.domain_skin", optional: true);
+  / wedge rS69       = rosetta_bind(S69.Mod3Tuple_F4Erasure);
 
   @ anchor datum #@(0, 0) [0, 0]
 
@@ -2969,6 +2970,54 @@ CARTRIDGE dqf.wire_ecc (
     }
   }
 
+  > gradient computeZ12CarrierSyndromeF4 (params: ["u8In"], role: "diverge_view") {
+    = MESH {
+      LET u8 = u8In || [];
+      LET acc = 0;
+      LET pow3 = 3;
+      FOR i IN 0 ..< u8.length STEP 2 {
+        LET b0 = u8[i] & 255;
+        LET b1 = (i + 1 < u8.length) ? (u8[i + 1] & 255) : 0;
+        LET w16 = SHL_I32(b0, 8) | b1;
+        SET acc = (acc + w16 * pow3) % 65537;
+        SET pow3 = (pow3 * 3) % 65537;
+      }
+      RETURN CLEAN_ZERO(acc);
+    }
+  }
+
+  > gradient encodeZ12CarrierF4 (params: ["u8In", "tag16In", "modeDigitIn"], role: "diverge_view") {
+    = MESH {
+      LET u8 = u8In || [];
+      IF (!u8.length) {
+        RETURN [];
+      }
+      LET tag16 = TRUNC_INT(tag16In || 0) & 65535;
+      LET tF4 = computeZ12CarrierSyndromeF4(u8);
+      LET tuples = [];
+      FOR i IN 0 ..< u8.length STEP 2 {
+        LET b0 = u8[i] & 255;
+        LET b1 = (i + 1 < u8.length) ? (u8[i + 1] & 255) : 0;
+        CALL tuples.push("(" + (b0 + 2 * b1) + "," + (b0 - b1) + ")");
+      }
+      LET lines = [];
+      LET perLine = 10;
+      LET modeDigit = TYPEOF(modeDigitIn) == "boolean" ? (modeDigitIn ? 1 : 0) : (TRUNC_INT(modeDigitIn || 0) & 7);
+      FOR base IN 0 ..< tuples.length STEP 10 {
+        LET slice = tuples.slice(base, base + perLine);
+        LET g1 = slice.slice(0, 5).join(" -> ");
+        LET g2 = slice.slice(5, 10).join(" -> ");
+        LET body = g2 ? (g1 + " : " + g2) : g1;
+        IF (base + perLine >= tuples.length) {
+          CALL lines.push("[ \\ " + body + " : @ (" + u8.length + "," + tag16 + ") + (" + modeDigit + "," + (tF4 + 1) + ") -> # @ (0,0) . ]");
+        } ELSE {
+          CALL lines.push("[ \\ " + body + " -> \\ $ (0,0) ]");
+        }
+      }
+      RETURN lines;
+    }
+  }
+
   > gradient parseZ12CarrierMeta (params: ["ln"], role: "diverge_view", export: false) {
     = MESH {
       FOR i IN 0 ..< ln.length {
@@ -2976,17 +3025,19 @@ CARTRIDGE dqf.wire_ecc (
           LET pp = parseParenPairAt(ln, i + 1, false);
           IF (pp) {
             LET mDig = 0;
+            LET f4Seal = 0;
             LET q = pp.next;
             WHILE_BOUNDED(q < ln.length && isWsCode(ln.charCodeAt(q)), 4096) {
               SET q = q + 1;
             }
             IF (q < ln.length && ln.charAt(q) == "+") {
               LET mp = parseParenPairAt(ln, q + 1, false);
-              IF (mp && mp.b == 0) {
+              IF (mp && mp.b >= 0 && mp.b <= 65537) {
                 SET mDig = mp.a;
+                SET f4Seal = mp.b;
               }
             }
-            RETURN { index: i, len: pp.a, tag: pp.b, modeDig: mDig };
+            RETURN { index: i, len: pp.a, tag: pp.b, modeDig: mDig, f4Seal: f4Seal };
           }
         }
       }
@@ -3038,7 +3089,11 @@ CARTRIDGE dqf.wire_ecc (
       LET carrierTupleCount = 0;
       LET lastCb1 = 0;
       LET carrierExpectedBytes = -1;
+      LET carrierTagVal = -1;
+      LET carrierF4Seal = 0;
       LET carrierFinalLine = 0;
+      LET carrierWords = [];
+      LET carrierTupleBadCount = 0;
       IF (!lines.length) {
         CALL issues.push("Empty ZLQ-12 packet.");
       }
@@ -3074,7 +3129,12 @@ CARTRIDGE dqf.wire_ecc (
           LET cPart = metaChk ? ln.slice(0, metaChk.index) : ln;
           IF (metaChk) {
             SET carrierExpectedBytes = metaChk.len;
+            SET carrierTagVal = metaChk.tag;
+            SET carrierF4Seal = metaChk.f4Seal;
             SET carrierFinalLine = i + 1;
+            IF (carrierTagVal < 0 || carrierTagVal > 65535) {
+              CALL issues.push("Line " + (i + 1) + ": Out-of-range ZLQ-12 16-bit carrier tag (" + carrierTagVal + ").");
+            }
           }
           LET dIdx = cPart.indexOf("\\ $");
           IF (dIdx >= 0) {
@@ -3086,15 +3146,18 @@ CARTRIDGE dqf.wire_ecc (
             LET cB = pairs[pi][1];
             LET cDiff = cA - cB;
             IF ((cDiff % 3) != 0) {
+              SET carrierTupleBadCount = carrierTupleBadCount + 1;
               CALL issues.push("Line " + (i + 1) + ": Invalid ZLQ-12 carrier tuple (" + cA + "," + cB + ") — (a - b) must be divisible by 3.");
             } ELSE {
               LET cb1 = TRUNC_DIV(cDiff, 3);
               LET cb0 = cB + cb1;
               IF (cb0 < 0 || cb0 > 255 || cb1 < 0 || cb1 > 255) {
+                SET carrierTupleBadCount = carrierTupleBadCount + 1;
                 CALL issues.push("Line " + (i + 1) + ": Out-of-range UTF-8 byte in ZLQ-12 carrier tuple (" + cA + "," + cB + ").");
               } ELSE {
                 SET carrierTupleCount = carrierTupleCount + 1;
                 SET lastCb1 = cb1;
+                CALL carrierWords.push(SHL_I32(cb0, 8) | cb1);
               }
             }
           }
@@ -3106,6 +3169,16 @@ CARTRIDGE dqf.wire_ecc (
           CALL issues.push("Line " + carrierFinalLine + ": ZLQ-12 carrier tuple count (" + carrierTupleCount + ") mismatches @(" + carrierExpectedBytes + ",tag) (" + expTuples + " tuples expected).");
         } ELIF ((carrierExpectedBytes % 2) == 1 && lastCb1 != 0) {
           CALL issues.push("Line " + carrierFinalLine + ": Odd-length ZLQ-12 carrier final tuple must zero-pad b1 === 0 (got b1=" + lastCb1 + ").");
+        } ELIF (carrierF4Seal > 0 && carrierTupleBadCount == 0) {
+          LET f4Acc = 0;
+          LET f4Pow3 = 3;
+          FOR wi IN 0 ..< carrierWords.length {
+            SET f4Acc = (f4Acc + carrierWords[wi] * f4Pow3) % 65537;
+            SET f4Pow3 = (f4Pow3 * 3) % 65537;
+          }
+          IF (f4Acc != (carrierF4Seal - 1)) {
+            CALL issues.push("Line " + carrierFinalLine + ": ZLQ-12 [S69] Fermat-65537 carrier syndrome mismatch (got " + f4Acc + ", expected " + (carrierF4Seal - 1) + ").");
+          }
         }
       }
       IF (lines.length > 0 && !hasSink) {
@@ -3222,6 +3295,8 @@ CARTRIDGE dqf.wire_ecc (
       LET carrierBytes = [];
       LET expectedLen = -1;
       LET carrierTag = -1;
+      LET carrierF4Seal = 0;
+      LET rawTuples = [];
       LET isLz62 = false;
       LET isKinematicText = false;
       LET isBareProse = false;
@@ -3235,6 +3310,7 @@ CARTRIDGE dqf.wire_ecc (
           IF (metaM) {
             SET expectedLen = metaM.len;
             SET carrierTag = metaM.tag;
+            SET carrierF4Seal = metaM.f4Seal;
             LET mDig = metaM.modeDig;
             SET isLz62 = (mDig & 1) != 0;
             SET isKinematicText = (mDig & 2) != 0;
@@ -3246,19 +3322,74 @@ CARTRIDGE dqf.wire_ecc (
           }
           LET pairs = scanAllParenPairs(mainPart);
           FOR pi IN 0 ..< pairs.length {
-            LET aT = pairs[pi][0];
-            LET bT = pairs[pi][1];
-            LET diff = aT - bT;
-            IF ((diff % 3) == 0) {
-              LET b1 = TRUNC_DIV(diff, 3);
-              LET b0 = bT + b1;
-              IF (b0 >= 0 && b0 <= 255 && b1 >= 0 && b1 <= 255) {
-                CALL carrierBytes.push(b0, b1);
-              }
-            }
+            CALL rawTuples.push(pairs[pi]);
           }
         } ELSE {
           CALL nonCarrier.push(ln);
+        }
+      }
+
+      -- [S69] Mod-3 Tuple Syndrome & O(1) Fermat-65537 Erasure Recovery Bus
+      LET tupleWords = [];
+      LET badTupleIndices = [];
+      FOR ti IN 0 ..< rawTuples.length {
+        LET aT = rawTuples[ti][0];
+        LET bT = rawTuples[ti][1];
+        LET diff = aT - bT;
+        IF ((diff % 3) == 0) {
+          LET b1 = TRUNC_DIV(diff, 3);
+          LET b0 = bT + b1;
+          IF (b0 >= 0 && b0 <= 255 && b1 >= 0 && b1 <= 255) {
+            CALL tupleWords.push(SHL_I32(b0, 8) | b1);
+          } ELSE {
+            CALL tupleWords.push(-1);
+            CALL badTupleIndices.push(ti);
+          }
+        } ELSE {
+          CALL tupleWords.push(-1);
+          CALL badTupleIndices.push(ti);
+        }
+      }
+
+      LET healedTupleIdx = -1;
+      LET f4Verified = false;
+      IF (carrierF4Seal > 0 && tupleWords.length > 0) {
+        LET targetF4 = carrierF4Seal - 1;
+        IF (badTupleIndices.length == 1) {
+          LET erIdx = badTupleIndices[0];
+          LET partialF4 = 0;
+          LET p3 = 3;
+          FOR tk IN 0 ..< tupleWords.length {
+            IF (tk != erIdx) {
+              SET partialF4 = (partialF4 + tupleWords[tk] * p3) % 65537;
+            }
+            SET p3 = (p3 * 3) % 65537;
+          }
+          LET invPow = 1;
+          FOR ip IN 0 ..= erIdx {
+            SET invPow = (invPow * 21846) % 65537;
+          }
+          LET deltaF4 = EUCLID_MOD(targetF4 - partialF4, 65537);
+          LET wHealed = (deltaF4 * invPow) % 65537;
+          IF (wHealed >= 0 && wHealed <= 65535) {
+            SET tupleWords[erIdx] = wHealed;
+            SET healedTupleIdx = erIdx;
+            SET f4Verified = true;
+          }
+        } ELIF (badTupleIndices.length == 0) {
+          LET chkF4 = 0;
+          LET cp3 = 3;
+          FOR ck IN 0 ..< tupleWords.length {
+            SET chkF4 = (chkF4 + tupleWords[ck] * cp3) % 65537;
+            SET cp3 = (cp3 * 3) % 65537;
+          }
+          SET f4Verified = chkF4 == targetF4;
+        }
+      }
+
+      FOR tw IN 0 ..< tupleWords.length {
+        IF (tupleWords[tw] >= 0) {
+          CALL carrierBytes.push(SHR_U32(tupleWords[tw], 8) & 255, tupleWords[tw] & 255);
         }
       }
 
@@ -3344,16 +3475,34 @@ CARTRIDGE dqf.wire_ecc (
         CALL intents.push("Blind Bare (-7,5)% Prose Carrier");
       }
 
+      LET tagVerified = (carrierTag < 0) || (recoveredText != null && !isKinematicText && !isBareProse && encodeTextToRosetta(recoveredText, "lz62_bilingual").tag16 == carrierTag);
+
       RETURN {
         lint: lint,
         recoveredText: recoveredText,
         carrierTag: carrierTag,
+        tagVerified: tagVerified,
+        f4Verified: f4Verified,
+        healedTupleIdx: healedTupleIdx,
         isLz62: isLz62,
         isKinematicText: isKinematicText,
         isBareProse: isBareProse,
         intents: intents,
         decodedDsl: opsOut.join(" -> ")
       };
+    }
+  }
+
+  > gradient healZ12CarrierPacket (params: ["packetText"], role: "ecc_healer") {
+    ? DAMPER {
+      LET dec = decodeZ12Packet(packetText);
+      IF (dec.lint.valid && (!dec.carrierTag || dec.carrierTag >= 0)) {
+        RETURN { ok: true, alreadyValid: true, healedTupleIdx: -1, recoveredText: dec.recoveredText, decoded: dec };
+      }
+      IF (dec.healedTupleIdx >= 0 && dec.f4Verified && dec.recoveredText != null) {
+        RETURN { ok: true, alreadyValid: false, healedTupleIdx: dec.healedTupleIdx, recoveredText: dec.recoveredText, decoded: dec };
+      }
+      RETURN { ok: false, alreadyValid: false, healedTupleIdx: -1, recoveredText: null, decoded: dec };
     }
   }
 
@@ -3422,6 +3571,15 @@ CARTRIDGE dqf.wire_ecc (
       ASSERT !badOddPad.valid;
       LET drainZ = decodeZ12Packet("[ (2,-1)\\ + (-4,3)? == 0 => \\ $ (0,0) : (-7,5)% != 0 . ]");
       ASSERT drainZ.lint.valid && BOOL_VAL(drainZ.decodedDsl);
+      LET f4Bytes = UTF8_ENCODE("_dqf69");
+      LET f4Lines = encodeZ12CarrierF4(f4Bytes, 56772, 0);
+      LET f4Pkt = f4Lines.join("\n");
+      LET f4Ok = decodeZ12Packet(f4Pkt);
+      ASSERT f4Ok.lint.valid && f4Ok.f4Verified && f4Ok.recoveredText == "_dqf69";
+      LET f4Corrupt = f4Pkt.replace("(295,-5)", "(296,-5)");
+      ASSERT !lintZ12Packet(f4Corrupt).valid;
+      LET f4Healed = healZ12CarrierPacket(f4Corrupt);
+      ASSERT f4Healed.ok && !f4Healed.alreadyValid && f4Healed.healedTupleIdx == 0 && f4Healed.recoveredText == "_dqf69";
     }
   }
 }
@@ -3518,5 +3676,5 @@ CARTRIDGE pipe.pair_l02_radix5 (
       ]);
     }
   }
-  SEAL LEN:144850 | BLK:256 | CRC16:0xD749 | F257:174 | F65537:14621 | ECC62:DCl0Gk8p39UO3fr6A57g2CJZAJF8l509R4pGCzq4367lO0mI0fV9qFE4h6v436z23R1pNDOe9Zu9x12gd8Rf7Uw1RL8MtBls1bv043CWEDcmBOV95j1BS6pYBEF5z40Oo27Y1lw8GM5122Rz6amEZW7Uk9SJ9ZA8It01T10gET4GEg58F7Zv7kV14a2vB3FM8Pw6vr0qy8uj9DQ0eo2RaEFY26z4DI7OQFfL4vQ4jOCps2Bt2zaCsL7cd5eu3LD77fAdlBj26FD4zuD5e4it3IiFnz3IZ3A52lJAZ014YCHbD521o2Gri8Qi0HU4jABhe7jR2AE8et4Ip5jg4zbAPx4RD2LP7xP0Vm1AT2uIBW81jP2Gt2PiBruFu1DjoBd39sD0oOGZ91Rn4QcEyxC6TE2Y0LTEH46gjAqx1u16ccGiU8lVCkBCu42YFCg6A6cGkf9Zg3DR5dR5O32mi5wA8g6BzA4FA9Xy8WB5w67nfG57ALwFhaCs8EiD8AVBOdEbPGs4DJ38fm9NGEV455Q2I72XEAff0r33tg2wk227DIQDIRCHx4qJABd9uDGPd1edA0JAmyCej6boB8tDgoF7J6HD2Yv1tmE6oDs9H1z2Fg6DUGt09Ex61B3Z72WuBu59v97mj9lYGoLEFwEBtBCC9nR9Em9Dp4A0ELQBpa7qjFPpGwhGu30EaFtn6zP73zCRy3sa9yxCbQ1Pu6GF7xXAbRCnOBBYGlL0NF4ATEMa6mxA2Y1yV3hV157BFtBJpBnwAQB3sq5hW7RJ2MMDar9Oi5g90RbGOGCbj23NCHaCYa725B2WCyGG4BG0jGrSFviCYiCY714N2ImDv4GDqBTeEeh66ZEVdDDn4mhAxU2AJCFe6rBGcl5uU90BEUsCOk5Dc3o18ST9W25nS55IFGG2Zg0xs8qr7kcCFb0XCFQoGjwAlI9Xx2Ri3le1tb8RdCb615LFoQ2qnGXj7Pq7dWFPhFsI2Au3zP7LB63J1fw71A9IZ3bQ0a59KABoc9WJ7M3EYE382FOg3b96Ny4io17w2SS0NV04f9sm5kLBzqCkJBg0D8p8it6oi9qS0a2AGf8igEaxGhdGp9DDB549G9NAbwARE7aYA07DfL3RoBoCCLFAcY96K2QKFOb6mr4lk4ZT8dDG876ZF7FgDNR7XdFHP6xZ2dAGj5FAEAh41Xu1RF0X7FSjDSW4gxAjVDTpDRQAN99lVBCcE832Yx6kxBkB2rk8pY4G3ASx6rQ8zZANY4Sr3Og0r49AUFSJCrg6FcEgYBfCCwQ0Fv80pG04C7j6nz8Rc5TrFHy7Jj9V39T40tFH0yCeB1kRA7t4QsBfI0tTEiV0ev41V5xAGR5EkW5Oa0Rr06dCCIAt23QrFUKAFKAN0CX4FP45Yx6hT4aE8Aa9tp0x9D5C7v3FXW2jBFRwG5v9r6B259Ci0INF2sGdFEL92iB6a3DBm3i67EN5Kt0X0BGAEnSH2OBFL52Z00dDN7CViFQg1SF2gm1uv3o0Fqj9WaCa43ytBur21nBWXC5j4vB5zR9RF5uIDTI7QbCDt0dy7Nv5uaDJ81KOAeg70X7zJDBcD9JD744Sj4ykAka05ZF3k1YZ2VfGFgH0d8vn9f93dq0GJ8WVEhE4Jo4ff0PD7vzDgyDnc4OU4cKBVY72aB0RAcR1qB2ca1ZC5V15Fa6Ta26yG6H866
+  SEAL LEN:151340 | BLK:256 | CRC16:0x6598 | F257:228 | F65537:61422 | ECC62:DCl0Gk8p39UO3fr6A57g2CJZAJF8l509R4pGCzq4367lO0mI0fV9qFE4h6v436z23R1pNDOe9Zu9x12gd8Rf7Uw1RL8MtBls1bv043CWEDcmBOV95j1BS6pYBEF5z40Oo27Y1lw8GM5122Rz6amEZW7Uk9SJ9ZA8It01T10gET4GEg58F7ZvDms0T08Mg7kuCYz77a4RkB6S9KP0D90Jd5GU4chA139NH7Ha6OuAi87nk4hQ8MV6RvFO4GEV6ToAcd0g7Gvr7N3D1H4CI4675l6Ewn0pxDAB31X97sEpX6rO17pC2E5aX3lp8zy5cu6OLDt22d33CqG7E6vF3dk40C3q1EXI1CAEO3F0EDDO0oO8EiCEc5lR25QF66AyEDnv6X0G8S0qy8J57w57Rg5hb0Dp3pc7yGFSEBiO3oE8Dq2yF2WE7XR3qe8Ga1jf0b8GAK8195uQ43mBBMDxaG5I0vc8IgGyf4Yn58q5Mx5nzEyJGqDCXX4U9CjyDyXFxW93G7722DVAB4DS35xqBdiGB3DMW1bQ5Pd30P2SPAnoBVr58hC9UBNXDnv4sF4vmDlu8OeGFtBjR7vVCMx43H6FqDWoDdL8u537pGsX1ut03l5UuEQbCxX38KFZ9BywBgS46f3vkFqB1weH1A7wzAzf2BkBh10ec4ABBal7SX3X84MvGtf5ny6g54SYE9FBrFD2eB7iBrJ6DP5bhCWZELS06Z92lGOS1Qf8id7C21ZeDw3EZvC7dE4o7j64SM48mGyXBqa1LS8a0GFf0Pa4fwEYgGSA989AhbCgo7mA6Uw7AM38T57wDZv6r6BYr1PxDkp9ehA3i7e6CGjDrtFbUF7lFr52gtEMr6lO92rFgD5JrEAC7PB7pd1Js9Tv4dL9UTA4D5AL4mc2JB94v1F56Xm69YBcv5YuCLP4eY2NdGc8AeKD8YCjYDsVFbH0za3DJ5Ak8kx7qP65T36rBGI5iq0GPERDEhs3oz91aEFb2YuFM9GCwBqkEtm3BvERn8cS1lO6sr5i4BohCTi43YEI48dbGxS7yg2bRFNO7Pj8kT7b3Fm347L05s8yu40N4Cu9Nt90a93eAzcCmZ7dd8QACsEBXnGUKA8W3js8pv26CA0ZEzG7rD51s9nJ1sj3hT0NHBki8pPBTJDpF897AbJ7aSA2c1KZ5zQDlJ3cnB20EQ7ASl07zGtA5R1D8S6fB17l7860UB2ZSEpe9RQ2hRCrg9ft0z540R7Zu3OV0XmDZa9id37nGsL2Mn89WF4eBTwBOlADLGAO22yF133hSBvB51l2zK69TDPC6jK1onAcZ2RH2a7GYSFdZ5YI38N2z4ALCGbL4HvDRr6i75vC6cZ9ypDZa16q5eA7ga9E2BWhB5EG6V76c6fu7JUEU5Cpr6Vh7urDZZ3WZ24D3Le4p76tbF5EFpxAH22KuDD71sY1lB0HD1Qw8oI4H09C4DbsEFF6j57xU8DiGWH5Ai9JZ0pY4B9GseFFf4hkEL07RVBgU2Uq83J3ddF480VK1ov7Pc5Qg6an0CiFiD4Og5HhBmTDPQ0BWCrzDO5AwK1Qt17y6l97nTB44Enp6CK783FAH3vG13yAz9715As83eb02C8dMFZJ8A6GGCEve3Dp79SAwJEhF1HdBpuAMo2Qw8fzC7jGbl3XJ4k82uU5dv3Rj0gEEdh7og7n7BTS4AN87S72AARtBcQFz45TY5Yp24l9Q03LC1CjA5J8iCBGP6FmAfjAGeEO6CA8F7xEh51jxBfI4kR3p7DRXEq5
 }

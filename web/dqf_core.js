@@ -2603,11 +2603,11 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_siso_bus: install_siso_bus, createDQF: createDQF };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/host_bridge.js (68841 B) */
+/* @dqf-brick src/host_bridge.js (76042 B) */
 /* @dqf-generated-from src/dqf/edges/host_bridge.edge.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/edges/host_bridge.edge.dqf) */
 /* ============================================================================
 * Auto-compiled by tools/dqfc.py (v3 Compiled Bedrock EDGE) from src/dqf/edges/host_bridge.edge.dqf
-* Bricks (6): host.storage, host.clipboard, host.file_io, host.pcm_int24, host.mic_int16, host.entropy
+* Bricks (7): host.storage, host.clipboard, host.file_io, host.pcm_int24, host.mic_int16, host.entropy, host.ext_chat_bridge
 * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, RAW_BLOCK == 0.
 * ============================================================================ */
 (function initCompiledDqfModule(root) {
@@ -2758,7 +2758,33 @@ return 0;
 function hostNowMs() {
 return Date.now();
 }
-/* @dqf-extern-host L61 ALLOW [window] */
+/* @dqf-extern-host L61 ALLOW [window, globalThis] */
+function hostPostExtChatEnvelope(envObj) {
+try {
+if (typeof window !== "undefined" && typeof window.postMessage === "function") {
+window.postMessage(envObj, "*");
+return 1;
+}
+} catch (_e) {}
+return 0;
+}
+/* @dqf-extern-host L71 ALLOW [globalThis] */
+function hostPushExtChatInbox(envObj) {
+if (typeof globalThis !== "undefined" && globalThis) {
+if (!Array.isArray(globalThis.__dqfExtChatInbox)) globalThis.__dqfExtChatInbox = [];
+globalThis.__dqfExtChatInbox.push(envObj);
+return globalThis.__dqfExtChatInbox.length;
+}
+return 0;
+}
+/* @dqf-extern-host L80 ALLOW [globalThis] */
+function hostShiftExtChatInbox() {
+if (typeof globalThis !== "undefined" && globalThis && Array.isArray(globalThis.__dqfExtChatInbox) && globalThis.__dqfExtChatInbox.length > 0) {
+return globalThis.__dqfExtChatInbox.shift();
+}
+return null;
+}
+/* @dqf-extern-host L87 ALLOW [window] */
 function hostHistoryReplaceHash(nextHash) {
 try {
 if (typeof window !== "undefined" && window.history && typeof window.history.replaceState === "function") {
@@ -2768,14 +2794,14 @@ return 1;
 } catch (_e) {}
 return 0;
 }
-/* @dqf-extern-host L71 ALLOW [window] */
+/* @dqf-extern-host L97 ALLOW [window] */
 function hostReadWindowHash(fallbackHash) {
 if (typeof window !== "undefined" && window.location && typeof window.location.hash === "string" && window.location.hash.length > 1) {
 return window.location.hash;
 }
 return fallbackHash;
 }
-/* @dqf-extern-host L78 ALLOW [window] */
+/* @dqf-extern-host L104 ALLOW [window] */
 function hostSetWindowHref(uri) {
 try {
 if (typeof window !== "undefined" && window.location) {
@@ -2785,22 +2811,22 @@ return 1;
 } catch (_e) {}
 return 0;
 }
-/* @dqf-extern-host L88 ALLOW [document] */
+/* @dqf-extern-host L114 ALLOW [document] */
 function hostHasDocument() {
 return typeof document !== "undefined" && Boolean(document);
 }
-/* @dqf-extern-host L92 ALLOW [document] */
+/* @dqf-extern-host L118 ALLOW [document] */
 function hostGetDocumentScope(rootEl) {
 if (typeof document === "undefined" || !document) return null;
 return rootEl || document;
 }
-/* @dqf-extern-host L97 ALLOW [document] */
+/* @dqf-extern-host L123 ALLOW [document] */
 function hostSetBodyAttr(attrName, attrVal) {
 if (typeof document !== "undefined" && document && document.body && typeof document.body.setAttribute === "function") {
 document.body.setAttribute(attrName, attrVal);
 }
 }
-/* @dqf-extern-host L103 ALLOW [document] */
+/* @dqf-extern-host L129 ALLOW [document] */
 function hostCreateOptionEl(valStr, lblStr) {
 if (typeof document === "undefined" || !document) return null;
 var opt = document.createElement("option");
@@ -2808,7 +2834,7 @@ opt.value = valStr;
 opt.textContent = lblStr;
 return opt;
 }
-/* @dqf-extern-host L111 ALLOW [window] */
+/* @dqf-extern-host L137 ALLOW [window] */
 function hostAddWindowKeyListener(fn) {
 if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
 window.addEventListener("keydown", fn);
@@ -2816,7 +2842,7 @@ return 1;
 }
 return 0;
 }
-/* @dqf-extern-host L119 ALLOW [window] */
+/* @dqf-extern-host L145 ALLOW [window] */
 function hostRemoveWindowKeyListener(fn) {
 if (typeof window !== "undefined" && window && typeof window.removeEventListener === "function") {
 window.removeEventListener("keydown", fn);
@@ -2824,7 +2850,7 @@ return 1;
 }
 return 0;
 }
-/* @dqf-extern-host L127 ALLOW [navigator, document] */
+/* @dqf-extern-host L153 ALLOW [navigator, document] */
 function hostWriteClipboard(txt, noopFn) {
 if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
 try { var pr = navigator.clipboard.writeText(txt); if (pr && typeof pr.catch === "function") pr.catch(noopFn); return 1; } catch (_e) {}
@@ -2837,18 +2863,18 @@ document.body.appendChild(ta); ta.select(); document.execCommand("copy"); docume
 }
 return 0;
 }
-/* @dqf-extern-host L140 ALLOW [Blob, URL] */
+/* @dqf-extern-host L166 ALLOW [Blob, URL] */
 function hostCreateBlobUrl(contentOrBytes, mime) {
 if (typeof Blob === "undefined" || typeof URL === "undefined" || !URL.createObjectURL) return "";
 var blob = new Blob([contentOrBytes], { type: mime || "application/octet-stream" });
 return URL.createObjectURL(blob);
 }
-/* @dqf-extern-host L146 ALLOW [URL] */
+/* @dqf-extern-host L172 ALLOW [URL] */
 function hostRevokeBlobUrl(url) {
 if (!url || typeof URL === "undefined" || typeof URL.revokeObjectURL !== "function") return false;
 try { URL.revokeObjectURL(url); return true; } catch (_e) { return false; }
 }
-/* @dqf-extern-host L151 ALLOW [document] */
+/* @dqf-extern-host L177 ALLOW [document] */
 function hostClickDownloadLink(url, filename) {
 if (typeof document === "undefined" || !document || !document.body) return false;
 var a = document.createElement("a");
@@ -2859,7 +2885,7 @@ a.click();
 document.body.removeChild(a);
 return true;
 }
-/* @dqf-extern-host L162 ALLOW [setTimeout] */
+/* @dqf-extern-host L188 ALLOW [setTimeout] */
 function hostSetTimeout(fn, delayMs) {
 if (typeof setTimeout === "function") {
 setTimeout(fn, delayMs);
@@ -2867,12 +2893,12 @@ return 1;
 }
 return 0;
 }
-/* @dqf-extern-host L170 ALLOW [FileReader] */
+/* @dqf-extern-host L196 ALLOW [FileReader] */
 function hostNewFileReader() {
 if (typeof FileReader === "undefined") return null;
 return new FileReader();
 }
-/* @dqf-extern-host L175 ALLOW [navigator] */
+/* @dqf-extern-host L201 ALLOW [navigator] */
 function hostTryNavigatorShare(titleStr, textStr, onFallbackFn) {
 if (typeof navigator === "undefined" || !navigator || typeof navigator.share !== "function") return false;
 try {
@@ -2881,17 +2907,17 @@ if (pr && typeof pr.catch === "function") pr.catch(onFallbackFn);
 return true;
 } catch (_e) { return false; }
 }
-/* @dqf-extern-host L184 ALLOW [location, fetch] */
+/* @dqf-extern-host L210 ALLOW [location, fetch] */
 function hostCanFetchHttp() {
 if (typeof location === "undefined" || !location || !location.protocol || location.protocol === "file:") return false;
 return typeof fetch === "function";
 }
-/* @dqf-extern-host L189 ALLOW [fetch] */
+/* @dqf-extern-host L215 ALLOW [fetch] */
 function hostFetchStart(urlStr, onRespFn, onErrFn) {
 fetch(urlStr).then(onRespFn).catch(onErrFn);
 return true;
 }
-/* @dqf-extern-host L194 ALLOW [globalThis] */
+/* @dqf-extern-host L220 ALLOW [globalThis] */
 function hostEnsureAudioCtx(curCtx) {
 var ctx = curCtx;
 if (!ctx) {
@@ -2901,35 +2927,35 @@ if (AC) { try { ctx = new AC(); } catch (_e) { ctx = null; } }
 if (ctx && ctx.state === "suspended") { try { ctx.resume(); } catch (_e2) {} }
 return ctx;
 }
-/* @dqf-extern-host L204 ALLOW [globalThis] */
+/* @dqf-extern-host L230 ALLOW [globalThis] */
 function hostHasAudioCtxCtor() {
 return Boolean(typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext));
 }
-/* @dqf-extern-host L208 ALLOW [globalThis] */
+/* @dqf-extern-host L234 ALLOW [globalThis] */
 function hostAudioAnchorBaseSec(nowSec, curBaseSec, anchored, startFrame, sr) {
 if (!anchored || (curBaseSec + (startFrame / sr)) < nowSec) {
 return nowSec + (3600 / sr) - (startFrame / sr);
 }
 return curBaseSec;
 }
-/* @dqf-extern-host L215 ALLOW [globalThis] */
+/* @dqf-extern-host L241 ALLOW [globalThis] */
 function hostAudioStartAt(src, baseTimeSec, startFrame, sr) {
 src.start(baseTimeSec + (startFrame / sr));
 }
-/* @dqf-extern-host L219 ALLOW [globalThis] */
+/* @dqf-extern-host L245 ALLOW [globalThis] */
 function hostAudioQueuedAheadMs(ctx, baseTimeSec, scheduledFrames, sr) {
 var endSec = baseTimeSec + (scheduledFrames / sr);
 var remMs = Math.trunc((endSec - ctx.currentTime) * 1000);
 return remMs > 0 ? remMs : 0;
 }
-/* @dqf-extern-host L225 ALLOW [globalThis] */
+/* @dqf-extern-host L251 ALLOW [globalThis] */
 function hostAudioPlayedFrames(ctx, baseTimeSec, scheduledFrames, sr) {
 var elapSec = ctx.currentTime - baseTimeSec;
 if (elapSec <= 0) return 0;
 var est = Math.trunc(elapSec * sr);
 return est > scheduledFrames ? scheduledFrames : est;
 }
-/* @dqf-extern-host L232 ALLOW [globalThis] */
+/* @dqf-extern-host L258 ALLOW [globalThis] */
 function hostRequestUserMediaAudio(onStreamFn, onErrFn) {
 var nav = (typeof globalThis !== "undefined" && globalThis.navigator) ? globalThis.navigator : null;
 var AC = (typeof globalThis !== "undefined" && (globalThis.AudioContext || globalThis.webkitAudioContext)) || null;
@@ -2937,25 +2963,25 @@ if (!nav || !nav.mediaDevices || typeof nav.mediaDevices.getUserMedia !== "funct
 nav.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(onStreamFn).catch(onErrFn);
 return true;
 }
-/* @dqf-extern-host L240 ALLOW [globalThis] */
+/* @dqf-extern-host L266 ALLOW [globalThis] */
 function hostQuantizeAudioSample16(ch0, idx) {
 return Math.trunc(ch0[idx] * 32767);
 }
-/* @dqf-extern-host L244 ALLOW [crypto] */
+/* @dqf-extern-host L270 ALLOW [crypto] */
 function hostCryptoRandomU32() {
 if (typeof crypto !== "undefined" && crypto && typeof crypto.getRandomValues === "function") {
 try { var buf = new Uint32Array(1); crypto.getRandomValues(buf); return buf[0]; } catch (_e) {}
 }
 return 0;
 }
-/* @dqf-extern-host L251 ALLOW [globalThis] */
+/* @dqf-extern-host L277 ALLOW [globalThis] */
 function hostSafeStopObj(obj) {
 if (obj && typeof obj.stop === "function") {
 try { obj.stop(); return 1; } catch (_e) {}
 }
 return 0;
 }
-/* @dqf-extern-host L258 ALLOW [globalThis] */
+/* @dqf-extern-host L284 ALLOW [globalThis] */
 function hostSafeDisconnectObj(obj, clearProc) {
 if (!obj) return 0;
 try {
@@ -4556,6 +4582,148 @@ return _built;
 }, install_host_bridge);
 if (!Object.prototype.hasOwnProperty.call(DQF, "host") && typeof DQF.setLegacyAlias === "function") DQF.setLegacyAlias("host", {});
 if (DQF["host"]) DQF["host"]["entropy"] = _registeredBrick;
+})();
+(function registerCartridgeScope_6() {
+var _compiledOpsRef = null;
+var _registeredBrick = DQF.defineBrick({
+id: "host.ext_chat_bridge",
+kind: "codec",
+requires: [],
+pins: { in: "ext_chat_envelope", out: "ext_chat_wire" },
+doc: {
+summary: "Leaf-fenced MV3 browser-extension & Two-AI chat postMessage host bridge with Chiral16 envelope sealing and headless loopback queue.",
+in: "{ roleSlot: 0|1, hop: 0..3, prevTag16, tag16, dmCode12, wireHex, z12Packet }",
+out: "Chiral16-sealed MV3 bridge JSON wire string (decode verifies envelope tag16 & fields)",
+rosettaRef: ["KERNEL", "S20", "S23"],
+guards: ["Confine window.postMessage and MV3 content-script relay syscalls strictly to leaf EXTERN_HOST hooks with deterministic headless Node loopback."]
+},
+create: function (ports) {
+var EXT_CHAT_CHANNEL_ID = "DQF_EXT_CHAT_BRIDGE_V1";
+var EXT_CHAT_DM1_DEFAULT = 116409;
+function crc16ExtChatStr(sIn) {
+var s = String((sIn || ""));
+var crc = 32897;
+for (var i = 0; i < s.length; i++) {
+var b = (s.charCodeAt(i) & 255);
+crc = (crc ^ (((b) | 0) << (8)));
+for (var bit = 0; bit < 8; bit++) {
+if (((crc & 32768) !== 0)) {
+crc = (((((crc) | 0) << (1)) ^ 4129) & 65535);
+} else {
+crc = ((((crc) | 0) << (1)) & 65535);
+}
+}
+}
+return (((crc & 65535)) >>> 0);
+}
+function makeExtChatDatum(frameIn) {
+return { "roleSlot": 0, "hop": 0, "prevTag16": 0, "tag16": 0, "dmCode12": EXT_CHAT_DM1_DEFAULT, "wireHex": "0xDB0000", "z12Packet": "[ (0,0) == 0 => # @ (0,0) . ]" };
+}
+function normalizeExtChatSpec(specIn) {
+if ((((!specIn) || ((typeof (specIn)) !== "object")) || Array.isArray(specIn))) {
+throw new TypeError("host.ext_chat_bridge.encode expects an envelope spec object.");
+}
+var roleSlot = ((specIn.roleSlot !== undefined) ? assertSafeNonNegZeroInt(specIn.roleSlot, "ext_chat_bridge.roleSlot") : 0);
+if (((roleSlot < 0) || (roleSlot > 1))) {
+throw new RangeError("host.ext_chat_bridge: roleSlot outside [0..1].");
+}
+var hop = ((specIn.hop !== undefined) ? assertSafeNonNegZeroInt(specIn.hop, "ext_chat_bridge.hop") : 0);
+if (((hop < 0) || (hop > 3))) {
+throw new RangeError("host.ext_chat_bridge: hop outside [0..3].");
+}
+var prevTag16 = ((specIn.prevTag16 !== undefined) ? assertSafeNonNegZeroInt(specIn.prevTag16, "ext_chat_bridge.prevTag16") : 0);
+var tag16 = ((specIn.tag16 !== undefined) ? assertSafeNonNegZeroInt(specIn.tag16, "ext_chat_bridge.tag16") : 0);
+if (((((prevTag16 < 0) || (prevTag16 > 65535)) || (tag16 < 0)) || (tag16 > 65535))) {
+throw new RangeError("host.ext_chat_bridge: tag16 outside [0..65535].");
+}
+var dmCode12 = ((specIn.dmCode12 !== undefined) ? assertSafeNonNegZeroInt(specIn.dmCode12, "ext_chat_bridge.dmCode12") : EXT_CHAT_DM1_DEFAULT);
+if (((dmCode12 < 114688) || (dmCode12 > 118783))) {
+throw new RangeError("host.ext_chat_bridge: dmCode12 outside DM1 [114688..118783].");
+}
+var wireHex = String((specIn.wireHex || ""));
+var z12Packet = String((specIn.z12Packet || ""));
+var bodyKey = [roleSlot, hop, prevTag16, tag16, dmCode12, wireHex, z12Packet].join("|");
+var seal16 = crc16ExtChatStr(bodyKey);
+return { "channel": EXT_CHAT_CHANNEL_ID, "roleSlot": roleSlot, "hop": hop, "prevTag16": prevTag16, "tag16": tag16, "dmCode12": dmCode12, "wireHex": wireHex, "z12Packet": z12Packet, "seal16": seal16 };
+}
+function encodeExtChatEnvelope(specIn) {
+return JSON.stringify(normalizeExtChatSpec(specIn));
+}
+function decodeExtChatEnvelope(wireJsonIn) {
+var obj = (((typeof (wireJsonIn)) === "string") ? JSON.parse(wireJsonIn) : wireJsonIn);
+if ((((!obj) || ((typeof (obj)) !== "object")) || (obj.channel !== EXT_CHAT_CHANNEL_ID))) {
+throw new RangeError("host.ext_chat_bridge.decode: invalid channel or envelope JSON.");
+}
+var norm = normalizeExtChatSpec(obj);
+if (((obj.seal16 !== undefined) && (assertSafeNonNegZeroInt(obj.seal16, "ext_chat_bridge.seal16") !== norm.seal16))) {
+throw new RangeError("host.ext_chat_bridge.decode: Chiral16 envelope seal mismatch.");
+}
+return { "roleSlot": norm.roleSlot, "hop": norm.hop, "prevTag16": norm.prevTag16, "tag16": norm.tag16, "dmCode12": norm.dmCode12, "wireHex": norm.wireHex, "z12Packet": norm.z12Packet, "seal16": norm.seal16 };
+}
+function pushExtChatLoopbackEdge(specIn) {
+var norm = normalizeExtChatSpec(specIn);
+return hostPushExtChatInbox(norm);
+}
+function postExtChatEnvelopeEdge(specIn, optLoopback) {
+var norm = normalizeExtChatSpec(specIn);
+var posted = hostPostExtChatEnvelope(norm);
+if ((optLoopback || (posted === 0))) {
+hostPushExtChatInbox(norm);
+}
+return { "ok": true, "postedWindow": posted, "seal16": norm.seal16, "envelope": norm };
+}
+function drainExtChatInboxEdge(maxItemsIn) {
+var cap = clampIntV3(cleanZero(Math.trunc((maxItemsIn || 16))), 1, 64);
+var out = [];
+for (var i = 0; i < cap; i++) {
+var nxt = hostShiftExtChatInbox();
+if ((!nxt)) {
+break;
+}
+out.push(decodeExtChatEnvelope(nxt));
+}
+return out;
+}
+function buildMv3BridgeManifestSpec(frameIn) {
+return { "manifestVersion": 3, "channel": EXT_CHAT_CHANNEL_ID, "dmKeywayBase": 114688, "dmKeywayLimit": 118783, "maxUnanchoredHops": 3, "permissions": ["activeTab", "clipboardWrite", "storage"] };
+}
+function verifyCompiledBrick() {
+drainExtChatInboxEdge(64);
+var d0 = makeExtChatDatum();
+var w0 = encodeExtChatEnvelope(d0);
+var r0 = decodeExtChatEnvelope(w0);
+if (((r0.dmCode12 !== EXT_CHAT_DM1_DEFAULT) || (r0.wireHex !== d0.wireHex))) {
+return false;
+}
+var pRes = postExtChatEnvelopeEdge(d0, true);
+var inbox = drainExtChatInboxEdge(8);
+return Boolean(((pRes.ok && (inbox.length >= 1)) && (inbox[0].seal16 === pRes.seal16)));
+return true;
+}
+var _opsObj = {
+pushExtChatLoopbackEdge: pushExtChatLoopbackEdge,
+postExtChatEnvelopeEdge: postExtChatEnvelopeEdge,
+drainExtChatInboxEdge: drainExtChatInboxEdge,
+buildMv3BridgeManifestSpec: buildMv3BridgeManifestSpec,
+CHANNEL_ID: EXT_CHAT_CHANNEL_ID,
+postEnvelope: postExtChatEnvelopeEdge,
+pushLoopback: pushExtChatLoopbackEdge,
+drainInbox: drainExtChatInboxEdge,
+mv3ManifestSpec: buildMv3BridgeManifestSpec
+};
+_compiledOpsRef = _opsObj;
+var _built = {
+datum: makeExtChatDatum,
+encode: encodeExtChatEnvelope,
+decode: decodeExtChatEnvelope,
+verify: verifyCompiledBrick,
+ops: _opsObj
+};
+return _built;
+}
+}, install_host_bridge);
+if (!Object.prototype.hasOwnProperty.call(DQF, "host") && typeof DQF.setLegacyAlias === "function") DQF.setLegacyAlias("host", {});
+if (DQF["host"]) DQF["host"]["extChatBridge"] = _registeredBrick;
 })();
 return DQF;
 }
@@ -10091,7 +10259,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_nafrho: install_nafrho };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/l02_tape.js (74829 B) */
+/* @dqf-brick src/l02_tape.js (86088 B) */
 /* @dqf-generated-from src/dqf/l02_tape.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/l02_tape.cart.dqf) */
 /* ============================================================================
  * Auto-compiled by tools/dqfc.py (v3 Zero-Raw-JS Unsigned-Rail) from src/dqf/l02_tape.cart.dqf
@@ -10233,7 +10401,7 @@ module.exports = { install_nafrho: install_nafrho };
           summary: "Bidirectional L02 (P0..P7) Syracuse contraction codec & S38 division-free preimage stepper.",
           in: "[a, b] coordinate in Z[sqrt(2)]",
           out: "number[] P0..P7 opcode tape to #@(0,0) (decode replays exact [a, b] from origin)",
-          rosettaRef: ["KERNEL", "L02", "L03", "S08", "S09", "S10", "S28", "S37", "S38", "S52"],
+          rosettaRef: ["KERNEL", "L02", "L03", "S08", "S09", "S10", "S28", "S37", "S38", "S52", "S76"],
           guards: ["Use floor-by-2 arithmetic across all 4 quadrants (never Math.trunc(x/2) on negative odd values) and preserve S38 Zone-II' bijection."]
         },
         datum: function () { return [0, 0]; },
@@ -10794,13 +10962,15 @@ module.exports = { install_nafrho: install_nafrho };
           var ROSETTA_CEIL_B_NORM53 = 67108863;
           var ROSETTA_CEIL_MUL53 = 54794158;
           /* Rosetta clause bound: S52.HyperbolicDeshear */
+          /* Rosetta clause bound: S76.BackwardsL02_AffineLoop */
           var CEIL_SQ53 = 94906265;
+          var CEIL_B_NORM53 = 67108863;
           var CEIL_MUL53 = 54794158;
           var CEIL_LIN53 = 1286742750677284;
           var HALF_CH_P0 = 27397079;
           var PREIMAGE_CACHE = {};
           function stepFwd53Raw(aIn, bIn) {
-            /* @dqf:L43 [% LEVER] */
+            /* @dqf:L45 [% LEVER] */
             if (((((!isSafeIntV3(aIn)) || (!isSafeIntV3(bIn))) || (Math.abs(aIn) > CEIL_LIN53)) || (Math.abs(bIn) > CEIL_LIN53))) {
               throw new RangeError("53-bit linear ceiling 1,286,742,750,677,284 exceeded in L02 stepFwd53Raw.");
             }
@@ -10827,7 +10997,7 @@ module.exports = { install_nafrho: install_nafrho };
             return [op, c, d];
           }
           function stepRev53Raw(op, c53, d53) {
-            /* @dqf:L72 [% LEVER] */
+            /* @dqf:L74 [% LEVER] */
             if (((((!isSafeIntV3(c53)) || (!isSafeIntV3(d53))) || (Math.abs(c53) > CEIL_LIN53)) || (Math.abs(d53) > CEIL_LIN53))) {
               throw new RangeError("53-bit linear ceiling 1,286,742,750,677,284 exceeded in L02 stepRev53Raw.");
             }
@@ -10863,7 +11033,7 @@ module.exports = { install_nafrho: install_nafrho };
             throw new Error(("Illegal L02 opcode P" + op));
           }
           function s38ForcedSign53(c, d, d0) {
-            /* @dqf:L110 [= MESH] */
+            /* @dqf:L112 [= MESH] */
             var u = ((2 * c) - 1);
             var v = ((2 * d) - d0);
             if ((v === 0)) {
@@ -10892,7 +11062,7 @@ module.exports = { install_nafrho: install_nafrho };
             return 0;
           }
           function s38ForcedSignZ(cIn, dIn, d0) {
-            /* @dqf:L141 [= MESH] */
+            /* @dqf:L143 [= MESH] */
             var Z = zintPort.ops;
             var c = Z.from(cIn);
             var d = Z.from(dIn);
@@ -10924,7 +11094,7 @@ module.exports = { install_nafrho: install_nafrho };
             return 0;
           }
           function stepFwd(pair) {
-            /* @dqf:L175 [% LEVER] */
+            /* @dqf:L177 [% LEVER] */
             var aIn = pair[0];
             var bIn = pair[1];
             var Z = zintPort.ops;
@@ -10964,7 +11134,7 @@ module.exports = { install_nafrho: install_nafrho };
             return { "op": opCode, "next": [c, d], "note": (((((("P" + opCode) + ": \u03a6_{") + ((sNum > 0) ? "+1" : "-1")) + "} (d0=") + d0) + ")") };
           }
           function stepRev(op, pair) {
-            /* @dqf:L217 [% LEVER] */
+            /* @dqf:L219 [% LEVER] */
             var opUse = op;
             var pairUse = pair;
             if (((opUse && ((typeof (opUse)) === "object")) && (pairUse === undefined))) {
@@ -11024,7 +11194,7 @@ module.exports = { install_nafrho: install_nafrho };
             throw new Error(("Illegal L02 opcode P" + opUse));
           }
           function encodeFull(aIn, bIn, recordTrace) {
-            /* @dqf:L279 [$ becklin] */
+            /* @dqf:L281 [$ becklin] */
             var Z = zintPort.ops;
             var use53 = (((!Z) && ((typeof (aIn)) === "number")) && ((typeof (bIn)) === "number"));
             if ((use53 && ((((!isSafeIntV3(aIn)) || (!isSafeIntV3(bIn))) || (Math.abs(aIn) > CEIL_LIN53)) || (Math.abs(bIn) > CEIL_LIN53)))) {
@@ -11078,7 +11248,7 @@ module.exports = { install_nafrho: install_nafrho };
             return { "ops": ops, "crcV2": crcV2, "dSnap": dSnap, "lRad": (crcV2 + (2 * dSnap)), "lspin": lspin, "oddCore": oddCore, "zeroTouches": zeroTouches, "reachedZero": reached, "trace": trace };
           }
           function decodeFull(opsIn) {
-            /* @dqf:L346 [$ becklin] */
+            /* @dqf:L348 [$ becklin] */
             var list = (Array.isArray(opsIn) ? opsIn.slice() : opsIn.ops.slice());
             if (((list.length > 0) && (list[(list.length - 1)] === 7))) {
               list.pop();
@@ -11102,15 +11272,15 @@ module.exports = { install_nafrho: install_nafrho };
             return { "a": cur[0], "b": cur[1], "pair": cur, "s38ZoneOk": (s38Violations === 0), "s38Canonical": ((s38Violations === 0) && (unitOps === 0)), "s38Violations": s38Violations, "unitOps": unitOps };
           }
           function encodePairToOps(pair) {
-            /* @dqf:L380 [= MESH] */
+            /* @dqf:L382 [= MESH] */
             return encodeFull(pair[0], pair[1], false).ops;
           }
           function decodeOpsToPair(ops) {
-            /* @dqf:L386 [= MESH] */
+            /* @dqf:L388 [= MESH] */
             return decodeFull(ops).pair;
           }
           function formatCompact(ops) {
-            /* @dqf:L392 [= MESH] */
+            /* @dqf:L394 [= MESH] */
             if (((!ops) || (!ops.length))) {
               return "[P7]";
             }
@@ -11138,7 +11308,7 @@ module.exports = { install_nafrho: install_nafrho };
             return (("[" + parts.join(", ")) + "]");
           }
           function parseText(raw) {
-            /* @dqf:L418 [= MESH] */
+            /* @dqf:L420 [= MESH] */
             var s = String((raw || "")).trim();
             if ((s.length === 0)) {
               throw new Error("Empty L02 tape input.");
@@ -11221,7 +11391,7 @@ module.exports = { install_nafrho: install_nafrho };
             return ops;
           }
           function expandPreimages(targetCrcIn, targetDsnapIn) {
-            /* @dqf:L495 [= MESH] */
+            /* @dqf:L497 [= MESH] */
             var targetCrc = cleanZero(Math.trunc(targetCrcIn));
             var targetDsnap = cleanZero(Math.trunc(targetDsnapIn));
             if ((((targetCrc < 0) || (targetDsnap < 0)) || ((targetCrc + targetDsnap) > 14))) {
@@ -11308,40 +11478,223 @@ module.exports = { install_nafrho: install_nafrho };
             return census;
           }
           function rankNearestSubset(a0, b0, pairs, limit) {
-            /* @dqf:L598 [= MESH] */
+            /* @dqf:L600 [= MESH] */
             var cap = Math.max(1, cleanZero(Math.trunc((limit || 5))));
             var scored = [];
             for (var i = 0; i < pairs.length; i++) {
               var pa = pairs[i][0];
               var pb = pairs[i][1];
+              if (((Math.abs(pa) > CEIL_SQ53) || (Math.abs(pb) > CEIL_B_NORM53))) {
+                throw new RangeError("53-bit asymmetric Z[sqrt(2)] ceiling (|a|<=94,906,265, |b|<=67,108,863) exceeded in solveNearestGate.");
+              }
               var da = (pa - a0);
               var db = (pb - b0);
-              if (((((Math.abs(da) > CEIL_SQ53) || (Math.abs(db) > CEIL_SQ53)) || (Math.abs(pa) > CEIL_SQ53)) || (Math.abs(pb) > CEIL_SQ53))) {
-                throw new RangeError("53-bit ceiling 94,906,265 exceeded in solveNearestGate.");
-              }
-              var dist2 = ((da * da) + (db * db));
+              var u = Math.abs(da);
+              var uH = cleanZero(Math.trunc((u) / 10000000));
+              var uL = (u - (uH * 10000000));
+              var uMid = ((2 * uH) * uL);
+              var uMidH = cleanZero(Math.trunc((uMid) / 10000000));
+              var uMidL = (uMid - (uMidH * 10000000));
+              var v = Math.abs(db);
+              var vH = cleanZero(Math.trunc((v) / 10000000));
+              var vL = (v - (vH * 10000000));
+              var vMid = ((2 * vH) * vL);
+              var vMidH = cleanZero(Math.trunc((vMid) / 10000000));
+              var vMidL = (vMid - (vMidH * 10000000));
+              var rawLo = (((uMidL * 10000000) + (uL * uL)) + ((vMidL * 10000000) + (vL * vL)));
+              var carryHi = cleanZero(Math.trunc((rawLo) / 100000000000000));
+              var distLo = (rawLo - (carryHi * 100000000000000));
+              var distHi = (((((uH * uH) + uMidH) + (vH * vH)) + vMidH) + carryHi);
+              var dist2 = (((distHi < 90) || ((distHi === 90) && (distLo <= 7199254740991))) ? ((distHi * 100000000000000) + distLo) : 9007199254740991);
               var norm = ((pa * pa) - ((2 * pb) * pb));
-              scored.push({ "a": pa, "b": pb, "da": da, "db": db, "dist2": dist2, "norm": norm });
+              scored.push({ "a": pa, "b": pb, "da": da, "db": db, "dist2": dist2, "distHi": distHi, "distLo": distLo, "norm": norm });
             }
-            (scored).sort(function (x, y) { return ((x.dist2 !== y.dist2) ? (x.dist2 - y.dist2) : ((Math.abs(x.norm) !== Math.abs(y.norm)) ? (Math.abs(x.norm) - Math.abs(y.norm)) : ((x.a !== y.a) ? (x.a - y.a) : (x.b - y.b)))); });
+            (scored).sort(function (x, y) { return ((x.distHi !== y.distHi) ? (x.distHi - y.distHi) : ((x.distLo !== y.distLo) ? (x.distLo - y.distLo) : ((Math.abs(x.norm) !== Math.abs(y.norm)) ? (Math.abs(x.norm) - Math.abs(y.norm)) : ((x.a !== y.a) ? (x.a - y.a) : (x.b - y.b))))); });
             return scored.slice(0, cap);
           }
+          function mulZ2Plain53(p, q) {
+            /* @dqf:L648 [= MESH] */
+            return [cleanZero(((p[0] * q[0]) + ((2 * p[1]) * q[1]))), cleanZero(((p[0] * q[1]) + (p[1] * q[0])))];
+          }
+          function decodePlain53Ops(opsIn) {
+            /* @dqf:L654 [= MESH] */
+            var list = (Array.isArray(opsIn) ? opsIn.slice() : opsIn.ops.slice());
+            if (((list.length > 0) && (list[(list.length - 1)] === 7))) {
+              list.pop();
+            }
+            var cur = [0, 0];
+            for (var i = (list.length - 1); i >= 0; i--) {
+              cur = stepRev53Raw(list[i], cur[0], cur[1]);
+            }
+            return cur;
+          }
+          function composeAffineRev(opsIn) {
+            /* @dqf:L668 [= MESH] */
+            var list = (Array.isArray(opsIn) ? opsIn.slice() : opsIn.ops.slice());
+            if (((list.length > 0) && (list[(list.length - 1)] === 7))) {
+              list.pop();
+            }
+            var crc = 0;
+            var dPos = 0;
+            var dNeg = 0;
+            var u5 = 0;
+            var u6 = 0;
+            for (var i = 0; i < list.length; i++) {
+              var op = list[i];
+              if ((op === 0)) {
+                crc = (crc + 1);
+              } else if (((op === 1) || (op === 2))) {
+                dPos = (dPos + 1);
+              } else if (((op === 3) || (op === 4))) {
+                dNeg = (dNeg + 1);
+              } else if ((op === 5)) {
+                u5 = (u5 + 1);
+              } else if ((op === 6)) {
+                u6 = (u6 + 1);
+              } else if ((op !== 7)) {
+                throw new RangeError((("Illegal L02 opcode P" + op) + " in composeAffineRev."));
+              }
+            }
+            var lRad = (crc + (2 * (dPos + dNeg)));
+            if ((lRad > 48)) {
+              throw new RangeError((("composeAffineRev 53-bit lRad ceiling 48 exceeded (" + lRad) + ")."));
+            }
+            var mW = (((dNeg & 1) !== 0) ? [(-1), 0] : [1, 0]);
+            for (var r = 0; r < lRad; r++) {
+              mW = mulZ2Plain53(mW, [0, 1]);
+            }
+            var eExp = (((dPos - dNeg) + (2 * u5)) + u6);
+            if ((Math.abs(eExp) > 36)) {
+              throw new RangeError((("composeAffineRev 53-bit Pell exponent ceiling 36 exceeded (" + eExp) + ")."));
+            }
+            var eUnit = ((eExp >= 0) ? [1, 1] : [(-1), 1]);
+            for (var e = 0; e < Math.abs(eExp); e++) {
+              mW = mulZ2Plain53(mW, eUnit);
+            }
+            var kW = decodePlain53Ops(list);
+            var isResLoop = false;
+            if (((((((lRad === 1) || (lRad === 2)) || (lRad === 3)) || (lRad === 5)) && (Math.abs((1 - mW[0])) <= CEIL_SQ53)) && (Math.abs(mW[1]) <= CEIL_B_NORM53))) {
+              var dmA = (1 - mW[0]);
+              var dmNorm = ((dmA * dmA) - ((2 * mW[1]) * mW[1]));
+              isResLoop = (Math.abs(dmNorm) === 1);
+            }
+            return { "mW": mW, "kW": kW, "crcV2": crc, "dPos": dPos, "dNeg": dNeg, "u5": u5, "u6": u6, "lRad": lRad, "isResonantLoop": isResLoop };
+          }
+          function spliceBackwardsTapes(prefixOps, suffixOps) {
+            /* @dqf:L732 [= MESH] */
+            var aff1 = composeAffineRev(prefixOps);
+            var dec2 = decodePlain53Ops(suffixOps);
+            if (((((Math.abs(aff1.mW[0]) > CEIL_MUL53) || (Math.abs(aff1.mW[1]) > CEIL_MUL53)) || (Math.abs(dec2[0]) > CEIL_MUL53)) || (Math.abs(dec2[1]) > CEIL_MUL53))) {
+              throw new RangeError("53-bit product ceiling 54,794,158 exceeded in spliceBackwardsTapes.");
+            }
+            var prod = mulZ2Plain53(aff1.mW, dec2);
+            return [cleanZero((prod[0] + aff1.kW[0])), cleanZero((prod[1] + aff1.kW[1]))];
+          }
           function solveNearestGate(aIn, bIn, opts) {
-            /* @dqf:L626 [= MESH] */
+            /* @dqf:L744 [= MESH] */
             var cfg = (opts || {});
             var a0 = cleanZero(Math.trunc((((typeof (aIn)) === "number") ? aIn : Number(aIn))));
             var b0 = cleanZero(Math.trunc((((typeof (bIn)) === "number") ? bIn : Number(bIn))));
-            if (((Math.abs(a0) > CEIL_SQ53) || (Math.abs(b0) > CEIL_SQ53))) {
-              throw new RangeError("53-bit ceiling 94,906,265 exceeded in solveNearestGate.");
+            if (((Math.abs(a0) > CEIL_SQ53) || (Math.abs(b0) > CEIL_B_NORM53))) {
+              throw new RangeError("53-bit asymmetric Z[sqrt(2)] ceiling (|a|<=94,906,265, |b|<=67,108,863) exceeded in solveNearestGate.");
             }
-            var tCrc = ((cfg.targetCrc !== undefined) ? cfg.targetCrc : 4);
-            var tDsnap = ((cfg.targetDsnap !== undefined) ? cfg.targetDsnap : 4);
+            var tCrc = cleanZero(Math.trunc(((cfg.targetCrc !== undefined) ? cfg.targetCrc : 4)));
+            var tDsnap = cleanZero(Math.trunc(((cfg.targetDsnap !== undefined) ? cfg.targetDsnap : 4)));
+            if ((((tCrc < 0) || (tDsnap < 0)) || ((tCrc + tDsnap) > 36))) {
+              throw new RangeError("L02 solveNearestGate depth must satisfy 0 <= CRC_v2 + D_snap <= 36.");
+            }
             var lim = (cfg.limit || 5);
-            var census = expandPreimages(tCrc, tDsnap);
-            return { "origin": [a0, b0], "targetGate": [census.targetCrc, census.targetDsnap], "censusCounts": { "all": census.all.length, "orderedCone": census.orderedCone.length, "evenEven": census.evenEven.length, "basalWindow": census.basalWindow.length }, "nearestAll": rankNearestSubset(a0, b0, census.all, lim), "nearestOrdered": rankNearestSubset(a0, b0, census.orderedCone, lim), "nearestEvenEven": rankNearestSubset(a0, b0, census.evenEven, lim), "nearestBasal": rankNearestSubset(a0, b0, census.basalWindow, lim) };
+            if (((tCrc + tDsnap) <= 14)) {
+              var census = expandPreimages(tCrc, tDsnap);
+              return { "origin": [a0, b0], "targetGate": [census.targetCrc, census.targetDsnap], "splicedPrefixOps": [], "censusCounts": { "all": census.all.length, "orderedCone": census.orderedCone.length, "evenEven": census.evenEven.length, "basalWindow": census.basalWindow.length }, "nearestAll": rankNearestSubset(a0, b0, census.all, lim), "nearestOrdered": rankNearestSubset(a0, b0, census.orderedCone, lim), "nearestEvenEven": rankNearestSubset(a0, b0, census.evenEven, lim), "nearestBasal": rankNearestSubset(a0, b0, census.basalWindow, lim) };
+            }
+            var curA = a0;
+            var curB = b0;
+            var remCrc = tCrc;
+            var remDsnap = tDsnap;
+            var prefixOps = [];
+            var _wbCap_8 = 64, _wbCnt_8 = 0;
+            while ((((remCrc + remDsnap) > 8) && (!((curA === 0) && (curB === 0))))) {
+              if (++_wbCnt_8 > _wbCap_8) { throw new RangeError("dqf.l02_tape: WHILE_BOUNDED exceeded cap " + _wbCap_8); }
+              var st = stepFwd53Raw(curA, curB);
+              if (((st[0] === 0) && (remCrc > 0))) {
+                prefixOps.push(0);
+                remCrc = (remCrc - 1);
+                curA = st[1];
+                curB = st[2];
+              } else if ((((st[0] >= 1) && (st[0] <= 4)) && (remDsnap > 0))) {
+                prefixOps.push(st[0]);
+                remDsnap = (remDsnap - 1);
+                curA = st[1];
+                curB = st[2];
+              } else {
+                break;
+              }
+            }
+            var _wbCap_9 = 64, _wbCnt_9 = 0;
+            while (((remCrc + remDsnap) > 8)) {
+              if (++_wbCnt_9 > _wbCap_9) { throw new RangeError("dqf.l02_tape: WHILE_BOUNDED exceeded cap " + _wbCap_9); }
+              if ((remCrc > 0)) {
+                prefixOps.push(0);
+                remCrc = (remCrc - 1);
+              } else if ((remDsnap > 0)) {
+                prefixOps.push(1);
+                remDsnap = (remDsnap - 1);
+              }
+            }
+            var affPre = composeAffineRev(prefixOps);
+            var subCensus = expandPreimages(remCrc, remDsnap);
+            var liftedAll = [];
+            var liftedOrd = [];
+            var liftedEven = [];
+            var liftedBasal = [];
+            for (var li = 0; li < subCensus.all.length; li++) {
+              var sp = subCensus.all[li];
+              if (((((Math.abs(affPre.mW[0]) <= CEIL_MUL53) && (Math.abs(affPre.mW[1]) <= CEIL_MUL53)) && (Math.abs(sp[0]) <= CEIL_MUL53)) && (Math.abs(sp[1]) <= CEIL_MUL53))) {
+                var mp = mulZ2Plain53(affPre.mW, sp);
+                var la = cleanZero((mp[0] + affPre.kW[0]));
+                var lb = cleanZero((mp[1] + affPre.kW[1]));
+                if (((Math.abs(la) <= CEIL_SQ53) && (Math.abs(lb) <= CEIL_B_NORM53))) {
+                  var tcA = la;
+                  var tcB = lb;
+                  var cG = 0;
+                  var cD = 0;
+                  var cSteps = 0;
+                  var _wbCap_10 = 128, _wbCnt_10 = 0;
+                  while (((!((tcA === 0) && (tcB === 0))) && (cSteps <= ((tCrc + tDsnap) + 1)))) {
+                    if (++_wbCnt_10 > _wbCap_10) { throw new RangeError("dqf.l02_tape: WHILE_BOUNDED exceeded cap " + _wbCap_10); }
+                    cSteps = (cSteps + 1);
+                    var fw = stepFwd53Raw(tcA, tcB);
+                    if ((fw[0] === 0)) {
+                      cG = (cG + 1);
+                    } else if (((fw[0] >= 1) && (fw[0] <= 4))) {
+                      cD = (cD + 1);
+                    }
+                    if (((cG > tCrc) || (cD > tDsnap))) {
+                      break;
+                    }
+                    tcA = fw[1];
+                    tcB = fw[2];
+                  }
+                  if (((((tcA === 0) && (tcB === 0)) && (cG === tCrc)) && (cD === tDsnap))) {
+                    liftedAll.push([la, lb]);
+                    if (((la >= lb) && (lb >= 1))) {
+                      liftedOrd.push([la, lb]);
+                      if ((((la & 1) === 0) && ((lb & 1) === 0))) {
+                        liftedEven.push([la, lb]);
+                      }
+                      if (((((la >= 5) && (la <= 39)) && (lb >= 1)) && (lb <= 7))) {
+                        liftedBasal.push([la, lb]);
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            return { "origin": [a0, b0], "targetGate": [tCrc, tDsnap], "splicedPrefixOps": prefixOps, "censusCounts": { "all": liftedAll.length, "orderedCone": liftedOrd.length, "evenEven": liftedEven.length, "basalWindow": liftedBasal.length }, "nearestAll": rankNearestSubset(a0, b0, liftedAll, lim), "nearestOrdered": rankNearestSubset(a0, b0, liftedOrd, lim), "nearestEvenEven": rankNearestSubset(a0, b0, liftedEven, lim), "nearestBasal": rankNearestSubset(a0, b0, liftedBasal, lim) };
           }
           function toSafe53OrNull(val) {
-            /* @dqf:L655 [= MESH] */
+            /* @dqf:L873 [= MESH] */
             if (((typeof (val)) === "number")) {
               if (((!Number.isInteger(val)) || (Math.abs(val) > CEIL_SQ53))) {
                 return null;
@@ -11360,11 +11713,11 @@ module.exports = { install_nafrho: install_nafrho };
             return null;
           }
           function pairKeyStr(p) {
-            /* @dqf:L676 [= MESH] */
+            /* @dqf:L894 [= MESH] */
             return ((p[0].toString(10) + ",") + p[1].toString(10));
           }
           function computeNormKey(aIn, bIn, a53, b53) {
-            /* @dqf:L682 [= MESH] */
+            /* @dqf:L900 [= MESH] */
             if (((((a53 !== null) && (b53 !== null)) && (Math.abs(a53) <= 94906265)) && (Math.abs(b53) <= 67108863))) {
               var n53 = ((a53 * a53) - ((2 * b53) * b53));
               return { "val": n53, "str": String(n53), "negStr": ((n53 === 0) ? "0" : String((-n53))), "isZero": (n53 === 0) };
@@ -11385,7 +11738,7 @@ module.exports = { install_nafrho: install_nafrho };
             throw new RangeError("53-bit ceiling 94,906,265 exceeded in scanCollisions \u2014 attach zint_wasm brick.");
           }
           function formatRhoScaleTag(diffCrc) {
-            /* @dqf:L705 [= MESH] */
+            /* @dqf:L923 [= MESH] */
             if ((diffCrc === 2)) {
               return "(2,0)x Binary Octave";
             }
@@ -11401,7 +11754,7 @@ module.exports = { install_nafrho: install_nafrho };
             return (("Rho^" + diffCrc) + " Core Partner");
           }
           function scanCollisions(pairIn, refBank, opts) {
-            /* @dqf:L723 [= MESH] */
+            /* @dqf:L941 [= MESH] */
             var cfg = (opts || {});
             var aIn = pairIn[0];
             var bIn = pairIn[1];
@@ -11456,15 +11809,15 @@ module.exports = { install_nafrho: install_nafrho };
             return { "origin": [aIn, bIn], "crcV2": enc.crcV2, "dSnap": enc.dSnap, "oddCore": enc.oddCore, "norm": normInfo.val, "isBasal44": inBasal, "counts": counts, "hits": hits };
           }
           function isBasal44(a, b) {
-            /* @dqf:L836 [= MESH] */
+            /* @dqf:L1054 [= MESH] */
             return Boolean(expandPreimages(4, 4).basalSet[((cleanZero(Math.trunc(a)) + ",") + cleanZero(Math.trunc(b)))]);
           }
           function s38ForcedSign(c, d, d0) {
-            /* @dqf:L842 [= MESH] */
+            /* @dqf:L1060 [= MESH] */
             return (zintPort.ops ? s38ForcedSignZ(c, d, d0) : s38ForcedSign53(c, d, d0));
           }
           function deshearCone(pairIn) {
-            /* @dqf:L848 [% LEVER] */
+            /* @dqf:L1066 [% LEVER] */
             var z2Ops = z2Port.ops;
             if (((!z2Ops) || ((typeof (z2Ops.coneReduceZ2)) !== "function"))) {
               throw new Error("dqf.l02_tape.deshearCone requires z2.p0_quadrature.");
@@ -11476,7 +11829,7 @@ module.exports = { install_nafrho: install_nafrho };
             return { "conePair": coneOut, "dirs": red.dirs, "steps": red.steps, "normSign": red.normSign, "norm53": red.norm53, "norm": red.norm, "ops": coneEnc.ops, "crcV2": coneEnc.crcV2, "dSnap": coneEnc.dSnap, "lRad": coneEnc.lRad };
           }
           function restoreCone(bundleIn) {
-            /* @dqf:L875 [% LEVER] */
+            /* @dqf:L1093 [% LEVER] */
             if (((((!bundleIn) || ((typeof (bundleIn)) !== "object")) || (!Array.isArray(bundleIn.ops))) || (!Array.isArray(bundleIn.dirs)))) {
               throw new TypeError("dqf.l02_tape.restoreCone: expected { ops, dirs } bundle.");
             }
@@ -11547,17 +11900,42 @@ module.exports = { install_nafrho: install_nafrho };
               var rstEq = (Z ? (rst[0].eq((-106893188)) && rst[1].eq(75584900)) : ((rst[0] === (-106893188)) && (rst[1] === 75584900)));
               if (!((((dsh.steps === 10) && coneEq) && rstEq))) return false;
             }
+            var threw67M = false;
+            try {
+              solveNearestGate(70000000, 70000000);
+            } catch (e67) {
+              threw67M = (e67 instanceof RangeError);
+            }
+            if (!(threw67M)) return false;
+            var threw95M = false;
+            try {
+              solveNearestGate(95000000, 1);
+            } catch (e95) {
+              threw95M = (e95 instanceof RangeError);
+            }
+            if (!(threw95M)) return false;
+            var near70M = solveNearestGate(70000000, 40000000, { "targetCrc": 4, "targetDsnap": 4, "limit": 2 });
+            if (!((near70M.nearestBasal.length === 2))) return false;
+            var sp17 = spliceBackwardsTapes([2, 0, 4], [2, 3]);
+            if (!(((sp17[0] === 17) && (sp17[1] === 4)))) return false;
+            if (!(((composeAffineRev([1, 0]).isResonantLoop && composeAffineRev([4, 4, 0]).isResonantLoop) && composeAffineRev([3, 3, 0]).isResonantLoop))) return false;
+            if (!(((!composeAffineRev([0, 0, 0]).isResonantLoop) && (!composeAffineRev([1, 1]).isResonantLoop)))) return false;
+            var deepNear = solveNearestGate(4161, 520, { "targetCrc": 8, "targetDsnap": 9, "limit": 3 });
+            if (!((((deepNear.nearestAll.length >= 1) && (deepNear.nearestAll[0].a === 4161)) && (deepNear.nearestAll[0].b === 520)))) return false;
             return true;
           }
           var _opsObj = {
             chamber_p0_bus: chamber_p0_bus,
             chamber_odd_bus: chamber_odd_bus,
+            CEIL_B_NORM53: CEIL_B_NORM53,
             CEIL_LIN53: CEIL_LIN53,
             encodeFull: encodeFull,
             decodeFull: decodeFull,
             format: formatCompact,
             parse: parseText,
             expandPreimages: expandPreimages,
+            composeAffineRev: composeAffineRev,
+            spliceBackwardsTapes: spliceBackwardsTapes,
             solveNearestGate: solveNearestGate,
             scanCollisions: scanCollisions,
             isBasal44: isBasal44,
@@ -11573,12 +11951,15 @@ module.exports = { install_nafrho: install_nafrho };
             stepRev: stepRev,
             chamber_p0_bus: chamber_p0_bus,
             chamber_odd_bus: chamber_odd_bus,
+            CEIL_B_NORM53: CEIL_B_NORM53,
             CEIL_LIN53: CEIL_LIN53,
             encodeFull: encodeFull,
             decodeFull: decodeFull,
             format: formatCompact,
             parse: parseText,
             expandPreimages: expandPreimages,
+            composeAffineRev: composeAffineRev,
+            spliceBackwardsTapes: spliceBackwardsTapes,
             solveNearestGate: solveNearestGate,
             scanCollisions: scanCollisions,
             isBasal44: isBasal44,
@@ -11607,7 +11988,7 @@ module.exports = { install_nafrho: install_nafrho };
     module.exports = { install_l02_tape: install_l02_tape };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/lattice_cover.js (24719 B) */
+/* @dqf-brick src/lattice_cover.js (30370 B) */
 /* @dqf-generated-from src/dqf/lattice_cover.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/lattice_cover.cart.dqf) */
 (function initCompiledDqfModule(root) {
 "use strict";
@@ -11731,7 +12112,7 @@ doc: {
 summary: "Minkowski Z[sqrt(2)] bilinear coupling evaluator & minimal k<=4 gate-cover coalition solver.",
 in: "{ targetMask, candidates: [{ id, a, b, mask }] }",
 out: "canonical minimal coalition cover descriptor & disjunctive gate-rail score",
-rosettaRef: ["KERNEL", "L01", "L02", "L11", "S08", "S27"],
+rosettaRef: ["KERNEL", "L01", "L02", "L11", "S08", "S27", "S47", "S74"],
 guards: ["Bound coalition search to k <= 4 with deterministic tie-breaking on minimum Minkowski norm and lexical candidate IDs."]
 },
 datum: function () { return [0, 0]; },
@@ -11740,7 +12121,24 @@ var l02Port = ports["dqf.l02_tape"];
 var ROSETTA_CEIL_SQ53 = 94906265;
 var ROSETTA_CEIL_B_NORM53 = 67108863;
 var ROSETTA_CEIL_MUL53 = 54794158;
+var ROSETTA_S47_CEIL4_53 = 562;
+function rosettaEllipticSim2Bps(a1In, b1In, a2In, b2In) {
+var a1 = Math.trunc(a1In || 0), b1 = Math.trunc(b1In || 0);
+var a2 = Math.trunc(a2In || 0), b2 = Math.trunc(b2In || 0);
+if ((a1 === 0 && b1 === 0) || (a2 === 0 && b2 === 0)) return 0;
+while ((a1 % 2 === 0) && (b1 % 2 === 0)) { a1 = a1 / 2; b1 = b1 / 2; }
+while ((a2 % 2 === 0) && (b2 % 2 === 0)) { a2 = a2 / 2; b2 = b2 / 2; }
+while (Math.abs(a1) > 562 || Math.abs(b1) > 562) { a1 = floorShr1(a1); b1 = floorShr1(b1); }
+while (Math.abs(a2) > 562 || Math.abs(b2) > 562) { a2 = floorShr1(a2); b2 = floorShr1(b2); }
+var e1 = a1 * a1 + 2 * b1 * b1;
+var e2 = a2 * a2 + 2 * b2 * b2;
+if (e1 <= 0 || e2 <= 0) return 0;
+var ep = a1 * a2 + 2 * b1 * b2;
+return cleanZero(Math.floor((10000 * ep * ep) / (e1 * e2)));
+}
 var CEIL_SQ53 = 94906265;
+var CEIL_B_NORM53 = 67108863;
+var CEIL_MUL53 = 54794158;
 var KEYSTONE_PRIMES = [7, 17, 23, 31, 41, 47, 71, 73];
 var SMALL_PRIMES = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113];
 function isKeystonePrime(p) {
@@ -11908,11 +12306,24 @@ joined.push({ "index": gi, "id": gateId, "st": bestSt, "winnerIndex": winnerIdx,
 }
 return { "railCount": rails.length, "gates": joined, "score": scoreGatesBps(joined) };
 }
+function synthesizeBalancedPair(aIn, bIn) {
+var a = assertSafeNonNegZeroInt(aIn, "lattice_cover.synthesizeBalancedPair.a");
+var b = assertSafeNonNegZeroInt(bIn, "lattice_cover.synthesizeBalancedPair.b");
+if (((Math.abs(a) > CEIL_MUL53) || (Math.abs(b) > cleanZero(Math.trunc((CEIL_MUL53) / 2))))) {
+throw new RangeError("53-bit balanced coalition ceiling exceeded in synthesizeBalancedPair.");
+}
+var z1 = [cleanZero(a), cleanZero(b)];
+var z2 = [cleanZero((2 * b)), cleanZero(a)];
+var sumP = [cleanZero((a + (2 * b))), cleanZero((a + b))];
+var diffP = [cleanZero(((2 * b) - a)), cleanZero((a - b))];
+var n1 = cleanZero(((a * a) - ((2 * b) * b)));
+return { "z1": z1, "z2": z2, "norm1": n1, "norm2": cleanZero(((-2) * n1)), "crosstalk": cleanZero(((z1[0] * z2[0]) - ((2 * z1[1]) * z2[1]))), "sumPair": sumP, "sumNorm": cleanZero(((sumP[0] * sumP[0]) - ((2 * sumP[1]) * sumP[1]))), "diffPair": diffP, "diffNorm": cleanZero(((diffP[0] * diffP[0]) - ((2 * diffP[1]) * diffP[1]))) };
+}
 function normalizeCandidate(raw, idx, L02) {
 var a = cleanZero(Math.trunc(((raw.a !== undefined) ? raw.a : (raw.pair ? raw.pair[0] : 0))));
 var b = cleanZero(Math.trunc(((raw.b !== undefined) ? raw.b : (raw.pair ? raw.pair[1] : 0))));
-if (((Math.abs(a) > CEIL_SQ53) || (Math.abs(b) > CEIL_SQ53))) {
-throw new RangeError((((("53-bit ceiling 94,906,265 exceeded in lattice_cover candidate (" + a) + ",") + b) + ")."));
+if (((Math.abs(a) > CEIL_SQ53) || (Math.abs(b) > CEIL_B_NORM53))) {
+throw new RangeError((((("53-bit norm ceiling (a<=94,906,265, b<=67,108,863) exceeded in lattice_cover candidate (" + a) + ",") + b) + ")."));
 }
 var mask = (raw.blocked ? (-1) : ((raw.mask) | 0));
 if ((raw.gates && (raw.mask === undefined))) {
@@ -11963,8 +12374,18 @@ gateRails.push(rawList[i].gates);
 allHaveGates = false;
 }
 }
-if (((Math.abs(sumA) > CEIL_SQ53) || (Math.abs(sumB) > CEIL_SQ53))) {
-throw new RangeError("53-bit ceiling 94,906,265 exceeded in evaluateCompositeBundle sum.");
+if (((Math.abs(sumA) > CEIL_SQ53) || (Math.abs(sumB) > CEIL_B_NORM53))) {
+throw new RangeError("53-bit norm ceiling (a<=94,906,265, b<=67,108,863) exceeded in evaluateCompositeBundle sum.");
+}
+var crosstalkSum = 0;
+for (var cp = 0; cp < members.length; cp++) {
+for (var cq = (cp + 1); cq < members.length; cq++) {
+if (((((Math.abs(members[cp].a) <= CEIL_MUL53) && (Math.abs(members[cq].a) <= CEIL_MUL53)) && (Math.abs(members[cp].b) <= CEIL_MUL53)) && (Math.abs(members[cq].b) <= CEIL_MUL53))) {
+crosstalkSum = (crosstalkSum + Math.abs(((members[cp].a * members[cq].a) - ((2 * members[cp].b) * members[cq].b))));
+} else {
+crosstalkSum = (crosstalkSum + 1);
+}
+}
 }
 for (var k = 0; k < KEYSTONE_PRIMES.length; k++) {
 var prm = KEYSTONE_PRIMES[k];
@@ -11979,7 +12400,7 @@ var joinedRails = (allHaveGates ? joinGateRails(gateRails, cfg) : null);
 if ((joinedRails && (joinedRails.score.mask >= 0))) {
 unionMask = joinedRails.score.mask;
 }
-return { "k": members.length, "members": members, "sumPair": [cleanZero(sumA), cleanZero(sumB)], "sumNorm": cleanZero(sumNorm), "sumGate": [sumSyr.crcV2, sumSyr.dSnap], "sumLrad": (sumSyr.crcV2 + (2 * sumSyr.dSnap)), "sumKeystones": sumKf, "unionMask": ((joinedRails && joinedRails.score.hasBlock) ? (-1) : unionMask), "straddle": Boolean((hasNeg && hasPos)), "sharedPins": sharedPins, "railJoin": joinedRails };
+return { "k": members.length, "members": members, "sumPair": [cleanZero(sumA), cleanZero(sumB)], "sumNorm": cleanZero(sumNorm), "sumGate": [sumSyr.crcV2, sumSyr.dSnap], "sumLrad": (sumSyr.crcV2 + (2 * sumSyr.dSnap)), "sumKeystones": sumKf, "unionMask": ((joinedRails && joinedRails.score.hasBlock) ? (-1) : unionMask), "straddle": Boolean((hasNeg && hasPos)), "crosstalkSum": cleanZero(crosstalkSum), "zeroCrosstalk": (crosstalkSum === 0), "sharedPins": sharedPins, "railJoin": joinedRails };
 }
 function hasPairConflict(items, conflictMap) {
 for (var p = 0; p < items.length; p++) {
@@ -12034,11 +12455,22 @@ if (((pinCounts[kp] || 0) >= 2)) {
 sharedPins.push(kp);
 }
 }
-var sumSyr = (((L02 && (Math.abs(sumA) <= CEIL_SQ53)) && (Math.abs(sumB) <= CEIL_SQ53)) ? L02.encodeFull(sumA, sumB, false) : { "crcV2": 0, "dSnap": (-1) });
+var sumSyr = (((L02 && (Math.abs(sumA) <= CEIL_SQ53)) && (Math.abs(sumB) <= CEIL_B_NORM53)) ? L02.encodeFull(sumA, sumB, false) : { "crcV2": 0, "dSnap": (-1) });
 var sumConeMatch = (sumSyr.dSnap === targetSumDsnap);
 var straddle = Boolean((hasNeg && hasPos));
 var conflicted = hasPairConflict(items, conflictMap);
-return { "k": k, "ids": ids, "items": items, "unionMask": targetMask, "sumPair": [cleanZero(sumA), cleanZero(sumB)], "sumGate": [sumSyr.crcV2, sumSyr.dSnap], "sumConeMatch": sumConeMatch, "straddle": straddle, "sharedPins": sharedPins, "sumLrad": sumLrad, "sumAbsNorm": sumAbsNorm, "basalCnt": basalCnt, "warnCnt": warnCnt, "sumCost": sumCost, "conflicted": conflicted };
+var crosstalkSum = 0;
+for (var cp = 0; cp < items.length; cp++) {
+for (var cq = (cp + 1); cq < items.length; cq++) {
+if (((((Math.abs(items[cp].a) <= CEIL_MUL53) && (Math.abs(items[cq].a) <= CEIL_MUL53)) && (Math.abs(items[cp].b) <= CEIL_MUL53)) && (Math.abs(items[cq].b) <= CEIL_MUL53))) {
+crosstalkSum = (crosstalkSum + Math.abs(((items[cp].a * items[cq].a) - ((2 * items[cp].b) * items[cq].b))));
+} else {
+crosstalkSum = (crosstalkSum + 1);
+}
+}
+}
+var sumNorm53 = (((Math.abs(sumA) <= CEIL_SQ53) && (Math.abs(sumB) <= CEIL_B_NORM53)) ? cleanZero(((sumA * sumA) - ((2 * sumB) * sumB))) : 0);
+return { "k": k, "ids": ids, "items": items, "unionMask": targetMask, "sumA": cleanZero(sumA), "sumB": cleanZero(sumB), "sumNorm": sumNorm53, "sumPair": [cleanZero(sumA), cleanZero(sumB)], "sumGate": [sumSyr.crcV2, sumSyr.dSnap], "sumConeMatch": sumConeMatch, "straddle": straddle, "crosstalkSum": cleanZero(crosstalkSum), "zeroCrosstalk": (crosstalkSum === 0), "sharedPins": sharedPins, "sumLrad": sumLrad, "sumAbsNorm": sumAbsNorm, "basalCnt": basalCnt, "warnCnt": warnCnt, "sumCost": sumCost, "conflicted": conflicted };
 }
 function compareCoverSols(u, v, rankMode) {
 if ((u.k !== v.k)) {
@@ -12065,6 +12497,11 @@ return (u.sumLrad - v.sumLrad);
 }
 return (u.sumAbsNorm - v.sumAbsNorm);
 }
+if ((rankMode === "crosstalk")) {
+if ((u.crosstalkSum !== v.crosstalkSum)) {
+return (u.crosstalkSum - v.crosstalkSum);
+}
+}
 if ((u.straddle !== v.straddle)) {
 return (u.straddle ? (-1) : 1);
 }
@@ -12076,6 +12513,9 @@ return (v.sharedPins.length - u.sharedPins.length);
 }
 if ((u.warnCnt !== v.warnCnt)) {
 return (u.warnCnt - v.warnCnt);
+}
+if ((u.zeroCrosstalk !== v.zeroCrosstalk)) {
+return (u.zeroCrosstalk ? (-1) : 1);
 }
 if ((u.sumLrad !== v.sumLrad)) {
 return (u.sumLrad - v.sumLrad);
@@ -12098,7 +12538,7 @@ throw new RangeError("targetMask must be a positive integer bitmask.");
 var minimalOnly = (cfg.minimalOnly !== false);
 var rankMode = (cfg.rankMode || "rosetta");
 var targetSumDsnap = ((cfg.targetSumDsnap !== undefined) ? cleanZero(Math.trunc(cfg.targetSumDsnap)) : 4);
-var maxK = clampIntV3((cfg.maxK || 3), 1, 3);
+var maxK = clampIntV3((cfg.maxK || 3), 1, 4);
 var requireAnchor = Boolean(((cfg.requireAnchor && (cfg.anchorId !== undefined)) && (cfg.anchorId !== null)));
 var anchorId = (requireAnchor ? String(cfg.anchorId) : "");
 var conflictMap = Object.create(null);
@@ -12148,6 +12588,7 @@ var sols = [];
 var c1 = 0;
 var c2 = 0;
 var c3 = 0;
+var c4 = 0;
 var n = pool.length;
 for (var i1 = 0; i1 < n; i1++) {
 if ((requireAnchor && (i1 !== 0))) {
@@ -12220,6 +12661,54 @@ c3 = (c3 + 1);
 }
 }
 }
+if ((maxK >= 4)) {
+for (var x4 = 0; x4 < n; x4++) {
+if ((requireAnchor && (x4 !== 0))) {
+break;
+}
+var mx4 = pool[x4].effMask;
+if ((minimalOnly && (mx4 === targetMask))) {
+continue;
+}
+for (var y4 = (x4 + 1); y4 < n; y4++) {
+var my4 = pool[y4].effMask;
+if ((minimalOnly && (my4 === targetMask))) {
+continue;
+}
+var mxy4 = (mx4 | my4);
+if ((minimalOnly && (mxy4 === targetMask))) {
+continue;
+}
+for (var z4 = (y4 + 1); z4 < n; z4++) {
+var mz4 = pool[z4].effMask;
+if ((minimalOnly && (mz4 === targetMask))) {
+continue;
+}
+var mxyz4 = (mxy4 | mz4);
+if ((minimalOnly && (mxyz4 === targetMask))) {
+continue;
+}
+for (var w4 = (z4 + 1); w4 < n; w4++) {
+var mw4 = pool[w4].effMask;
+if (((mxyz4 | mw4) !== targetMask)) {
+continue;
+}
+if (minimalOnly) {
+var sub3A = (((my4 | mz4) | mw4) === targetMask);
+var sub3B = (((mx4 | mz4) | mw4) === targetMask);
+var sub3C = (((mx4 | my4) | mw4) === targetMask);
+var dropAnch4Ok = (((requireAnchor && (x4 === 0)) && (mx4 === 0)) ? (((sub3A && ((my4 | mz4) !== targetMask)) && ((my4 | mw4) !== targetMask)) && ((mz4 | mw4) !== targetMask)) : (!sub3A));
+if (((((!dropAnch4Ok) || sub3B) || sub3C) || (mxyz4 === targetMask))) {
+continue;
+}
+}
+sols.push(buildCoverSol([x4, y4, z4, w4], pool, targetMask, targetSumDsnap, conflictMap, L02));
+c4 = (c4 + 1);
+}
+}
+}
+}
+}
 for (var si = 1; si < sols.length; si++) {
 var curSol = sols[si];
 var sj = (si - 1);
@@ -12231,8 +12720,8 @@ sj = (sj - 1);
 }
 sols[(sj + 1)] = curSol;
 }
-var minK = ((c1 > 0) ? 1 : ((c2 > 0) ? 2 : ((c3 > 0) ? 3 : 0)));
-return { "anchorBlocked": false, "targetMask": targetMask, "counts": [c1, c2, c3], "minK": minK, "solutions": sols };
+var minK = ((c1 > 0) ? 1 : ((c2 > 0) ? 2 : ((c3 > 0) ? 3 : ((c4 > 0) ? 4 : 0))));
+return { "anchorBlocked": false, "targetMask": targetMask, "counts": ((maxK >= 4) ? [c1, c2, c3, c4] : [c1, c2, c3]), "minK": minK, "solutions": sols };
 }
 function encodeCoverSpec(problemSpec) {
 var res = solveBitmaskCover(problemSpec);
@@ -12278,6 +12767,17 @@ var jrSticky = joinGateRails([["block", "pass", "pass", "pass"], ["pass", "pass"
 if (!((jrSticky.score.hasBlock && (jrSticky.gates[0].st === "block")))) return false;
 var comp = evaluateCompositeBundle([{ "id": "R_A", "a": 5, "b": 4, "gates": ["pass", "pass", "block", "off"] }, { "id": "R_B", "a": 21, "b": 14, "gates": ["off", "off", "pass", "pass"] }]);
 if (!((((((comp.sumPair[0] === 26) && (comp.sumPair[1] === 18)) && comp.straddle) && (comp.unionMask === 15)) && (comp.railJoin.score.bps === 10000)))) return false;
+var bal = synthesizeBalancedPair(17, 12);
+if (!((((((((bal.z2[0] === 24) && (bal.z2[1] === 17)) && (bal.crosstalk === 0)) && (bal.sumPair[0] === 41)) && (bal.sumPair[1] === 29)) && (bal.sumNorm === (-1))) && (bal.diffNorm === (-1))))) return false;
+var k4Res = solveBitmaskCover({ "targetMask": 15, "maxK": 4, "candidates": [{ "id": "Q1", "a": 17, "b": 12, "mask": 1 }, { "id": "Q2", "a": 24, "b": 17, "mask": 2 }, { "id": "Q3", "a": 7, "b": 5, "mask": 4 }, { "id": "Q4", "a": 10, "b": 7, "mask": 8 }] });
+if (!((((k4Res.minK === 4) && (k4Res.counts[3] === 1)) && (k4Res.solutions[0].k === 4)))) return false;
+var bad67M = false;
+try {
+evaluateCompositeBundle([{ "id": "B_OVF", "a": 1, "b": 70000000, "mask": 1 }]);
+} catch (eb) {
+bad67M = (eb instanceof RangeError);
+}
+if (!(bad67M)) return false;
 return true;
 }
 var _opsObj = {
@@ -12286,6 +12786,7 @@ factorKeystones: factorKeystones,
 scoreGatesBps: scoreGatesBps,
 formatMaskBits: formatMaskBits,
 joinGateRails: joinGateRails,
+synthesizeBalancedPair: synthesizeBalancedPair,
 evaluateCompositeBundle: evaluateCompositeBundle,
 solveBitmaskCover: solveBitmaskCover
 };
@@ -12298,6 +12799,7 @@ factorKeystones: factorKeystones,
 scoreGatesBps: scoreGatesBps,
 formatMaskBits: formatMaskBits,
 joinGateRails: joinGateRails,
+synthesizeBalancedPair: synthesizeBalancedPair,
 evaluateCompositeBundle: evaluateCompositeBundle,
 solveBitmaskCover: solveBitmaskCover,
 verify: verifyCompiledBrick,
@@ -21429,7 +21931,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_fermat_ecc48: install_fermat_ecc48 };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/wire_ecc.js (135187 B) */
+/* @dqf-brick src/wire_ecc.js (140877 B) */
 /* @dqf-generated-from src/dqf/wire_ecc.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/wire_ecc.cart.dqf) */
 (function initCompiledDqfModule(root) {
 "use strict";
@@ -21948,7 +22450,7 @@ doc: {
 summary: "5-rail Rosetta wire codec (0xD8-K, 0xD8-B, 0xD8, 0xD7, 0xD6), 1-bit Chiral16 healer & ZLQ-12 packet linter.",
 in: "source text string (bilingual LZ62, kinematic noun-verb, or bare prose)",
 out: "self-healing 0xD6..0xD8 hex wire & zero-letter ZLQ-12 symbolic packet",
-rosettaRef: ["KERNEL", "L01", "L02", "L05", "L12", "L12_EXT_4BAND", "S20", "S23", "S26", "S33", "S35", "S38", "S39"],
+rosettaRef: ["KERNEL", "L01", "L02", "L05", "L12", "L12_EXT_4BAND", "S20", "S23", "S26", "S33", "S35", "S38", "S39", "S69"],
 guards: ["Preserve stateless wire compatibility across 0xD6..0xD8-B and 100% single-bit Chiral16 self-healing.", "Forbid [A-Za-z] letters inside pure ZLQ-12 [ ... ] packets and never strip *, ~, _, \\, |, %, or >>."]
 },
 datum: function () { return [0, 0]; },
@@ -23866,12 +24368,55 @@ return false;
 }
 return (parseParenPairAt(ln, (p + 1), true) !== null);
 }
+function computeZ12CarrierSyndromeF4(u8In) {
+var u8 = (u8In || []);
+var acc = 0;
+var pow3 = 3;
+for (var i = 0; i < u8.length; i += 2) {
+var b0 = (u8[i] & 255);
+var b1 = (((i + 1) < u8.length) ? (u8[(i + 1)] & 255) : 0);
+var w16 = ((((b0) | 0) << (8)) | b1);
+acc = ((acc + (w16 * pow3)) % 65537);
+pow3 = ((pow3 * 3) % 65537);
+}
+return cleanZero(acc);
+}
+function encodeZ12CarrierF4(u8In, tag16In, modeDigitIn) {
+var u8 = (u8In || []);
+if ((!u8.length)) {
+return [];
+}
+var tag16 = (cleanZero(Math.trunc((tag16In || 0))) & 65535);
+var tF4 = computeZ12CarrierSyndromeF4(u8);
+var tuples = [];
+for (var i = 0; i < u8.length; i += 2) {
+var b0 = (u8[i] & 255);
+var b1 = (((i + 1) < u8.length) ? (u8[(i + 1)] & 255) : 0);
+tuples.push((((("(" + (b0 + (2 * b1))) + ",") + (b0 - b1)) + ")"));
+}
+var lines = [];
+var perLine = 10;
+var modeDigit = (((typeof (modeDigitIn)) === "boolean") ? (modeDigitIn ? 1 : 0) : (cleanZero(Math.trunc((modeDigitIn || 0))) & 7));
+for (var base = 0; base < tuples.length; base += 10) {
+var slice = tuples.slice(base, (base + perLine));
+var g1 = slice.slice(0, 5).join(" -> ");
+var g2 = slice.slice(5, 10).join(" -> ");
+var body = (g2 ? ((g1 + " : ") + g2) : g1);
+if (((base + perLine) >= tuples.length)) {
+lines.push((((((((((("[ \\ " + body) + " : @ (") + u8.length) + ",") + tag16) + ") + (") + modeDigit) + ",") + (tF4 + 1)) + ") -> # @ (0,0) . ]"));
+} else {
+lines.push((("[ \\ " + body) + " -> \\ $ (0,0) ]"));
+}
+}
+return lines;
+}
 function parseZ12CarrierMeta(ln) {
 for (var i = 0; i < ln.length; i++) {
 if ((ln.charAt(i) === "@")) {
 var pp = parseParenPairAt(ln, (i + 1), false);
 if (pp) {
 var mDig = 0;
+var f4Seal = 0;
 var q = pp.next;
 var _wbCap_23 = 4096, _wbCnt_23 = 0;
 while (((q < ln.length) && isWsCode(ln.charCodeAt(q)))) {
@@ -23880,11 +24425,12 @@ q = (q + 1);
 }
 if (((q < ln.length) && (ln.charAt(q) === "+"))) {
 var mp = parseParenPairAt(ln, (q + 1), false);
-if ((mp && (mp.b === 0))) {
+if (((mp && (mp.b >= 0)) && (mp.b <= 65537))) {
 mDig = mp.a;
+f4Seal = mp.b;
 }
 }
-return { "index": i, "len": pp.a, "tag": pp.b, "modeDig": mDig };
+return { "index": i, "len": pp.a, "tag": pp.b, "modeDig": mDig, "f4Seal": f4Seal };
 }
 }
 }
@@ -23931,7 +24477,11 @@ var hasSink = false;
 var carrierTupleCount = 0;
 var lastCb1 = 0;
 var carrierExpectedBytes = (-1);
+var carrierTagVal = (-1);
+var carrierF4Seal = 0;
 var carrierFinalLine = 0;
+var carrierWords = [];
+var carrierTupleBadCount = 0;
 if ((!lines.length)) {
 issues.push("Empty ZLQ-12 packet.");
 }
@@ -23967,7 +24517,12 @@ var metaChk = parseZ12CarrierMeta(ln);
 var cPart = (metaChk ? ln.slice(0, metaChk.index) : ln);
 if (metaChk) {
 carrierExpectedBytes = metaChk.len;
+carrierTagVal = metaChk.tag;
+carrierF4Seal = metaChk.f4Seal;
 carrierFinalLine = (i + 1);
+if (((carrierTagVal < 0) || (carrierTagVal > 65535))) {
+issues.push((((("Line " + (i + 1)) + ": Out-of-range ZLQ-12 16-bit carrier tag (") + carrierTagVal) + ")."));
+}
 }
 var dIdx = cPart.indexOf("\\ $");
 if ((dIdx >= 0)) {
@@ -23979,15 +24534,18 @@ var cA = pairs[pi][0];
 var cB = pairs[pi][1];
 var cDiff = (cA - cB);
 if (((cDiff % 3) !== 0)) {
+carrierTupleBadCount = (carrierTupleBadCount + 1);
 issues.push((((((("Line " + (i + 1)) + ": Invalid ZLQ-12 carrier tuple (") + cA) + ",") + cB) + ") \u2014 (a - b) must be divisible by 3."));
 } else {
 var cb1 = cleanZero(Math.trunc((cDiff) / 3));
 var cb0 = (cB + cb1);
 if (((((cb0 < 0) || (cb0 > 255)) || (cb1 < 0)) || (cb1 > 255))) {
+carrierTupleBadCount = (carrierTupleBadCount + 1);
 issues.push((((((("Line " + (i + 1)) + ": Out-of-range UTF-8 byte in ZLQ-12 carrier tuple (") + cA) + ",") + cB) + ")."));
 } else {
 carrierTupleCount = (carrierTupleCount + 1);
 lastCb1 = cb1;
+carrierWords.push(((((cb0) | 0) << (8)) | cb1));
 }
 }
 }
@@ -23999,6 +24557,16 @@ if ((carrierTupleCount !== expTuples)) {
 issues.push((((((((("Line " + carrierFinalLine) + ": ZLQ-12 carrier tuple count (") + carrierTupleCount) + ") mismatches @(") + carrierExpectedBytes) + ",tag) (") + expTuples) + " tuples expected)."));
 } else if ((((carrierExpectedBytes % 2) === 1) && (lastCb1 !== 0))) {
 issues.push((((("Line " + carrierFinalLine) + ": Odd-length ZLQ-12 carrier final tuple must zero-pad b1 === 0 (got b1=") + lastCb1) + ")."));
+} else if (((carrierF4Seal > 0) && (carrierTupleBadCount === 0))) {
+var f4Acc = 0;
+var f4Pow3 = 3;
+for (var wi = 0; wi < carrierWords.length; wi++) {
+f4Acc = ((f4Acc + (carrierWords[wi] * f4Pow3)) % 65537);
+f4Pow3 = ((f4Pow3 * 3) % 65537);
+}
+if ((f4Acc !== (carrierF4Seal - 1))) {
+issues.push((((((("Line " + carrierFinalLine) + ": ZLQ-12 [S69] Fermat-65537 carrier syndrome mismatch (got ") + f4Acc) + ", expected ") + (carrierF4Seal - 1)) + ")."));
+}
 }
 }
 if (((lines.length > 0) && (!hasSink))) {
@@ -24104,6 +24672,8 @@ var lines = splitNonEmptyLines(raw);
 var carrierBytes = [];
 var expectedLen = (-1);
 var carrierTag = (-1);
+var carrierF4Seal = 0;
+var rawTuples = [];
 var isLz62 = false;
 var isKinematicText = false;
 var isBareProse = false;
@@ -24116,6 +24686,7 @@ var mainPart = (metaM ? ln.slice(0, metaM.index) : ln);
 if (metaM) {
 expectedLen = metaM.len;
 carrierTag = metaM.tag;
+carrierF4Seal = metaM.f4Seal;
 var mDig = metaM.modeDig;
 isLz62 = ((mDig & 1) !== 0);
 isKinematicText = ((mDig & 2) !== 0);
@@ -24127,19 +24698,70 @@ mainPart = mainPart.slice(0, drainIdx);
 }
 var pairs = scanAllParenPairs(mainPart);
 for (var pi = 0; pi < pairs.length; pi++) {
-var aT = pairs[pi][0];
-var bT = pairs[pi][1];
+rawTuples.push(pairs[pi]);
+}
+} else {
+nonCarrier.push(ln);
+}
+}
+var tupleWords = [];
+var badTupleIndices = [];
+for (var ti = 0; ti < rawTuples.length; ti++) {
+var aT = rawTuples[ti][0];
+var bT = rawTuples[ti][1];
 var diff = (aT - bT);
 if (((diff % 3) === 0)) {
 var b1 = cleanZero(Math.trunc((diff) / 3));
 var b0 = (bT + b1);
 if (((((b0 >= 0) && (b0 <= 255)) && (b1 >= 0)) && (b1 <= 255))) {
-carrierBytes.push(b0, b1);
-}
-}
+tupleWords.push(((((b0) | 0) << (8)) | b1));
+} else {
+tupleWords.push((-1));
+badTupleIndices.push(ti);
 }
 } else {
-nonCarrier.push(ln);
+tupleWords.push((-1));
+badTupleIndices.push(ti);
+}
+}
+var healedTupleIdx = (-1);
+var f4Verified = false;
+if (((carrierF4Seal > 0) && (tupleWords.length > 0))) {
+var targetF4 = (carrierF4Seal - 1);
+if ((badTupleIndices.length === 1)) {
+var erIdx = badTupleIndices[0];
+var partialF4 = 0;
+var p3 = 3;
+for (var tk = 0; tk < tupleWords.length; tk++) {
+if ((tk !== erIdx)) {
+partialF4 = ((partialF4 + (tupleWords[tk] * p3)) % 65537);
+}
+p3 = ((p3 * 3) % 65537);
+}
+var invPow = 1;
+for (var ip = 0; ip <= erIdx; ip++) {
+invPow = ((invPow * 21846) % 65537);
+}
+var deltaF4 = cleanZero(((((targetF4 - partialF4)) % 65537) + 65537) % 65537);
+var wHealed = ((deltaF4 * invPow) % 65537);
+if (((wHealed >= 0) && (wHealed <= 65535))) {
+tupleWords[erIdx] = wHealed;
+healedTupleIdx = erIdx;
+f4Verified = true;
+}
+} else if ((badTupleIndices.length === 0)) {
+var chkF4 = 0;
+var cp3 = 3;
+for (var ck = 0; ck < tupleWords.length; ck++) {
+chkF4 = ((chkF4 + (tupleWords[ck] * cp3)) % 65537);
+cp3 = ((cp3 * 3) % 65537);
+}
+f4Verified = (chkF4 === targetF4);
+}
+}
+for (var tw = 0; tw < tupleWords.length; tw++) {
+if ((tupleWords[tw] >= 0)) {
+carrierBytes.push(((((tupleWords[tw]) >>> 0) >>> (8)) & 255), (tupleWords[tw] & 255));
 }
 }
 var recoveredText = null;
@@ -24209,7 +24831,18 @@ intents.push("Kinematic Noun-Verb Carrier");
 if (isBareProse) {
 intents.push("Blind Bare (-7,5)% Prose Carrier");
 }
-return { "lint": lint, "recoveredText": recoveredText, "carrierTag": carrierTag, "isLz62": isLz62, "isKinematicText": isKinematicText, "isBareProse": isBareProse, "intents": intents, "decodedDsl": opsOut.join(" -> ") };
+var tagVerified = ((carrierTag < 0) || ((((recoveredText !== null) && (!isKinematicText)) && (!isBareProse)) && (encodeTextToRosetta(recoveredText, "lz62_bilingual").tag16 === carrierTag)));
+return { "lint": lint, "recoveredText": recoveredText, "carrierTag": carrierTag, "tagVerified": tagVerified, "f4Verified": f4Verified, "healedTupleIdx": healedTupleIdx, "isLz62": isLz62, "isKinematicText": isKinematicText, "isBareProse": isBareProse, "intents": intents, "decodedDsl": opsOut.join(" -> ") };
+}
+function healZ12CarrierPacket(packetText) {
+var dec = decodeZ12Packet(packetText);
+if ((dec.lint.valid && ((!dec.carrierTag) || (dec.carrierTag >= 0)))) {
+return { "ok": true, "alreadyValid": true, "healedTupleIdx": (-1), "recoveredText": dec.recoveredText, "decoded": dec };
+}
+if ((((dec.healedTupleIdx >= 0) && dec.f4Verified) && (dec.recoveredText !== null))) {
+return { "ok": true, "alreadyValid": false, "healedTupleIdx": dec.healedTupleIdx, "recoveredText": dec.recoveredText, "decoded": dec };
+}
+return { "ok": false, "alreadyValid": false, "healedTupleIdx": (-1), "recoveredText": null, "decoded": dec };
 }
 function encodeWireText(text) {
 return encodeTextToRosetta(text, "lz62_bilingual").hexWire;
@@ -24265,6 +24898,15 @@ var badOddPad = lintZ12Packet("[ \\ (295,-5) -> (317,11) -> (154,4) : @ (5,56772
 if (!((!badOddPad.valid))) return false;
 var drainZ = decodeZ12Packet("[ (2,-1)\\ + (-4,3)? == 0 => \\ $ (0,0) : (-7,5)% != 0 . ]");
 if (!((drainZ.lint.valid && Boolean(drainZ.decodedDsl)))) return false;
+var f4Bytes = utf8EncodeV3("_dqf69");
+var f4Lines = encodeZ12CarrierF4(f4Bytes, 56772, 0);
+var f4Pkt = f4Lines.join("\n");
+var f4Ok = decodeZ12Packet(f4Pkt);
+if (!(((f4Ok.lint.valid && f4Ok.f4Verified) && (f4Ok.recoveredText === "_dqf69")))) return false;
+var f4Corrupt = f4Pkt.replace("(295,-5)", "(296,-5)");
+if (!((!lintZ12Packet(f4Corrupt).valid))) return false;
+var f4Healed = healZ12CarrierPacket(f4Corrupt);
+if (!((((f4Healed.ok && (!f4Healed.alreadyValid)) && (f4Healed.healedTupleIdx === 0)) && (f4Healed.recoveredText === "_dqf69")))) return false;
 return true;
 }
 var _opsObj = {
@@ -24279,8 +24921,11 @@ decodeKinematicStreamFromAB: decodeKinematicStreamFromAB,
 registerFrame: registerFrame,
 unpackAnyWireBytes: unpackAnyWireBytes,
 healWireBytes: healWireBytes,
+computeZ12CarrierSyndromeF4: computeZ12CarrierSyndromeF4,
+encodeZ12CarrierF4: encodeZ12CarrierF4,
 lintZ12Packet: lintZ12Packet,
 decodeZ12Packet: decodeZ12Packet,
+healZ12CarrierPacket: healZ12CarrierPacket,
 lz62: lz62Port.ops,
 bundle: bundlePort.ops,
 radix5: radix5Port.ops
@@ -24300,8 +24945,11 @@ decodeKinematicStreamFromAB: decodeKinematicStreamFromAB,
 registerFrame: registerFrame,
 unpackAnyWireBytes: unpackAnyWireBytes,
 healWireBytes: healWireBytes,
+computeZ12CarrierSyndromeF4: computeZ12CarrierSyndromeF4,
+encodeZ12CarrierF4: encodeZ12CarrierF4,
 lintZ12Packet: lintZ12Packet,
 decodeZ12Packet: decodeZ12Packet,
+healZ12CarrierPacket: healZ12CarrierPacket,
 lz62: lz62Port.ops,
 bundle: bundlePort.ops,
 radix5: radix5Port.ops,
@@ -25225,7 +25873,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_csv_cartridge: install_csv_cartridge };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/problem_solver.js (37675 B) */
+/* @dqf-brick src/problem_solver.js (47535 B) */
 /* @dqf-generated-from src/dqf/problem_solver.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/problem_solver.cart.dqf) */
 (function initCompiledDqfModule(root) {
 "use strict";
@@ -25349,7 +25997,7 @@ doc: {
 summary: "Dual-Thread Inversion (3:2 -> 4:3) 4-pin kinematic force extractor, 4142 bps DropGate & L12 T0..T3 solver.",
 in: "{ drive, barrier, coupling, returnGround, clash180 } 4-pin spec (or English problem text)",
 out: "48-bit 0xR5 force frame & 7-skin L12 T0..T3 engineering prescription",
-rosettaRef: ["KERNEL", "L01", "L10", "L12", "S20"],
+rosettaRef: ["KERNEL", "L01", "L10", "L12", "L12_EXT_4BAND", "S20", "S68", "S73", "S79"],
 guards: ["Enforce (-1,1) == 4142 bps saturation threshold and ensure T0..T3 prescription strictly lowers post-solve preload bps."]
 },
 datum: function () { return [0, 0]; },
@@ -25397,20 +26045,33 @@ get decode() { var p = _getOpt_r5Port(); return p ? p.decode : null; },
 get stepFwd() { var p = _getOpt_r5Port(); return p ? p.stepFwd : null; },
 get stepRev() { var p = _getOpt_r5Port(); return p ? p.stepRev : null; }
 };
+var ROSETTA_L12_BAND0_BPS = 2426;
+var ROSETTA_L12_BAND1_BPS = 3431;
+var ROSETTA_L12_BAND2_BPS = 4142;
+function classifyPreloadBand4(loadBps) {
+if (loadBps < 2426) return 0;
+if (loadBps < 3431) return 1;
+if (loadBps < 4142) return 2;
+return 3;
+}
 var SILVER_CEILING_BPS = 4142;
 var CUSHION_GEAR_BPS = 3431;
 var PILOT_FULCRUM_BPS = 1716;
-var LAMINAR_FLOOR_BPS = 2500;
+var LAMINAR_FLOOR_BPS = 2426;
 var SATURATION_BPS = 7071;
+var QUAD_CONE_CEIL53 = 10355122;
 var SYM_TO_OP = {"_": 1, "#": 2, "@": 3, "/": 4, "^": 5, "~": 6, ">": 7, "!": 8, "|": 9, "$": 10, "=": 11, "+": 12, "%": 13, "?": 14, "-": 15};
-var CLAUSE_CONJ_WORDS = {"while": 1, "whereas": 1, "but": 1, "unless": 1, "although": 1, "though": 1};
-var NEG_CUE_WORDS = {"lack": 1, "lacks": 1, "lacking": 1, "without": 1, "no": 1, "neither": 1, "nor": 1, "cannot": 1, "cant": 1, "missing": 1, "starved": 1, "single-pipe": 1, "blocks": 1, "blocking": 1, "blocked": 1};
-var LOCK_CUE_WORDS = {"lock": 1, "locks": 1, "locked": 1, "locking": 1, "lock-in": 1, "deadlock": 1, "contention": 1, "jam": 1, "jammed": 1, "standoff": 1, "clamp": 1, "bottleneck": 1};
+var CLAUSE_CONJ_WORDS = {"while": 1, "whereas": 1, "but": 1, "unless": 1, "although": 1, "though": 1, "because": 1, "when": 1, "if": 1, "after": 1, "before": 1, "and": 1};
+var NEG_CUE_WORDS = {"lack": 1, "lacks": 1, "lacking": 1, "without": 1, "no": 1, "neither": 1, "nor": 1, "cannot": 1, "cant": 1, "missing": 1, "starved": 1, "single-pipe": 1};
+var LOCK_CUE_WORDS = {"lock": 1, "locks": 1, "locked": 1, "locking": 1, "lock-in": 1, "deadlock": 1, "contention": 1, "jam": 1, "jammed": 1, "standoff": 1, "clamp": 1, "bottleneck": 1, "blocks": 1, "blocking": 1, "blocked": 1};
 var CONTRAST_CUE_WORDS = {"while": 1, "whereas": 1, "but": 1, "versus": 1, "vs": 1, "against": 1, "without": 1, "neither": 1, "nor": 1, "cannot": 1, "blocked": 1, "blocking": 1, "deadlock": 1, "contention": 1, "jammed": 1, "standoff": 1, "lock-in": 1, "sole-source": 1, "exclusive": 1, "all-or-nothing": 1};
 var URGENCY_CUE_WORDS = {"ceiling": 1, "limit": 1, "limits": 1, "deadline": 1, "urgent": 1, "peak": 1, "exceeds": 1, "saturates": 1, "overheating": 1, "starving": 1, "stalling": 1, "redlining": 1, "rapidly": 1, "severe": 1};
 var LACKS_PREFIX_WORDS = {"lack": 1, "lacks": 1, "lacking": 1, "without": 1, "no": 1, "missing": 1, "starved": 1, "single-pipe": 1};
 var LACKS_TARGET_WORDS = {"backup": 1, "fallback": 1, "secondary": 1, "relief": 1, "exhaust": 1, "vent": 1, "bleed": 1, "bypass": 1, "drain": 1, "buffer": 1, "channel": 1, "path": 1, "rail": 1};
-var PIN_ALLOWED_KEYS = {"drive": 1, "barrier": 1, "coupling": 1, "ground": 1, "returnGround": 1, "clash180": 1};
+var BLEED_CUE_WORDS = {"stuck-open": 1, "breach": 1, "breached": 1, "leak": 1, "leaks": 1, "leaking": 1, "rupture": 1, "ruptured": 1, "drainage": 1, "loss-of-coolant": 1, "hemorrhage": 1};
+var PROXY_CUE_WORDS = {"indicator": 1, "indicators": 1, "lamp": 1, "lamps": 1, "misleading": 1, "spoofed": 1, "commanded": 1, "assumed": 1, "cached": 1, "reported": 1};
+var PREEMPT_CUE_WORDS = {"preempt": 1, "preempts": 1, "preempted": 1, "preemption": 1, "priority-inversion": 1, "inversion": 1, "medium-priority": 1};
+var PIN_ALLOWED_KEYS = {"drive": 1, "barrier": 1, "coupling": 1, "ground": 1, "returnGround": 1, "clash180": 1, "bleedPolarity": 1, "proxyTelemetry": 1, "transitivePreempt": 1};
 function toPlainIntSolver(v) {
 if (((typeof (v)) === "number")) {
 return cleanZero(Math.trunc(v));
@@ -25432,11 +26093,11 @@ return clampIntV3(truncDivV3(((n * 10000) + cleanZero(Math.trunc((d) / 2))), d),
 }
 function normalizePins(raw) {
 if ((((Array.isArray(raw) && (raw.length === 2)) && (raw[0] === 0)) && (raw[1] === 0))) {
-return { "drive": 1, "barrier": 1, "coupling": 0, "ground": 1, "clash180": 0 };
+return { "drive": 1, "barrier": 1, "coupling": 0, "ground": 1, "clash180": 0, "bleedPolarity": 0, "proxyTelemetry": 0, "transitivePreempt": 0 };
 }
 var p = (raw || {});
 var gSrc = ((p.ground !== undefined) ? p.ground : p.returnGround);
-return { "drive": clampIntV3(((p.drive !== undefined) ? toPlainIntSolver(p.drive) : 16), 1, 64), "barrier": clampIntV3(((p.barrier !== undefined) ? toPlainIntSolver(p.barrier) : 16), 1, 64), "coupling": clampIntV3(((p.coupling !== undefined) ? toPlainIntSolver(p.coupling) : 12), 0, 63), "ground": clampIntV3(((gSrc !== undefined) ? toPlainIntSolver(gSrc) : 12), 1, 64), "clash180": (p.clash180 ? 1 : 0) };
+return { "drive": clampIntV3(((p.drive !== undefined) ? toPlainIntSolver(p.drive) : 16), 1, 64), "barrier": clampIntV3(((p.barrier !== undefined) ? toPlainIntSolver(p.barrier) : 16), 1, 64), "coupling": clampIntV3(((p.coupling !== undefined) ? toPlainIntSolver(p.coupling) : 12), 0, 63), "ground": clampIntV3(((gSrc !== undefined) ? toPlainIntSolver(gSrc) : 12), 1, 64), "clash180": (p.clash180 ? 1 : 0), "bleedPolarity": (p.bleedPolarity ? 1 : 0), "proxyTelemetry": (p.proxyTelemetry ? 1 : 0), "transitivePreempt": (p.transitivePreempt ? 1 : 0) };
 }
 function encodePinsPair(spec) {
 if (Array.isArray(spec)) {
@@ -25445,7 +26106,7 @@ throw new RangeError("dqf.problem_solver.encode: pair datum requires length 2");
 }
 var a0 = assertSafeNonNegZeroInt(spec[0], "solver.encode[0]");
 var b0 = assertSafeNonNegZeroInt(spec[1], "solver.encode[1]");
-if (((((a0 < 0) || (a0 > 8191)) || (b0 < 0)) || (b0 > 4095))) {
+if (((((a0 < 0) || (a0 > 8191)) || (b0 < 0)) || (b0 > 32767))) {
 throw new RangeError((((("dqf.problem_solver.encode: out-of-range register [" + a0) + ", ") + b0) + "]"));
 }
 return [a0, b0];
@@ -25469,8 +26130,8 @@ throw new RangeError((((("dqf.problem_solver.encode: " + kn) + "=") + iv) + " ou
 if (((kn === "coupling") && ((iv < 0) || (iv > 63)))) {
 throw new RangeError((("dqf.problem_solver.encode: coupling=" + iv) + " outside [0..63]"));
 }
-if (((kn === "clash180") && ((iv < 0) || (iv > 1)))) {
-throw new RangeError((("dqf.problem_solver.encode: clash180=" + iv) + " outside [0..1]"));
+if ((((((kn === "clash180") || (kn === "bleedPolarity")) || (kn === "proxyTelemetry")) || (kn === "transitivePreempt")) && ((iv < 0) || (iv > 1)))) {
+throw new RangeError((((("dqf.problem_solver.encode: " + kn) + "=") + iv) + " outside [0..1]"));
 }
 }
 }
@@ -25480,8 +26141,9 @@ var dBits = ((p.drive - 1) & 63);
 var bBits = ((p.barrier - 1) & 63);
 var cBits = (p.coupling & 63);
 var gBits = ((p.ground - 1) & 63);
+var flags3 = ((((((p.transitivePreempt & 1)) | 0) << (2)) | ((((p.proxyTelemetry & 1)) | 0) << (1))) | (p.bleedPolarity & 1));
 var a = ((((((p.clash180 & 1)) | 0) << (12)) | (((dBits) | 0) << (6))) | bBits);
-var b = ((((cBits) | 0) << (6)) | gBits);
+var b = ((((((flags3 & 7)) | 0) << (12)) | (((cBits) | 0) << (6))) | gBits);
 return [a, b];
 }
 function decodePinsPair(pair) {
@@ -25490,10 +26152,11 @@ throw new TypeError("DQF.solver.decode expects an [a, b] coordinate pair.");
 }
 var a = ((pair[0] && ((typeof (pair[0].toNumber)) === "function")) ? cleanZero(Math.trunc(pair[0].toNumber())) : assertSafeNonNegZeroInt(pair[0], "solver.decode[0]"));
 var b = ((pair[1] && ((typeof (pair[1].toNumber)) === "function")) ? cleanZero(Math.trunc(pair[1].toNumber())) : assertSafeNonNegZeroInt(pair[1], "solver.decode[1]"));
-if (((((a < 0) || (a > 8191)) || (b < 0)) || (b > 4095))) {
+if (((((a < 0) || (a > 8191)) || (b < 0)) || (b > 32767))) {
 throw new RangeError((((("Out-of-range problem-solver register (" + a) + ", ") + b) + ")."));
 }
-return { "drive": (((((a) >>> 0) >>> (6)) & 63) + 1), "barrier": ((a & 63) + 1), "coupling": ((((b) >>> 0) >>> (6)) & 63), "ground": ((b & 63) + 1), "clash180": ((((a) >>> 0) >>> (12)) & 1) };
+var flags3 = ((((b) >>> 0) >>> (12)) & 7);
+return { "drive": (((((a) >>> 0) >>> (6)) & 63) + 1), "barrier": ((a & 63) + 1), "coupling": ((((b) >>> 0) >>> (6)) & 63), "ground": ((b & 63) + 1), "clash180": ((((a) >>> 0) >>> (12)) & 1), "bleedPolarity": (flags3 & 1), "proxyTelemetry": ((((flags3) >>> 0) >>> (1)) & 1), "transitivePreempt": ((((flags3) >>> 0) >>> (2)) & 1) };
 }
 function isWordCharSolver(cc) {
 return ((((cc >= 97) && (cc <= 122)) || ((cc >= 48) && (cc <= 57))) || (cc === 45));
@@ -25694,13 +26357,26 @@ pushUniqueWord6(couplingWords, vv.src);
 var allSpans = tokenizeWordsWithSpans(raw);
 var contrastCues = 0;
 var urgencyCues = 0;
+var bleedCues = 0;
+var proxyCues = 0;
+var preemptCues = 0;
 for (var asi = 0; asi < allSpans.length; asi++) {
 var aw = allSpans[asi].w;
+var nxtW = (((asi + 1) < allSpans.length) ? allSpans[(asi + 1)].w : "");
 if (Object.prototype.hasOwnProperty.call(CONTRAST_CUE_WORDS, aw)) {
 contrastCues = (contrastCues + 1);
 }
 if (Object.prototype.hasOwnProperty.call(URGENCY_CUE_WORDS, aw)) {
 urgencyCues = (urgencyCues + 1);
+}
+if (((Object.prototype.hasOwnProperty.call(BLEED_CUE_WORDS, aw) || ((aw === "stuck") && (nxtW === "open"))) || ((aw === "failed") && (nxtW === "open")))) {
+bleedCues = (bleedCues + 1);
+}
+if (Object.prototype.hasOwnProperty.call(PROXY_CUE_WORDS, aw)) {
+proxyCues = (proxyCues + 1);
+}
+if (Object.prototype.hasOwnProperty.call(PREEMPT_CUE_WORDS, aw)) {
+preemptCues = (preemptCues + 1);
 }
 }
 var lacksReturnCue = checkLacksReturnCueSolver(raw);
@@ -25714,8 +26390,8 @@ var couplingVal = clampIntV3(((4 + cleanZero(Math.trunc(((cEff * 5)) / 2))) + (c
 var rawGround = ((8 + cleanZero(Math.trunc(((gEff * 3)) / 2))) - (lacksReturnCue ? 8 : 0));
 var groundVal = clampIntV3(rawGround, 2, 56);
 var clash180 = ((((contrastCues >= 1) && (((couplingHits >= 1) || (barrierHits >= 1)) || lacksReturnCue)) || ((driveVal >= 20) && (couplingVal >= 22))) ? 1 : 0);
-var pinObservedMask = ((((((driveHits > 0) || (urgencyCues > 0)) ? 1 : 0) | (((barrierHits > 0) || (urgencyCues > 0)) ? 2 : 0)) | (((couplingHits > 0) || (contrastCues > 0)) ? 4 : 0)) | (((groundHits > 0) || lacksReturnCue) ? 8 : 0));
-return { "pins": { "drive": driveVal, "barrier": barrierVal, "coupling": couplingVal, "ground": groundVal, "clash180": clash180 }, "pinObservedMask": pinObservedMask, "terms": { "drive": driveWords, "barrier": barrierWords, "coupling": couplingWords, "ground": groundWords }, "transduced": tx };
+var pinObservedMask = ((((((driveHits > 0) || (urgencyCues > 0)) ? 1 : 0) | (((barrierHits > 0) || (urgencyCues > 0)) ? 2 : 0)) | (((couplingHits > 0) || (contrastCues > 0)) ? 4 : 0)) | ((((groundHits > 0) || lacksReturnCue) || (bleedCues > 0)) ? 8 : 0));
+return { "pins": { "drive": driveVal, "barrier": barrierVal, "coupling": couplingVal, "ground": groundVal, "clash180": clash180, "bleedPolarity": ((bleedCues > 0) ? 1 : 0), "proxyTelemetry": ((proxyCues > 0) ? 1 : 0), "transitivePreempt": ((preemptCues > 0) ? 1 : 0) }, "pinObservedMask": pinObservedMask, "proxyObserved": (proxyCues > 0), "terms": { "drive": driveWords, "barrier": barrierWords, "coupling": couplingWords, "ground": groundWords }, "transduced": tx };
 }
 function pinsFromMeasuredRatios(specIn) {
 var s = (specIn || {});
@@ -25729,7 +26405,8 @@ var barrierPin = clampIntV3(truncDivV3((((capacity * 48) + maxRef) - 1), maxRef)
 var couplingPin = clampIntV3(cleanZero(Math.trunc((((lockBps * 63) + 5000)) / 10000)), 0, 63);
 var groundPin = clampIntV3(Math.max(1, truncDivV3((((exhaustCap * 52) + maxRef) - 1), maxRef)), 1, 64);
 var clashBit = ((s.bidirectional || ((demand > capacity) && (couplingPin >= 24))) ? 1 : 0);
-return { "pins": { "drive": drivePin, "barrier": barrierPin, "coupling": couplingPin, "ground": groundPin, "clash180": clashBit }, "pinObservedMask": 15, "terms": { "drive": [("measured:" + demand)], "barrier": [("rating:" + capacity)], "coupling": [(("lock:" + lockBps) + "bps")], "ground": [("relief:" + exhaustCap)] } };
+var bleedBit = ((s.bleedPolarity || ((s.exhaustLeak !== undefined) && (toPlainIntSolver(s.exhaustLeak) > demand))) ? 1 : 0);
+return { "pins": { "drive": drivePin, "barrier": barrierPin, "coupling": couplingPin, "ground": groundPin, "clash180": clashBit, "bleedPolarity": bleedBit, "proxyTelemetry": (s.proxyTelemetry ? 1 : 0), "transitivePreempt": (s.transitivePreempt ? 1 : 0) }, "pinObservedMask": 15, "terms": { "drive": [("measured:" + demand)], "barrier": [("rating:" + capacity)], "coupling": [(("lock:" + lockBps) + "bps")], "ground": [("relief:" + exhaustCap)] } };
 }
 function skinNounSolver(opId, subIdx, skinId, fallback) {
 var sk = skinPort.ops;
@@ -25762,7 +26439,9 @@ var tLock = skinNounSolver(8, 0, skinId, "shared lock");
 var tSink = skinNounSolver(10, 0, skinId, "exhaust sink");
 var tDrive = skinNounSolver(7, 0, skinId, "peak inflow");
 var question = "";
-if ((mask === 15)) {
+if ((pins && pins.proxyTelemetry)) {
+question = "Indirect / proxy indicator telemetry flagged \u2014 verify direct physical drain rate or downstream flow before trusting panel status.";
+} else if ((mask === 15)) {
 question = "All 4 force pins were directly observed in the input topology.";
 } else if ((mask === 0)) {
 question = (((((("No explicit force primitives detected \u2014 state the active demand (" + tDrive) + "), limiting constraint (") + tWall) + "), and relief path (") + tSink) + ").");
@@ -25778,6 +26457,64 @@ question = (("Constraint topology is stated without inflow rate \u2014 what peak
 question = (("Unobserved pin(s) [" + unobservedPins.join(", ")) + "] defaulted to baseline floor \u2014 measure or specify them if hidden interactions remain.");
 }
 return { "mask": mask, "fullyObserved": (mask === 15), "observedCount": observedPins.length, "observedPins": observedPins, "unobservedPins": unobservedPins, "diagnosticQuestion": question };
+}
+function evalL12BandQuadratic(loadIn, capIn) {
+var L = Math.max(0, cleanZero(Math.trunc(loadIn)));
+var K = Math.max(1, cleanZero(Math.trunc(capIn)));
+if (((K <= QUAD_CONE_CEIL53) && (L <= (6 * K)))) {
+if (((((L * L) + ((2 * L) * K)) - (K * K)) >= 0)) {
+return 3;
+}
+if (((((L * L) - ((12 * L) * K)) + ((4 * K) * K)) <= 0)) {
+return 2;
+}
+if (((((L * L) + ((8 * L) * K)) - ((2 * K) * K)) >= 0)) {
+return 1;
+}
+return 0;
+}
+if ((L > (6 * K))) {
+return 3;
+}
+var z2Ops = z2Port.ops;
+if ((z2Ops && ((typeof (z2Ops.cmpZ2)) === "function"))) {
+if ((z2Ops.cmpZ2(L, 0, (-K), K) >= 0)) {
+return 3;
+}
+if ((z2Ops.cmpZ2(L, 0, (6 * K), ((-4) * K)) >= 0)) {
+return 2;
+}
+if ((z2Ops.cmpZ2(L, 0, ((-4) * K), (3 * K)) >= 0)) {
+return 1;
+}
+return 0;
+}
+var bps = ratioBpsExactSolver(L, K);
+return ((bps >= SILVER_CEILING_BPS) ? 3 : ((bps >= CUSHION_GEAR_BPS) ? 2 : ((bps >= LAMINAR_FLOOR_BPS) ? 1 : 0)));
+}
+function planBackwardsTrajectory(pinsIn) {
+var p = normalizePins(pinsIn);
+var z2Ops = z2Port.ops;
+var r5Enc = r5Port.encode;
+var lFinal = ((p.drive * 2) + cleanZero(Math.trunc((p.coupling) / 6)));
+var kStar4142 = ((lFinal + z2Ops.isqrt53(((2 * lFinal) * lFinal))) + 1);
+var kStar2426 = (((2 * lFinal) + z2Ops.isqrt53(cleanZero(Math.trunc((((9 * lFinal) * lFinal)) / 2)))) + 1);
+var gNeed4142 = cleanZero(Math.trunc(((Math.max(0, ((kStar4142 - (2 * p.barrier)) - (2 * p.drive))) + 2)) / 3));
+var gPin = Math.min(64, Math.max(p.ground, gNeed4142));
+var bNeed4142 = cleanZero(Math.trunc(((Math.max(0, ((kStar4142 - (3 * gPin)) - (2 * p.drive))) + 1)) / 2));
+var bPin = Math.min(64, Math.max(p.barrier, bNeed4142));
+var dPilot = Math.max(1, cleanZero(Math.trunc((((PILOT_FULCRUM_BPS * p.drive) + 9999)) / 10000)));
+var cDec = cleanZero(Math.trunc((p.coupling) / 6));
+var rawStages = [{ "stage": 0, "code": "JAM_OBSERVED", "drive": p.drive, "barrier": p.barrier, "coupling": p.coupling, "ground": p.ground, "clash180": p.clash180, "bleedPolarity": p.bleedPolarity, "proxyTelemetry": p.proxyTelemetry, "transitivePreempt": p.transitivePreempt }, { "stage": 1, "code": "ORTHO_PREOPEN", "drive": dPilot, "barrier": bPin, "coupling": p.coupling, "ground": gPin, "clash180": 0, "bleedPolarity": 0, "proxyTelemetry": 0, "transitivePreempt": 0 }, { "stage": 2, "code": "PILOT_UNLATCH", "drive": dPilot, "barrier": bPin, "coupling": cDec, "ground": gPin, "clash180": 0, "bleedPolarity": 0, "proxyTelemetry": 0, "transitivePreempt": 0 }, { "stage": 3, "code": "LAMINAR_GOAL", "drive": p.drive, "barrier": bPin, "coupling": cDec, "ground": gPin, "clash180": 0, "bleedPolarity": 0, "proxyTelemetry": 0, "transitivePreempt": 0 }];
+var rungs = [];
+for (var ri = 0; ri < 4; ri++) {
+var rs = rawStages[ri];
+var ld = ((rs.drive * 2) + ((ri <= 1) ? ((rs.coupling * 3) + (rs.clash180 ? (rs.barrier * 2) : 0)) : rs.coupling));
+var cp = ((ri === 0) ? (((rs.barrier * 2) + (rs.ground * 2)) + rs.drive) : (((rs.barrier * 2) + (rs.ground * 3)) + (rs.drive * 2)));
+var pair = encodePinsPair({ "drive": rs.drive, "barrier": rs.barrier, "coupling": rs.coupling, "ground": rs.ground, "clash180": rs.clash180, "bleedPolarity": rs.bleedPolarity, "proxyTelemetry": rs.proxyTelemetry, "transitivePreempt": rs.transitivePreempt });
+rungs.push({ "stage": rs.stage, "code": rs.code, "pins": decodePinsPair(pair), "regPair": pair, "wire48": (((typeof (r5Enc)) === "function") ? r5Enc(pair) : ""), "preloadBps": ratioBpsExactSolver(ld, cp), "band": evalL12BandQuadratic(ld, cp) });
+}
+return { "lFinal": lFinal, "kStar4142": kStar4142, "kStar2426": kStar2426, "minGround4142": gPin, "deltaGround4142": Math.max(0, (gPin - p.ground)), "minBarrier4142": bPin, "deltaBarrier4142": Math.max(0, (bPin - p.barrier)), "pilotDrive": dPilot, "rungs": rungs };
 }
 function solveProblem(inputSpec, opts) {
 var cfg = (opts || {});
@@ -25795,7 +26532,7 @@ pins = normalizePins(inputSpec.pins);
 pins = normalizePins(inputSpec);
 }
 if (cfg.overridePins) {
-pins = normalizePins({ "drive": ((cfg.overridePins.drive !== undefined) ? cfg.overridePins.drive : pins.drive), "barrier": ((cfg.overridePins.barrier !== undefined) ? cfg.overridePins.barrier : pins.barrier), "coupling": ((cfg.overridePins.coupling !== undefined) ? cfg.overridePins.coupling : pins.coupling), "ground": ((cfg.overridePins.ground !== undefined) ? cfg.overridePins.ground : pins.ground), "clash180": ((cfg.overridePins.clash180 !== undefined) ? cfg.overridePins.clash180 : pins.clash180) });
+pins = normalizePins({ "drive": ((cfg.overridePins.drive !== undefined) ? cfg.overridePins.drive : pins.drive), "barrier": ((cfg.overridePins.barrier !== undefined) ? cfg.overridePins.barrier : pins.barrier), "coupling": ((cfg.overridePins.coupling !== undefined) ? cfg.overridePins.coupling : pins.coupling), "ground": ((cfg.overridePins.ground !== undefined) ? cfg.overridePins.ground : pins.ground), "clash180": ((cfg.overridePins.clash180 !== undefined) ? cfg.overridePins.clash180 : pins.clash180), "bleedPolarity": ((cfg.overridePins.bleedPolarity !== undefined) ? cfg.overridePins.bleedPolarity : pins.bleedPolarity), "proxyTelemetry": ((cfg.overridePins.proxyTelemetry !== undefined) ? cfg.overridePins.proxyTelemetry : pins.proxyTelemetry), "transitivePreempt": ((cfg.overridePins.transitivePreempt !== undefined) ? cfg.overridePins.transitivePreempt : pins.transitivePreempt) });
 }
 var terms = ((extracted && extracted.terms) || { "drive": [], "barrier": [], "coupling": [], "ground": [] });
 var pinObservedMask = ((cfg.pinObservedMask !== undefined) ? clampIntV3(cfg.pinObservedMask, 0, 15) : ((extracted && ((typeof (extracted.pinObservedMask)) === "number")) ? clampIntV3(extracted.pinObservedMask, 0, 15) : 15));
@@ -25804,32 +26541,38 @@ var regPair = encodePinsPair(pins);
 var r5Enc = r5Port.encode;
 var wire48 = (((typeof (r5Enc)) === "function") ? r5Enc(regPair) : "");
 var z2Ops = z2Port.ops;
-var loadBefore = (((pins.drive * 2) + (pins.coupling * 3)) + (pins.clash180 ? (pins.barrier * 2) : 0));
-var capBefore = (((pins.barrier * 2) + (pins.ground * 2)) + pins.drive);
+var loadBefore = (pins.bleedPolarity ? (((pins.drive * 2) + (pins.ground * 2)) + (pins.coupling * 2)) : (((pins.drive * 2) + (pins.coupling * 3)) + (pins.clash180 ? (pins.barrier * 2) : 0)));
+var capBefore = (pins.bleedPolarity ? ((pins.barrier * 2) + Math.max(2, (66 - pins.ground))) : (((pins.barrier * 2) + (pins.ground * 2)) + pins.drive));
 var beforeBps = ratioBpsExactSolver(loadBefore, capBefore);
 var residualCoupling = cleanZero(Math.trunc((pins.coupling) / 6));
 var loadAfter = ((pins.drive * 2) + residualCoupling);
 var capAfter = (((pins.barrier * 2) + (pins.ground * 3)) + (pins.drive * 2));
 var afterBps = ratioBpsExactSolver(loadAfter, capAfter);
 var reliefBps = Math.max(0, (beforeBps - afterBps));
-var zBefore = [((pins.barrier + (pins.coupling * 2)) + (pins.clash180 ? pins.drive : 0)), (pins.drive + pins.coupling)];
+var zBefore = [((pins.barrier + (pins.coupling * 2)) + (pins.clash180 ? pins.drive : 0)), (pins.bleedPolarity ? ((-pins.ground) - pins.drive) : (pins.drive + pins.coupling))];
 var baseDecoupled = [(pins.drive + pins.ground), pins.drive];
 var zAfter = ((z2Ops && ((typeof (z2Ops.mul)) === "function")) ? z2Ops.mul(baseDecoupled, [3, (-2)]) : [((baseDecoupled[0] * 3) - (4 * baseDecoupled[1])), (((-2) * baseDecoupled[0]) + (3 * baseDecoupled[1]))]);
 var normBefore = ((zBefore[0] * zBefore[0]) - ((2 * zBefore[1]) * zBefore[1]));
 var normAfter = ((zAfter[0] * zAfter[0]) - ((2 * zAfter[1]) * zAfter[1]));
-var overCeilingBefore = ((z2Ops && ((typeof (z2Ops.cmpZ2)) === "function")) ? (z2Ops.cmpZ2(loadBefore, 0, (-capBefore), capBefore) >= 0) : (beforeBps > SILVER_CEILING_BPS));
-var overCeilingAfter = ((z2Ops && ((typeof (z2Ops.cmpZ2)) === "function")) ? (z2Ops.cmpZ2(loadAfter, 0, (-capAfter), capAfter) >= 0) : (afterBps > SILVER_CEILING_BPS));
-var overCushionBefore = ((z2Ops && ((typeof (z2Ops.cmpZ2)) === "function")) ? (z2Ops.cmpZ2(loadBefore, 0, (6 * capBefore), ((-4) * capBefore)) >= 0) : (beforeBps >= CUSHION_GEAR_BPS));
-var overCushionAfter = ((z2Ops && ((typeof (z2Ops.cmpZ2)) === "function")) ? (z2Ops.cmpZ2(loadAfter, 0, (6 * capAfter), ((-4) * capAfter)) >= 0) : (afterBps >= CUSHION_GEAR_BPS));
-var overHalfNullBefore = ((((z2Ops && ((typeof (z2Ops.cmpZ2)) === "function")) && (loadBefore <= 47453132)) && (capBefore <= 94906265)) ? (z2Ops.cmpZ2((2 * loadBefore), 0, 0, capBefore) >= 0) : (((2 * loadBefore) * loadBefore) >= (capBefore * capBefore)));
-var streakBefore = ((overCeilingBefore && pins.clash180) ? 3 : (overCeilingBefore ? 2 : ((beforeBps > LAMINAR_FLOOR_BPS) ? 1 : 0)));
+var bandBefore = evalL12BandQuadratic(loadBefore, capBefore);
+var bandAfter = evalL12BandQuadratic(loadAfter, capAfter);
+var overCeilingBefore = (bandBefore >= 3);
+var overCeilingAfter = (bandAfter >= 3);
+var overCushionBefore = (bandBefore >= 2);
+var overCushionAfter = (bandAfter >= 2);
+var overHalfNullBefore = (((loadBefore <= 47453132) && (capBefore <= 94906265)) ? (((2 * loadBefore) * loadBefore) >= (capBefore * capBefore)) : ((z2Ops && ((typeof (z2Ops.cmpZ2)) === "function")) ? (z2Ops.cmpZ2((2 * loadBefore), 0, 0, capBefore) >= 0) : true));
+var streakBefore = ((((overCeilingBefore && pins.clash180) || pins.transitivePreempt) || pins.bleedPolarity) ? 3 : (overCeilingBefore ? 2 : ((bandBefore >= 1) ? 1 : 0)));
 var tripped135 = (streakBefore >= 3);
-var tapsBefore = [pins.drive, (pins.clash180 ? (-pins.coupling) : pins.coupling), pins.barrier, (pins.clash180 ? (-(pins.drive + pins.coupling)) : pins.drive), pins.coupling, pins.barrier, (pins.clash180 ? (-pins.barrier) : pins.ground), pins.coupling];
+var tapsBefore = [pins.drive, (pins.clash180 ? (-pins.coupling) : pins.coupling), pins.barrier, (pins.clash180 ? (-(pins.drive + pins.coupling)) : pins.drive), pins.coupling, pins.barrier, ((pins.clash180 || pins.bleedPolarity) ? (-pins.barrier) : pins.ground), pins.coupling];
 var tapsAfter = [pins.drive, cleanZero(Math.trunc((pins.drive) / 2)), pins.ground, cleanZero(Math.trunc((pins.ground) / 2)), residualCoupling, 0, 0, 0];
 var recommendedGate = "T1";
-if (((overHalfNullBefore && (pins.ground <= 10)) || overCeilingAfter)) {
+if (pins.bleedPolarity) {
+recommendedGate = "T2";
+} else if ((pins.transitivePreempt && (pins.drive <= pins.barrier))) {
+recommendedGate = "T0";
+} else if ((((overHalfNullBefore && (pins.ground <= 10)) && (pins.clash180 || (pins.drive > pins.barrier))) || (overCeilingAfter && (pins.drive > pins.barrier)))) {
 recommendedGate = "T3";
-} else if (((!pins.clash180) && (((pins.ground >= pins.barrier) && (pins.coupling >= pins.drive)) || ((!overCushionBefore) && ((4 * loadAfter) < capAfter))))) {
+} else if (((!pins.clash180) && ((((pins.ground >= pins.barrier) && (pins.coupling >= pins.drive)) || ((!overCushionBefore) && ((4 * loadAfter) < capAfter))) || ((pins.coupling === 0) && (pins.drive <= pins.barrier))))) {
 recommendedGate = "T0";
 } else if (((!pins.clash180) && (((pins.barrier > (pins.drive + pins.ground)) || overCeilingBefore) || overCushionAfter))) {
 recommendedGate = "T2";
@@ -25838,6 +26581,7 @@ recommendedGate = "T1";
 } else {
 recommendedGate = "T0";
 }
+var psiTrajectory = planBackwardsTrajectory(pins);
 var tGround = skinNounSolver(1, 0, skinId, "return ground");
 var tSink = skinNounSolver(10, 0, skinId, "exhaust sink");
 var tWedge = skinNounSolver(4, 0, skinId, "pilot bypass");
@@ -25851,9 +26595,9 @@ var dFocus = (terms.drive.length ? (("'" + terms.drive.slice(0, 3).join(", ")) +
 var bFocus = (terms.barrier.length ? (("'" + terms.barrier.slice(0, 3).join(", ")) + "'") : tWall);
 var cFocus = (terms.coupling.length ? (("'" + terms.coupling.slice(0, 3).join(", ")) + "'") : tLock);
 var gFocus = (terms.ground.length ? (("'" + terms.ground.slice(0, 3).join(", ")) + "'") : ((tGround + " / ") + tSink));
-var steps = [{ "step": 1, "code": "4:3_INVERT", "title": (("Dual-Thread Inversion & Counterfactual DropGate Probe (" + tGround) + ")"), "body": (((((((((("Stop pushing " + dFocus) + " head-on into ") + bFocus) + ". Invert onto the passive 4:3 return substrate (") + gFocus) + ") and evaluate the counterfactual DropGate constraint-removal probe on ") + cFocus) + " (removing rigid coupling sheds ") + reliefBps) + " bps of parasitic clamping load before adding parts, while norm-preserving *(3,-2) [N=+1] steps the decoupled load vector down cleanly).") }, { "step": 2, "code": "PRELOAD_4142", "title": (((((("Preload & Singularity Audit (" + beforeBps) + " -> ") + afterBps) + " bps vs ") + tCeiling) + ")"), "body": ((((((overCeilingBefore ? (((("Coupled load (" + beforeBps) + " bps) exceeds the 4142 bps ceiling") + (tripped135 ? ((" and trips " + tWatchdog) + " (180 deg head-on channel clash)") : "")) + ".") : ((("Coupled load (" + beforeBps) + " bps) sits inside the 4142 bps envelope") + (pins.clash180 ? " but suffers 180 deg bidirectional channel contention." : "."))) + " Subtracting rigid coupling drops preload to ") + afterBps) + " bps (") + ((afterBps <= LAMINAR_FLOOR_BPS) ? "Laminar Drain <= 2500 bps" : ((afterBps < CUSHION_GEAR_BPS) ? "Octave-Latch Band < 3431 bps (6,-4)" : "Squeeze-Film Cushion < 4142 bps (-1,1)"))) + ").") }, { "step": 3, "code": "ORTHO_1716", "title": (("90 deg Orthogonal Axis Split (+) & 1716 bps Pilot (" + tWedge) + ")"), "body": (((((("Decouple active " + dFocus) + " (0 deg rail) from validation/evacuation/recovery (") + tSink) + " on an independent 90 deg rail), and test an isolated ~17% (1716 bps) ") + tWedge) + " tranche before full cutover.") }];
+var steps = [{ "step": 1, "code": (pins.bleedPolarity ? "SEAL_DRAIN" : "4:3_INVERT"), "title": (pins.bleedPolarity ? (("Containment Bulkhead Seal & Physical Drain Check (" + tLock) + ")") : (("Dual-Thread Inversion & Counterfactual DropGate Probe (" + tGround) + ")")), "body": (pins.bleedPolarity ? ((((((((pins.proxyTelemetry ? "Verify physical tailpipe / actual flow directly rather than panel command status, then latch " : "Latch ") + "an upstream bulkhead breaker (") + tLock) + ") across the open drain (") + gFocus) + ") and restore controlled make-up inflow (") + dFocus) + ") instead of venting additional load.") : ((((((((((((pins.proxyTelemetry ? "Verify physical flow directly (proxy indicator flagged). " : "") + "Stop pushing ") + dFocus) + " head-on into ") + bFocus) + ". Invert onto the passive 4:3 return substrate (") + gFocus) + ") and evaluate the counterfactual DropGate constraint-removal probe on ") + cFocus) + " (removing rigid coupling sheds ") + reliefBps) + " bps of parasitic clamping load before adding parts, while norm-preserving *(3,-2) [N=+1] steps the decoupled load vector down cleanly).")) }, { "step": 2, "code": "PRELOAD_4142", "title": (((((("Preload & [S68] Setpoint Audit (" + beforeBps) + " -> ") + afterBps) + " bps vs ") + tCeiling) + ")"), "body": ((((((overCeilingBefore ? (((("Coupled load (" + beforeBps) + " bps) exceeds the 4142 bps ceiling") + (tripped135 ? ((" and trips " + tWatchdog) + (pins.transitivePreempt ? " (3-actor priority preemption)" : " (180 deg head-on channel clash)")) : "")) + ".") : ((("Coupled load (" + beforeBps) + " bps) sits inside the 4142 bps envelope") + (pins.clash180 ? " but suffers 180 deg bidirectional channel contention." : "."))) + " Subtracting rigid coupling drops preload to ") + afterBps) + " bps (") + ((bandAfter === 0) ? "Laminar Drain < 2426 bps (-4,3)?" : ((bandAfter === 1) ? "Octave-Latch Band < 3431 bps (6,-4)" : ((bandAfter === 2) ? "Squeeze-Film Cushion < 4142 bps (-1,1)" : (((("Needs +" + psiTrajectory.deltaGround4142) + " Return units (G* >= ") + psiTrajectory.minGround4142) + ")"))))) + ").") }, { "step": 3, "code": "ORTHO_1716", "title": (("90 deg Orthogonal Axis Split (+) & 1716 bps Pilot (" + tWedge) + ")"), "body": (((((("Decouple active " + dFocus) + " (0 deg rail) from validation/evacuation/recovery (") + tSink) + " on an independent 90 deg rail), and test an isolated ~17% (1716 bps) ") + tWedge) + " tranche before full cutover.") }];
 var terminals = { "T0": { "id": "T0", "title": "T0 \u2014 Return-Thread Subtraction (Drain to #@(0,0))", "summary": (((((("Unbundle " + cFocus) + " and let excess load vent directly into existing ") + gFocus) + " (") + tSink) + ") with zero new components.") }, "T1": { "id": "T1", "title": "T1 \u2014 90 deg Orthogonal Split + 1716 bps Pilot", "summary": (((("Separate " + dFocus) + " from conflicting traffic onto orthogonal channels (+) and prove throughput on a bounded ~17% (") + tWedge) + ") pilot slice first.") }, "T2": { "id": "T2", "title": "T2 \u2014 Buffered Bulkhead & Tick-3 Shear Guard", "summary": (((((("Ring-fence " + bFocus) + " behind a bounded ") + tLoop) + " cap and trip ") + tWatchdog) + " below 4142 bps while qualifying a parallel secondary rail.") }, "T3": { "id": "T3", "title": "T3 \u2014 Clean Parallel Substrate Cutover", "summary": (((((((("Current carrier around " + bFocus) + " is saturated (") + beforeBps) + " bps); stand up an unencumbered parallel ") + tGround) + " rail and cut over atomically (") + tLock) + ").") } };
-return { "pins": pins, "pinObservedMask": pinObservedMask, "observabilityProbe": observabilityProbe, "terms": terms, "skin": skinId, "regPair": regPair, "wire48": wire48, "beforeBps": beforeBps, "afterBps": afterBps, "reliefBps": reliefBps, "overCeilingBefore": overCeilingBefore, "overCeilingAfter": overCeilingAfter, "streakBefore": streakBefore, "tripped135": tripped135, "zBefore": zBefore, "zAfter": zAfter, "normBefore": normBefore, "normAfter": normAfter, "tapsBefore": tapsBefore, "tapsAfter": tapsAfter, "recommendedGate": recommendedGate, "steps": steps, "terminals": terminals };
+return { "pins": pins, "pinObservedMask": pinObservedMask, "observabilityProbe": observabilityProbe, "terms": terms, "skin": skinId, "regPair": regPair, "wire48": wire48, "beforeBps": beforeBps, "afterBps": afterBps, "reliefBps": reliefBps, "overCeilingBefore": overCeilingBefore, "overCeilingAfter": overCeilingAfter, "streakBefore": streakBefore, "tripped135": tripped135, "zBefore": zBefore, "zAfter": zAfter, "normBefore": normBefore, "normAfter": normAfter, "tapsBefore": tapsBefore, "tapsAfter": tapsAfter, "bandBefore": bandBefore, "bandAfter": bandAfter, "recommendedGate": recommendedGate, "setpoints": { "kStar4142": psiTrajectory.kStar4142, "kStar2426": psiTrajectory.kStar2426, "minGround4142": psiTrajectory.minGround4142, "deltaGround4142": psiTrajectory.deltaGround4142, "pilotDrive": psiTrajectory.pilotDrive }, "psiTrajectory": psiTrajectory, "steps": steps, "terminals": terminals };
 }
 function verifyCompiledBrick() {
 var vectors = [{ "drive": 1, "barrier": 1, "coupling": 0, "ground": 1, "clash180": 0 }, { "drive": 28, "barrier": 36, "coupling": 42, "ground": 14, "clash180": 1 }, { "drive": 64, "barrier": 64, "coupling": 63, "ground": 64, "clash180": 1 }];
@@ -25891,6 +26635,23 @@ encodePinsPair({ "foreignKey": 1 });
 badForeign = (e2 instanceof TypeError);
 }
 if (!(badForeign)) return false;
+var healthy75 = solveProblem({ "drive": 36, "barrier": 48, "coupling": 0, "ground": 1, "clash180": 0 });
+if (!((healthy75.recommendedGate === "T0"))) return false;
+var pathfinder = solveProblem({ "drive": 41, "barrier": 48, "coupling": 11, "ground": 1, "clash180": 0, "transitivePreempt": 1 });
+if (!((pathfinder.tripped135 && (pathfinder.recommendedGate === "T0")))) return false;
+var tmiBleed = solveProblem("A pilot relief valve stuck open and allowed primary coolant water to drain while misleading panel indicators showed closure.");
+if (!((((tmiBleed.pins.bleedPolarity === 1) && (tmiBleed.pins.proxyTelemetry === 1)) && (tmiBleed.recommendedGate === "T2")))) return false;
+var tmiDec = decodePinsPair(tmiBleed.regPair);
+if (!(((tmiDec.bleedPolarity === 1) && (tmiDec.proxyTelemetry === 1)))) return false;
+var blocksSubs = splitSubClausesSolver("An idle bypass channel exists because a safety latch blocks the primary pipe.");
+if (!((((blocksSubs.length === 2) && (blocksSubs[0].indexOf("blocks") < 0)) && (blocksSubs[1].indexOf("blocks") >= 0)))) return false;
+var blocksClause = extractPinsFromText("An idle bypass channel exists because a safety latch blocks the primary pipe.");
+if (blocksClause.transduced) {
+if (!((blocksClause.terms.ground.length >= 1))) return false;
+}
+var blackout1965 = solveProblem({ "drive": 52, "barrier": 40, "coupling": 50, "ground": 14, "clash180": 1 });
+if (!(((blackout1965.setpoints.kStar4142 === 271) && (blackout1965.setpoints.minGround4142 === 29)))) return false;
+if (!(((blackout1965.psiTrajectory.rungs.length === 4) && (blackout1965.psiTrajectory.rungs[3].band <= 2)))) return false;
 return true;
 }
 var _opsObj = {
@@ -25904,6 +26665,8 @@ encode: encodePinsPair,
 decode: decodePinsPair,
 extractPins: extractPinsFromText,
 pinsFromRatios: pinsFromMeasuredRatios,
+evalL12BandQuadratic: evalL12BandQuadratic,
+planBackwardsTrajectory: planBackwardsTrajectory,
 solve: solveProblem
 };
 _compiledOpsRef = _opsObj;
@@ -25933,7 +26696,7 @@ if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_problem_solver: install_problem_solver };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
-/* @dqf-brick src/agent_link.js (51470 B) */
+/* @dqf-brick src/agent_link.js (51870 B) */
 /* @dqf-generated-from src/dqf/agent_link.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/agent_link.cart.dqf) */
 (function initCompiledDqfModule(root) {
 "use strict";
@@ -26769,31 +27532,34 @@ hasNeg = true;
 if (((chRes.flagsByte & 8) !== 0)) {
 hasCond = true;
 }
-var speechWords = [];
+var condSpeechWords = [];
+var negSpeechWords = [];
 for (var v = 0; v < chRes.visualTokens.length; v++) {
 var vt = chRes.visualTokens[v];
 if ((vt.role === "speech")) {
-speechWords.push(stripOuterNonAlphaQuoteDb(vt.raw));
+var sw = stripOuterNonAlphaQuoteDb(vt.raw);
+if (Object.prototype.hasOwnProperty.call(COND_WORD_SUB, sw)) {
+condSpeechWords.push(sw);
+} else if (Object.prototype.hasOwnProperty.call(NEG_WORD_SUB, sw)) {
+negSpeechWords.push(sw);
 }
 }
-var spCursor = 0;
+}
+var condCursor = 0;
+var negCursor = 0;
 for (var k = 0; k < chRes.seqCodes.length; k++) {
 var opId = (chRes.seqCodes[k] & 15);
 var subId = ((chRes.seqSubs[k] || 0) & 15);
-if ((((opId === 9) && (subId === 3)) && (spCursor < speechWords.length))) {
-var sw9 = speechWords[spCursor];
-spCursor = (spCursor + 1);
-if (Object.prototype.hasOwnProperty.call(COND_WORD_SUB, sw9)) {
+if ((((opId === 9) && (subId === 3)) && (condCursor < condSpeechWords.length))) {
+var sw9 = condSpeechWords[condCursor];
+condCursor = (condCursor + 1);
 subId = COND_WORD_SUB[sw9];
 hasCond = true;
-}
-} else if ((((opId === 15) && (subId === 1)) && (spCursor < speechWords.length))) {
-var sw15 = speechWords[spCursor];
-if (Object.prototype.hasOwnProperty.call(NEG_WORD_SUB, sw15)) {
+} else if ((((opId === 15) && (subId === 1)) && (negCursor < negSpeechWords.length))) {
+var sw15 = negSpeechWords[negCursor];
+negCursor = (negCursor + 1);
 subId = NEG_WORD_SUB[sw15];
-spCursor = (spCursor + 1);
 hasNeg = true;
-}
 }
 allTokens.push({ "op": opId, "subRole": subId });
 }
@@ -27006,6 +27772,9 @@ var rxBefore = receiveTurn(txBefore.frames, 0);
 var rxAfter = receiveTurn(txAfter.frames, 0);
 if (!(((rxBefore.gloss.indexOf("BEFORE-guard") >= 0) && (rxBefore.gloss.indexOf("WITHOUT") >= 0)))) return false;
 if (!(((rxAfter.gloss.indexOf("AFTER-guard") >= 0) && (rxAfter.gloss.indexOf("NOT") >= 0)))) return false;
+var txWh = sendTurn("Inspect which gateway drops packets after writing records without exposing keys.", datum0, { "addGateMask": 3 });
+var rxWh = receiveTurn(txWh.frames, 0);
+if (!(((rxWh.gloss.indexOf("AFTER-guard") >= 0) && (rxWh.gloss.indexOf("WITHOUT") >= 0)))) return false;
 var longTokens = [];
 for (var k = 0; k < 75; k++) {
 longTokens.push({ "op": ((k % 15) + 1), "subRole": (k & 3) });
@@ -27078,6 +27847,939 @@ root.DQF.install_agent_link = install_agent_link;
 }
 if (typeof module !== "undefined" && module.exports) {
 module.exports = { install_agent_link: install_agent_link };
+}
+})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
+/* @dqf-brick src/dc_manifold.js (41438 B) */
+/* @dqf-generated-from src/dqf/dc_manifold.cart.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/dc_manifold.cart.dqf) */
+(function initCompiledDqfModule(root) {
+"use strict";
+function install_dc_manifold(DQF) {
+function cleanZero(x) {
+return x === 0 ? 0 : x;
+}
+var assertOrbitalPort = DQF.assertOrbitalPort;
+function floorShr1(x) {
+return ((x - (x & 1)) / 2) || 0;
+}
+function floorDivPow2V3(num, scalePow2) {
+var rem = scalePow2 <= 1073741824 ? (num & (scalePow2 - 1)) : (((num % scalePow2) + scalePow2) % scalePow2);
+return ((num - rem) / scalePow2) || 0;
+}
+function floorDivPosV3(num, divPos) {
+if (divPos <= 0) throw new RangeError('dqfc.v3 FLOOR_DIV requires positive divisor, got ' + divPos);
+var rem = num % divPos;
+if (rem < 0) rem += divPos;
+return ((num - rem) / divPos) || 0;
+}
+function truncDivV3(a, b) {
+if (b === 0) throw new RangeError('dqfc.v3 TRUNC_DIV division by zero');
+return cleanZero(Math.trunc(a / b));
+}
+function euclidModV3(a, m) {
+if (m <= 0) throw new RangeError('dqfc.v3 EUCLID_MOD requires positive modulus');
+if (m <= 1073741824 && (m & (m - 1)) === 0) return a & (m - 1);
+var r = a % m;
+return (r < 0 ? (r + m) : r) || 0;
+}
+function clampIntV3(v, lo, hi) {
+var n = Math.trunc(v || 0);
+return cleanZero(n < lo ? lo : (n > hi ? hi : n));
+}
+function isSafeIntV3(val) {
+return typeof val === "number" && Number.isSafeInteger(val) && !Object.is(val, -0);
+}
+function assertSafeNonNegZeroInt(val, label) {
+if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {
+throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");
+}
+return cleanZero(val);
+}
+function copyIntArray(vec) {
+var out = [];
+for (var i = 0; i < vec.length; i++) {
+out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));
+}
+return out;
+}
+function utf8EncodeV3(s) {
+var str = String(s === undefined || s === null ? "" : s);
+if (typeof TextEncoder !== "undefined") { return new TextEncoder().encode(str); }
+var bytes = [];
+for (var i = 0; i < str.length; i++) {
+var c = str.charCodeAt(i);
+if (c < 128) { bytes.push(c); }
+else if (c < 2048) { bytes.push(192 | (c >>> 6), 128 | (c & 63)); }
+else if (c >= 55296 && c <= 56319 && i + 1 < str.length) {
+var c2 = str.charCodeAt(i + 1);
+if (c2 >= 56320 && c2 <= 57343) {
+var cp = 65536 + ((c - 55296) << 10) + (c2 - 56320);
+bytes.push(240 | (cp >>> 18), 128 | ((cp >>> 12) & 63), 128 | ((cp >>> 6) & 63), 128 | (cp & 63));
+i++;
+} else { bytes.push(239, 191, 189); }
+} else if (c >= 56320 && c <= 57343) { bytes.push(239, 191, 189); }
+else { bytes.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63)); }
+}
+return new Uint8Array(bytes);
+}
+function utf8DecodeV3(u8, strict) {
+if (typeof TextDecoder !== "undefined") {
+return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
+}
+var out = "";
+var len = u8 ? u8.length : 0;
+var i = 0;
+while (i < len) {
+var b0 = u8[i] & 255;
+if (b0 < 128) { out += String.fromCharCode(b0); i++; }
+else if (b0 >= 194 && b0 <= 223) {
+if (i + 1 >= len || (u8[i + 1] & 192) !== 128) {
+if (strict) throw new TypeError("Invalid 2-byte UTF-8 sequence.");
+out += "\uFFFD"; i++;
+} else { out += String.fromCharCode(((b0 & 31) << 6) | (u8[i + 1] & 63)); i += 2; }
+} else if (b0 >= 224 && b0 <= 239) {
+var b1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
+var b2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
+if (i + 2 >= len || (b1 & 192) !== 128 || (b2 & 192) !== 128 || (b0 === 224 && b1 < 160) || (b0 === 237 && b1 >= 160)) {
+if (strict) throw new TypeError("Invalid 3-byte UTF-8 sequence.");
+out += "\uFFFD"; i++;
+} else { out += String.fromCharCode(((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)); i += 3; }
+} else if (b0 >= 240 && b0 <= 244) {
+var q1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
+var q2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
+var q3 = i + 3 < len ? (u8[i + 3] & 255) : 0;
+if (i + 3 >= len || (q1 & 192) !== 128 || (q2 & 192) !== 128 || (q3 & 192) !== 128 || (b0 === 240 && q1 < 144) || (b0 === 244 && q1 >= 144)) {
+if (strict) throw new TypeError("Invalid 4-byte UTF-8 sequence.");
+out += "\uFFFD"; i++;
+} else {
+var cp4 = (((b0 & 7) << 18) | ((q1 & 63) << 12) | ((q2 & 63) << 6) | (q3 & 63)) - 65536;
+out += String.fromCharCode(55296 + (cp4 >>> 10), 56320 + (cp4 & 1023)); i += 4;
+}
+} else {
+if (strict) throw new TypeError("Invalid UTF-8 lead byte.");
+out += "\uFFFD"; i++;
+}
+}
+return out;
+}
+(function registerCartridgeScope_0() {
+var _compiledOpsRef = null;
+var _registeredBrick = DQF.defineBrick({
+id: "dqf.dc_manifold_orbit",
+kind: "stepper",
+requires: ["z2.p0_quadrature", "dqf.s20_damper"],
+pins: { in: "dc_manifold_frame", out: "dc_manifold_frame" },
+doc: {
+summary: "Reversible Two-AI DC-Bias Manifold stepper combining [S71] pre-affine Galois F_65537 order-locked 15-Op rotor, [S72] Line-4 u^8=(577,-408) 10-bit infinite-horizon S20 gauge fold, 3-turn phase-lock, Tick-3 (135 deg) commit interlock, and [S77] 2-tick #@(0,0) deadbeat brake.",
+in: "DC_MANIFOLD_FRAME { frameTag: 'DC_MANIFOLD_FRAME', turnIdx, roleSlot, hop, phaseLock3, dcA, dcB, rotorA, rotorB, prevTag16, gateMask, foldEnabled, nextAmp, nextOp, nextSubRole, commitAnchor, nextTag16, addGateMask }",
+out: "{ state: DC_MANIFOLD_FRAME, receipt: DC_MANIFOLD_RECEIPT } where stepRev(stepFwd(x)) === x to 0 LSB across infinite-horizon Two-AI turns with compact delta receipts (0 state snapshots)",
+rosettaRef: ["KERNEL", "L04", "L12_EXT_4BAND", "S20", "S38", "S71", "S72", "S77"],
+guards: ["Fold conjugate-rail S20 growth via [S72] u^8 = (577, -408) (q = -FLOOR_DIV(nb + 204, 408) in [-5..5]) so alternating +-20 Two-AI turns stay inside [-310..310] x [-204..203] indefinitely and unwind to 0 LSB (CLASS-10/21).", "Advance the [S71] F_65537 rotor via pre-affine ((r_A + 1, -(r_B + 1)) * g_t) % 65537 with conjugate verb generators ((-4,3),(7,5),(6,-4),(10,-7)) so all 15 opcodes are active at #@(0,0) with 0/105 2-op swap collisions and O(1) StepRev.", "Enforce Tick-3 (135 deg) unanchored hop ceiling (hop <= 3 without commitAnchor == 1) and strict ASSERT_PORT RangeError/TypeError boundaries (CLASS-39)."]
+},
+datum: function () { return {"frameTag": "DC_MANIFOLD_FRAME", "turnIdx": 0, "roleSlot": 0, "hop": 0, "phaseLock3": 0, "dcA": 0, "dcB": 0, "rotorA": 0, "rotorB": 0, "prevTag16": 0, "gateMask": 0, "foldEnabled": 1, "nextAmp": 12, "nextOp": 11, "nextSubRole": 0, "commitAnchor": 0, "nextTag16": 43981, "addGateMask": 3}; },
+create: function (ports) {
+var z2Port = ports["z2.p0_quadrature"];
+var s20Port = ports["dqf.s20_damper"];
+var ROSETTA_CEIL_SQ53 = 94906265;
+var ROSETTA_CEIL_B_NORM53 = 67108863;
+var ROSETTA_CEIL_MUL53 = 54794158;
+var ROSETTA_L12_BAND0_BPS = 2426;
+var ROSETTA_L12_BAND1_BPS = 3431;
+var ROSETTA_L12_BAND2_BPS = 4142;
+function classifyPreloadBand4(loadBps) {
+if (loadBps < 2426) return 0;
+if (loadBps < 3431) return 1;
+if (loadBps < 4142) return 2;
+return 3;
+}
+var F4_MOD = 65537;
+var U8_A = 577;
+var U8_B_ABS = 408;
+var MAX_GATE_MASK30 = 1073741823;
+var MAX_UNFOLDED_DC = 54794158;
+var S71_GEN_A = [1, 2, 3, 17, 4, 6, 9, 15, 8, 12, -4, 7, 6, 3, 10, -7];
+var S71_GEN_B = [0, -1, 2, 12, 3, 4, 8, 8, 6, 8, 3, 5, -4, -2, -7, 5];
+var SCHEMA_MANIFOLD_FRAME = {"turnIdx": {"kind": "int", "min": 0, "max": 1048576, "required": true}, "roleSlot": {"kind": "int", "min": 0, "max": 1, "required": true}, "hop": {"kind": "int", "min": 0, "max": 3, "required": true}, "phaseLock3": {"kind": "int", "min": 0, "max": 3, "required": true}, "dcA": {"kind": "int", "min": -54794158, "max": 54794158, "required": true}, "dcB": {"kind": "int", "min": -54794158, "max": 54794158, "required": true}, "rotorA": {"kind": "int", "min": 0, "max": 65536, "required": true}, "rotorB": {"kind": "int", "min": 0, "max": 65536, "required": true}, "prevTag16": {"kind": "int", "min": 0, "max": 65535, "required": true}, "gateMask": {"kind": "int", "min": 0, "max": 1073741823, "required": true}, "foldEnabled": {"kind": "int", "min": 0, "max": 1, "required": true}, "nextAmp": {"kind": "int", "min": -20, "max": 20, "required": true}, "nextOp": {"kind": "int", "min": 0, "max": 15, "required": true}, "nextSubRole": {"kind": "int", "min": 0, "max": 15, "required": true}, "commitAnchor": {"kind": "int", "min": 0, "max": 1, "required": true}, "nextTag16": {"kind": "int", "min": 0, "max": 65535, "required": true}, "addGateMask": {"kind": "int", "min": 0, "max": 1073741823, "required": true}};
+var SCHEMA_MANIFOLD_RECEIPT = {"prevRole": {"kind": "int", "min": 0, "max": 1, "required": true}, "dHop": {"kind": "int", "min": -3, "max": 3, "required": true}, "dPhaseLock": {"kind": "int", "min": -3, "max": 3, "required": true}, "dTag16": {"kind": "int", "min": -65535, "max": 65535, "required": true}, "addedBits": {"kind": "int", "min": 0, "max": 1073741823, "required": true}, "usedAmp": {"kind": "int", "min": -20, "max": 20, "required": true}, "foldQ": {"kind": "int", "min": -5, "max": 5, "required": true}, "usedOp": {"kind": "int", "min": 0, "max": 15, "required": true}, "usedSubRole": {"kind": "int", "min": 0, "max": 15, "required": true}, "usedCommit": {"kind": "int", "min": 0, "max": 1, "required": true}};
+var SCHEMA_MANIFOLD_BUNDLE = {"state": {"kind": "frame", "required": true}, "receipt": {"kind": "frame", "required": true}};
+function modInverseF4(valIn) {
+var base = euclidModV3(valIn, F4_MOD);
+if ((base === 0)) {
+throw new RangeError("dqf.dc_manifold_orbit.modInverseF4: zero has no inverse mod 65537.");
+}
+var exp = 65535;
+var res = 1;
+var cur = base;
+var _wbCap_1 = 20, _wbCnt_1 = 0;
+while ((exp > 0)) {
+if (++_wbCnt_1 > _wbCap_1) { throw new RangeError("dqf.dc_manifold_orbit: WHILE_BOUNDED exceeded cap " + _wbCap_1); }
+if (((exp & 1) !== 0)) {
+res = ((res * cur) % F4_MOD);
+}
+cur = ((cur * cur) % F4_MOD);
+exp = (((exp) >>> 0) >>> (1));
+}
+return cleanZero(res);
+}
+function stepS71PairFwd(rAIn, rBIn, g0In, g1In) {
+var rA = assertSafeNonNegZeroInt(rAIn, "S71.rA");
+var rB = assertSafeNonNegZeroInt(rBIn, "S71.rB");
+if (((((rA < 0) || (rA >= F4_MOD)) || (rB < 0)) || (rB >= F4_MOD))) {
+throw new RangeError("dqf.dc_manifold_orbit.stepS71PairFwd: rotor outside [0..65536].");
+}
+var g0 = assertSafeNonNegZeroInt(g0In, "S71.g0");
+var g1 = assertSafeNonNegZeroInt(g1In, "S71.g1");
+var pA = ((rA + 1) % F4_MOD);
+var pB = ((F4_MOD - ((rB + 1) % F4_MOD)) % F4_MOD);
+var nA = euclidModV3(((pA * g0) + ((2 * pB) * g1)), F4_MOD);
+var nB = euclidModV3(((pA * g1) + (pB * g0)), F4_MOD);
+return [cleanZero(nA), cleanZero(nB)];
+}
+function stepS71PairRev(nAIn, nBIn, g0In, g1In, optInvNorm) {
+var nA = assertSafeNonNegZeroInt(nAIn, "S71Rev.nA");
+var nB = assertSafeNonNegZeroInt(nBIn, "S71Rev.nB");
+if (((((nA < 0) || (nA >= F4_MOD)) || (nB < 0)) || (nB >= F4_MOD))) {
+throw new RangeError("dqf.dc_manifold_orbit.stepS71PairRev: rotor outside [0..65536].");
+}
+var g0 = assertSafeNonNegZeroInt(g0In, "S71Rev.g0");
+var g1 = assertSafeNonNegZeroInt(g1In, "S71Rev.g1");
+var invN = ((optInvNorm !== undefined) ? assertSafeNonNegZeroInt(optInvNorm, "S71Rev.invNorm") : modInverseF4(((g0 * g0) - ((2 * g1) * g1))));
+var cA = euclidModV3(((nA * g0) - ((2 * nB) * g1)), F4_MOD);
+var cB = euclidModV3((((-nA) * g1) + (nB * g0)), F4_MOD);
+var uA = ((cA * invN) % F4_MOD);
+var uB = ((cB * invN) % F4_MOD);
+var rA = (((uA + F4_MOD) - 1) % F4_MOD);
+var rB = ((((2 * F4_MOD) - uB) - 1) % F4_MOD);
+return [cleanZero(rA), cleanZero(rB)];
+}
+function stepS71OpFwd(rAIn, rBIn, opIn, subRoleIn) {
+var op = assertSafeNonNegZeroInt(opIn, "S71.op");
+var sub = assertSafeNonNegZeroInt(subRoleIn, "S71.subRole");
+if (((((op < 0) || (op > 15)) || (sub < 0)) || (sub > 15))) {
+throw new RangeError("dqf.dc_manifold_orbit.stepS71OpFwd: op/subRole outside [0..15].");
+}
+var r1 = stepS71PairFwd(rAIn, rBIn, S71_GEN_A[op], S71_GEN_B[op]);
+if ((sub > 0)) {
+return stepS71PairFwd(r1[0], r1[1], (sub + 2), 1);
+}
+return r1;
+}
+function stepS71OpRev(nAIn, nBIn, opIn, subRoleIn) {
+var op = assertSafeNonNegZeroInt(opIn, "S71Rev.op");
+var sub = assertSafeNonNegZeroInt(subRoleIn, "S71Rev.subRole");
+if (((((op < 0) || (op > 15)) || (sub < 0)) || (sub > 15))) {
+throw new RangeError("dqf.dc_manifold_orbit.stepS71OpRev: op/subRole outside [0..15].");
+}
+var curA = nAIn;
+var curB = nBIn;
+if ((sub > 0)) {
+var sg0 = (sub + 2);
+var preSub = stepS71PairRev(curA, curB, sg0, 1, modInverseF4(((sg0 * sg0) - 2)));
+curA = preSub[0];
+curB = preSub[1];
+}
+var g0 = S71_GEN_A[op];
+var g1 = S71_GEN_B[op];
+return stepS71PairRev(curA, curB, g0, g1, modInverseF4(((g0 * g0) - ((2 * g1) * g1))));
+}
+function stepFoldedS20Fwd(dcAIn, dcBIn, ampIn, foldOnIn) {
+var dcA = assertSafeNonNegZeroInt(dcAIn, "S72.dcA");
+var dcB = assertSafeNonNegZeroInt(dcBIn, "S72.dcB");
+var amp = assertSafeNonNegZeroInt(ampIn, "S72.amp");
+if (((amp < (-20)) || (amp > 20))) {
+throw new RangeError("dqf.dc_manifold_orbit.stepFoldedS20Fwd: amp outside [-20..20].");
+}
+var fwd = s20Port.ops.stepDcFwd({ "dc": [dcA, dcB], "amp": amp });
+var na = fwd.dc[0];
+var nb = fwd.dc[1];
+if ((!foldOnIn)) {
+return { "dcA": cleanZero(na), "dcB": cleanZero(nb), "foldQ": 0 };
+}
+var num = (nb + 204);
+var flr = ((num >= 0) ? truncDivV3(num, U8_B_ABS) : (-truncDivV3((407 - num), U8_B_ABS)));
+var q = cleanZero((-flr));
+if (((q < (-5)) || (q > 5))) {
+throw new RangeError((("dqf.dc_manifold_orbit.stepFoldedS20Fwd: fold quotient q=" + q) + " outside [-5..5] attractor."));
+}
+return { "dcA": cleanZero((na - (U8_A * q))), "dcB": cleanZero((nb + (U8_B_ABS * q))), "foldQ": q };
+}
+function stepFoldedS20Rev(dcAIn, dcBIn, ampIn, foldQIn) {
+var dcA = assertSafeNonNegZeroInt(dcAIn, "S72Rev.dcA");
+var dcB = assertSafeNonNegZeroInt(dcBIn, "S72Rev.dcB");
+var amp = assertSafeNonNegZeroInt(ampIn, "S72Rev.amp");
+var q = assertSafeNonNegZeroInt(foldQIn, "S72Rev.foldQ");
+if (((((amp < (-20)) || (amp > 20)) || (q < (-5))) || (q > 5))) {
+throw new RangeError("dqf.dc_manifold_orbit.stepFoldedS20Rev: amp or foldQ out of bounds.");
+}
+var na = cleanZero((dcA + (U8_A * q)));
+var nb = cleanZero((dcB - (U8_B_ABS * q)));
+var rev = s20Port.ops.stepDcRev({ "dc": [na, nb], "amp": amp });
+return [cleanZero(rev.dc[0]), cleanZero(rev.dc[1])];
+}
+function computeDeadbeatBrake2(dcAIn, dcBIn) {
+var a = assertSafeNonNegZeroInt(dcAIn, "S77.dcA");
+var b = assertSafeNonNegZeroInt(dcBIn, "S77.dcB");
+if (((Math.abs(a) > MAX_UNFOLDED_DC) || (Math.abs(b) > MAX_UNFOLDED_DC))) {
+throw new RangeError("dqf.dc_manifold_orbit.computeDeadbeatBrake2: register outside 27-bit rail.");
+}
+var u1 = cleanZero(((-2) * b));
+var u2 = cleanZero(((-4) * (a + b)));
+return [u1, u2];
+}
+function stepEigenLoopPair(kScaleIn, polaritySignIn) {
+var k = assertSafeNonNegZeroInt(kScaleIn, "S77.kScale");
+var sgn = assertSafeNonNegZeroInt(polaritySignIn, "S77.polaritySign");
+if ((((k < 1) || (k > 2)) || ((sgn !== (-1)) && (sgn !== 1)))) {
+throw new RangeError("dqf.dc_manifold_orbit.stepEigenLoopPair: expects k in [1..2] and sgn in {-1, +1}.");
+}
+var dc0 = [cleanZero(((sgn * 5) * k)), cleanZero((((-sgn) * 4) * k))];
+var amp = cleanZero(((sgn * 7) * k));
+var nxt = s20Port.ops.stepDcFwd({ "dc": dc0, "amp": amp });
+return { "dcPrev": dc0, "amp": amp, "dcNext": [cleanZero(nxt.dc[0]), cleanZero(nxt.dc[1])] };
+}
+function stepManifoldFwd(frameIn) {
+assertOrbitalPort("dqf.dc_manifold_orbit", frameIn, "DC_MANIFOLD_FRAME", SCHEMA_MANIFOLD_FRAME);
+if (((frameIn.commitAnchor === 0) && (frameIn.hop >= 3))) {
+throw new RangeError("Two-AI DC-Manifold Tick-3 (135 deg) Watchdog Blocked Hop 4 \u2014 commitAnchor #@(0,0) or stepRev required.");
+}
+var s20Next = stepFoldedS20Fwd(frameIn.dcA, frameIn.dcB, frameIn.nextAmp, (frameIn.foldEnabled === 1));
+var rotNext = stepS71OpFwd(frameIn.rotorA, frameIn.rotorB, frameIn.nextOp, frameIn.nextSubRole);
+var nextHop = ((frameIn.commitAnchor === 1) ? 0 : (frameIn.hop + 1));
+var nextLock = ((frameIn.commitAnchor === 1) ? 3 : Math.min(3, (frameIn.phaseLock3 + 1)));
+var nextRole = (frameIn.roleSlot ^ 1);
+var nextMask = ((frameIn.gateMask | frameIn.addGateMask) & MAX_GATE_MASK30);
+return { "state": { "frameTag": "DC_MANIFOLD_FRAME", "turnIdx": (frameIn.turnIdx + 1), "roleSlot": nextRole, "hop": nextHop, "phaseLock3": nextLock, "dcA": s20Next.dcA, "dcB": s20Next.dcB, "rotorA": rotNext[0], "rotorB": rotNext[1], "prevTag16": frameIn.nextTag16, "gateMask": nextMask, "foldEnabled": frameIn.foldEnabled, "nextAmp": frameIn.nextAmp, "nextOp": frameIn.nextOp, "nextSubRole": frameIn.nextSubRole, "commitAnchor": frameIn.commitAnchor, "nextTag16": frameIn.nextTag16, "addGateMask": frameIn.addGateMask }, "receipt": { "frameTag": "DC_MANIFOLD_RECEIPT", "prevRole": frameIn.roleSlot, "dHop": cleanZero((nextHop - frameIn.hop)), "dPhaseLock": cleanZero((nextLock - frameIn.phaseLock3)), "dTag16": cleanZero((frameIn.nextTag16 - frameIn.prevTag16)), "addedBits": cleanZero((nextMask ^ frameIn.gateMask)), "usedAmp": frameIn.nextAmp, "foldQ": s20Next.foldQ, "usedOp": frameIn.nextOp, "usedSubRole": frameIn.nextSubRole, "usedCommit": frameIn.commitAnchor } };
+}
+function stepManifoldRev(bundleIn) {
+assertOrbitalPort("dqf.dc_manifold_orbit", bundleIn, "DC_MANIFOLD_BUNDLE", SCHEMA_MANIFOLD_BUNDLE);
+var st = bundleIn.state;
+var rc = bundleIn.receipt;
+assertOrbitalPort("dqf.dc_manifold_orbit", st, "DC_MANIFOLD_FRAME", SCHEMA_MANIFOLD_FRAME);
+assertOrbitalPort("dqf.dc_manifold_orbit", rc, "DC_MANIFOLD_RECEIPT", SCHEMA_MANIFOLD_RECEIPT);
+if ((st.turnIdx < 1)) {
+throw new RangeError("dqf.dc_manifold_orbit.stepRev: cannot rewind past turnIdx == 0.");
+}
+var prevDc = stepFoldedS20Rev(st.dcA, st.dcB, rc.usedAmp, rc.foldQ);
+var prevRot = stepS71OpRev(st.rotorA, st.rotorB, rc.usedOp, rc.usedSubRole);
+var prevHop = cleanZero((st.hop - rc.dHop));
+var prevLock = cleanZero((st.phaseLock3 - rc.dPhaseLock));
+var prevTag = cleanZero((st.prevTag16 - rc.dTag16));
+if (((((((prevHop < 0) || (prevHop > 3)) || (prevLock < 0)) || (prevLock > 3)) || (prevTag < 0)) || (prevTag > 65535))) {
+throw new RangeError("dqf.dc_manifold_orbit.stepRev: corrupted receipt delta out of domain.");
+}
+return { "frameTag": "DC_MANIFOLD_FRAME", "turnIdx": (st.turnIdx - 1), "roleSlot": rc.prevRole, "hop": prevHop, "phaseLock3": prevLock, "dcA": prevDc[0], "dcB": prevDc[1], "rotorA": prevRot[0], "rotorB": prevRot[1], "prevTag16": prevTag, "gateMask": ((st.gateMask ^ rc.addedBits) & MAX_GATE_MASK30), "foldEnabled": st.foldEnabled, "nextAmp": rc.usedAmp, "nextOp": rc.usedOp, "nextSubRole": rc.usedSubRole, "commitAnchor": rc.usedCommit, "nextTag16": st.prevTag16, "addGateMask": st.addGateMask };
+}
+function verifyCompiledBrick() {
+var seenTick1 = Object.create(null);
+var tick1Count = 0;
+for (var op1 = 1; op1 <= 15; op1++) {
+var s1 = stepS71OpFwd(0, 0, op1, 0);
+var k1 = ((s1[0] + ",") + s1[1]);
+if ((!seenTick1[k1])) {
+seenTick1[k1] = 1;
+tick1Count += 1;
+}
+var u1 = stepS71OpRev(s1[0], s1[1], op1, 0);
+if (!(((u1[0] === 0) && (u1[1] === 0)))) return false;
+}
+if (!((tick1Count === 15))) return false;
+for (var i = 1; i <= 15; i++) {
+for (var j = (i + 1); j <= 15; j++) {
+var ab1 = stepS71OpFwd(0, 0, i, 0);
+var ab2 = stepS71OpFwd(ab1[0], ab1[1], j, 0);
+var ba1 = stepS71OpFwd(0, 0, j, 0);
+var ba2 = stepS71OpFwd(ba1[0], ba1[1], i, 0);
+if (!(((ab2[0] !== ba2[0]) || (ab2[1] !== ba2[1])))) return false;
+}
+}
+var m0 = { "frameTag": "DC_MANIFOLD_FRAME", "turnIdx": 0, "roleSlot": 0, "hop": 0, "phaseLock3": 0, "dcA": 0, "dcB": 0, "rotorA": 0, "rotorB": 0, "prevTag16": 0, "gateMask": 0, "foldEnabled": 1, "nextAmp": 20, "nextOp": 1, "nextSubRole": 0, "commitAnchor": 0, "nextTag16": 100, "addGateMask": 1 };
+var cur = m0;
+var recs = [];
+var cmdHist = [];
+for (var t = 0; t < 256; t++) {
+var ampT = (((t & 1) === 0) ? 20 : (-20));
+var opT = ((t % 15) + 1);
+var subT = (t & 3);
+var commitT = ((cur.hop === 3) ? 1 : 0);
+var tagT = (((t + 1) * 257) & 65535);
+var maskT = (((1) | 0) << ((t & 3)));
+cmdHist.push([cur.nextAmp, cur.nextOp, cur.nextSubRole, cur.commitAnchor, cur.nextTag16, cur.addGateMask]);
+var inFrame = { "frameTag": "DC_MANIFOLD_FRAME", "turnIdx": cur.turnIdx, "roleSlot": cur.roleSlot, "hop": cur.hop, "phaseLock3": cur.phaseLock3, "dcA": cur.dcA, "dcB": cur.dcB, "rotorA": cur.rotorA, "rotorB": cur.rotorB, "prevTag16": cur.prevTag16, "gateMask": cur.gateMask, "foldEnabled": 1, "nextAmp": ampT, "nextOp": opT, "nextSubRole": subT, "commitAnchor": commitT, "nextTag16": tagT, "addGateMask": maskT };
+var outB = stepManifoldFwd(inFrame);
+if (!(((((outB.state.dcA >= (-310)) && (outB.state.dcA <= 310)) && (outB.state.dcB >= (-204))) && (outB.state.dcB <= 203)))) return false;
+recs.push(outB.receipt);
+cur = outB.state;
+}
+if (!(((cur.phaseLock3 === 3) && (cur.gateMask === 15)))) return false;
+for (var r = 255; r >= 0; r--) {
+var prevSt = stepManifoldRev({ "state": cur, "receipt": recs[r] });
+var ch = cmdHist[r];
+cur = { "frameTag": "DC_MANIFOLD_FRAME", "turnIdx": prevSt.turnIdx, "roleSlot": prevSt.roleSlot, "hop": prevSt.hop, "phaseLock3": prevSt.phaseLock3, "dcA": prevSt.dcA, "dcB": prevSt.dcB, "rotorA": prevSt.rotorA, "rotorB": prevSt.rotorB, "prevTag16": prevSt.prevTag16, "gateMask": prevSt.gateMask, "foldEnabled": prevSt.foldEnabled, "nextAmp": ch[0], "nextOp": ch[1], "nextSubRole": ch[2], "commitAnchor": ch[3], "nextTag16": ch[4], "addGateMask": ch[5] };
+}
+if (!(DQF.deepEq(cur, m0))) return false;
+var brk = computeDeadbeatBrake2(137, (-89));
+var b1 = s20Port.ops.stepDcFwd({ "dc": [137, (-89)], "amp": brk[0] });
+var b2 = s20Port.ops.stepDcFwd({ "dc": b1.dc, "amp": brk[1] });
+if (!(((b2.dc[0] === 0) && (b2.dc[1] === 0)))) return false;
+var eigA = stepEigenLoopPair(2, 1);
+var eigB = stepEigenLoopPair(2, (-1));
+if (!(((((eigA.dcNext[0] === (-10)) && (eigA.dcNext[1] === 8)) && (eigB.dcNext[0] === 10)) && (eigB.dcNext[1] === (-8))))) return false;
+var tripped4 = false;
+try {
+stepManifoldFwd({ "frameTag": "DC_MANIFOLD_FRAME", "turnIdx": 3, "roleSlot": 1, "hop": 3, "phaseLock3": 3, "dcA": 10, "dcB": (-8), "rotorA": 5, "rotorB": 3, "prevTag16": 7, "gateMask": 3, "foldEnabled": 1, "nextAmp": 5, "nextOp": 2, "nextSubRole": 0, "commitAnchor": 0, "nextTag16": 9, "addGateMask": 1 });
+} catch (e4) {
+tripped4 = (e4 instanceof RangeError);
+}
+if (!(tripped4)) return false;
+return true;
+return true;
+}
+var _opsObj = {
+F4_MOD: F4_MOD,
+U8_A: U8_A,
+U8_B_ABS: U8_B_ABS,
+S71_GEN_A: S71_GEN_A,
+S71_GEN_B: S71_GEN_B,
+stepS71PairFwd: stepS71PairFwd,
+stepS71PairRev: stepS71PairRev,
+stepS71OpFwd: stepS71OpFwd,
+stepS71OpRev: stepS71OpRev,
+stepFoldedS20Fwd: stepFoldedS20Fwd,
+stepFoldedS20Rev: stepFoldedS20Rev,
+computeDeadbeatBrake2: computeDeadbeatBrake2,
+stepEigenLoopPair: stepEigenLoopPair
+};
+_compiledOpsRef = _opsObj;
+var _built = {
+stepFwd: stepManifoldFwd,
+stepRev: stepManifoldRev,
+verify: verifyCompiledBrick,
+ops: _opsObj
+};
+return _built;
+}
+}, install_dc_manifold);
+})();
+(function registerCartridgeScope_1() {
+var DM1_PRESETS = [
+{
+"id": "dm_infinite_two_ai",
+"title": "[S72]+[S71] Infinite-Horizon 3-Turn Two-AI Manifold",
+"label": "[S72]+[S71] Infinite-Horizon 3-Turn Two-AI Manifold",
+"spec": {
+"topologyMode": 1,
+"phaseLockReq": 2,
+"rotorBasis": 1,
+"ceilingBand": 2,
+"erasureBus": 1,
+"coalitionMode": 1
+}
+},
+{
+"id": "dm_eigen_loop_dyad",
+"title": "[S77] +-7k Zero-Drift Alternating Eigen-Loop Dyad",
+"label": "[S77] +-7k Zero-Drift Alternating Eigen-Loop Dyad",
+"spec": {
+"topologyMode": 2,
+"phaseLockReq": 1,
+"rotorBasis": 2,
+"ceilingBand": 1,
+"erasureBus": 1,
+"coalitionMode": 1
+}
+},
+{
+"id": "dm_laminar_k4_council",
+"title": "Laminar 2426 bps k<=4 Zero-Crosstalk Coalition Council",
+"label": "Laminar 2426 bps k<=4 Zero-Crosstalk Coalition Council",
+"spec": {
+"topologyMode": 1,
+"phaseLockReq": 3,
+"rotorBasis": 3,
+"ceilingBand": 0,
+"erasureBus": 2,
+"coalitionMode": 3
+}
+},
+{
+"id": "dm_deadbeat_brake_guard",
+"title": "[S77] 2-Tick #@(0,0) Deadbeat Brake & Strict Quarantine",
+"label": "[S77] 2-Tick #@(0,0) Deadbeat Brake & Strict Quarantine",
+"spec": {
+"topologyMode": 3,
+"phaseLockReq": 2,
+"rotorBasis": 1,
+"ceilingBand": 2,
+"erasureBus": 3,
+"coalitionMode": 2
+}
+}
+];
+var DM1_SPEC_SCHEMA = {"code": {"kind": "int", "min": 114688, "max": 118783}, "topologyMode": {"kind": "int", "min": 0, "max": 3}, "phaseLockReq": {"kind": "int", "min": 0, "max": 3}, "rotorBasis": {"kind": "int", "min": 0, "max": 3}, "ceilingBand": {"kind": "int", "min": 0, "max": 3}, "erasureBus": {"kind": "int", "min": 0, "max": 3}, "coalitionMode": {"kind": "int", "min": 0, "max": 3}};
+var DM1_UI_SPEC = {
+"socketKind": "prose_shaper",
+"patchPrefix": "DM1",
+"controls": [
+{
+"key": "topologyMode",
+"label": "S20 Manifold Rail",
+"kind": "select",
+"min": 0,
+"max": 3,
+"def": 1,
+"options": [
+[
+0,
+"0: Unfolded 50-Bit Linear"
+],
+[
+1,
+"1: [S72] (577,-408) 10-Bit Trap"
+],
+[
+2,
+"2: [S77] +-7k Eigen-Loop"
+],
+[
+3,
+"3: [S77] 2-Tick Deadbeat Brake"
+]
+]
+},
+{
+"key": "phaseLockReq",
+"label": "Phase-Lock Turns",
+"kind": "select",
+"min": 0,
+"max": 3,
+"def": 2,
+"options": [
+[
+0,
+"0: 1-Turn Fast Latch"
+],
+[
+1,
+"1: 2-Turn Dyad Handshake"
+],
+[
+2,
+"2: 3-Turn S20 Phase-Lock"
+],
+[
+3,
+"3: 3-Turn + Full Gate Cover"
+]
+]
+},
+{
+"key": "rotorBasis",
+"label": "0xDB Rotor Basis",
+"kind": "select",
+"min": 0,
+"max": 3,
+"def": 1,
+"options": [
+[
+0,
+"0: Legacy 0xDB v1 Rotor"
+],
+[
+1,
+"1: [S71] Pre-Affine 15-Op"
+],
+[
+2,
+"2: [S71] + SubRole Lift"
+],
+[
+3,
+"3: [S71] Dual-Witness Audit"
+]
+]
+},
+{
+"key": "ceilingBand",
+"label": "L12 Ceiling Gate",
+"kind": "select",
+"min": 0,
+"max": 3,
+"def": 2,
+"options": [
+[
+0,
+"0: Laminar (<2426 bps)"
+],
+[
+1,
+"1: Cushion (<3431 bps)"
+],
+[
+2,
+"2: Silver (<4142 bps)"
+],
+[
+3,
+"3: Emergency Shed"
+]
+]
+},
+{
+"key": "erasureBus",
+"label": "ZLQ-12 Erasure ECC",
+"kind": "select",
+"min": 0,
+"max": 3,
+"def": 1,
+"options": [
+[
+0,
+"0: Lint Only"
+],
+[
+1,
+"1: [S69] Mod-3 F_65537 O(1)"
+],
+[
+2,
+"2: Chiral16 + [S69] Dual"
+],
+[
+3,
+"3: Strict Quarantine"
+]
+]
+},
+{
+"key": "coalitionMode",
+"label": "Coalition Router",
+"kind": "select",
+"min": 0,
+"max": 3,
+"def": 1,
+"options": [
+[
+0,
+"0: Single Lead Anchor"
+],
+[
+1,
+"1: [S74] P0 Balanced Pair"
+],
+[
+2,
+"2: Minimal k<=3 Cover"
+],
+[
+3,
+"3: Minimal k<=4 Cover"
+]
+]
+}
+],
+"title": "DM1 Two-AI DC-Bias Manifold"
+};
+var _compiledOpsRef = null;
+var _registeredBrick = DQF.defineBrick({
+id: "dqf.dc_manifold",
+kind: "codec",
+requires: ["z2.p0_quadrature", "dqf.s20_damper", "dqf.dc_manifold_orbit", "dqf.lattice_cover"],
+optional: ["wire.agent_0xdb", "dqf.wire_ecc", "host.ext_chat_bridge"],
+pins: { in: "xx1_spec", out: "xx1_code" },
+doc: {
+summary: "DM1 (114688..118783) 12-bit Chiral16-sealed Two-AI DC-Bias Manifold Cartridge: governs 3-turn S20 phase-lock, Tick-3 (135 deg) commit interlock, [S72] (577,-408) 10-bit infinite-horizon gauge folding, [S71] pre-affine F_65537 order-locking, [S68]/[S73] bottleneck sizing, [S69] O(1) ZLQ-12 erasure healing, and [S74] zero-crosstalk coalitions.",
+in: "12-bit DM1 spec { topologyMode, phaseLockReq, rotorBasis, ceilingBand, erasureBus, coalitionMode } or DM1 hex wire",
+out: "Chiral16 1-bit self-healing DM1 patch code (114688..118783) and Two-AI causal turn / sizing / coalition receipts",
+rosettaRef: ["KERNEL", "L01", "L12_EXT_4BAND", "S20", "S23", "S47", "S68", "S69", "S71", "S72", "S73", "S74", "S77"],
+patch: {"prefix": "DM1", "base": 114688, "span": 4096, "fields": [["topologyMode", 2], ["phaseLockReq", 2], ["rotorBasis", 2], ["ceilingBand", 2], ["erasureBus", 2], ["coalitionMode", 2]]},
+guards: ["Enforce disjoint DM1 114688..118783 XX1 keyway with 32/32 MSB-first 1-bit Chiral16 healing and RangeError/TypeError port firewalls (CLASS-34/35/39).", "Keep legacy v1 0xDB frames 100% bit-exact while routing Two-AI manifold sessions through [S71] pre-affine order-lock and [S72] 10-bit gauge folding."]
+},
+uiSpec: DM1_UI_SPEC,
+create: function (ports) {
+var UI_LAYOUT_L01 = {"mode": "L01_4TAP", "splitsBps4": [5858, 2426, 1005, 711], "bgHex8": "#050912FF", "fgHex8": "#E2E8F0FF"};
+var z2Port = ports["z2.p0_quadrature"];
+var s20Port = ports["dqf.s20_damper"];
+var orbitPort = ports["dqf.dc_manifold_orbit"];
+var coverPort = ports["dqf.lattice_cover"];
+var _optRef_agentPort = null;
+function _getOpt_agentPort() {
+if (_optRef_agentPort !== null) return _optRef_agentPort;
+_optRef_agentPort = ports.optional("wire.agent_0xdb");
+return _optRef_agentPort;
+}
+var agentPort = {
+get: _getOpt_agentPort,
+get ops() { var p = _getOpt_agentPort(); return p ? p.ops : null; },
+get encode() { var p = _getOpt_agentPort(); return p ? p.encode : null; },
+get decode() { var p = _getOpt_agentPort(); return p ? p.decode : null; },
+get stepFwd() { var p = _getOpt_agentPort(); return p ? p.stepFwd : null; },
+get stepRev() { var p = _getOpt_agentPort(); return p ? p.stepRev : null; }
+};
+var _optRef_wirePort = null;
+function _getOpt_wirePort() {
+if (_optRef_wirePort !== null) return _optRef_wirePort;
+_optRef_wirePort = ports.optional("dqf.wire_ecc");
+return _optRef_wirePort;
+}
+var wirePort = {
+get: _getOpt_wirePort,
+get ops() { var p = _getOpt_wirePort(); return p ? p.ops : null; },
+get encode() { var p = _getOpt_wirePort(); return p ? p.encode : null; },
+get decode() { var p = _getOpt_wirePort(); return p ? p.decode : null; },
+get stepFwd() { var p = _getOpt_wirePort(); return p ? p.stepFwd : null; },
+get stepRev() { var p = _getOpt_wirePort(); return p ? p.stepRev : null; }
+};
+var _optRef_bridgePort = null;
+function _getOpt_bridgePort() {
+if (_optRef_bridgePort !== null) return _optRef_bridgePort;
+_optRef_bridgePort = ports.optional("host.ext_chat_bridge");
+return _optRef_bridgePort;
+}
+var bridgePort = {
+get: _getOpt_bridgePort,
+get ops() { var p = _getOpt_bridgePort(); return p ? p.ops : null; },
+get encode() { var p = _getOpt_bridgePort(); return p ? p.encode : null; },
+get decode() { var p = _getOpt_bridgePort(); return p ? p.decode : null; },
+get stepFwd() { var p = _getOpt_bridgePort(); return p ? p.stepFwd : null; },
+get stepRev() { var p = _getOpt_bridgePort(); return p ? p.stepRev : null; }
+};
+var ROSETTA_L01_UNITY_BPS4 = [5858, 2426, 1005, 711];
+var CEIL_S68_L = 31635421;
+var CEIL_S73_K = 10355122;
+var rawDM1Codec = DQF.createXx1Codec({
+prefix: "DM1",
+base: 114688,
+span: 4096,
+xorMask16: 47293,
+fields: [["topologyMode", 2], ["phaseLockReq", 2], ["rotorBasis", 2], ["ceilingBand", 2], ["erasureBus", 2], ["coalitionMode", 2]],
+defaults: {"topologyMode": 1, "phaseLockReq": 2, "rotorBasis": 1, "ceilingBand": 2, "erasureBus": 1, "coalitionMode": 1},
+presets: DM1_PRESETS
+});
+function encodeDM1Strict(input) {
+if (typeof input === "number") {
+var n = assertSafeNonNegZeroInt(input, "DM1.encode");
+if (n < 114688 || n > 118783) {
+throw new RangeError("DM1.encode: code " + n + " outside [114688..118783] (CLASS-35).");
+}
+return n;
+}
+if (input === undefined || input === null) {
+return rawDM1Codec.encode(DM1_PRESETS[0].spec);
+}
+if (typeof input !== "object" || Array.isArray(input)) {
+throw new TypeError("DM1.encode: expected spec object or integer code (CLASS-39).");
+}
+assertOrbitalPort("dqf.dc_manifold", input, "DM1_SPEC", DM1_SPEC_SCHEMA);
+if (typeof input.code === "number" && Object.keys(input).length === 1) {
+return cleanZero(input.code);
+}
+return rawDM1Codec.encode(input);
+}
+function unpackAndHealDM1Strict(hexIn) {
+if (typeof hexIn !== "string") {
+throw new TypeError("DM1.unpackAndHealPatchHex: expected string wire (CLASS-39).");
+}
+var trimmed = hexIn.trim().toUpperCase().replace(/[^0-9A-Z]/g, "");
+if (trimmed.slice(0, 3) !== "DM1" || trimmed.length !== 11) {
+throw new RangeError("DM1.unpackAndHealPatchHex: invalid DM1 prefix or frame length (CLASS-35/39).");
+}
+return rawDM1Codec.unpackAndHealPatchHex(trimmed);
+}
+function decodeDM1Strict(codeOrHex) {
+if (typeof codeOrHex === "string") {
+return unpackAndHealDM1Strict(codeOrHex).spec;
+}
+var c = assertSafeNonNegZeroInt(codeOrHex, "DM1.decode");
+if (c < 114688 || c > 118783) {
+throw new RangeError("DM1.decode: code " + c + " outside [114688..118783] (CLASS-35).");
+}
+return rawDM1Codec.decode(c);
+}
+function packDM1HexStrict(specOrCode) {
+return rawDM1Codec.packPatchHex(encodeDM1Strict(specOrCode));
+}
+function encodeDm12(specOrCode) {
+return encodeDM1Strict(specOrCode);
+}
+function decodeDm12(codeOrHex) {
+return decodeDM1Strict(codeOrHex);
+}
+function sizeManifoldCapacity(loadIn, targetBandIn) {
+var L = assertSafeNonNegZeroInt(loadIn, "DM1.sizeManifoldCapacity.load");
+var band = ((targetBandIn === undefined) ? 2 : assertSafeNonNegZeroInt(targetBandIn, "DM1.sizeManifoldCapacity.targetBand"));
+if (((((L < 1) || (L > CEIL_S68_L)) || (band < 0)) || (band > 2))) {
+throw new RangeError("dqf.dc_manifold.sizeManifoldCapacity: load must be in [1..31635421] and targetBand in [0..2].");
+}
+var isq = z2Port.ops.isqrt53;
+var kMin = 0;
+if ((band === 0)) {
+kMin = (((2 * L) + isq(cleanZero(Math.trunc((((9 * L) * L)) / 2)))) + 1);
+} else if ((band === 1)) {
+kMin = cleanZero(Math.trunc(((((3 * L) + isq(((8 * L) * L))) + 2)) / 2));
+} else {
+kMin = ((L + isq(((2 * L) * L))) + 1);
+}
+var coneBand = 0;
+if (((kMin <= CEIL_S73_K) && (L <= (6 * kMin)))) {
+if (((((L * L) + ((2 * L) * kMin)) - (kMin * kMin)) >= 0)) {
+coneBand = 3;
+} else if (((((L * L) - ((12 * L) * kMin)) + ((4 * kMin) * kMin)) <= 0)) {
+coneBand = 2;
+} else if (((((L * L) + ((8 * L) * kMin)) - ((2 * kMin) * kMin)) >= 0)) {
+coneBand = 1;
+}
+}
+return { "load": cleanZero(L), "targetBand": band, "minCapacity": cleanZero(kMin), "achievedBand": coneBand, "ratioBps": z2Port.ops.ratioBps(L, kMin) };
+}
+function computeDeadbeatBrake(dcAIn, dcBIn) {
+return orbitPort.ops.computeDeadbeatBrake2(dcAIn, dcBIn);
+}
+function buildBalancedCoalition(anchorAIn, anchorBIn) {
+return coverPort.ops.synthesizeBalancedPair(anchorAIn, anchorBIn);
+}
+function createSession(dmSpecOrCode) {
+var cfg = (((dmSpecOrCode === undefined) || (dmSpecOrCode === null)) ? decodeDM1Strict(encodeDM1Strict({})) : ((((typeof (dmSpecOrCode)) === "number") || ((typeof (dmSpecOrCode)) === "string")) ? decodeDM1Strict(dmSpecOrCode) : decodeDM1Strict(encodeDM1Strict(dmSpecOrCode))));
+var baseFrame = orbitPort.datum();
+return { "dmCode12": cfg.code, "dmHex": packDM1HexStrict(cfg.code), "orbit": { "frameTag": "DC_MANIFOLD_FRAME", "turnIdx": 0, "roleSlot": 0, "hop": 0, "phaseLock3": 0, "dcA": ((cfg.topologyMode === 2) ? 5 : 0), "dcB": ((cfg.topologyMode === 2) ? (-4) : 0), "rotorA": 0, "rotorB": 0, "prevTag16": 0, "gateMask": 0, "foldEnabled": ((cfg.topologyMode === 1) ? 1 : 0), "nextAmp": baseFrame.nextAmp, "nextOp": baseFrame.nextOp, "nextSubRole": 0, "commitAnchor": 0, "nextTag16": 0, "addGateMask": 0 }, "receipts": [] };
+}
+function exchangeTwoAiTurn(sessionIn, rawTextOrTokens, optTurn) {
+if ((((!sessionIn) || ((typeof (sessionIn)) !== "object")) || (!sessionIn.orbit))) {
+throw new TypeError("dqf.dc_manifold.exchangeTwoAiTurn expects a manifold session object.");
+}
+var cfg = decodeDM1Strict(sessionIn.dmCode12);
+var opts = (optTurn || {});
+var curOrb = sessionIn.orbit;
+var commitFlag = ((opts.commitAnchor || opts.commitDatum) ? 1 : 0);
+var addMask = ((opts.addGateMask !== undefined) ? assertSafeNonNegZeroInt(opts.addGateMask, "DM1.addGateMask") : ((curOrb.roleSlot === 0) ? 3 : 12));
+var tokens = [];
+var wireFrames = [];
+var z12Packet = "[ (0,0) == 0 => # @ (0,0) . ]";
+var nextTag16 = ((((curOrb.prevTag16 * 131) + curOrb.turnIdx) + 17) & 65535);
+if (Array.isArray(rawTextOrTokens)) {
+tokens = rawTextOrTokens;
+} else if (((((wirePort && wirePort.ops) && agentPort) && agentPort.ops) && ((typeof (agentPort.ops.extractTokens)) === "function"))) {
+var ext = agentPort.ops.extractTokens(String((rawTextOrTokens || "")));
+tokens = ext.tokens;
+}
+var magAmp = ((opts.amp !== undefined) ? Math.abs(assertSafeNonNegZeroInt(opts.amp, "DM1.amp")) : ((cfg.topologyMode === 2) ? 7 : Math.min(20, Math.max(1, tokens.length))));
+if ((magAmp > 20)) {
+throw new RangeError("dqf.dc_manifold.exchangeTwoAiTurn: |amp| exceeds 20.");
+}
+var signedAmp = ((curOrb.roleSlot === 0) ? magAmp : cleanZero((-magAmp)));
+var rA = curOrb.rotorA;
+var rB = curOrb.rotorB;
+var leadOp = ((tokens.length > 0) ? (tokens[0].op & 15) : 11);
+var leadSub = ((tokens.length > 0) ? ((tokens[0].subRole || 0) & 15) : 0);
+if ((tokens.length > 1)) {
+for (var ti = 1; ti < tokens.length; ti++) {
+var rs = orbitPort.ops.stepS71OpFwd(rA, rB, (tokens[ti].op & 15), ((tokens[ti].subRole || 0) & 15));
+rA = rs[0];
+rB = rs[1];
+}
+}
+if (((((wirePort && wirePort.ops) && agentPort) && agentPort.ops) && ((typeof (agentPort.ops.sendTurn)) === "function"))) {
+var agTurn = agentPort.ops.sendTurn(rawTextOrTokens, { "hop": curOrb.hop, "prevTag16": curOrb.prevTag16, "dc": [curOrb.dcA, curOrb.dcB], "preloadCap": 8388607, "gateMask": curOrb.gateMask }, { "amp": signedAmp, "commitAnchor": (commitFlag === 1), "blindFence": (opts.blindFence !== false), "addGateMask": addMask });
+wireFrames = agTurn.frames;
+z12Packet = agTurn.z12Packet;
+nextTag16 = agTurn.tag16;
+}
+var stepped = orbitPort.stepFwd({ "frameTag": "DC_MANIFOLD_FRAME", "turnIdx": curOrb.turnIdx, "roleSlot": curOrb.roleSlot, "hop": curOrb.hop, "phaseLock3": curOrb.phaseLock3, "dcA": curOrb.dcA, "dcB": curOrb.dcB, "rotorA": rA, "rotorB": rB, "prevTag16": curOrb.prevTag16, "gateMask": curOrb.gateMask, "foldEnabled": ((cfg.topologyMode === 1) ? 1 : 0), "nextAmp": signedAmp, "nextOp": leadOp, "nextSubRole": ((cfg.rotorBasis >= 2) ? leadSub : 0), "commitAnchor": commitFlag, "nextTag16": nextTag16, "addGateMask": addMask });
+var reqTurns = ((cfg.phaseLockReq === 0) ? 1 : ((cfg.phaseLockReq === 1) ? 2 : 3));
+var phaseLocked = ((stepped.state.phaseLock3 >= reqTurns) && ((cfg.phaseLockReq < 3) || ((stepped.state.gateMask & 15) === 15)));
+var nextReceipts = sessionIn.receipts.slice();
+nextReceipts.push(stepped.receipt);
+var bridgeEnvelope = null;
+if ((((opts.emitBridge && bridgePort) && bridgePort.ops) && ((typeof (bridgePort.ops.postEnvelope)) === "function"))) {
+bridgeEnvelope = bridgePort.ops.postEnvelope({ "roleSlot": curOrb.roleSlot, "hop": stepped.state.hop, "prevTag16": curOrb.prevTag16, "tag16": nextTag16, "dmCode12": cfg.code, "wireHex": ((wireFrames.length > 0) ? wireFrames[0] : "0xDB0000"), "z12Packet": z12Packet }, true);
+}
+return { "session": { "dmCode12": cfg.code, "dmHex": sessionIn.dmHex, "orbit": stepped.state, "receipts": nextReceipts }, "phaseLocked": phaseLocked, "frames": wireFrames, "z12Packet": z12Packet, "tag16": nextTag16, "dc": [stepped.state.dcA, stepped.state.dcB], "rotorF4": [stepped.state.rotorA, stepped.state.rotorB], "foldQ": stepped.receipt.foldQ, "bridgeEnvelope": bridgeEnvelope };
+}
+function verifyCompiledBrick() {
+if (!rawDM1Codec.verifyKeyspace()) return false;
+var firewallChecks = [
+function () { encodeDM1Strict(118784); },
+function () { decodeDM1Strict((114688 * 2 + 1) / 2); },
+function () { decodeDM1Strict(-1 * 0); },
+function () { unpackAndHealDM1Strict("ZZ900000000"); },
+function () { encodeDM1Strict({ foreignKey: 1 }); }
+];
+for (var fi = 0; fi < firewallChecks.length; fi++) {
+var threw = false;
+try { firewallChecks[fi](); } catch (e) { threw = (e instanceof RangeError) || (e instanceof TypeError); }
+if (!threw) return false;
+}
+for (var c = 114688; c < 118784; c++) {
+var d = decodeDM1Strict(c);
+if (!(((d.code === c) && (encodeDM1Strict(d) === c)))) return false;
+}
+var defCode = encodeDM1Strict({});
+var defHex = packDM1HexStrict(defCode);
+var raw4 = new Uint8Array(4);
+for (var bi = 0; bi < 4; bi++) {
+raw4[bi] = parseInt(defHex.slice((3 + (bi * 2)), (5 + (bi * 2))), 16);
+}
+for (var bit = 0; bit < 32; bit++) {
+var mut = Uint8Array.from(raw4);
+var bp = (((bit) >>> 0) >>> (3));
+mut[bp] = (mut[bp] ^ (((1) | 0) << ((7 - (bit & 7)))));
+var badHex = (((("DM1" + mut[0].toString(16).toUpperCase().padStart(2, "0")) + mut[1].toString(16).toUpperCase().padStart(2, "0")) + mut[2].toString(16).toUpperCase().padStart(2, "0")) + mut[3].toString(16).toUpperCase().padStart(2, "0"));
+var healed = unpackAndHealDM1Strict(badHex);
+if (!((healed.code === defCode))) return false;
+}
+var sz = sizeManifoldCapacity(112, 2);
+if (!(((sz.minCapacity === 271) && (sz.achievedBand <= 2)))) return false;
+var bal = buildBalancedCoalition(17, 12);
+if (!((((bal.crosstalk === 0) && (bal.sumPair[0] === 41)) && (bal.sumPair[1] === 29)))) return false;
+var sess = createSession({});
+for (var t = 0; t < 24; t++) {
+var res = exchangeTwoAiTurn(sess, [{ "op": ((t % 15) + 1), "subRole": (t & 3) }], { "amp": 20, "commitAnchor": (sess.orbit.hop === 3), "emitBridge": (t === 23) });
+sess = res.session;
+if (!(((Math.abs(res.dc[0]) <= 310) && (Math.abs(res.dc[1]) <= 204)))) return false;
+}
+if (!(((sess.orbit.turnIdx === 24) && (sess.orbit.phaseLock3 === 3)))) return false;
+return true;
+return true;
+}
+var _opsObj = {
+UI_LAYOUT_L01: UI_LAYOUT_L01,
+DM1_BASE: 114688,
+DM1_SPAN: 4096,
+DATUM_CODE: encodeDM1Strict(DM1_PRESETS[0].spec),
+PRESETS: DM1_PRESETS,
+packPatchHex: packDM1HexStrict,
+unpackAndHealPatchHex: unpackAndHealDM1Strict,
+getPresetById: rawDM1Codec.getPresetById,
+DM_PRESETS_4: DM1_PRESETS,
+encodeDm12: encodeDm12,
+decodeDm12: decodeDm12,
+sizeManifoldCapacity: sizeManifoldCapacity,
+computeDeadbeatBrake: computeDeadbeatBrake,
+buildBalancedCoalition: buildBalancedCoalition,
+createSession: createSession,
+exchangeTwoAiTurn: exchangeTwoAiTurn
+};
+_compiledOpsRef = _opsObj;
+var _built = {
+datum: function () { return encodeDM1Strict(DM1_PRESETS[0].spec); },
+encode: encodeDM1Strict,
+decode: decodeDM1Strict,
+verify: verifyCompiledBrick,
+ops: _opsObj
+};
+return _built;
+}
+}, install_dc_manifold);
+})();
+return DQF;
+}
+install_dc_manifold._dqfInstallId = "install_dc_manifold";
+if (root && root.DQF && typeof root.DQF.use === "function") {
+root.DQF.use(install_dc_manifold);
+}
+if (root && root.DQF) {
+root.DQF.install_dc_manifold = install_dc_manifold;
+}
+if (typeof module !== "undefined" && module.exports) {
+module.exports = { install_dc_manifold: install_dc_manifold };
 }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));
 /* @dqf-brick src/music_core.js (23464 B) */

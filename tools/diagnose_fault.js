@@ -53,6 +53,7 @@ const KERNEL_LOAD_ORDER = [
   "csv_cartridge.js",
   "problem_solver.js",
   "agent_link.js",
+  "dc_manifold.js",
   "music_core.js",
   "rosetta_atoms.js",
   "synchro_transmission.js",
@@ -432,10 +433,14 @@ function runSixClassPreventativeScan() {
   return findings;
 }
 
-function loadHeadlessKernelSandbox() {
+function loadHeadlessKernelSandbox(optSkip53Heavy) {
   const sb = makeStubDomSandbox({});
   sb.DQF = {};
+  const skipSet = optSkip53Heavy
+    ? { "zint_wasm.js": 1, "vec_expr.js": 1, "wire_ecc.js": 1, "prime_kernel.js": 1 }
+    : Object.create(null);
   for (let i = 0; i < KERNEL_LOAD_ORDER.length; i++) {
+    if (skipSet[KERNEL_LOAD_ORDER[i]]) continue;
     const fp = path.join(REPO_ROOT, "src", KERNEL_LOAD_ORDER[i]);
     if (!fs.existsSync(fp)) continue;
     const code = fs.readFileSync(fp, "utf8");
@@ -478,15 +483,39 @@ function inspectUiFormatReadiness(filterTok, optSb) {
 }
 
 function inspectKernelTopologyHeadless() {
-  const sb = loadHeadlessKernelSandbox();
+  const sb = loadHeadlessKernelSandbox(false);
   const topo = sb.DQF.ui.inspectWiringTopology("", true);
   if (typeof sb.DQF.buildMinimalWorkerSource === "function" && typeof sb.DQF.catalog === "function") {
     const cat = sb.DQF.catalog();
+    const sb53 = loadHeadlessKernelSandbox(true);
+    const optWireTargets = { "zint.uleb128": 1, "dqf.wire_ecc": 1, "wire.radix5_48": 1, "wire.rosetta_10x5": 1, "wire.agent_0xdb": 1 };
     for (let b = 0; b < cat.bricks.length; b++) {
-      const bid = cat.bricks[b].id;
+      const entry = cat.bricks[b];
+      const bid = entry.id;
       const wSrc = sb.DQF.buildMinimalWorkerSource([bid]);
       if (wSrc.indexOf(bid) < 0 && topo.rootCauses.indexOf(bid) < 0) {
         topo.rootCauses.push(bid + " [CLASS-19 missing defineBrick optInstallerFn]");
+      }
+      const optList = Array.isArray(entry.optional) ? entry.optional : [];
+      let touchesWireOrZint = false;
+      for (let oi = 0; oi < optList.length; oi++) {
+        if (optWireTargets[optList[oi]]) {
+          touchesWireOrZint = true;
+          break;
+        }
+      }
+      if (touchesWireOrZint && sb53.DQF && sb53.DQF.bricks && sb53.DQF.bricks[bid] && typeof sb53.DQF.bricks[bid].verify === "function") {
+        let ok53 = false;
+        let err53 = "";
+        try {
+          ok53 = sb53.DQF.bricks[bid].verify() !== false;
+        } catch (e53) {
+          ok53 = false;
+          err53 = String(e53 && e53.message ? e53.message : e53);
+        }
+        if (!ok53) {
+          topo.rootCauses.push(bid + " [CLASS-53 53-bit optional-wire/zint fallback failure" + (err53 ? ": " + err53 : "") + "]");
+        }
       }
     }
   }

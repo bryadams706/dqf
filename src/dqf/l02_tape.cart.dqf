@@ -12,7 +12,7 @@ CARTRIDGE dqf.l02_tape (
   outPin: "l02_ops",
   legacyAlias: "l02",
   mirrorOpsOnBrick: true,
-  rosetta: ["KERNEL", "L02", "L03", "S08", "S09", "S10", "S28", "S37", "S38", "S52"]
+  rosetta: ["KERNEL", "L02", "L03", "S08", "S09", "S10", "S28", "S37", "S38", "S52", "S76"]
 ) {
   doc {
     summary: "Bidirectional L02 (P0..P7) Syracuse contraction codec & S38 division-free preimage stepper.",
@@ -30,10 +30,12 @@ CARTRIDGE dqf.l02_tape (
   / wedge zintPort = bind("zint.uleb128", optional: true);
   / wedge rKernel  = rosetta_bind(KERNEL.Ceilings53);
   / wedge rS52     = rosetta_bind(S52.HyperbolicDeshear);
+  / wedge rS76     = rosetta_bind(S76.BackwardsL02_AffineLoop);
 
   @ anchor datum #@(0, 0) [0, 0]
 
   ^ incline CEIL_SQ53 : int[1..94906265] = 94906265;
+  ^ incline CEIL_B_NORM53 : int[1..67108863] (export: true) = 67108863;
   ^ incline CEIL_MUL53 : int[1..54794158] = 54794158;
   ^ incline CEIL_LIN53 : int[1..1286742750677284] (export: true) = 1286742750677284;
   ^ incline HALF_CH_P0 : int[1..27397079] = 27397079;
@@ -601,24 +603,140 @@ CARTRIDGE dqf.l02_tape (
       FOR i IN 0 ..< pairs.length {
         LET pa = pairs[i][0];
         LET pb = pairs[i][1];
+        IF (ABS_INT(pa) > CEIL_SQ53 || ABS_INT(pb) > CEIL_B_NORM53) {
+          RAISE_RANGE("53-bit asymmetric Z[sqrt(2)] ceiling (|a|<=94,906,265, |b|<=67,108,863) exceeded in solveNearestGate.");
+        }
         LET da = pa - a0;
         LET db = pb - b0;
-        IF (ABS_INT(da) > CEIL_SQ53 || ABS_INT(db) > CEIL_SQ53 || ABS_INT(pa) > CEIL_SQ53 || ABS_INT(pb) > CEIL_SQ53) {
-          RAISE_RANGE("53-bit ceiling 94,906,265 exceeded in solveNearestGate.");
-        }
-        LET dist2 = da * da + db * db;
+        LET u = ABS_INT(da);
+        LET uH = TRUNC_DIV(u, 10000000);
+        LET uL = u - uH * 10000000;
+        LET uMid = 2 * uH * uL;
+        LET uMidH = TRUNC_DIV(uMid, 10000000);
+        LET uMidL = uMid - uMidH * 10000000;
+        LET v = ABS_INT(db);
+        LET vH = TRUNC_DIV(v, 10000000);
+        LET vL = v - vH * 10000000;
+        LET vMid = 2 * vH * vL;
+        LET vMidH = TRUNC_DIV(vMid, 10000000);
+        LET vMidL = vMid - vMidH * 10000000;
+        LET rawLo = (uMidL * 10000000 + uL * uL) + (vMidL * 10000000 + vL * vL);
+        LET carryHi = TRUNC_DIV(rawLo, 100000000000000);
+        LET distLo = rawLo - carryHi * 100000000000000;
+        LET distHi = uH * uH + uMidH + vH * vH + vMidH + carryHi;
+        LET dist2 = (distHi < 90 || (distHi == 90 && distLo <= 7199254740991))
+          ? (distHi * 100000000000000 + distLo)
+          : 9007199254740991;
         LET norm = pa * pa - 2 * pb * pb;
-        CALL scored.push({ a: pa, b: pb, da: da, db: db, dist2: dist2, norm: norm });
+        CALL scored.push({ a: pa, b: pb, da: da, db: db, dist2: dist2, distHi: distHi, distLo: distLo, norm: norm });
       }
       CALL SORT_BY(
         scored,
         x,
         y,
-        x.dist2 != y.dist2
-          ? (x.dist2 - y.dist2)
-          : (ABS_INT(x.norm) != ABS_INT(y.norm) ? (ABS_INT(x.norm) - ABS_INT(y.norm)) : (x.a != y.a ? (x.a - y.a) : (x.b - y.b)))
+        x.distHi != y.distHi
+          ? (x.distHi - y.distHi)
+          : (x.distLo != y.distLo
+              ? (x.distLo - y.distLo)
+              : (ABS_INT(x.norm) != ABS_INT(y.norm) ? (ABS_INT(x.norm) - ABS_INT(y.norm)) : (x.a != y.a ? (x.a - y.a) : (x.b - y.b))))
       );
       RETURN scored.slice(0, cap);
+    }
+  }
+
+  > gradient mulZ2Plain53 (params: ["p", "q"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN [CLEAN_ZERO(p[0] * q[0] + 2 * p[1] * q[1]), CLEAN_ZERO(p[0] * q[1] + p[1] * q[0])];
+    }
+  }
+
+  > gradient decodePlain53Ops (params: ["opsIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET list = IS_ARRAY(opsIn) ? opsIn.slice() : opsIn.ops.slice();
+      IF (list.length > 0 && list[list.length - 1] == 7) {
+        CALL list.pop();
+      }
+      LET cur = [0, 0];
+      FOR i DOWN (list.length - 1) ..= 0 {
+        SET cur = stepRev53Raw(list[i], cur[0], cur[1]);
+      }
+      RETURN cur;
+    }
+  }
+
+  > gradient composeAffineRev (params: ["opsIn"], role: "diverge_view") {
+    = MESH {
+      LET list = IS_ARRAY(opsIn) ? opsIn.slice() : opsIn.ops.slice();
+      IF (list.length > 0 && list[list.length - 1] == 7) {
+        CALL list.pop();
+      }
+      LET crc = 0;
+      LET dPos = 0;
+      LET dNeg = 0;
+      LET u5 = 0;
+      LET u6 = 0;
+      FOR i IN 0 ..< list.length {
+        LET op = list[i];
+        IF (op == 0) {
+          SET crc = crc + 1;
+        } ELIF (op == 1 || op == 2) {
+          SET dPos = dPos + 1;
+        } ELIF (op == 3 || op == 4) {
+          SET dNeg = dNeg + 1;
+        } ELIF (op == 5) {
+          SET u5 = u5 + 1;
+        } ELIF (op == 6) {
+          SET u6 = u6 + 1;
+        } ELIF (op != 7) {
+          RAISE_RANGE("Illegal L02 opcode P" + op + " in composeAffineRev.");
+        }
+      }
+      LET lRad = crc + 2 * (dPos + dNeg);
+      IF (lRad > 48) {
+        RAISE_RANGE("composeAffineRev 53-bit lRad ceiling 48 exceeded (" + lRad + ").");
+      }
+      LET mW = (dNeg & 1) != 0 ? [-1, 0] : [1, 0];
+      FOR r IN 0 ..< lRad {
+        SET mW = mulZ2Plain53(mW, [0, 1]);
+      }
+      LET eExp = dPos - dNeg + 2 * u5 + u6;
+      IF (ABS_INT(eExp) > 36) {
+        RAISE_RANGE("composeAffineRev 53-bit Pell exponent ceiling 36 exceeded (" + eExp + ").");
+      }
+      LET eUnit = eExp >= 0 ? [1, 1] : [-1, 1];
+      FOR e IN 0 ..< ABS_INT(eExp) {
+        SET mW = mulZ2Plain53(mW, eUnit);
+      }
+      LET kW = decodePlain53Ops(list);
+      LET isResLoop = false;
+      IF ((lRad == 1 || lRad == 2 || lRad == 3 || lRad == 5) && ABS_INT(1 - mW[0]) <= CEIL_SQ53 && ABS_INT(mW[1]) <= CEIL_B_NORM53) {
+        LET dmA = 1 - mW[0];
+        LET dmNorm = dmA * dmA - 2 * mW[1] * mW[1];
+        SET isResLoop = ABS_INT(dmNorm) == 1;
+      }
+      RETURN {
+        mW: mW,
+        kW: kW,
+        crcV2: crc,
+        dPos: dPos,
+        dNeg: dNeg,
+        u5: u5,
+        u6: u6,
+        lRad: lRad,
+        isResonantLoop: isResLoop
+      };
+    }
+  }
+
+  > gradient spliceBackwardsTapes (params: ["prefixOps", "suffixOps"], role: "diverge_view") {
+    = MESH {
+      LET aff1 = composeAffineRev(prefixOps);
+      LET dec2 = decodePlain53Ops(suffixOps);
+      IF (ABS_INT(aff1.mW[0]) > CEIL_MUL53 || ABS_INT(aff1.mW[1]) > CEIL_MUL53 || ABS_INT(dec2[0]) > CEIL_MUL53 || ABS_INT(dec2[1]) > CEIL_MUL53) {
+        RAISE_RANGE("53-bit product ceiling 54,794,158 exceeded in spliceBackwardsTapes.");
+      }
+      LET prod = mulZ2Plain53(aff1.mW, dec2);
+      RETURN [CLEAN_ZERO(prod[0] + aff1.kW[0]), CLEAN_ZERO(prod[1] + aff1.kW[1])];
     }
   }
 
@@ -627,26 +745,126 @@ CARTRIDGE dqf.l02_tape (
       LET cfg = opts || {};
       LET a0 = TRUNC_INT(TYPEOF(aIn) == "number" ? aIn : NUM_VAL(aIn));
       LET b0 = TRUNC_INT(TYPEOF(bIn) == "number" ? bIn : NUM_VAL(bIn));
-      IF (ABS_INT(a0) > CEIL_SQ53 || ABS_INT(b0) > CEIL_SQ53) {
-        RAISE_RANGE("53-bit ceiling 94,906,265 exceeded in solveNearestGate.");
+      IF (ABS_INT(a0) > CEIL_SQ53 || ABS_INT(b0) > CEIL_B_NORM53) {
+        RAISE_RANGE("53-bit asymmetric Z[sqrt(2)] ceiling (|a|<=94,906,265, |b|<=67,108,863) exceeded in solveNearestGate.");
       }
-      LET tCrc = cfg.targetCrc != undefined ? cfg.targetCrc : 4;
-      LET tDsnap = cfg.targetDsnap != undefined ? cfg.targetDsnap : 4;
+      LET tCrc = TRUNC_INT(cfg.targetCrc != undefined ? cfg.targetCrc : 4);
+      LET tDsnap = TRUNC_INT(cfg.targetDsnap != undefined ? cfg.targetDsnap : 4);
+      IF (tCrc < 0 || tDsnap < 0 || (tCrc + tDsnap) > 36) {
+        RAISE_RANGE("L02 solveNearestGate depth must satisfy 0 <= CRC_v2 + D_snap <= 36.");
+      }
       LET lim = cfg.limit || 5;
-      LET census = expandPreimages(tCrc, tDsnap);
+      IF ((tCrc + tDsnap) <= 14) {
+        LET census = expandPreimages(tCrc, tDsnap);
+        RETURN {
+          origin: [a0, b0],
+          targetGate: [census.targetCrc, census.targetDsnap],
+          splicedPrefixOps: [],
+          censusCounts: {
+            all: census.all.length,
+            orderedCone: census.orderedCone.length,
+            evenEven: census.evenEven.length,
+            basalWindow: census.basalWindow.length
+          },
+          nearestAll: rankNearestSubset(a0, b0, census.all, lim),
+          nearestOrdered: rankNearestSubset(a0, b0, census.orderedCone, lim),
+          nearestEvenEven: rankNearestSubset(a0, b0, census.evenEven, lim),
+          nearestBasal: rankNearestSubset(a0, b0, census.basalWindow, lim)
+        };
+      }
+
+      -- [S76] Meet-in-the-middle forward prefix peel + backwards Psi_{W_1} affine lift past depth 14
+      LET curA = a0;
+      LET curB = b0;
+      LET remCrc = tCrc;
+      LET remDsnap = tDsnap;
+      LET prefixOps = [];
+      WHILE_BOUNDED((remCrc + remDsnap) > 8 && !(curA == 0 && curB == 0), 64) {
+        LET st = stepFwd53Raw(curA, curB);
+        IF (st[0] == 0 && remCrc > 0) {
+          CALL prefixOps.push(0);
+          SET remCrc = remCrc - 1;
+          SET curA = st[1];
+          SET curB = st[2];
+        } ELIF (st[0] >= 1 && st[0] <= 4 && remDsnap > 0) {
+          CALL prefixOps.push(st[0]);
+          SET remDsnap = remDsnap - 1;
+          SET curA = st[1];
+          SET curB = st[2];
+        } ELSE {
+          BREAK;
+        }
+      }
+      WHILE_BOUNDED((remCrc + remDsnap) > 8, 64) {
+        IF (remCrc > 0) {
+          CALL prefixOps.push(0);
+          SET remCrc = remCrc - 1;
+        } ELIF (remDsnap > 0) {
+          CALL prefixOps.push(1);
+          SET remDsnap = remDsnap - 1;
+        }
+      }
+      LET affPre = composeAffineRev(prefixOps);
+      LET subCensus = expandPreimages(remCrc, remDsnap);
+      LET liftedAll = [];
+      LET liftedOrd = [];
+      LET liftedEven = [];
+      LET liftedBasal = [];
+      FOR li IN 0 ..< subCensus.all.length {
+        LET sp = subCensus.all[li];
+        IF (ABS_INT(affPre.mW[0]) <= CEIL_MUL53 && ABS_INT(affPre.mW[1]) <= CEIL_MUL53 && ABS_INT(sp[0]) <= CEIL_MUL53 && ABS_INT(sp[1]) <= CEIL_MUL53) {
+          LET mp = mulZ2Plain53(affPre.mW, sp);
+          LET la = CLEAN_ZERO(mp[0] + affPre.kW[0]);
+          LET lb = CLEAN_ZERO(mp[1] + affPre.kW[1]);
+          IF (ABS_INT(la) <= CEIL_SQ53 && ABS_INT(lb) <= CEIL_B_NORM53) {
+            LET tcA = la;
+            LET tcB = lb;
+            LET cG = 0;
+            LET cD = 0;
+            LET cSteps = 0;
+            WHILE_BOUNDED(!(tcA == 0 && tcB == 0) && cSteps <= (tCrc + tDsnap + 1), 128) {
+              SET cSteps = cSteps + 1;
+              LET fw = stepFwd53Raw(tcA, tcB);
+              IF (fw[0] == 0) {
+                SET cG = cG + 1;
+              } ELIF (fw[0] >= 1 && fw[0] <= 4) {
+                SET cD = cD + 1;
+              }
+              IF (cG > tCrc || cD > tDsnap) {
+                BREAK;
+              }
+              SET tcA = fw[1];
+              SET tcB = fw[2];
+            }
+            IF (tcA == 0 && tcB == 0 && cG == tCrc && cD == tDsnap) {
+              CALL liftedAll.push([la, lb]);
+              IF (la >= lb && lb >= 1) {
+                CALL liftedOrd.push([la, lb]);
+                IF ((la & 1) == 0 && (lb & 1) == 0) {
+                  CALL liftedEven.push([la, lb]);
+                }
+                IF (la >= 5 && la <= 39 && lb >= 1 && lb <= 7) {
+                  CALL liftedBasal.push([la, lb]);
+                }
+              }
+            }
+          }
+        }
+      }
       RETURN {
         origin: [a0, b0],
-        targetGate: [census.targetCrc, census.targetDsnap],
+        targetGate: [tCrc, tDsnap],
+        splicedPrefixOps: prefixOps,
         censusCounts: {
-          all: census.all.length,
-          orderedCone: census.orderedCone.length,
-          evenEven: census.evenEven.length,
-          basalWindow: census.basalWindow.length
+          all: liftedAll.length,
+          orderedCone: liftedOrd.length,
+          evenEven: liftedEven.length,
+          basalWindow: liftedBasal.length
         },
-        nearestAll: rankNearestSubset(a0, b0, census.all, lim),
-        nearestOrdered: rankNearestSubset(a0, b0, census.orderedCone, lim),
-        nearestEvenEven: rankNearestSubset(a0, b0, census.evenEven, lim),
-        nearestBasal: rankNearestSubset(a0, b0, census.basalWindow, lim)
+        nearestAll: rankNearestSubset(a0, b0, liftedAll, lim),
+        nearestOrdered: rankNearestSubset(a0, b0, liftedOrd, lim),
+        nearestEvenEven: rankNearestSubset(a0, b0, liftedEven, lim),
+        nearestBasal: rankNearestSubset(a0, b0, liftedBasal, lim)
       };
     }
   }
@@ -940,7 +1158,29 @@ CARTRIDGE dqf.l02_tape (
         LET rstEq = Z ? (rst[0].eq(-106893188) && rst[1].eq(75584900)) : (rst[0] == -106893188 && rst[1] == 75584900);
         ASSERT (dsh.steps == 10 && coneEq && rstEq);
       }
+      LET threw67M = false;
+      TRY {
+        CALL solveNearestGate(70000000, 70000000);
+      } CATCH (e67) {
+        SET threw67M = (e67 INSTANCEOF RangeError);
+      }
+      ASSERT (threw67M);
+      LET threw95M = false;
+      TRY {
+        CALL solveNearestGate(95000000, 1);
+      } CATCH (e95) {
+        SET threw95M = (e95 INSTANCEOF RangeError);
+      }
+      ASSERT (threw95M);
+      LET near70M = solveNearestGate(70000000, 40000000, { targetCrc: 4, targetDsnap: 4, limit: 2 });
+      ASSERT (near70M.nearestBasal.length == 2);
+      LET sp17 = spliceBackwardsTapes([2, 0, 4], [2, 3]);
+      ASSERT (sp17[0] == 17 && sp17[1] == 4);
+      ASSERT (composeAffineRev([1, 0]).isResonantLoop && composeAffineRev([4, 4, 0]).isResonantLoop && composeAffineRev([3, 3, 0]).isResonantLoop);
+      ASSERT (!composeAffineRev([0, 0, 0]).isResonantLoop && !composeAffineRev([1, 1]).isResonantLoop);
+      LET deepNear = solveNearestGate(4161, 520, { targetCrc: 8, targetDsnap: 9, limit: 3 });
+      ASSERT (deepNear.nearestAll.length >= 1 && deepNear.nearestAll[0].a == 4161 && deepNear.nearestAll[0].b == 520);
     }
   }
-  SEAL LEN:33229 | BLK:256 | CRC16:0xC3C6 | F257:121 | F65537:25602 | ECC62:1JQ23E6k8C3g8pJ9PFGbQCQh4IJDyX98TGm6AapAefBE05ke5Zq6Yc0grCZN2fk9H04cS4EUDoIEpM8JsDcg48m9bR7XaAuW2l01OPGS88Vf0wM1j21kY1TdFVI9Xg57h2jC7Hq2ch7Mb8lE680A7v4zdFYl8Uf7Fk5ov8ZhAcs2es6O1C6z5BXF1a05L1e18ol1hd1BDDdb1UOFak97UCxm6K71K61pc5YF6D70gG3acC0P7ryGNx1vcDCL8M5Ar1BQ60og1Pg8705lsFKBCoN86c0vz67RCQs3LdEm3AhV1Bx5mG63z6WwBRj1Ru2sd3yODl9GOzGT95X14iB4uZ2xM8d8Fu386x0IgCrW2yLBFA3jyFPV5WeBSbDx0B663xoDdP
+  SEAL LEN:42399 | BLK:256 | CRC16:0x2536 | F257:231 | F65537:4034 | ECC62:1JQ23E9iUCbz4BA2XdCiS1tZFfABV0FWh4NQACv85c7EX3CCCRc5f5GpP00a1dm4i333qGnbBGtFOm3w73Rh17VD9e7VQCP27lw8oMBwi4wg7gf1oPA7a39kGUJ6A45nh5y26Gm9gNGdb5VQ0VG9as2SC50HE1fGtlA9IDOI3b84NUAWk9ej4ykEL18jq0HE1071ZVB9g6Dv4TQDBVAUP6EDDcHArR9i1714Db51l60WX92Y20d92SFwIBtA4tA1I9D0pBF9CguCP01NJ9JcBh0DLHG5L6gd4j89HeEhT2f34HS2DgArl0Fv462FKk9T8ERFDgB8qE83mD3gB4l8638qG3y71IqE8l10O1gvF0mFjp3s77C511QFuX1pnF4t3rR837BcX9orCzKGSeEFh1US5EPGyG1FWCu79SL819Bcb4Uw6JxET9FgWEaoD2L73a2uA6BQAQNGXOCZ76Fd6p20pX6GvEd63tLBkTErfDTT1gV4hW
 }

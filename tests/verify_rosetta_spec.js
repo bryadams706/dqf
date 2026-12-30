@@ -1061,9 +1061,242 @@ function main() {
   }
   proofs++;
 
+  // 14. [S71..S79] Pre-Affine 0xDB Rotor, (577,-408) S20 Gauge Fold, L12 Quadratic Cones, P0-P6 Coalition, Trit/Rumer, Backwards L02/S20/L01/Psi Loops
+  {
+    for (const secTag of ["[S71 ::", "[S72 ::", "[S73 ::", "[S74 ::", "[S75 ::", "[S76 ::", "[S77 ::", "[S78 ::", "[S79 ::"]) {
+      assert(rosettaTxt.indexOf(secTag) >= 0, "Rosetta.txt contains " + secTag);
+    }
+    assert(rosettaTxt.indexOf("Unique_2Fault(d_2-d_1>=7|max(|A_1|,|A_2|)<=3)") >= 0, "S64 delimiter cleaned");
+
+    // S71: Pre-Affine Bijective Galois 0xDB Rotor & 15-Op Conjugate Verb Basis
+    const F4_71 = 65537;
+    const ops15_71 = [
+      [2, -1], [3, 2], [17, 12], [4, 3], [6, 4],
+      [9, 8], [15, 8], [8, 6], [12, 8], [-4, 3],
+      [7, 5], [6, -4], [3, -2], [10, -7], [-7, 5]
+    ];
+    function stepS71Fwd(r, g) {
+      const pA = (r[0] + 1) % F4_71;
+      const pB = (F4_71 - ((r[1] + 1) % F4_71)) % F4_71;
+      return [
+        (((pA * g[0] + 2 * pB * g[1]) % F4_71) + F4_71) % F4_71,
+        (((pA * g[1] + pB * g[0]) % F4_71) + F4_71) % F4_71
+      ];
+    }
+    function stepS71Rev(rNext, g) {
+      const nMod = (((g[0] * g[0] - 2 * g[1] * g[1]) % F4_71) + F4_71) % F4_71;
+      const invN = zint.modPowSafe53(nMod, F4_71 - 2, F4_71);
+      const cA = (((rNext[0] * g[0] - 2 * rNext[1] * g[1]) % F4_71) + F4_71) % F4_71;
+      const cB = (((-rNext[0] * g[1] + rNext[1] * g[0]) % F4_71) + F4_71) % F4_71;
+      const uA = (cA * invN) % F4_71;
+      const uB = (cB * invN) % F4_71;
+      return [(uA + F4_71 - 1) % F4_71, (2 * F4_71 - uB - 1) % F4_71];
+    }
+    const tick1Set71 = new Set();
+    for (let i = 0; i < 15; i++) {
+      const st1 = stepS71Fwd([0, 0], ops15_71[i]);
+      tick1Set71.add(st1[0] + "," + st1[1]);
+      const unw1 = stepS71Rev(st1, ops15_71[i]);
+      assert(unw1[0] === 0 && unw1[1] === 0, "S71 O(1) StepRev to #@(0,0)");
+    }
+    assert(tick1Set71.size === 15, "S71 DatumActive_15Of15 from #@(0,0)");
+    for (let i = 0; i < 15; i++) {
+      for (let j = i + 1; j < 15; j++) {
+        const ab = stepS71Fwd(stepS71Fwd([0, 0], ops15_71[i]), ops15_71[j]);
+        const ba = stepS71Fwd(stepS71Fwd([0, 0], ops15_71[j]), ops15_71[i]);
+        assert(ab[0] !== ba[0] || ab[1] !== ba[1], "S71 ZeroSwapCollision_105Of105 (" + i + "," + j + ")");
+      }
+    }
+
+    // S72: Line-4 u^8 = (577, -408) Conjugate-Rail S20 Gauge Fold across 2000-turn Two-AI alternating +-20 stress
+    assert(z2.norm([577, -408]) === 1, "S72 N(577,-408) == +1");
+    let dc72 = [0, 0];
+    const receipts72 = [];
+    for (let t = 0; t < 2000; t++) {
+      const amp = (t & 1) === 0 ? 20 : -20;
+      const na = -2 * dc72[0] + 4 * dc72[1] + 3 * amp;
+      const nb = 2 * dc72[0] - 2 * dc72[1] - 2 * amp;
+      const q = -Math.floor((nb + 204) / 408);
+      assert(q >= -5 && q <= 5, "S72 4-bit signed fold receipt q in [-5..5]");
+      dc72 = [na - 577 * q, nb + 408 * q];
+      assert(dc72[0] >= -310 && dc72[0] <= 310 && dc72[1] >= -204 && dc72[1] <= 203, "S72 10-bit infinite-horizon trap");
+      receipts72.push([amp, q]);
+    }
+    for (let t = 1999; t >= 0; t--) {
+      const amp = receipts72[t][0], q = receipts72[t][1];
+      const na = dc72[0] + 577 * q, nb = dc72[1] - 408 * q;
+      dc72 = [Math.floor((na + 2 * nb + amp) / 2), Math.floor((na + nb - amp) / 2)];
+    }
+    assert(dc72[0] === 0 && dc72[1] === 0, "S72 2000-turn Two-AI 0-LSB unwind to #@(0,0)");
+
+    // S73: Zero-Div L12 Quadratic Cone Classifier (53-bit ceiling K <= 10,355,122) & 0xR5 Direct15 Flags
+    assert(84 * 10355122 * 10355122 <= 9007199254740991, "S73 53-bit ceiling 84*K^2 <= 2^53-1");
+    for (const pairLK of [[2426, 10000], [2427, 10000], [3431, 10000], [3432, 10000], [4142, 10000], [4143, 10000], [41421, 100000], [6 * 10355122, 10355122]]) {
+      const L = pairLK[0], K = pairLK[1];
+      const b1Q = (L * L + 8 * L * K - 2 * K * K) >= 0;
+      const b2Q = (L * L - 12 * L * K + 4 * K * K) <= 0;
+      const b3Q = (L * L + 2 * L * K - K * K) >= 0;
+      assert(b1Q === (z2.cmpZ2(L, 0, -4 * K, 3 * K) >= 0), "S73 Band-1 quadratic cone == cmpZ2");
+      assert(b2Q === (z2.cmpZ2(L, 0, 6 * K, -4 * K) >= 0), "S73 Band-2 quadratic cone == cmpZ2");
+      assert(b3Q === (z2.cmpZ2(L, 0, -K, K) >= 0), "S73 Band-3 quadratic cone == cmpZ2");
+    }
+    const r5Brick = D.bricks["wire.radix5_48"];
+    const bExt73 = (7 << 12) | 4095;
+    assert(bExt73 === 32767, "S73 3-bit flags + 12-bit b == 32767 direct15 max");
+    const w73 = r5Brick.encode([8191, bExt73]);
+    const d73 = r5Brick.decode(w73);
+    const d73a = typeof d73[0] === "number" ? d73[0] : d73[0].toNumber();
+    const d73b = typeof d73[1] === "number" ? d73[1] : d73[1].toNumber();
+    assert(d73a === 8191 && d73b === 32767, "S73 0xR5 Direct15 3-flag bijection");
+
+    // S74: Universal P0-P6 Balanced Differential Coalition Law
+    for (const z1 of [[17, 12], [7, 5], [41, 29], [15, 8]]) {
+      const n1 = z2.norm(z1);
+      const z2p = z2.mul([0, 1], z1);
+      assert(z1[0] * z2p[0] - 2 * z1[1] * z2p[1] === 0, "S74 zero Minkowski crosstalk");
+      assert(z2.norm([z1[0] + z2p[0], z1[1] + z2p[1]]) === -n1 && z2.norm([z2p[0] - z1[0], z2p[1] - z1[1]]) === -n1, "S74 balanced -N sum/diff");
+    }
+
+    // S75: O(1) Arithmetic Iso-L_rad Trit Unpacker & S32 Rumer Spoof Voter
+    for (const cd of [[1, 1], [17, 12], [8191, 4095]]) {
+      for (const tau of [-1, 0, 1]) {
+        const A = 8 * cd[0] + 8 * cd[1] - 3 + tau;
+        const B = 4 * cd[0] + 8 * cd[1] - 2;
+        const tauRec = (((A % 8) + 8) % 8) - 5;
+        const cRec = (A - tauRec - B + 1) / 4;
+        const dRec = (B + 2 - 4 * cRec) / 8;
+        assert(tauRec === tau && cRec === cd[0] && dRec === cd[1], "S75 O(1) zero-loop trit unpack");
+      }
+    }
+    const trueMask = 13, spoofBits = 6, s1Spoof = trueMask ^ spoofBits;
+    const cStem75 = (s1Spoof & trueMask) | ((s1Spoof ^ trueMask) & trueMask);
+    assert(cStem75 === trueMask && (s1Spoof ^ cStem75) === spoofBits, "S75 S32 Rumer spoof voter");
+
+    // S76: Backwards L02 Affine Macro-Operator & L_rad in {1,2,3,5} Resonant Limit-Cycle Law
+    const l02Brick = D.bricks["dqf.l02_tape"];
+    const l02Ops = l02Brick.ops;
+    const toN76 = (v) => (typeof v === "number" ? v : v.toNumber());
+    const toP76 = (p) => [toN76(p[0]), toN76(p[1])];
+    function evalAffineW(W) {
+      const kW = toP76(l02Ops.decodeFull(W).pair);
+      let g = 0, dp = 0, dm = 0, u5 = 0, u6 = 0;
+      for (let i = 0; i < W.length; i++) {
+        const op = W[i];
+        if (op === 0) g++;
+        else if (op === 1 || op === 2) dp++;
+        else if (op === 3 || op === 4) dm++;
+        else if (op === 5) u5++;
+        else if (op === 6) u6++;
+      }
+      const lRad = g + 2 * (dp + dm);
+      let mW = (dm & 1) !== 0 ? [-1, 0] : [1, 0];
+      for (let r = 0; r < lRad; r++) mW = z2.mul(mW, [0, 1]);
+      const eExp = dp - dm + 2 * u5 + u6;
+      const eUnit = eExp >= 0 ? [1, 1] : [-1, 1];
+      for (let e = 0; e < Math.abs(eExp); e++) mW = z2.mul(mW, eUnit);
+      return { mW: mW, kW: kW, lRad: lRad };
+    }
+    const w1_76 = [2, 0, 4], w2_76 = [2, 3];
+    const aff1 = evalAffineW(w1_76), dec2 = toP76(l02Ops.decodeFull(w2_76).pair);
+    const spliced = z2.add(z2.mul(aff1.mW, dec2), aff1.kW);
+    const full12 = toP76(l02Ops.decodeFull(w1_76.concat(w2_76)).pair);
+    assert(spliced[0] === full12[0] && spliced[1] === full12[1] && spliced[0] === 17 && spliced[1] === 4, "S76 O(1) backwards affine splice");
+    for (let lRad = 1; lRad <= 10; lRad++) {
+      let rhoPow = [1, 0];
+      for (let r = 0; r < lRad; r++) rhoPow = z2.mul(rhoPow, [0, 1]);
+      let hitUnit = false;
+      for (const sgn of [1, -1]) {
+        for (let e = -8; e <= 8; e++) {
+          let m = [sgn * rhoPow[0], sgn * rhoPow[1]];
+          const u = e >= 0 ? [1, 1] : [-1, 1];
+          for (let k = 0; k < Math.abs(e); k++) m = z2.mul(m, u);
+          if (Math.abs(z2.norm([1 - m[0], -m[1]])) === 1) hitUnit = true;
+        }
+      }
+      assert(hitUnit === (lRad === 1 || lRad === 2 || lRad === 3 || lRad === 5), "S76 |N(1-M_W)|==1 <=> L_rad in {1,2,3,5}");
+    }
+    function stepPsiSeq(z, W) {
+      let cur = z;
+      for (let i = W.length - 1; i >= 0; i--) cur = toP76(l02Brick.stepRev(W[i], cur).prev);
+      return cur;
+    }
+    assert(JSON.stringify(toP76(l02Brick.stepRev(0, [-1, 1]).prev)) === "[2,-1]" && JSON.stringify(stepPsiSeq([-1, 1], [1, 0])) === "[-1,1]", "S76 [P1,P0] (-1,1)<->(2,-1)");
+    assert(JSON.stringify(stepPsiSeq([3, 2], [4, 4, 0])) === "[3,2]" && JSON.stringify(stepPsiSeq([1, 1], [3, 3, 0])) === "[1,1]", "S76 [P4,P4,P0] & [P3,P3,P0] 3-cycles");
+
+    // S77: Zero-Receipt Backwards S20 Mod-4 Codec (22 ticks), 2-Tick Deadbeat Brake & +-7k Two-AI Eigen-Loop
+    const s20Ops = D.bricks["dqf.s20_damper"];
+    const stream22 = [1, -1, 2, 0, 2, -1, 1, 2, 0, -1, 2, 1, -1, 0, 2, -1, 1, 0, 2, -1, 2, 1];
+    let dc77 = [0, 0];
+    for (let i = 0; i < stream22.length; i++) dc77 = s20Ops.ops.stepDcFwd({ dc: dc77, amp: stream22[i] }).dc;
+    const rec22 = [];
+    while (dc77[0] !== 0 || dc77[1] !== 0) {
+      const aRec = (((((dc77[0] - dc77[1]) % 4) + 4) % 4 + 1) % 4) - 1;
+      rec22.unshift(aRec);
+      dc77 = s20Ops.ops.stepDcRev({ dc: dc77, amp: aRec }).dc;
+    }
+    assert(JSON.stringify(rec22) === JSON.stringify(stream22), "S77 22-tick 0-receipt mod-4 S20 unwind");
+    const arb77 = [137, -89];
+    const brk1 = s20Ops.ops.stepDcFwd({ dc: arb77, amp: -2 * arb77[1] }).dc;
+    const brk2 = s20Ops.ops.stepDcFwd({ dc: brk1, amp: -4 * (arb77[0] + arb77[1]) }).dc;
+    assert(brk2[0] === 0 && brk2[1] === 0, "S77 2-tick deadbeat brake to #@(0,0)");
+    const eig1 = s20Ops.ops.stepDcFwd({ dc: [10, -8], amp: 14 }).dc;
+    const eig2 = s20Ops.ops.stepDcFwd({ dc: eig1, amp: -14 }).dc;
+    assert(eig1[0] === -10 && eig1[1] === 8 && eig2[0] === 10 && eig2[1] === -8, "S77 +-7k Two-AI eigen-loop");
+
+    // S78: Zero-Floor L01 (2,-1) 8-Tick & 24-Tick Closed Symplectic Z[sqrt(2)] Rotor
+    function step8Fwd(xy) {
+      const nx = [xy[0][0] - xy[1][0], xy[0][1] - xy[1][1]];
+      const prod = z2.mul([2, -1], nx);
+      return [nx, [xy[1][0] + prod[0], xy[1][1] + prod[1]]];
+    }
+    function step8Rev(xy) {
+      const prod = z2.mul([2, -1], xy[0]);
+      const py = [xy[1][0] - prod[0], xy[1][1] - prod[1]];
+      return [[xy[0][0] + py[0], xy[0][1] + py[1]], py];
+    }
+    let st78 = [[137, -41], [29, 12]], u3_78 = 5, v3_78 = -2;
+    for (let t = 1; t <= 24; t++) {
+      st78 = step8Fwd(st78);
+      const nu3 = u3_78 - v3_78;
+      v3_78 = v3_78 + 3 * nu3;
+      u3_78 = nu3;
+      if (t === 4) assert(st78[0][0] === -137 && st78[0][1] === 41 && st78[1][0] === -29 && st78[1][1] === -12, "S78 M_8^4 == -I_2");
+      if (t === 8) assert(st78[0][0] === 137 && st78[0][1] === -41 && st78[1][0] === 29 && st78[1][1] === 12, "S78 M_8^8 == +I_2 0-LSB");
+    }
+    assert(st78[0][0] === 137 && u3_78 === 5 && v3_78 === -2, "S78 M_8 x M_3 24-tick Phi_24 closure");
+    const rev78 = step8Rev(step8Fwd([[137, -41], [29, 12]]));
+    assert(rev78[0][0] === 137 && rev78[1][1] === 12, "S78 Step8_Rev(Step8_Fwd) == I_2");
+
+    // S79: Backwards Goal-to-Jam Psi Trajectory Planner & Safe 4142 bps Unlatch Ladder
+    const solBrick = D.bricks["dqf.problem_solver"];
+    for (const jam of [[52, 26, 57, 6, 1], [64, 1, 63, 1, 1]]) {
+      const Dp = jam[0], Bp = jam[1], Cp = jam[2], Gp = jam[3], cl = jam[4];
+      const Lf = 2 * Dp + Math.floor(Cp / 6);
+      const Kstar = Lf + z2.isqrt53(2 * Lf * Lf) + 1;
+      const Gpin = Math.min(64, Math.max(Gp, Math.ceil((Kstar - 2 * Bp - 2 * Dp) / 3)));
+      const Bpin = Math.min(64, Math.max(Bp, Math.ceil((Kstar - 3 * Gpin - 2 * Dp) / 2)));
+      const Dpil = Math.max(1, Math.ceil((1716 * Dp) / 10000));
+      const rungs = [
+        { drive: Dp, barrier: Bp, coupling: Cp, ground: Gp, clash180: cl },
+        { drive: Dpil, barrier: Bpin, coupling: Cp, ground: Gpin, clash180: 0 },
+        { drive: Dpil, barrier: Bpin, coupling: Math.floor(Cp / 6), ground: Gpin, clash180: 0 },
+        { drive: Dp, barrier: Bpin, coupling: Math.floor(Cp / 6), ground: Gpin, clash180: 0 }
+      ];
+      for (let ri = 0; ri < 4; ri++) {
+        const enc = solBrick.encode(rungs[ri]);
+        const r5w = r5Brick.encode(enc);
+        const dec = solBrick.decode(r5Brick.decode(r5w));
+        assert(dec.drive === rungs[ri].drive && dec.ground === rungs[ri].ground, "S79 rung " + ri + " 0xR5 bijection");
+      }
+      const K3 = 2 * Bpin + 3 * Gpin + 2 * Dp;
+      assert((Lf * Lf + 2 * Lf * K3 - K3 * K3) < 0, "S79 Stage_3 strictly below (-1,1) 4142 bps ceiling");
+    }
+  }
+  proofs++;
+
   const elapsedMs = Date.now() - t0;
   assert(elapsedMs <= 5500, "CLASS-29 budget exceeded: " + elapsedMs + " ms > 5500 ms");
-  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/13 constructive [L01..L12] + [S08..S70] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
+  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/14 constructive [L01..L12] + [S08..S79] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
 }
 
 main();

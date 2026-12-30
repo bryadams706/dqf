@@ -547,7 +547,7 @@
           summary: "5-rail Rosetta wire codec (0xD8-K, 0xD8-B, 0xD8, 0xD7, 0xD6), 1-bit Chiral16 healer & ZLQ-12 packet linter.",
           in: "source text string (bilingual LZ62, kinematic noun-verb, or bare prose)",
           out: "self-healing 0xD6..0xD8 hex wire & zero-letter ZLQ-12 symbolic packet",
-          rosettaRef: ["KERNEL", "L01", "L02", "L05", "L12", "L12_EXT_4BAND", "S20", "S23", "S26", "S33", "S35", "S38", "S39"],
+          rosettaRef: ["KERNEL", "L01", "L02", "L05", "L12", "L12_EXT_4BAND", "S20", "S23", "S26", "S33", "S35", "S38", "S39", "S69"],
           guards: ["Preserve stateless wire compatibility across 0xD6..0xD8-B and 100% single-bit Chiral16 self-healing.", "Forbid [A-Za-z] letters inside pure ZLQ-12 [ ... ] packets and never strip *, ~, _, \\, |, %, or >>."]
         },
         datum: function () { return [0, 0]; },
@@ -614,6 +614,7 @@
             get stepFwd() { var p = _getOpt_skinPort(); return p ? p.stepFwd : null; },
             get stepRev() { var p = _getOpt_skinPort(); return p ? p.stepRev : null; }
           };
+          /* Rosetta clause bound: S69.Mod3Tuple_F4Erasure */
           var WIRE_STATE = {"customFrames": {}};
           var L05_AR_SUITE = [-1, 1, -3, 3, -7, 7, -17, 17, -41, 41];
           var L05_BR_SUITE = [1, 1, 2, 2, 5, 5, 12, 12, 29, 29];
@@ -650,7 +651,7 @@
           var MODIFIERS = {"incoming": 1, "edge": 1, "non-critical": 1, "oblique": 1, "pilot": 1, "excess": 1, "normal-incidence": 1, "asynchronous": 1, "cryptographic": 1, "untrusted": 1, "mutual": 1, "shared": 1, "raw": 1, "prior": 1, "automated": 1, "operational": 1, "kinematic": 1, "reversible": 1, "noisy": 1, "horizontal": 1, "localized": 1, "electric-field": 1, "magnetic": 1, "non-volatile": 1, "zero-letter": 1, "redundant": 1, "intense": 1, "biblical": 1, "quasi-biblical": 1, "pulp": 1, "philosophical": 1, "righteous": 1, "selfish": 1, "evil": 1, "weak": 1, "blessed": 1, "great": 1, "furious": 1, "single": 1, "working": 1, "heavy": 1, "heavy-metal": 1, "plain": 1, "narrow": 1, "open": 1, "closed": 1, "cramped": 1, "warm": 1, "brief": 1, "final": 1, "early": 1, "hostile": 1, "quiet": 1, "fierce": 1, "permanent": 1, "equal": 1, "rival": 1, "opposite": 1, "antiparallel": 1, "strict": 1, "frontal": 1, "baseline": 1, "api": 1, "session": 1, "one": 1, "two": 1, "three": 1, "four": 1, "five": 1, "six": 1, "seven": 1, "eight": 1, "nine": 1, "ten": 1, "first": 1, "second": 1, "third": 1};
           var IRREG_PARTICIPLES = {"bent": 1, "broken": 1, "lost": 1, "stolen": 1, "frozen": 1, "woven": 1, "torn": 1, "worn": 1, "hidden": 1, "written": 1, "driven": 1, "fallen": 1, "sworn": 1, "shaken": 1, "taken": 1, "drawn": 1};
           function bytesToHex(bytes) {
-            /* @dqf:L698 [= MESH] */
+            /* @dqf:L699 [= MESH] */
             var s = "";
             for (var i = 0; i < bytes.length; i++) {
               s = (s + (bytes[i] & 255).toString(16).padStart(2, "0"));
@@ -658,11 +659,11 @@
             return s;
           }
           function isHexCode(c) {
-            /* @dqf:L708 [= MESH] */
+            /* @dqf:L709 [= MESH] */
             return ((((c >= 48) && (c <= 57)) || ((c >= 65) && (c <= 70))) || ((c >= 97) && (c <= 102)));
           }
           function hexToBytes(hexStr) {
-            /* @dqf:L714 [= MESH] */
+            /* @dqf:L715 [= MESH] */
             var raw = String((hexStr || "")).trim();
             if (((raw.length >= 2) && (raw.slice(0, 2).toUpperCase() === "0X"))) {
               raw = raw.slice(2);
@@ -688,7 +689,7 @@
             return out;
           }
           function crc16CcittSlice(bytes, startIdx) {
-            /* @dqf:L742 [= MESH] */
+            /* @dqf:L743 [= MESH] */
             var crc = 32897;
             var s0 = (startIdx || 0);
             for (var i = s0; i < bytes.length; i++) {
@@ -704,31 +705,31 @@
             return ((crc) >>> 0);
           }
           function computeWireSyndrome16(baseChiral16, tailBytes, startIdx) {
-            /* @dqf:L760 [= MESH] */
+            /* @dqf:L761 [= MESH] */
             return ((((baseChiral16 ^ crc16CcittSlice(tailBytes, startIdx)) & 65535)) >>> 0);
           }
           function isAsciiAlnum(c) {
-            /* @dqf:L766 [= MESH] */
+            /* @dqf:L767 [= MESH] */
             return ((((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122))) || ((c >= 48) && (c <= 57)));
           }
           function isAsciiLetter(c) {
-            /* @dqf:L772 [= MESH] */
+            /* @dqf:L773 [= MESH] */
             return (((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)));
           }
           function isAsciiDigit(c) {
-            /* @dqf:L778 [= MESH] */
+            /* @dqf:L779 [= MESH] */
             return ((c >= 48) && (c <= 57));
           }
           function isWsCode(c) {
-            /* @dqf:L784 [= MESH] */
+            /* @dqf:L785 [= MESH] */
             return (((((((c === 32) || (c === 9)) || (c === 10)) || (c === 13)) || (c === 11)) || (c === 12)) || (c === 160));
           }
           function isTrailQuoteOrParen(c) {
-            /* @dqf:L790 [= MESH] */
+            /* @dqf:L791 [= MESH] */
             return (((((c === 34) || (c === 39)) || (c === 8221)) || (c === 8217)) || (c === 41));
           }
           function lastNonQuoteChar(tok, skipWs) {
-            /* @dqf:L796 [= MESH] */
+            /* @dqf:L797 [= MESH] */
             var s = String((tok || ""));
             var idx = (s.length - 1);
             var _wbCap_1 = 65536, _wbCnt_1 = 0;
@@ -744,21 +745,21 @@
             return "";
           }
           function hasTrailBreakOrComma(tok) {
-            /* @dqf:L812 [= MESH] */
+            /* @dqf:L813 [= MESH] */
             var ch = lastNonQuoteChar(tok, false);
             return ((ch !== "") && (",.;:!?".indexOf(ch) >= 0));
           }
           function hasTrailClauseBreak(tok) {
-            /* @dqf:L819 [= MESH] */
+            /* @dqf:L820 [= MESH] */
             var ch = lastNonQuoteChar(tok, false);
             return ((ch !== "") && (".;:!?".indexOf(ch) >= 0));
           }
           function hasTrailComma(tok) {
-            /* @dqf:L826 [= MESH] */
+            /* @dqf:L827 [= MESH] */
             return (lastNonQuoteChar(tok, false) === ",");
           }
           function hasTrailQuestion(tok, allowSpaceBeforeQuote) {
-            /* @dqf:L832 [= MESH] */
+            /* @dqf:L833 [= MESH] */
             var s = String((tok || ""));
             var idx = (s.length - 1);
             var _wbCap_2 = 4096, _wbCnt_2 = 0;
@@ -776,7 +777,7 @@
             return ((idx >= 0) && (s.charAt(idx) === "?"));
           }
           function hasAnyTrailPunct(tok) {
-            /* @dqf:L848 [= MESH] */
+            /* @dqf:L849 [= MESH] */
             var s = String((tok || ""));
             if ((!s.length)) {
               return false;
@@ -785,7 +786,7 @@
             return (isTrailQuoteOrParen(c) || (".;:!?,".indexOf(s.charAt((s.length - 1))) >= 0));
           }
           function splitWordsWs(clean) {
-            /* @dqf:L859 [= MESH] */
+            /* @dqf:L860 [= MESH] */
             if ((!clean)) {
               return [];
             }
@@ -814,7 +815,7 @@
             return out;
           }
           function stripPunct(sIn) {
-            /* @dqf:L884 [= MESH] */
+            /* @dqf:L885 [= MESH] */
             var s = String((sIn || ""));
             var lo = 0;
             var hi = s.length;
@@ -835,7 +836,7 @@
             return s.slice(lo, hi);
           }
           function peelPossessive(w) {
-            /* @dqf:L903 [= MESH] */
+            /* @dqf:L904 [= MESH] */
             var n = w.length;
             if ((n >= 2)) {
               var cPrev = w.charCodeAt((n - 2));
@@ -850,7 +851,7 @@
             return { "stem": w, "poss": false };
           }
           function hasAnyPrefix(s, list) {
-            /* @dqf:L920 [= MESH] */
+            /* @dqf:L921 [= MESH] */
             for (var i = 0; i < list.length; i++) {
               var p = list[i];
               if (((s.length >= p.length) && (s.slice(0, p.length) === p))) {
@@ -860,7 +861,7 @@
             return false;
           }
           function hasAnySuffix(s, list) {
-            /* @dqf:L932 [= MESH] */
+            /* @dqf:L933 [= MESH] */
             for (var i = 0; i < list.length; i++) {
               var sf = list[i];
               if (((s.length >= sf.length) && (s.slice((s.length - sf.length)) === sf))) {
@@ -870,7 +871,7 @@
             return false;
           }
           function hasAnySubstr(s, list) {
-            /* @dqf:L944 [= MESH] */
+            /* @dqf:L945 [= MESH] */
             for (var i = 0; i < list.length; i++) {
               if ((s.indexOf(list[i]) >= 0)) {
                 return true;
@@ -879,7 +880,7 @@
             return false;
           }
           function isAllDigits(s) {
-            /* @dqf:L955 [= MESH] */
+            /* @dqf:L956 [= MESH] */
             if ((!s.length)) {
               return false;
             }
@@ -891,7 +892,7 @@
             return true;
           }
           function isLikelyAdjectiveOrAdverb(lw) {
-            /* @dqf:L969 [= MESH] */
+            /* @dqf:L970 [= MESH] */
             if ((isAllDigits(lw) || MODIFIERS[lw])) {
               return true;
             }
@@ -924,7 +925,7 @@
             return false;
           }
           function lookupVerb(lw, prevLw, prevWasPoss, hasPendingMod) {
-            /* @dqf:L1004 [= MESH] */
+            /* @dqf:L1005 [= MESH] */
             if (((((((((!lw) || (lw.length < 3)) || prevWasPoss) || CONNECTORS[lw]) || NEG_WORDS[lw]) || COND_WORDS[lw]) || WH_WORDS[lw]) || COLLAB_WORDS[lw])) {
               return null;
             }
@@ -988,7 +989,7 @@
             return null;
           }
           function lookupNounLex(lw) {
-            /* @dqf:L1070 [= MESH] */
+            /* @dqf:L1071 [= MESH] */
             if (NOUN_LEX[lw]) {
               return NOUN_LEX[lw];
             }
@@ -1004,7 +1005,7 @@
             return null;
           }
           function classifyNoun(lw, isProperOrPoss, isNominalizedAdj, prep, lastVerbOp) {
-            /* @dqf:L1088 [= MESH] */
+            /* @dqf:L1089 [= MESH] */
             var direct = lookupNounLex(lw);
             if (direct) {
               return direct;
@@ -1094,7 +1095,7 @@
             return [3, "state_anchor"];
           }
           function hasFiniteVerbAheadInClause(rawWords, startIdx) {
-            /* @dqf:L1180 [= MESH] */
+            /* @dqf:L1181 [= MESH] */
             var Lex = lexPort.ops;
             var lim = Math.min((rawWords.length - 1), (startIdx + 7));
             for (var j = startIdx; j <= lim; j++) {
@@ -1133,7 +1134,7 @@
             return false;
           }
           function isNextWordHeadNoun(rawWords, idx, curOrig, curIsPlural, clauseHasVerb, activePrep) {
-            /* @dqf:L1225 [= MESH] */
+            /* @dqf:L1226 [= MESH] */
             if (((curIsPlural || hasTrailBreakOrComma(curOrig)) || ((idx + 1) >= rawWords.length))) {
               return false;
             }
@@ -1179,7 +1180,7 @@
             return false;
           }
           function hasFollowingNominalHead(rawWords, idx) {
-            /* @dqf:L1276 [= MESH] */
+            /* @dqf:L1277 [= MESH] */
             var Lex = lexPort.ops;
             var lim = Math.min((rawWords.length - 1), (idx + 4));
             for (var j = (idx + 1); j <= lim; j++) {
@@ -1228,7 +1229,7 @@
             return false;
           }
           function packSyracuseWireD6(ops, baseChiral16, isKinematicStream) {
-            /* @dqf:L1327 [= MESH] */
+            /* @dqf:L1328 [= MESH] */
             var hdrLen = ((ops.length & 32767) | (isKinematicStream ? 32768 : 0));
             var bytes = [214, 0, 0, ((((hdrLen) >>> 0) >>> (8)) & 255), (hdrLen & 255)];
             var bitBuf = 0;
@@ -1252,7 +1253,7 @@
             return ("0x" + bytesToHex(bytes));
           }
           function packRosettaWireD7D8(hdrByte, aTrack, bTrack, baseChiral16, flagsByte, payloadU8) {
-            /* @dqf:L1351 [= MESH] */
+            /* @dqf:L1352 [= MESH] */
             var Z = zintPort.ops;
             var bytes = [(hdrByte & 255), 0, 0, (flagsByte & 255)];
             var aEnc = Z.ulebBrick.encode(aTrack);
@@ -1282,7 +1283,7 @@
             return ("0x" + bytesToHex(bytes));
           }
           function encodeZeroLetterCarrierLines(u8, tag16, modeDigitIn) {
-            /* @dqf:L1383 [= MESH] */
+            /* @dqf:L1384 [= MESH] */
             if (((!u8) || (!u8.length))) {
               return [];
             }
@@ -1309,7 +1310,7 @@
             return lines;
           }
           function computePartitionBps(skinCnt, connCnt, modCnt, kernCnt) {
-            /* @dqf:L1412 [= MESH] */
+            /* @dqf:L1413 [= MESH] */
             var tot = (((skinCnt + connCnt) + modCnt) + kernCnt);
             if ((tot <= 0)) {
               return { "skin": 5858, "conn": 2426, "mod": 1005, "kern": 711, "sum": 10000 };
@@ -1321,29 +1322,29 @@
             return { "skin": sB, "conn": cB, "mod": mB, "kern": kB, "sum": (((sB + cB) + mB) + kB) };
           }
           function rosettaResFormatInSkin(skinId) {
-            /* @dqf:L1426 [= MESH] */
+            /* @dqf:L1427 [= MESH] */
             var ctx = (this);
             var skOps = skinPort.ops;
             return (skOps ? skOps.formatStream(ctx.seqCodes, ctx.seqSubs, skinId) : ctx.functionalText);
           }
           function rosettaResFormatBareProse(profileId, optVxSpec) {
-            /* @dqf:L1434 [= MESH] */
+            /* @dqf:L1435 [= MESH] */
             var ctx = (this);
             var bpObj = ctx._bpInfo;
             return ((bpObj && ((typeof (bpObj.formatInProfile)) === "function")) ? bpObj.formatInProfile(profileId, optVxSpec) : ctx.bareProseText);
           }
           function streamResFormatInSkinEmpty(frameIn) {
-            /* @dqf:L1442 [= MESH] */
+            /* @dqf:L1443 [= MESH] */
             return "";
           }
           function streamResFormatInSkin(skinId) {
-            /* @dqf:L1448 [= MESH] */
+            /* @dqf:L1449 [= MESH] */
             var ctx = (this);
             var skOps = skinPort.ops;
             return (skOps ? skOps.formatStream(ctx.codes, ctx.subs, skinId) : ctx.classified);
           }
           function encodeTextToRosetta(rawText, railMode, optOpts) {
-            /* @dqf:L1456 [= MESH] */
+            /* @dqf:L1457 [= MESH] */
             var Z = zintPort.ops;
             var Naf = nafPort.ops;
             var L02 = l02Port.ops;
@@ -1942,7 +1943,7 @@
             return { "mode": mode, "isKinematicTextRail": isKinematicTextRail, "isBareProseRail": isBareProseRail, "speechLabel": speechLabel, "flagsByte": flagsByte, "rawText": clean, "carrierSourceText": carrierSourceText, "carrierSourceByteLen": carrierSourceU8.length, "wordCount": rawWords.length, "rawByteLen": rawU8.length, "payloadByteLen": (payloadU8 ? payloadU8.length : 0), "lzInfo": lzInfo, "partBps": partBps, "visualTokens": visualTokens, "nouns": cappedNouns, "verbs": cappedVerbs, "totalSeqLen": totalSeqLen, "cappedSeqLen": capped.length, "truncatedOps": truncatedOps, "seqCodes": seqCodes, "seqSubs": seqSubs, "formatInSkin": rosettaResFormatInSkin, "kinematicText": kinematicText, "functionalText": functionalText, "mappedText": mappedText, "bareProseText": bareProseText, "vxProseText": (bpInfo.vxProse || bareProseText), "bareProse": { "text": bareProseText, "vxProse": (bpInfo.vxProse || bareProseText), "vxCode12": (bpInfo.vxCode12 || 0), "vxHex": (bpInfo.vxHex || ""), "vxSeedU32": (bpInfo.vxSeedU32 || 0), "vxEngagementBps": (bpInfo.vxEngagementBps || 0), "circuit": (bpInfo.circuit || "P0"), "vessel": (bpInfo.vessel || "A"), "terminal": (bpInfo.terminal || "T1"), "castFlag": (bpInfo.castFlag || 0), "topoMask": (bpInfo.topoMask || 2), "motionCodes": ((bpInfo.motionCodes || bpInfo.verbCodes) || []), "dcBondCenti": ((bpInfo.dcBondCenti !== undefined) ? bpInfo.dcBondCenti : 45), "dcStrainCenti": ((bpInfo.dcStrainCenti !== undefined) ? bpInfo.dcStrainCenti : 50), "propHint": (bpInfo.propHint || "shared tactile anchor") }, "_bpInfo": (bpInfo || null), "formatBareProse": rosettaResFormatBareProse, "topologyAddr": bpInfo.topologyAddr, "exclusionFence": bpInfo.exclusionFence, "bareMotionVerbs": bpInfo.motionVerbs, "bareTier": bpInfo.tier, "dslText": (dslParts.length ? dslParts.join(" ; ") : String.fromCharCode(8212)), "aTrack": aTrack, "bTrack": bTrack, "normVal": normVal, "syr": syr, "bijectionOk": bijectionOk, "tag16": tag16, "tagHex": tag16.toString(16).toUpperCase().padStart(4, "0"), "hexWire": hexWire, "wireByteLen": wBytesOut.length, "kinVec": [cleanZero(kinVecA), cleanZero(kinVecB)], "preloadUsed": preloadUsed, "preloadCap": preloadCap, "preloadBps": preloadBps, "l12Info": l12Info, "z12Packet": z12Lines.join("\n") };
           }
           function decodeKinematicStreamFromAB(aIn, bIn, optSkin) {
-            /* @dqf:L2273 [= MESH] */
+            /* @dqf:L2274 [= MESH] */
             var Z = zintPort.ops;
             var Lex = lexPort.ops;
             var a = Z.from(aIn);
@@ -2023,7 +2024,7 @@
             return { "phaseVerified": expB.eq(b), "dualNibble": (rem4 === 2), "codes": codes, "subs": subs, "dsl": dslItems.join(" -> ").split("-> ; ->").join(" ; "), "functional": kinJoined, "kinematic": kinJoined, "classified": clsJoined, "skinned": skinText, "formatInSkin": streamResFormatInSkin };
           }
           function decodeUlebNum(bytes, pos) {
-            /* @dqf:L2375 [= MESH] */
+            /* @dqf:L2376 [= MESH] */
             var p = (pos || 0);
             var val = 0;
             var mult = 1;
@@ -2044,7 +2045,7 @@
             return [val, p];
           }
           function decodeSuiteFrameBytes(blob) {
-            /* @dqf:L2396 [= MESH] */
+            /* @dqf:L2397 [= MESH] */
             var Z = zintPort.ops;
             var Naf = nafPort.ops;
             if ((((blob.length >= 4) && (blob[0] === 3)) && (blob[(blob.length - 1)] === 158))) {
@@ -2217,11 +2218,11 @@
             throw new Error(("Unsupported wire header 0x" + hdr.toString(16).toUpperCase()));
           }
           function registerFrame(hdrByte, codecObj) {
-            /* @dqf:L2628 [= MESH] */
+            /* @dqf:L2629 [= MESH] */
             WIRE_STATE.customFrames[(hdrByte & 255)] = codecObj;
           }
           function unpackAnyWireBytes(bytes) {
-            /* @dqf:L2634 [= MESH] */
+            /* @dqf:L2635 [= MESH] */
             var Z = zintPort.ops;
             var Naf = nafPort.ops;
             var L02 = l02Port.ops;
@@ -2331,7 +2332,7 @@
             return { "frameKind": suite.kind, "tag16": suite.tag16, "flags": 0, "a": suite.a, "b": suite.b, "opsCount": (syrS ? syrS.ops.length : (-1)), "exactText": null, "stream": { "phaseVerified": true, "codes": [], "dsl": "", "functional": "" }, "suiteSummary": suite.summary, "suiteNorm": suite.norm };
           }
           function healWireBytes(corruptBytes) {
-            /* @dqf:L2786 [? DAMPER] */
+            /* @dqf:L2787 [? DAMPER] */
             var Z = zintPort.ops;
             var Naf = nafPort.ops;
             var cleanOk = false;
@@ -2407,7 +2408,7 @@
             throw new Error("Unrecoverable >1-bit corruption (no valid Chiral16 + Fermat-65537 neighbor within Hamming distance 1).");
           }
           function splitNonEmptyLines(raw) {
-            /* @dqf:L2866 [= MESH] */
+            /* @dqf:L2867 [= MESH] */
             if ((!raw)) {
               return [];
             }
@@ -2422,7 +2423,7 @@
             return out;
           }
           function stripAllWs(s) {
-            /* @dqf:L2883 [= MESH] */
+            /* @dqf:L2884 [= MESH] */
             var out = "";
             for (var i = 0; i < s.length; i++) {
               if ((!isWsCode(s.charCodeAt(i)))) {
@@ -2432,7 +2433,7 @@
             return out;
           }
           function parseSignedIntAt(s, posIn, allowNeg) {
-            /* @dqf:L2895 [= MESH] */
+            /* @dqf:L2896 [= MESH] */
             var p = posIn;
             var n = s.length;
             var _wbCap_17 = 4096, _wbCnt_17 = 0;
@@ -2460,7 +2461,7 @@
             return { "val": cleanZero((sgn * parseInt(s.slice(start, p), 10))), "next": p };
           }
           function parseParenPairAt(s, posIn, allowNeg) {
-            /* @dqf:L2921 [= MESH] */
+            /* @dqf:L2922 [= MESH] */
             var p = posIn;
             var n = s.length;
             var _wbCap_19 = 4096, _wbCnt_19 = 0;
@@ -2500,7 +2501,7 @@
             return { "a": n1.val, "b": n2.val, "next": (p + 1) };
           }
           function isZ12CarrierLine(ln) {
-            /* @dqf:L2957 [= MESH] */
+            /* @dqf:L2958 [= MESH] */
             if (((!ln.length) || (ln.charAt(0) !== "["))) {
               return false;
             }
@@ -2515,13 +2516,58 @@
             }
             return (parseParenPairAt(ln, (p + 1), true) !== null);
           }
+          function computeZ12CarrierSyndromeF4(u8In) {
+            /* @dqf:L2974 [= MESH] */
+            var u8 = (u8In || []);
+            var acc = 0;
+            var pow3 = 3;
+            for (var i = 0; i < u8.length; i += 2) {
+              var b0 = (u8[i] & 255);
+              var b1 = (((i + 1) < u8.length) ? (u8[(i + 1)] & 255) : 0);
+              var w16 = ((((b0) | 0) << (8)) | b1);
+              acc = ((acc + (w16 * pow3)) % 65537);
+              pow3 = ((pow3 * 3) % 65537);
+            }
+            return cleanZero(acc);
+          }
+          function encodeZ12CarrierF4(u8In, tag16In, modeDigitIn) {
+            /* @dqf:L2990 [= MESH] */
+            var u8 = (u8In || []);
+            if ((!u8.length)) {
+              return [];
+            }
+            var tag16 = (cleanZero(Math.trunc((tag16In || 0))) & 65535);
+            var tF4 = computeZ12CarrierSyndromeF4(u8);
+            var tuples = [];
+            for (var i = 0; i < u8.length; i += 2) {
+              var b0 = (u8[i] & 255);
+              var b1 = (((i + 1) < u8.length) ? (u8[(i + 1)] & 255) : 0);
+              tuples.push((((("(" + (b0 + (2 * b1))) + ",") + (b0 - b1)) + ")"));
+            }
+            var lines = [];
+            var perLine = 10;
+            var modeDigit = (((typeof (modeDigitIn)) === "boolean") ? (modeDigitIn ? 1 : 0) : (cleanZero(Math.trunc((modeDigitIn || 0))) & 7));
+            for (var base = 0; base < tuples.length; base += 10) {
+              var slice = tuples.slice(base, (base + perLine));
+              var g1 = slice.slice(0, 5).join(" -> ");
+              var g2 = slice.slice(5, 10).join(" -> ");
+              var body = (g2 ? ((g1 + " : ") + g2) : g1);
+              if (((base + perLine) >= tuples.length)) {
+                lines.push((((((((((("[ \\ " + body) + " : @ (") + u8.length) + ",") + tag16) + ") + (") + modeDigit) + ",") + (tF4 + 1)) + ") -> # @ (0,0) . ]"));
+              } else {
+                lines.push((("[ \\ " + body) + " -> \\ $ (0,0) ]"));
+              }
+            }
+            return lines;
+          }
           function parseZ12CarrierMeta(ln) {
-            /* @dqf:L2973 [= MESH] */
+            /* @dqf:L3022 [= MESH] */
             for (var i = 0; i < ln.length; i++) {
               if ((ln.charAt(i) === "@")) {
                 var pp = parseParenPairAt(ln, (i + 1), false);
                 if (pp) {
                   var mDig = 0;
+                  var f4Seal = 0;
                   var q = pp.next;
                   var _wbCap_23 = 4096, _wbCnt_23 = 0;
                   while (((q < ln.length) && isWsCode(ln.charCodeAt(q)))) {
@@ -2530,18 +2576,19 @@
                   }
                   if (((q < ln.length) && (ln.charAt(q) === "+"))) {
                     var mp = parseParenPairAt(ln, (q + 1), false);
-                    if ((mp && (mp.b === 0))) {
+                    if (((mp && (mp.b >= 0)) && (mp.b <= 65537))) {
                       mDig = mp.a;
+                      f4Seal = mp.b;
                     }
                   }
-                  return { "index": i, "len": pp.a, "tag": pp.b, "modeDig": mDig };
+                  return { "index": i, "len": pp.a, "tag": pp.b, "modeDig": mDig, "f4Seal": f4Seal };
                 }
               }
             }
             return null;
           }
           function scanAllParenPairs(s) {
-            /* @dqf:L2998 [= MESH] */
+            /* @dqf:L3049 [= MESH] */
             var out = [];
             var i = 0;
             var _wbCap_24 = 65536, _wbCnt_24 = 0;
@@ -2560,7 +2607,7 @@
             return out;
           }
           function hasZ12SinkLine(ln) {
-            /* @dqf:L3017 [= MESH] */
+            /* @dqf:L3068 [= MESH] */
             var noWs = stripAllWs(ln);
             if (((((noWs.indexOf("#@(0,0)") >= 0) || (noWs.indexOf("#(0,0)") >= 0)) || (noWs.indexOf("#0") >= 0)) || (noWs.indexOf("\\$(0,0)") >= 0))) {
               return true;
@@ -2574,7 +2621,7 @@
             return ((idx >= 0) && ((ln.charAt(idx) === ".") || (ln.charAt(idx) === "?")));
           }
           function lintZ12Packet(packetText) {
-            /* @dqf:L3031 [= MESH] */
+            /* @dqf:L3082 [= MESH] */
             var raw = String((packetText || "")).trim();
             var lines = splitNonEmptyLines(raw);
             var issues = [];
@@ -2584,7 +2631,11 @@
             var carrierTupleCount = 0;
             var lastCb1 = 0;
             var carrierExpectedBytes = (-1);
+            var carrierTagVal = (-1);
+            var carrierF4Seal = 0;
             var carrierFinalLine = 0;
+            var carrierWords = [];
+            var carrierTupleBadCount = 0;
             if ((!lines.length)) {
               issues.push("Empty ZLQ-12 packet.");
             }
@@ -2620,7 +2671,12 @@
                 var cPart = (metaChk ? ln.slice(0, metaChk.index) : ln);
                 if (metaChk) {
                   carrierExpectedBytes = metaChk.len;
+                  carrierTagVal = metaChk.tag;
+                  carrierF4Seal = metaChk.f4Seal;
                   carrierFinalLine = (i + 1);
+                  if (((carrierTagVal < 0) || (carrierTagVal > 65535))) {
+                    issues.push((((("Line " + (i + 1)) + ": Out-of-range ZLQ-12 16-bit carrier tag (") + carrierTagVal) + ")."));
+                  }
                 }
                 var dIdx = cPart.indexOf("\\ $");
                 if ((dIdx >= 0)) {
@@ -2632,15 +2688,18 @@
                   var cB = pairs[pi][1];
                   var cDiff = (cA - cB);
                   if (((cDiff % 3) !== 0)) {
+                    carrierTupleBadCount = (carrierTupleBadCount + 1);
                     issues.push((((((("Line " + (i + 1)) + ": Invalid ZLQ-12 carrier tuple (") + cA) + ",") + cB) + ") \u2014 (a - b) must be divisible by 3."));
                   } else {
                     var cb1 = cleanZero(Math.trunc((cDiff) / 3));
                     var cb0 = (cB + cb1);
                     if (((((cb0 < 0) || (cb0 > 255)) || (cb1 < 0)) || (cb1 > 255))) {
+                      carrierTupleBadCount = (carrierTupleBadCount + 1);
                       issues.push((((((("Line " + (i + 1)) + ": Out-of-range UTF-8 byte in ZLQ-12 carrier tuple (") + cA) + ",") + cB) + ")."));
                     } else {
                       carrierTupleCount = (carrierTupleCount + 1);
                       lastCb1 = cb1;
+                      carrierWords.push(((((cb0) | 0) << (8)) | cb1));
                     }
                   }
                 }
@@ -2652,6 +2711,16 @@
                 issues.push((((((((("Line " + carrierFinalLine) + ": ZLQ-12 carrier tuple count (") + carrierTupleCount) + ") mismatches @(") + carrierExpectedBytes) + ",tag) (") + expTuples) + " tuples expected)."));
               } else if ((((carrierExpectedBytes % 2) === 1) && (lastCb1 !== 0))) {
                 issues.push((((("Line " + carrierFinalLine) + ": Odd-length ZLQ-12 carrier final tuple must zero-pad b1 === 0 (got b1=") + lastCb1) + ")."));
+              } else if (((carrierF4Seal > 0) && (carrierTupleBadCount === 0))) {
+                var f4Acc = 0;
+                var f4Pow3 = 3;
+                for (var wi = 0; wi < carrierWords.length; wi++) {
+                  f4Acc = ((f4Acc + (carrierWords[wi] * f4Pow3)) % 65537);
+                  f4Pow3 = ((f4Pow3 * 3) % 65537);
+                }
+                if ((f4Acc !== (carrierF4Seal - 1))) {
+                  issues.push((((((("Line " + carrierFinalLine) + ": ZLQ-12 [S69] Fermat-65537 carrier syndrome mismatch (got ") + f4Acc) + ", expected ") + (carrierF4Seal - 1)) + ")."));
+                }
               }
             }
             if (((lines.length > 0) && (!hasSink))) {
@@ -2660,7 +2729,7 @@
             return { "valid": (issues.length === 0), "lineCount": lines.length, "totalLetters": totalLetters, "maxHops": maxHops, "hasSink": hasSink, "issues": issues };
           }
           function isZ12SpeechHeaderLine(line) {
-            /* @dqf:L3126 [= MESH] */
+            /* @dqf:L3199 [= MESH] */
             if (((!line.length) || (line.charAt(0) !== "["))) {
               return false;
             }
@@ -2686,7 +2755,7 @@
             return ((q < line.length) && (line.charAt(q) === "*"));
           }
           function splitZ12Steps(inner) {
-            /* @dqf:L3150 [= MESH] */
+            /* @dqf:L3223 [= MESH] */
             var out = [];
             var cur = "";
             var i = 0;
@@ -2741,7 +2810,7 @@
             return out;
           }
           function splitZ12RelOp(rawStep) {
-            /* @dqf:L3203 [= MESH] */
+            /* @dqf:L3276 [= MESH] */
             var ops = ["==", "!=", "<=", ">=", "<", ">"];
             for (var i = 0; i < ops.length; i++) {
               var op = ops[i];
@@ -2753,7 +2822,7 @@
             return [rawStep, ""];
           }
           function decodeZ12Packet(packetText) {
-            /* @dqf:L3217 [= MESH] */
+            /* @dqf:L3290 [= MESH] */
             var lzOps = lz62Port.ops;
             var raw = String((packetText || "")).trim();
             var lint = lintZ12Packet(raw);
@@ -2761,6 +2830,8 @@
             var carrierBytes = [];
             var expectedLen = (-1);
             var carrierTag = (-1);
+            var carrierF4Seal = 0;
+            var rawTuples = [];
             var isLz62 = false;
             var isKinematicText = false;
             var isBareProse = false;
@@ -2773,6 +2844,7 @@
                 if (metaM) {
                   expectedLen = metaM.len;
                   carrierTag = metaM.tag;
+                  carrierF4Seal = metaM.f4Seal;
                   var mDig = metaM.modeDig;
                   isLz62 = ((mDig & 1) !== 0);
                   isKinematicText = ((mDig & 2) !== 0);
@@ -2784,19 +2856,70 @@
                 }
                 var pairs = scanAllParenPairs(mainPart);
                 for (var pi = 0; pi < pairs.length; pi++) {
-                  var aT = pairs[pi][0];
-                  var bT = pairs[pi][1];
-                  var diff = (aT - bT);
-                  if (((diff % 3) === 0)) {
-                    var b1 = cleanZero(Math.trunc((diff) / 3));
-                    var b0 = (bT + b1);
-                    if (((((b0 >= 0) && (b0 <= 255)) && (b1 >= 0)) && (b1 <= 255))) {
-                      carrierBytes.push(b0, b1);
-                    }
-                  }
+                  rawTuples.push(pairs[pi]);
                 }
               } else {
                 nonCarrier.push(ln);
+              }
+            }
+            var tupleWords = [];
+            var badTupleIndices = [];
+            for (var ti = 0; ti < rawTuples.length; ti++) {
+              var aT = rawTuples[ti][0];
+              var bT = rawTuples[ti][1];
+              var diff = (aT - bT);
+              if (((diff % 3) === 0)) {
+                var b1 = cleanZero(Math.trunc((diff) / 3));
+                var b0 = (bT + b1);
+                if (((((b0 >= 0) && (b0 <= 255)) && (b1 >= 0)) && (b1 <= 255))) {
+                  tupleWords.push(((((b0) | 0) << (8)) | b1));
+                } else {
+                  tupleWords.push((-1));
+                  badTupleIndices.push(ti);
+                }
+              } else {
+                tupleWords.push((-1));
+                badTupleIndices.push(ti);
+              }
+            }
+            var healedTupleIdx = (-1);
+            var f4Verified = false;
+            if (((carrierF4Seal > 0) && (tupleWords.length > 0))) {
+              var targetF4 = (carrierF4Seal - 1);
+              if ((badTupleIndices.length === 1)) {
+                var erIdx = badTupleIndices[0];
+                var partialF4 = 0;
+                var p3 = 3;
+                for (var tk = 0; tk < tupleWords.length; tk++) {
+                  if ((tk !== erIdx)) {
+                    partialF4 = ((partialF4 + (tupleWords[tk] * p3)) % 65537);
+                  }
+                  p3 = ((p3 * 3) % 65537);
+                }
+                var invPow = 1;
+                for (var ip = 0; ip <= erIdx; ip++) {
+                  invPow = ((invPow * 21846) % 65537);
+                }
+                var deltaF4 = cleanZero(((((targetF4 - partialF4)) % 65537) + 65537) % 65537);
+                var wHealed = ((deltaF4 * invPow) % 65537);
+                if (((wHealed >= 0) && (wHealed <= 65535))) {
+                  tupleWords[erIdx] = wHealed;
+                  healedTupleIdx = erIdx;
+                  f4Verified = true;
+                }
+              } else if ((badTupleIndices.length === 0)) {
+                var chkF4 = 0;
+                var cp3 = 3;
+                for (var ck = 0; ck < tupleWords.length; ck++) {
+                  chkF4 = ((chkF4 + (tupleWords[ck] * cp3)) % 65537);
+                  cp3 = ((cp3 * 3) % 65537);
+                }
+                f4Verified = (chkF4 === targetF4);
+              }
+            }
+            for (var tw = 0; tw < tupleWords.length; tw++) {
+              if ((tupleWords[tw] >= 0)) {
+                carrierBytes.push(((((tupleWords[tw]) >>> 0) >>> (8)) & 255), (tupleWords[tw] & 255));
               }
             }
             var recoveredText = null;
@@ -2866,14 +2989,26 @@
             if (isBareProse) {
               intents.push("Blind Bare (-7,5)% Prose Carrier");
             }
-            return { "lint": lint, "recoveredText": recoveredText, "carrierTag": carrierTag, "isLz62": isLz62, "isKinematicText": isKinematicText, "isBareProse": isBareProse, "intents": intents, "decodedDsl": opsOut.join(" -> ") };
+            var tagVerified = ((carrierTag < 0) || ((((recoveredText !== null) && (!isKinematicText)) && (!isBareProse)) && (encodeTextToRosetta(recoveredText, "lz62_bilingual").tag16 === carrierTag)));
+            return { "lint": lint, "recoveredText": recoveredText, "carrierTag": carrierTag, "tagVerified": tagVerified, "f4Verified": f4Verified, "healedTupleIdx": healedTupleIdx, "isLz62": isLz62, "isKinematicText": isKinematicText, "isBareProse": isBareProse, "intents": intents, "decodedDsl": opsOut.join(" -> ") };
+          }
+          function healZ12CarrierPacket(packetText) {
+            /* @dqf:L3497 [? DAMPER] */
+            var dec = decodeZ12Packet(packetText);
+            if ((dec.lint.valid && ((!dec.carrierTag) || (dec.carrierTag >= 0)))) {
+              return { "ok": true, "alreadyValid": true, "healedTupleIdx": (-1), "recoveredText": dec.recoveredText, "decoded": dec };
+            }
+            if ((((dec.healedTupleIdx >= 0) && dec.f4Verified) && (dec.recoveredText !== null))) {
+              return { "ok": true, "alreadyValid": false, "healedTupleIdx": dec.healedTupleIdx, "recoveredText": dec.recoveredText, "decoded": dec };
+            }
+            return { "ok": false, "alreadyValid": false, "healedTupleIdx": (-1), "recoveredText": null, "decoded": dec };
           }
           function encodeWireText(text) {
-            /* @dqf:L3361 [% LEVER] */
+            /* @dqf:L3510 [% LEVER] */
             return encodeTextToRosetta(text, "lz62_bilingual").hexWire;
           }
           function decodeWireHex(hexWire) {
-            /* @dqf:L3367 [% LEVER] */
+            /* @dqf:L3516 [% LEVER] */
             return unpackAnyWireBytes(hexToBytes(hexWire)).exactText;
           }
           function verifyCompiledBrick() {
@@ -2924,6 +3059,15 @@
             if (!((!badOddPad.valid))) return false;
             var drainZ = decodeZ12Packet("[ (2,-1)\\ + (-4,3)? == 0 => \\ $ (0,0) : (-7,5)% != 0 . ]");
             if (!((drainZ.lint.valid && Boolean(drainZ.decodedDsl)))) return false;
+            var f4Bytes = utf8EncodeV3("_dqf69");
+            var f4Lines = encodeZ12CarrierF4(f4Bytes, 56772, 0);
+            var f4Pkt = f4Lines.join("\n");
+            var f4Ok = decodeZ12Packet(f4Pkt);
+            if (!(((f4Ok.lint.valid && f4Ok.f4Verified) && (f4Ok.recoveredText === "_dqf69")))) return false;
+            var f4Corrupt = f4Pkt.replace("(295,-5)", "(296,-5)");
+            if (!((!lintZ12Packet(f4Corrupt).valid))) return false;
+            var f4Healed = healZ12CarrierPacket(f4Corrupt);
+            if (!((((f4Healed.ok && (!f4Healed.alreadyValid)) && (f4Healed.healedTupleIdx === 0)) && (f4Healed.recoveredText === "_dqf69")))) return false;
             return true;
           }
           var _opsObj = {
@@ -2938,8 +3082,11 @@
             registerFrame: registerFrame,
             unpackAnyWireBytes: unpackAnyWireBytes,
             healWireBytes: healWireBytes,
+            computeZ12CarrierSyndromeF4: computeZ12CarrierSyndromeF4,
+            encodeZ12CarrierF4: encodeZ12CarrierF4,
             lintZ12Packet: lintZ12Packet,
             decodeZ12Packet: decodeZ12Packet,
+            healZ12CarrierPacket: healZ12CarrierPacket,
             lz62: lz62Port.ops,
             bundle: bundlePort.ops,
             radix5: radix5Port.ops
@@ -2959,8 +3106,11 @@
             registerFrame: registerFrame,
             unpackAnyWireBytes: unpackAnyWireBytes,
             healWireBytes: healWireBytes,
+            computeZ12CarrierSyndromeF4: computeZ12CarrierSyndromeF4,
+            encodeZ12CarrierF4: encodeZ12CarrierF4,
             lintZ12Packet: lintZ12Packet,
             decodeZ12Packet: decodeZ12Packet,
+            healZ12CarrierPacket: healZ12CarrierPacket,
             lz62: lz62Port.ops,
             bundle: bundlePort.ops,
             radix5: radix5Port.ops,
@@ -2993,7 +3143,7 @@
           var r5Port = ports["wire.radix5_48"];
           var PIPE_STATE = {"pipe": null};
           function opsToR5Encode(ops) {
-            /* @dqf:L3454 [% LEVER] */
+            /* @dqf:L3612 [% LEVER] */
             var h = r5Port.ops.packOps(ops);
             if (h) {
               return h;
@@ -3001,7 +3151,7 @@
             return r5Port.encode(l02Port.decode(ops));
           }
           function opsToR5Decode(hex) {
-            /* @dqf:L3464 [% LEVER] */
+            /* @dqf:L3622 [% LEVER] */
             var u = r5Port.ops.unpack(hex);
             if ((Array.isArray(u.ops) && (u.ops.length > 0))) {
               return u.ops;
@@ -3009,22 +3159,22 @@
             return l02Port.encode([u.a, u.b]);
           }
           function opsToR5Verify(frameIn) {
-            /* @dqf:L3474 [= MESH] */
+            /* @dqf:L3632 [= MESH] */
             return true;
           }
           function getPairPipe(frameIn) {
-            /* @dqf:L3480 [= MESH] */
+            /* @dqf:L3638 [= MESH] */
             if ((!PIPE_STATE.pipe)) {
               PIPE_STATE.pipe = DQF.pipe("pipe.pair_l02_radix5.inner", [l02Port, { "id": "wire.ops_to_r5", "pins": { "in": "l02_ops", "out": "utf8_wire" }, "encode": opsToR5Encode, "decode": opsToR5Decode, "verify": opsToR5Verify }]);
             }
             return PIPE_STATE.pipe;
           }
           function encodePairPipe(pair) {
-            /* @dqf:L3498 [% LEVER] */
+            /* @dqf:L3656 [% LEVER] */
             return getPairPipe().encode(pair);
           }
           function decodePairPipe(hex) {
-            /* @dqf:L3504 [% LEVER] */
+            /* @dqf:L3662 [% LEVER] */
             return getPairPipe().decode(hex);
           }
           function verifyCompiledBrick() {

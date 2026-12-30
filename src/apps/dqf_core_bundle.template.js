@@ -31,6 +31,7 @@
 /* @dqf-import src/csv_cartridge.js */
 /* @dqf-import src/problem_solver.js */
 /* @dqf-import src/agent_link.js */
+/* @dqf-import src/dc_manifold.js */
 /* @dqf-import src/music_core.js */
 /* @dqf-import src/rosetta_atoms.js */
 /* @dqf-import src/synchro_transmission.js */

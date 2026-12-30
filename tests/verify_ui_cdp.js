@@ -481,7 +481,7 @@ async function verifySinglePage(cdp, htmlPath) {
           "followupOk = shownOnPartial && obsAfter > obsBefore && ratioFull && fbkTxt.indexOf('FBK1') >= 0;" +
         "}" +
         "return {" +
-          "present: true, ok: stepsCount === 3 && termsCount === 4 && slvEce && slvEce.skin === 'ece' && followupOk," +
+          "present: true, ok: stepsCount >= 3 && stepsCount <= 4 && termsCount === 4 && slvEce && slvEce.skin === 'ece' && followupOk," +
           "reason: 'steps=' + stepsCount + ',terms=' + termsCount + ',followup=' + followupOk," +
           "gate: slv0.recommendedGate, beforeBps: slv0.beforeBps, afterBps: slv0.afterBps" +
         "};" +

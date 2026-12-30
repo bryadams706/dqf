@@ -37,6 +37,7 @@ const { install_wire_ecc } = require(path.join(ROOT, "src/wire_ecc.js"));
 const { install_csv_cartridge } = require(path.join(ROOT, "src/csv_cartridge.js"));
 const { install_problem_solver } = require(path.join(ROOT, "src/problem_solver.js"));
 const { install_agent_link } = require(path.join(ROOT, "src/agent_link.js"));
+const { install_dc_manifold } = require(path.join(ROOT, "src/dc_manifold.js"));
 const { install_music_core } = require(path.join(ROOT, "src/music_core.js"));
 const { install_rosetta_atoms } = require(path.join(ROOT, "src/rosetta_atoms.js"));
 const { install_synchro_transmission } = require(path.join(ROOT, "src/synchro_transmission.js"));
@@ -98,7 +99,7 @@ for (let ai = 0; ai < CLI_ARGS.length; ai++) {
 const BENCH_T0 = Date.now();
 
 // ---- 1. Lightweight 53-Bit-Only Assembly (NO zint_wasm attached!) ----
-const D53 = createDQF([install_host_bridge, install_audio_sfx, install_ui_lens, install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_lz62_bundle, install_pack_pack_domain_skin, install_pack_pack_kinematic_lexicon, install_pack_pack_bare_prose, install_pack_pack_style_harvester, install_kinematic_lexicon, install_variation_gravity, install_bare_prose, install_kinematic_twin, install_domain_skin, install_fermat_ecc48, install_csv_cartridge, install_problem_solver, install_agent_link, install_music_core, install_rosetta_atoms, install_synchro_transmission, install_rosetta_seeds, install_rosetta_bodies, install_rosetta_modifiers, install_wasm_dsp_int24, install_music_fourier_synth, install_rosetta_synth, install_music_arrangement, install_music_generators, install_music_interest, install_music_band_field, install_music_full_band, install_music_vocal_harmonics, install_music_acoustic_unplugged, install_music_chamber_palette, install_music_harmony_solo, install_music_lead_vocal, install_music_guitar_waveguide, install_music_ref_amp, install_music_dsp_filter, install_music_distortion, install_music_fx_rack, install_music_cymbal, install_music_lattice, install_music_gravity, install_music_chord_progression, install_music_genre, install_music_song_producer, install_music_orbital_song, install_music_guitar_tab, install_music_vocal_coach, install_music_tone_forge, install_music_writers_room, install_music_style_harvester, install_feedback_seal, install_ui_math_q64, install_ui_studio, install_ui_page_layout, install_sieve_kitter]);
+const D53 = createDQF([install_host_bridge, install_audio_sfx, install_ui_lens, install_z2_alu, install_prng_weyl, install_nafrho, install_l02_tape, install_lattice_cover, install_pll_stencil, install_lz62_bundle, install_pack_pack_domain_skin, install_pack_pack_kinematic_lexicon, install_pack_pack_bare_prose, install_pack_pack_style_harvester, install_kinematic_lexicon, install_variation_gravity, install_bare_prose, install_kinematic_twin, install_domain_skin, install_fermat_ecc48, install_csv_cartridge, install_problem_solver, install_agent_link, install_dc_manifold, install_music_core, install_rosetta_atoms, install_synchro_transmission, install_rosetta_seeds, install_rosetta_bodies, install_rosetta_modifiers, install_wasm_dsp_int24, install_music_fourier_synth, install_rosetta_synth, install_music_arrangement, install_music_generators, install_music_interest, install_music_band_field, install_music_full_band, install_music_vocal_harmonics, install_music_acoustic_unplugged, install_music_chamber_palette, install_music_harmony_solo, install_music_lead_vocal, install_music_guitar_waveguide, install_music_ref_amp, install_music_dsp_filter, install_music_distortion, install_music_fx_rack, install_music_cymbal, install_music_lattice, install_music_gravity, install_music_chord_progression, install_music_genre, install_music_song_producer, install_music_orbital_song, install_music_guitar_tab, install_music_vocal_coach, install_music_tone_forge, install_music_writers_room, install_music_style_harvester, install_feedback_seal, install_ui_math_q64, install_ui_studio, install_ui_page_layout, install_sieve_kitter]);
 const v53 = D53.verifyAll();
 assert(v53.allOk, "53-bit lightweight brick suite failed: " + JSON.stringify(v53));
 const vp53 = D53.verifyPacks();
@@ -150,6 +151,7 @@ const DFull = createDQF([
   install_csv_cartridge,
   install_problem_solver,
   install_agent_link,
+  install_dc_manifold,
   install_music_core,
   install_rosetta_atoms,
   install_synchro_transmission,
@@ -380,7 +382,7 @@ const solverR5Pipe = DFull.pipe("test.solver_r5_pipe", [
     verify: () => true
   }
 ]);
-const trSolver = solverR5Pipe.trace({ drive: 26, barrier: 32, coupling: 40, ground: 14, clash180: 1 });
+const trSolver = solverR5Pipe.trace({ drive: 26, barrier: 32, coupling: 40, ground: 14, clash180: 1, bleedPolarity: 0, proxyTelemetry: 1, transitivePreempt: 0 });
 assert(trSolver.ok && trSolver.output.startsWith("0xR5"), "problem_solver -> 48b 0xR5 pipe trace failed");
 const lexAudit = DFull.solver.solve("Synchronous database writes hit lock contention against storage limits while audit logs block retries.", { skin: "cs" });
 assert(lexAudit.beforeBps > lexAudit.afterBps && lexAudit.wire48.startsWith("0xR5"), "problem_solver lexicon solve failed");
@@ -406,6 +408,11 @@ const trAgent = agentPipe.trace({
 assert(trAgent.ok && trAgent.output.startsWith("0xdb"), "agent_link 0xDB DQF.pipe.trace bijection failed");
 const agEce = DFull.agentLink.sendTurn("Validate incoming API payloads at the edge gateway before writing records without exposing keys.", DFull.agentLink.datum(), { addGateMask: 3 });
 assert(agEce.tokenCount <= 12 && agEce.formatInSkin("ece").includes("BEFORE-guard") && agEce.formatInSkin("ece").includes("WITHOUT"), "agent_link PR#7 noun-phrase + 7-skin check failed");
+const dm1Brick = DFull.bricks["dqf.dc_manifold"];
+const dm1Sample = dm1Brick.decode(115289);
+const dm1Pipe = DFull.pipe("test.dc_manifold_pipe", [dm1Brick]);
+const trDm1 = dm1Pipe.trace(dm1Sample);
+assert(trDm1.ok && trDm1.output === 115289, "dc_manifold DM1 DQF.pipe.trace bijection failed");
 console.log("3. Fractal DQF.pipe Bijection, @dqf/prng-weyl GF(2) Inverse & Seam Pinpointing: PASS");
 
 // ---- 4. Zero-Closure Worker Serialization Test ----
