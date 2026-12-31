@@ -170,6 +170,28 @@ CARTRIDGE dqf.ref_amp (
     -11,-11,-10,-10,-9,-9,-8,-7,-6,-5,-4,-3,-2,-1,0,0
   ];
 
+  ^ incline CAB128_OVERSIZED_400W_Q14 : i16Table (export: true) = [
+    620,1380,1960,2240,2210,1930,1490,975,465,20,-325,-555,-675,-700,-650,-545,
+    -410,-265,-125,-5,90,160,204,224,222,202,168,126,80,36,-4,-36,
+    -58,-70,-72,-64,-49,-28,-4,20,44,64,80,90,94,92,84,71,
+    54,35,16,-2,-18,-31,-40,-45,-46,-43,-37,-29,-19,-9,1,10,
+    18,24,28,30,30,28,24,19,14,8,3,-2,-6,-10,-12,-14,
+    -14,-14,-12,-10,-8,-6,-3,-1,1,3,5,6,7,7,7,6,
+    5,4,3,2,1,0,-1,-2,-2,-3,-3,-3,-2,-2,-1,-1,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+  ];
+
+  ^ incline CAB128_OVERSIZED_HEAVY_Q14 : i16Table (export: true) = [
+    540,1260,1875,2225,2280,2055,1640,1115,565,55,-365,-670,-850,-905,-855,-725,
+    -545,-345,-150,20,155,250,304,320,304,262,202,132,60,-8,-66,-110,
+    -138,-148,-142,-122,-92,-55,-16,22,55,81,98,105,102,91,73,51,
+    27,4,-16,-32,-43,-49,-50,-46,-39,-29,-18,-7,3,12,19,23,
+    25,25,22,18,13,8,3,-2,-6,-9,-11,-12,-12,-11,-9,-7,
+    -5,-3,-1,1,2,3,4,4,4,3,3,2,1,1,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+  ];
+
   ^ incline CAB_NORM_DIVS_4 : i32Table (export: true) = [0];
   ^ incline MODAL1024_WOUND_V : i32Table = [0];
   ^ incline MODAL1024_MID_V : i32Table = [0];
@@ -197,7 +219,9 @@ CARTRIDGE dqf.ref_amp (
       CAB128_MCONE_BLEND_Q14,
       CAB128_CAP_DYNAMIC_Q14,
       outerWood,
-      CAB128_OPEN_ALNICO_Q14
+      CAB128_OPEN_ALNICO_Q14,
+      CAB128_OVERSIZED_400W_Q14,
+      CAB128_OVERSIZED_HEAVY_Q14
     ];
     SET RA_RUNTIME_STATE.cabTaps4 = tapsList;
 
@@ -207,15 +231,16 @@ CARTRIDGE dqf.ref_amp (
       SET refE = refE + CAB128_MCONE_BLEND_Q14[k] * CAB128_MCONE_BLEND_Q14[k];
     }
     LET refRms = MAX_INT(1, z2Ops.isqrt53(refE));
-    LET divs = NEW_I32(4);
-    FOR c IN 0 ..< 4 {
+    LET divs = NEW_I32(6);
+    FOR c IN 0 ..< 6 {
       LET taps = tapsList[c];
       LET e = 0;
       FOR ti IN 0 ..< 128 {
         SET e = e + taps[ti] * taps[ti];
       }
       LET curRms = MAX_INT(1, z2Ops.isqrt53(e));
-      SET divs[c] = MAX_INT(2048, TRUNC_DIV(9600 * curRms, refRms));
+      LET scaleNorm = c >= 4 ? 11200 : 9600;
+      SET divs[c] = MAX_INT(2048, TRUNC_DIV(scaleNorm * curRms, refRms));
     }
     SET CAB_NORM_DIVS_4 = divs;
   }
@@ -1253,7 +1278,7 @@ CARTRIDGE dqf.ref_amp (
 
   > gradient processTap3CabinetInt24 (params: ["tap2Pcm", "cfg"], role: "damper") {
     ? DAMPER {
-      LET cabIdx = CLAMP_INT(cfg.cabMicAxis, 0, 3);
+      LET cabIdx = CLAMP_INT(cfg.cabMicAxis, 0, 5);
       LET taps128 = RA_RUNTIME_STATE.cabTaps4[cabIdx];
       LET normDiv = CAB_NORM_DIVS_4[cabIdx];
       LET n = tap2Pcm.length;
@@ -1371,22 +1396,56 @@ CARTRIDGE dqf.ref_amp (
     }
   }
 
-  > gradient shapeMultiStageTubeSampleInt24Ra (params: ["uGrid24", "topo", "driveQ10", "gsArr"], role: "diverge_view", export: false) {
+  > gradient shapeMultiStageTubeSampleInt24Ra (params: ["uGrid24", "topo", "driveQ10", "gsArr", "ampVoicing"], role: "diverge_view", export: false) {
     = MESH {
       LET u = TRUNC_INT(uGrid24 || 0);
       IF (u == 0) { RETURN 0; }
+      IF (ampVoicing == 1) {
+        LET ul1 = u >= 0
+          ? TRUNC_DIV(u * 2760000, 1180000 + u)
+          : TRUNC_DIV(u * 2380000, 960000 - u);
+        LET gsUl1 = gsArr[0] + TRUNC_DIV((ul1 - gsArr[0]) * 290, 1024);
+        SET gsArr[0] = gsUl1;
+        LET ul2In = TRUNC_DIV(gsUl1 * (1320 + TRUNC_DIV(driveQ10, 14)), 1024);
+        LET ul2 = ul2In >= 0
+          ? TRUNC_DIV(ul2In * 2840000, 1160000 + ul2In)
+          : TRUNC_DIV(ul2In * 2140000, 880000 - ul2In);
+        LET gsUl2 = gsArr[1] + TRUNC_DIV((ul2 - gsArr[1]) * 310, 1024);
+        SET gsArr[1] = gsUl2;
+        LET ul3In = TRUNC_DIV(gsUl2 * 1310, 1024);
+        RETURN ul3In >= 0
+          ? TRUNC_DIV(ul3In * 2860000, 1200000 + ul3In)
+          : TRUNC_DIV(ul3In * 2560000, 1060000 - ul3In);
+      }
+      IF (ampVoicing == 2) {
+        LET tr1 = u >= 0
+          ? TRUNC_DIV(u * 2820000, 1120000 + u)
+          : TRUNC_DIV(u * 2540000, 1020000 - u);
+        LET gsTr1 = gsArr[0] + TRUNC_DIV((tr1 - gsArr[0]) * 305, 1024);
+        SET gsArr[0] = gsTr1;
+        LET tr2In = TRUNC_DIV(gsTr1 * (1380 + TRUNC_DIV(driveQ10, 13)), 1024);
+        LET tr2 = tr2In >= 0
+          ? TRUNC_DIV(tr2In * 2880000, 1080000 + tr2In)
+          : TRUNC_DIV(tr2In * 2360000, 920000 - tr2In);
+        LET gsTr2 = gsArr[1] + TRUNC_DIV((tr2 - gsArr[1]) * 320, 1024);
+        SET gsArr[1] = gsTr2;
+        LET tr3In = TRUNC_DIV(gsTr2 * 1340, 1024);
+        RETURN tr3In >= 0
+          ? TRUNC_DIV(tr3In * 2880000, 1160000 + tr3In)
+          : TRUNC_DIV(tr3In * 2680000, 1080000 - tr3In);
+      }
       IF (topo == 4) {
-        LET s1 = TRUNC_DIV(u * 2680000, 880000 + ABS_INT(u));
-        LET gs1 = gsArr[0] + TRUNC_DIV((s1 - gsArr[0]) * 310, 1024);
+        LET s1 = TRUNC_DIV(u * 2680000, 940000 + ABS_INT(u));
+        LET gs1 = gsArr[0] + TRUNC_DIV((s1 - gsArr[0]) * 265, 1024);
         SET gsArr[0] = gs1;
         LET gsScaled = TRUNC_DIV(gs1, 2048);
-        LET asym2 = TRUNC_DIV(gsScaled * ABS_INT(gsScaled), 4) * 440;
-        LET u2 = TRUNC_DIV(gs1 * (1640 + TRUNC_DIV(driveQ10, 16)), 1024) + asym2;
-        LET s2 = TRUNC_DIV(u2 * 2760000, 840000 + ABS_INT(u2));
-        LET gs2 = gsArr[1] + TRUNC_DIV((s2 - gsArr[1]) * 350, 1024);
+        LET asym2 = TRUNC_DIV(gsScaled * ABS_INT(gsScaled), 4) * 380;
+        LET u2 = TRUNC_DIV(gs1 * (1440 + TRUNC_DIV(driveQ10, 18)), 1024) + asym2;
+        LET s2 = TRUNC_DIV(u2 * 2760000, 900000 + ABS_INT(u2));
+        LET gs2 = gsArr[1] + TRUNC_DIV((s2 - gsArr[1]) * 295, 1024);
         SET gsArr[1] = gs2;
-        LET u3 = TRUNC_DIV(gs2 * 1580, 1024);
-        RETURN TRUNC_DIV(u3 * 2820000, 880000 + ABS_INT(u3));
+        LET u3 = TRUNC_DIV(gs2 * 1400, 1024);
+        RETURN TRUNC_DIV(u3 * 2820000, 940000 + ABS_INT(u3));
       }
       IF (topo == 5) {
         LET s1r = u >= 0
@@ -1465,6 +1524,7 @@ CARTRIDGE dqf.ref_amp (
       LET n = tap1Pcm.length;
       LET tap2 = NEW_I32(n);
       LET topo = CLAMP_INT(ampCfg.topology == undefined ? 2 : TRUNC_INT(ampCfg.topology), 1, 7);
+      LET ampVoicing = CLAMP_INT(ampCfg.ampVoicing == undefined ? 0 : TRUNC_INT(ampCfg.ampVoicing), 0, 2);
       LET gIdx = CLAMP_INT(ampCfg.driveIdx == undefined ? 5 : TRUNC_INT(ampCfg.driveIdx), 0, 7);
       LET midFocus = CLAMP_INT(ampCfg.midFocus == undefined ? 2 : TRUNC_INT(ampCfg.midFocus), 0, 3);
       LET sustainComp = CLAMP_INT(ampCfg.sustainComp == undefined ? 2 : TRUNC_INT(ampCfg.sustainComp), 0, 3);
@@ -1472,17 +1532,18 @@ CARTRIDGE dqf.ref_amp (
       LET wahOn = BOOL_VAL(ampCfg.wahEnable);
       LET polyN = CLAMP_INT(ampCfg.polyVoices == undefined ? 1 : TRUNC_INT(ampCfg.polyVoices), 1, 6);
       LET polyTrim10 = polyN >= 3 ? 760 : (polyN == 2 ? 890 : 1024);
-      LET driveQ10 = TRUNC_DIV(AMP_STAGE_DRIVE_Q10_8[gIdx] * polyTrim10, 1024);
+      LET voiceDriveMul = ampVoicing == 2 ? 1088 : (ampVoicing == 1 ? 1056 : 1024);
+      LET driveQ10 = TRUNC_DIV(TRUNC_DIV(AMP_STAGE_DRIVE_Q10_8[gIdx] * polyTrim10, 1024) * voiceDriveMul, 1024);
       LET trimQ10 = AMP_STAGE_TRIM_Q10_8[gIdx];
       LET contourIdx = CLAMP_INT(ampCfg.midContour == undefined ? midFocus : TRUNC_INT(ampCfg.midContour), 0, 3);
       LET contour = MID_CONTOUR_WEIGHTS_4[contourIdx];
-      LET wLow = isPalm ? (contour[0] + 150) : contour[0];
-      LET wMid = contour[1];
-      LET wHi = isPalm ? MAX_INT(760, contour[2] - 120) : contour[2];
+      LET wLow = (isPalm ? (contour[0] + 150) : contour[0]) + (ampVoicing == 2 ? 95 : (ampVoicing == 1 ? 75 : 35));
+      LET wMid = ampVoicing == 2 ? MAX_INT(760, contour[1] - 45) : (ampVoicing == 1 ? (contour[1] + 25) : contour[1]);
+      LET wHi = isPalm ? MAX_INT(720, contour[2] - 150) : MAX_INT(760, contour[2] - 60);
 
-      LET hpAlpha10 = isPalm ? 16 : (topo == 5 ? 32 : (topo == 4 ? 20 : (gIdx >= 4 ? 24 : 15)));
-      LET midPre10 = topo == 4 ? 0 : (midFocus == 0 ? -110 : (midFocus == 1 ? 140 : (midFocus == 2 ? 280 : 430)));
-      LET brightShelf10 = topo == 5 ? 390 : (gIdx >= 4 ? 320 : 190);
+      LET hpAlpha10 = isPalm ? 18 : (ampVoicing == 2 ? 28 : (ampVoicing == 1 ? 22 : (topo == 5 ? 30 : (topo == 4 ? 20 : (gIdx >= 4 ? 24 : 15)))));
+      LET midPre10 = topo == 4 ? 0 : (ampVoicing == 2 ? (midFocus == 0 ? -90 : 110) : (ampVoicing == 1 ? 165 : (midFocus == 0 ? -110 : (midFocus == 1 ? 125 : (midFocus == 2 ? 210 : 310)))));
+      LET brightShelf10 = ampVoicing == 2 ? 155 : (ampVoicing == 1 ? 140 : (topo == 5 ? 215 : (gIdx >= 4 ? 170 : 115)));
       LET cplLp = 0;
       LET brtLp = 0;
       LET envIn24 = 0;
@@ -1495,7 +1556,9 @@ CARTRIDGE dqf.ref_amp (
       LET toneLpMidHi = 0;
       LET muffLp = 0;
       LET muffHpLp = 0;
+      LET deepLp = 0;
       LET fizzLp = 0;
+      LET fizzLp2 = 0;
       LET wahEnv24 = 0;
       LET wahBp = 0;
       LET wahLp = 0;
@@ -1546,21 +1609,24 @@ CARTRIDGE dqf.ref_amp (
         LET midGrid24 = TRUNC_DIV(prevGrid24 + curGrid24, 2);
         SET prevGrid24 = curGrid24;
 
-        LET cHalf24 = shapeMultiStageTubeSampleInt24Ra(midGrid24, topo, driveQ10, gsState);
-        LET cFull24 = shapeMultiStageTubeSampleInt24Ra(curGrid24, topo, driveQ10, gsState);
+        LET cHalf24 = shapeMultiStageTubeSampleInt24Ra(midGrid24, topo, driveQ10, gsState, ampVoicing);
+        LET cFull24 = shapeMultiStageTubeSampleInt24Ra(curGrid24, topo, driveQ10, gsState, ampVoicing);
         LET dec24 = phiCarryDivInto(prevPrevClip24 + 2 * cHalf24 + cFull24, 4, remPre, 4);
         SET prevPrevClip24 = cFull24;
 
         LET pwrAbs = ABS_INT(dec24);
         LET wantBPlus10 = 1024;
-        IF (sustainComp > 0 && pwrAbs > 760000) {
-          SET wantBPlus10 = MAX_INT(736, 1024 - TRUNC_DIV((pwrAbs - 760000) * (76 * sustainComp), 2097152));
+        LET sagDepth = ampVoicing == 2 ? 96 : (ampVoicing == 1 ? 82 : 76);
+        IF (sustainComp > 0 && pwrAbs > 720000) {
+          SET wantBPlus10 = MAX_INT(696, 1024 - TRUNC_DIV((pwrAbs - 720000) * (sagDepth * sustainComp), 2097152));
         }
         LET wantBPlus16 = SHL_I32(wantBPlus10, 6);
+        LET sagAtkDiv = ampVoicing == 2 ? 288 : 384;
+        LET sagRelDiv = ampVoicing == 2 ? 1920 : 1536;
         IF (wantBPlus16 < bPlusQ16) {
-          SET bPlusQ16 = MAX_INT(47104, bPlusQ16 - MAX_INT(1, TRUNC_DIV(bPlusQ16 - wantBPlus16, 384)));
+          SET bPlusQ16 = MAX_INT(44544, bPlusQ16 - MAX_INT(1, TRUNC_DIV(bPlusQ16 - wantBPlus16, sagAtkDiv)));
         } ELIF (bPlusQ16 < 65536) {
-          SET bPlusQ16 = MIN_INT(65536, bPlusQ16 + MAX_INT(1, TRUNC_DIV(wantBPlus16 - bPlusQ16, 1536)));
+          SET bPlusQ16 = MIN_INT(65536, bPlusQ16 + MAX_INT(1, TRUNC_DIV(wantBPlus16 - bPlusQ16, sagRelDiv)));
         }
         LET bPlus10 = SHR_U32(bPlusQ16, 6);
         LET ppDrive10 = (topo == 4 || topo == 5) ? (1120 + gIdx * 36) : (1180 + gIdx * 58);
@@ -1592,9 +1658,13 @@ CARTRIDGE dqf.ref_amp (
           LET bHi = centered24 - toneLpMidHi;
           SET shaped24 = phiCarryDivInto(bLow * wLow + bMid * wMid + bHi * wHi, 1024, remPre, 8);
         }
-        LET dynFizzCut = CLAMP_INT(210 + TRUNC_DIV(envIn24, 6400), 210, 480);
+        SET deepLp = deepLp + TRUNC_DIV((shaped24 - deepLp) * 12, 1024);
+        LET deepBoost10 = ampVoicing == 2 ? 250 : (ampVoicing == 1 ? 215 : (isPalm ? 150 : 105));
+        SET shaped24 = shaped24 + TRUNC_DIV(deepLp * deepBoost10, 1024);
+        LET dynFizzCut = CLAMP_INT((ampVoicing >= 1 ? 215 : 200) + TRUNC_DIV(envIn24, 14000), 200, 310);
         SET fizzLp = fizzLp + TRUNC_DIV((shaped24 - fizzLp) * dynFizzCut, 1024);
-        LET warmOut24 = fizzLp;
+        SET fizzLp2 = fizzLp2 + TRUNC_DIV((fizzLp - fizzLp2) * 380, 1024);
+        LET warmOut24 = fizzLp2;
         SET tap2[i] = CLAMP_INT(warmOut24, -FULL_SCALE_24, FULL_SCALE_24);
       }
       CALL applyZeroCrossingLoopWrapInt24(tap2);
@@ -1841,6 +1911,7 @@ CARTRIDGE dqf.ref_amp (
           }
         }
       }
+      LET ampVoicingIn = isClean ? 0 : CLAMP_INT(o.ampVoicing == undefined ? 0 : TRUNC_INT(o.ampVoicing), 0, 2);
       LET tap2 = isClean
         ? processTap2El34PreampInt24(rawDry, {
             preampGain: MIN_INT(1, driveIn),
@@ -1848,6 +1919,7 @@ CARTRIDGE dqf.ref_amp (
           })
         : processMultiStageGuitarAmpInt24Ra(rawDry, {
             topology: topoIn,
+            ampVoicing: ampVoicingIn,
             driveIdx: isPalm ? CLAMP_INT(driveIn, 4, 7) : CLAMP_INT(driveIn, 2, 7),
             midFocus: midFocusIn,
             midContour: midContour,
@@ -1859,25 +1931,29 @@ CARTRIDGE dqf.ref_amp (
 
       LET hasCabOpt = (o.cabBody != undefined);
       LET cabOptIdx = hasCabOpt ? CLAMP_INT(TRUNC_INT(o.cabBody), 0, 3) : -1;
-      LET mappedCab = cabOptIdx == 1 ? 1 : (cabOptIdx == 2 ? 2 : (cabOptIdx == 0 ? 3 : 0));
+      LET mappedCab = cabOptIdx == 1 ? 1 : (cabOptIdx == 2 ? 2 : (cabOptIdx == 0 ? (isClean ? 3 : 2) : 0));
       LET cabPri = isClean
         ? 3
-        : (hasCabOpt
-            ? (panBias > 0 && mappedCab == 0 ? 1 : (panBias > 0 && mappedCab == 1 ? 0 : mappedCab))
-            : (isLeadMic ? 2 : (panBias > 0 ? 1 : 0)));
-      LET cabSec = isClean ? 2 : (cabPri == 0 ? 2 : (cabPri == 2 ? 0 : 1));
+        : (ampVoicingIn == 1
+            ? 4
+            : (ampVoicingIn == 2
+                ? 5
+                : (hasCabOpt
+                    ? (panBias > 0 && mappedCab == 0 ? 2 : (panBias > 0 && mappedCab == 1 ? 0 : mappedCab))
+                    : (isLeadMic ? 2 : (panBias > 0 ? 2 : 0)))));
+      LET cabSec = isClean ? 2 : (cabPri == 4 ? 0 : (cabPri == 5 ? 4 : (cabPri == 0 ? 2 : (cabPri == 2 ? 0 : 1))));
       LET cabMain = processTap3CabinetInt24(tap2, { cabMicAxis: cabPri });
       IF (hasCustomVf) { SET cabMain = vfOps.processVoiceFoundryEqInt24(cabMain, customVfSpec); }
       LET needDualMic = (panBias == 0 || isLeadMic || isClean);
       LET cabAlt = needDualMic ? processTap3CabinetInt24(tap2, { cabMicAxis: cabSec }) : cabMain;
       IF (needDualMic && hasCustomVf) { SET cabAlt = vfOps.processVoiceFoundryEqInt24(cabAlt, customVfSpec); }
-      LET airDelay = isClean ? 7 : 9;
+      LET airDelay = isClean ? 7 : 13;
 
       LET tailFade = fretMute
         ? MAX_INT(240, TRUNC_DIV(SAMPLE_RATE * 24, 1000))
         : MAX_INT(160, TRUNC_DIV(SAMPLE_RATE * 18, 1000));
       LET outTrim10 = isClean ? 2360 : (BOOL_VAL(o.wahEnable) ? 1680 : (isLeadMic ? 2280 : (isPalm ? 2480 : 2320)));
-      LET crossPan10 = isClean ? 420 : 204;
+      LET crossPan10 = isClean ? 420 : 136;
       LET panL10 = panBias < 0 ? 1024 : (panBias > 0 ? crossPan10 : 960);
       LET panR10 = panBias > 0 ? 1024 : (panBias < 0 ? crossPan10 : 960);
       LET postAmpEnv20 = 1048576;
@@ -2523,5 +2599,5 @@ CARTRIDGE dqf.ref_amp (
       ASSERT(txDiffCnt >= 128);
     }
   }
-  SEAL LEN:113137 | BLK:256 | CRC16:0xD2EF | F257:174 | F65537:7605 | ECC62:BKD4467H4Dw6F6H4HdG103O68lZ3d4ApK6y35goFnAA3BARNE85FxL3F91Z81ys16YFS3GQR3NAGl48Y42N54fED9XEZr05sDy0C2XDP8CQ4GbG5i79nrBVPCbhEGM3Kd69t75I9nX46JFs9DvEGMeD4i6NOFO41t4DXGCZXDMDEIg740A2nDL6DPe0eu05nB4TFRy9jI32L6a0D0SGTMDwj8Rm5BfCWo2ke5Z46HW5QK4vgABW2XFBAB6cJ7Gz0JtBh5DFNBvG90eFVtDzj1rcDiNFDN1G4DyRCw8BOs4nD339CLFCR7AtF7DbFQaDS94TaFZp3Os7Em5D0DDJEqFCyyAsb2mOCKzBSuB3y2Kj10rA5BC1c12CG8K43yApI5g1CUw1cx6HGBq0CH5GcT4ta8SF3C3A8a67X8arGJQ3rn8s42WaFvN1Y4Aru9Ul5cu9x49r10jcCD52D5GmeAxl8Pd2ng8cu5xK4tr1Je3IBEwY0mo70L8zf4ipCfc5FjAUM7daG10BukCX6FvL7Wm5lp5F92ty3DF5r6FaT6Uf7Pm2qa7LsAmQDPl9SuBo12QECWbC64FX66IJCDYAeZ7tpCAX3O52bn8EL2HJ6SQ6Dc9uwB7k2Pj8vk51c6oF5og10QES00IK1JpGKoDKJ6Jd8Wp4Cr08F6JuG9p3AhFynCge6CREFg95971bBKUCZv8bh2VZ4eQ2qh7Dm21A1YG416CnL1YOBRkGtyGYA6Wz7Zz1JB8sfADXETE0CMA5pBq39d28vl8qBGWs5qj8F0Ak03n82TI0rb3ZEFlN5KK23F7n94ab6LjE5o8bY6km8AUAeP1jzBB29lMFIE4TP5pV5yE97r0biD2HFqR1Ti7Yx3q80rQELk8Fw7F89MtAqlARB9ksB7T5i97ZE81IAMd1GCDXm6FkC7W4SBFUYDjl0V06A46xE1At1mjDk5AmP0yH8yU2QT9Jj51eCTcDvt1Pr8zeB3dD9j7iCFcl8s80Bw3mnGM8FaV63DBIX5D25ZYEtdAH9CvF8L90eoB1oF9nFvi22o8cc2yt1WY8z0DXQ6Oo6XZCGmGjf9fW9cLAIoBX0Buf25LCva2XM5K6EWMBAyGmX3cbB7b88vCFtBFa3mkAthBi6DSm3bFE3L3nv00WB7186H5Ke3NI8m12VM8V5BMx7bqAS62KVGYQ80lCok9CACMP81o1ol5tpEMi2TbBLW087AvSFkBFx9BAD6ps10mD1EBMo4l2ExdGHt60b1ci5lS8AJFEz1IyBi5GEt1lc8P3GvIECT4PkAo0Gu6Bp790MCbZ03k6ZY72E7A60BQ
+  SEAL LEN:117376 | BLK:256 | CRC16:0xACCF | F257:225 | F65537:62327 | ECC62:BKD4467H4Dw6F6H4HdG103O68lZ3d4ApK6y35goFnAA3BARNE85FxL3F91Z81ys16YFS3GQR3NAGl48Y42N54fED9XEZr05sDy0C2XDP8Ds4BIY2Xu3xHFEe2DYAQV0Fe0IbG7Z9OaCHQGsb2y23V94JJ7PmFKt9463qj27o6TC7XwFm9AQiCOl5Ko3qiAKkDGoGEDFoo2E038W20tBkd69k6tM7C8FdSCLD2RY0lQ2Bt9WY7Mp3OHAD94gk2DC36L33a94gFX52pKBkr4Ui0xqDuzFBcGsY7H2AHC4M33kT1Do9lMGQVEPc0uv6dA4otFeT8518YsFKq4X03jGAMuBsq5Sa8pe5iB9Bh2g48364OLGb90wG0tEH2S1GwBhQDQDGIB2rd8vSAgP5tjCTmFSHEf6FOGFye8VjBan8tpCsZ0Th6hLF2YDDd8aODY7CrT95h5RaFSK6Tc3BXEmM3ZS2qc2yo1b1ATNGMPDpmDz0G5e96BGV54WR6YI6wXGqY5wiFu3GwN61H8Yq70n0AoEm6F8J1uk6FV8Zt6Ow6105F96qCGq0B8u7V2E4u9KUBeA9Mk8MGCW7GBbDKJ8jJ524AglFTTGay6d458cAuR5kr7uTG2Q4oUGQo5HkAToEbKEQV8cOBXRGaeDQI23G19g81DGUxD50F7h05i8IR0NUETHG3u11d5dh1gh1hVDVGFDC5DyETgD1jDaTEeX0Aj6P20OPDe7CQZAGq4pcC2b66sFCCCtEECZ9kI7Bc93K7kC39DFaqDU4DTiCwh6LyC1t85P9TdAli53LEIF5WhE1bGSiFZh0rHDqB15P9Jt7Ik22QEomDXXFqYDgn4Zs0Pk8MZ66j19GFCZ62u2nd8dbGs7AgFCg4G1W9KZ9bU0W29I3GTA0Ug46k9dw1w01Vz09ID5EAZsAx2DGpCTpABM3bZ9wQAkJEux60i7jUBNL5OJG10G7NDDIChp88A3oSCWA3qdETO9X00jBGiP4xZ69K4aVG8wFaRBfjCEICuK2zt7DgCbZA7t0J81LW3kxFVjGWz7cOGm504K3SjBZA7jnALeCkh3nV6Lg0Bv61V7Ca7CZFCsEsO46Q3we3T2GVTDYWGAl87oDai5dzBnw2rJD5bEpZ22T2OF72i2jYElPBkA6fp98G2QNAyYDVvGFCAal54F7SCBMPBckDxVFKu3Y9EYQA0WFYbEAcB5n09yEMN95S1J0CGr5c0Er4CqBEVx75o7dP3c203q2Bs36k18xGb66Sv5Lz8Iv2jA3WXBiw7jG6Ux997Fwt6c73pN1mo82U6mR0GW5Bn4OJ4sX5zB8K04Lr2QW7Sb7ECD4i2xLDfNAgQAxN5uVFo70wwCWBCfb88AGhbDzr
 }

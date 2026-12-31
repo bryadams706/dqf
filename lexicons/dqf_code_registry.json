@@ -281,6 +281,14 @@
         "base": 122880,
         "span": 4096,
         "bits": 12
+      },
+      {
+        "prefix": "RX1",
+        "brickId": "dqf.reckless_sculptor",
+        "socketKind": "prose_shaper",
+        "base": 126976,
+        "span": 4096,
+        "bits": 12
       }
     ],
     "internal_descriptors": [

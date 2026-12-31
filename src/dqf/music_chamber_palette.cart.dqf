@@ -639,12 +639,12 @@ CARTRIDGE dqf.chamber_rock_palette (layer: 2, kind: "codec", inPin: "xx1_spec", 
         LET normDiv = (960 + ((maxVoices - 1) * 460));
         LET rawL = TRUNC_DIV((sumL * 1024), normDiv);
         LET rawR = TRUNC_DIV((sumR * 1024), normDiv);
-        CALL stepSvfQ10(rawL, bodySvfL, 32, 480);
-        CALL stepSvfQ10(rawR, bodySvfR, 33, 480);
-        CALL stepSvfQ10(rawL, bridgeSvfL, (isPizz ? 96 : 138), 520);
-        CALL stepSvfQ10(rawR, bridgeSvfR, (isPizz ? 98 : 142), 520);
-        LET resL = (isPizz ? (SAR_I32((bodySvfL.lp * 760), 10) + SAR_I32((bridgeSvfL.bp * 360), 10)) : ((SAR_I32((bodySvfL.lp * 560), 10) + SAR_I32((bodySvfL.bp * 280), 10)) + SAR_I32((bridgeSvfL.bp * 380), 10)));
-        LET resR = (isPizz ? (SAR_I32((bodySvfR.lp * 760), 10) + SAR_I32((bridgeSvfR.bp * 360), 10)) : ((SAR_I32((bodySvfR.lp * 560), 10) + SAR_I32((bodySvfR.bp * 280), 10)) + SAR_I32((bridgeSvfR.bp * 380), 10)));
+        CALL stepSvfQ10(rawL, bodySvfL, 32, 540);
+        CALL stepSvfQ10(rawR, bodySvfR, 33, 540);
+        CALL stepSvfQ10(rawL, bridgeSvfL, (isPizz ? 92 : 126), 680);
+        CALL stepSvfQ10(rawR, bridgeSvfR, (isPizz ? 94 : 130), 680);
+        LET resL = (isPizz ? (SAR_I32((bodySvfL.lp * 800), 10) + SAR_I32((bridgeSvfL.bp * 250), 10)) : ((SAR_I32((bodySvfL.lp * 680), 10) + SAR_I32((bodySvfL.bp * 240), 10)) + SAR_I32((bridgeSvfL.bp * 210), 10)));
+        LET resR = (isPizz ? (SAR_I32((bodySvfR.lp * 800), 10) + SAR_I32((bridgeSvfR.bp * 250), 10)) : ((SAR_I32((bodySvfR.lp * 680), 10) + SAR_I32((bodySvfR.bp * 240), 10)) + SAR_I32((bridgeSvfR.bp * 210), 10)));
         IF (isPizz) {
           SET env20 = MAX_INT(0, (env20 - MAX_INT(1, TRUNC_DIV(env20, 8900))));
         } ELSE {
@@ -740,18 +740,18 @@ CARTRIDGE dqf.chamber_rock_palette (layer: 2, kind: "codec", inPin: "xx1_spec", 
         LET lfoL = sin16384Q10(hornPh);
         LET lfoR = sin16384Q10(((hornPh + 4096) & 16383));
         SET hornPh = ((hornPh + hornInc) & 16383);
-        LET cutSwing = (fastHorn ? 38 : 14);
-        LET cutL = (152 + TRUNC_DIV((lfoL * cutSwing), 1024));
-        LET cutR = (152 + TRUNC_DIV((lfoR * cutSwing), 1024));
-        CALL stepSvfQ10(sat, cabSvfL, cutL, 620);
-        CALL stepSvfQ10(sat, cabSvfR, cutR, 620);
-        LET amSwing = (fastHorn ? 190 : 72);
-        LET amL = (840 + TRUNC_DIV((lfoL * amSwing), 1024));
-        LET amR = (840 + TRUNC_DIV((lfoR * amSwing), 1024));
-        LET rawRotL = SAR_I32(((cabSvfL.lp + SAR_I32((cabSvfL.bp * 205), 10)) * amL), 10);
-        LET rawRotR = SAR_I32(((cabSvfR.lp + SAR_I32((cabSvfR.bp * 205), 10)) * amR), 10);
-        SET hornWoodLpL += SAR_I32(((rawRotL - hornWoodLpL) * 460), 10);
-        SET hornWoodLpR += SAR_I32(((rawRotR - hornWoodLpR) * 460), 10);
+        LET cutSwing = (fastHorn ? 32 : 12);
+        LET cutL = (144 + TRUNC_DIV((lfoL * cutSwing), 1024));
+        LET cutR = (144 + TRUNC_DIV((lfoR * cutSwing), 1024));
+        CALL stepSvfQ10(sat, cabSvfL, cutL, 730);
+        CALL stepSvfQ10(sat, cabSvfR, cutR, 730);
+        LET amSwing = (fastHorn ? 180 : 68);
+        LET amL = (848 + TRUNC_DIV((lfoL * amSwing), 1024));
+        LET amR = (848 + TRUNC_DIV((lfoR * amSwing), 1024));
+        LET rawRotL = SAR_I32(((cabSvfL.lp + SAR_I32((cabSvfL.bp * 124), 10)) * amL), 10);
+        LET rawRotR = SAR_I32(((cabSvfR.lp + SAR_I32((cabSvfR.bp * 124), 10)) * amR), 10);
+        SET hornWoodLpL += SAR_I32(((rawRotL - hornWoodLpL) * 390), 10);
+        SET hornWoodLpR += SAR_I32(((rawRotR - hornWoodLpR) * 390), 10);
         LET rotL = hornWoodLpL;
         LET rotR = hornWoodLpR;
         LET dcL = stepDcBlockQ18(rotL, dcAccL);
@@ -1015,5 +1015,5 @@ CARTRIDGE dqf.chamber_rock_palette (layer: 2, kind: "codec", inPin: "xx1_spec", 
       ASSERT((diverged && (CEIL_SQ53 == 94906265)));
     }
   }
-  SEAL LEN:48364 | BLK:256 | CRC16:0xF231 | F257:198 | F65537:50647 | ECC62:2lT9GyFRc0Cb4GF6ZI8qeBElBIrDyqBlJGPN0PRA9EDYYBstB7cE6kE1o2KLCYICLTDkABd24MSH0o5fG0566GhAFIBERBLoAsRFn43XC8t4AWjACt6zQ5rKCGm2DbFRl5gp7rCCPNBL06t19vCFfN55nC2G0F4G34FBEETs9aeBK945Q7bi4WT3LwD7Z3GG6OA04gCk35cAGce8C0Cf2CSOEWwF6oBiIA8xEFmGTb5M61Ao5vPAb9AwuGOq95oFGDAvr7OL6Yr61H4dZ0kP2XR5FQ6kJ9qZ3MfB5CGmwDWK6ZpCiiCHM9de4W6C6p19I1xGG6s3mz8tMDOE2DrCMnGKX66J00M3R1FKE9MAGhz1NDCH816E0hy0myD1fFzn0696R80Fi7gA4dGDZC3N18OE0nx1aH64o6g02oc2Gl8rFEQF1Di4ip6WXFDs8lc6C4Cps19eEVU8cz5gq6pKEL484K7oq2Fw17m7HUDP408tANW0w768O2anA6k2pj1JX9Pm4FB854Dhx4dl5PY8z3C9z4LhENu98eAXPD8jBPp2680q16cyEuW
+  SEAL LEN:48364 | BLK:256 | CRC16:0x9929 | F257:6 | F65537:31540 | ECC62:2lT9GyFRc0Cb4GF6ZI8qeBElBIrDyqBlJGPN0PRA9EDYYBstB7cE6kE1o2KLCYICLTDkABd24MSH0o5fG0566GhAFIBERBLoAsRFn43XC8t4AWjACt6zQ5rKCGm2DbFRl5gp7rCCPNBL06t19vCFfN55nC2G0F4G34FBEETs9aeBK945Q7bi4WT3LwD7Z3GG6OA04gCk35cAGce8C0Cf2CSOEWwF6oBiIA8xEFmGTb5M61Ao5vPAb9AwuGOq95oFGDAvr7OL6Yr61H4dZ0kP2XR5FQ6kJ9qZ3MfB5CGmwDWK6ZpCiiCHM9de4W6C6p19I1xGG6s3mz8tMDOE2DrCMn18J3n04Ys3R1FKE9MAGhz1NDCH816E0hy0myD1fFzn0696R80Fi7gA4dGDZCDp4B5oApx7HP64o6g02oc2Gl8rFEQF1Di4ip6WXFDs8lc6C4Cps19eEVU8cz5gq6pKEL484K7oq2Fw17m7HUDP408tANW0w768O2anA6k2pj1JX9Pm4FB854Dhx4dl5PY8z3C9z4LhENu98eAXPD8jBPp2680q16cyEuW
 }

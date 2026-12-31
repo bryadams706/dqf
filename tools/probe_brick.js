@@ -77,6 +77,8 @@ const BRICK_TO_FILE = {
   "dqf.env_persona_orbit": "env_persona.js",
   "dqf.env_persona": "env_persona.js",
   "dqf.pressure_timelapse": "pressure_timelapse.js",
+  "dqf.reckless_sculptor_orbit": "reckless_sculptor.js",
+  "dqf.reckless_sculptor": "reckless_sculptor.js",
   "dqf.music_core": "music_core.js",
   "dqf.osc_rotor": "rosetta_atoms.js",
   "dqf.env_s20": "rosetta_atoms.js",
@@ -177,6 +179,7 @@ const FILE_DEPS = {
   "dc_manifold.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "zint_wasm.js", "nafrho.js", "l02_tape.js", "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js", "../packs/domain_skin_data.pack.js", "../packs/kinematic_lexicon_data.pack.js", "../packs/bare_prose_data.pack.js", "kinematic_lexicon.js", "bare_prose.js", "domain_skin.js", "wire_ecc.js", "agent_link.js"],
   "env_persona.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "zint_wasm.js", "nafrho.js", "l02_tape.js", "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js", "../packs/domain_skin_data.pack.js", "../packs/kinematic_lexicon_data.pack.js", "../packs/bare_prose_data.pack.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "domain_skin.js", "wire_ecc.js", "problem_solver.js"],
   "pressure_timelapse.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "zint_wasm.js", "nafrho.js", "l02_tape.js", "lattice_cover.js", "pll_stencil.js", "lz62_bundle.js", "../packs/domain_skin_data.pack.js", "../packs/kinematic_lexicon_data.pack.js", "../packs/bare_prose_data.pack.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "domain_skin.js", "wire_ecc.js", "problem_solver.js", "env_persona.js"],
+  "reckless_sculptor.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "variation_gravity.js"],
   "audio_sfx.js": ["siso_bus.js", "host_bridge.js", "prng_weyl.js"],
   "music_core.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js"],
   "rosetta_atoms.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js"],
@@ -211,7 +214,7 @@ const FILE_DEPS = {
   "music_fourier_synth.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js"],
   "rosetta_synth.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js", "rosetta_atoms.js", "synchro_transmission.js"],
   "music_ref_amp.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "wasm_dsp_int24.js", "music_guitar_waveguide.js", "music_fourier_synth.js", "rosetta_synth.js"],
-  "music_writers_room.js": ["siso_bus.js", "music_orbital_song.js"],
+  "music_writers_room.js": ["siso_bus.js", "variation_gravity.js", "reckless_sculptor.js", "music_orbital_song.js"],
   "music_style_harvester.js": ["siso_bus.js", "lz62_bundle.js", "../packs/style_harvester_data.pack.js", "music_orbital_song.js"],
   "prime_kernel.js": ["siso_bus.js", "z2_alu.js", "zint_wasm.js", "nafrho.js"],
   "feedback_seal.js": ["siso_bus.js"],
@@ -227,7 +230,7 @@ const ALL_CORE_FILES = [
   "z2_alu.js", "prng_weyl.js", "zint_wasm.js", "nafrho.js",
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "../packs/domain_skin_data.pack.js", "../packs/kinematic_lexicon_data.pack.js", "../packs/bare_prose_data.pack.js", "../packs/style_harvester_data.pack.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
-  "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js", "problem_solver.js", "agent_link.js", "dc_manifold.js", "env_persona.js", "pressure_timelapse.js",
+  "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js", "problem_solver.js", "agent_link.js", "dc_manifold.js", "env_persona.js", "pressure_timelapse.js", "reckless_sculptor.js",
   "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_dsp_filter.js", "music_distortion.js", "music_fx_rack.js", "music_cymbal.js", "music_lattice.js", "music_gravity.js", "music_chord_progression.js", "music_genre.js", "music_song_producer.js", "music_orbital_song.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "prime_kernel.js", "feedback_seal.js", "ui_math_q64.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
 ];
 

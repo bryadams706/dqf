@@ -34,6 +34,7 @@
     "TX1_auto_synchro_2x": "TX105514173",
     "DM1_infinite_two_ai": "DM1059948D7",
     "EX1_modular_fab_bench": "EX1066A9F34",
+    "RX1_reckless_sculpt": "RX109A7A82F",
     "SX1_wire_heal": "SX10AA24B90",
     "MX1_harvest_dropd": "MX1C800F1A7",
     "FBK1_six_section": "FBK114612EBE"
@@ -47,9 +48,9 @@
     },
     "pcm_alnico_tube_chord": {
       "frames": 13440,
-      "peak": 5992027,
-      "hostFp": "48000:13440:54723:194",
-      "exactLsbFnv32": "0x07CD9A92"
+      "peak": 4716255,
+      "hostFp": "48000:13440:22030:47",
+      "exactLsbFnv32": "0x4B9D454D"
     },
     "pcm_snare_profile0": {
       "frames": 18240,
@@ -74,9 +75,9 @@
       "z12Fnv32": "0xA10589D0",
       "audio": {
         "frames": 645600,
-        "peak": 6543105,
-        "hostFp": "48000:645600:44460:51",
-        "exactLsbFnv32": "0x619B58A4"
+        "peak": 6543106,
+        "hostFp": "48000:645600:13035:57",
+        "exactLsbFnv32": "0x7FB11ACB"
       }
     },
     "pcm_kx1_snare_flam": {

@@ -56,6 +56,7 @@ const KERNEL_LOAD_ORDER = [
   "dc_manifold.js",
   "env_persona.js",
   "pressure_timelapse.js",
+  "reckless_sculptor.js",
   "music_core.js",
   "rosetta_atoms.js",
   "synchro_transmission.js",

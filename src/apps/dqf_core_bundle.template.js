@@ -34,6 +34,7 @@
 /* @dqf-import src/dc_manifold.js */
 /* @dqf-import src/env_persona.js */
 /* @dqf-import src/pressure_timelapse.js */
+/* @dqf-import src/reckless_sculptor.js */
 /* @dqf-import src/music_core.js */
 /* @dqf-import src/rosetta_atoms.js */
 /* @dqf-import src/synchro_transmission.js */
