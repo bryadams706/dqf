@@ -547,7 +547,7 @@
               }
               var qTag = ((cls.quality === "pow5") ? "5" : ((cls.quality === "planed") ? "M*" : ((cls.quality === "quartal") ? "Q4" : ((cls.quality === "sus2") ? "sus2" : ((cls.quality === "pedal") ? "drn" : (p.minor ? "m" : ((cls.quality === "dom7") ? "7" : ((cls.quality === "dim") ? "\u00b0" : "M"))))))));
               romList.push(roman);
-              chords.push({ "idx": (i + 1), "paletteIdx": p.idx, "pair": [p.rootNum, (p.minor ? (-p.rootDen) : p.rootDen)], "op": ((i === 3) ? 7 : (i & 3)), "roman": roman, "quality": cls.quality, "rootNum": p.rootNum, "rootDen": p.rootDen, "minor": (((vMode === 1) || (vMode === 2)) ? false : p.minor), "pulses": 4, "intervals": cls.intervals, "centsTenths": mOps.centsTenthsFromRatio(p.rootNum, p.rootDen), "label": ((((((roman + " [") + p.rootNum) + ":") + p.rootDen) + qTag) + "]") });
+              chords.push({ "idx": (i + 1), "paletteIdx": p.idx, "pair": [p.rootNum, (p.minor ? (-p.rootDen) : p.rootDen)], "op": ((i === 3) ? 7 : (i & 3)), "roman": roman, "quality": cls.quality, "rootNum": p.rootNum, "rootDen": p.rootDen, "minor": (((vMode === 2) && (cls.quality === "planed")) ? false : Boolean(p.minor)), "pulses": 4, "intervals": cls.intervals, "centsTenths": mOps.centsTenthsFromRatio(p.rootNum, p.rootDen), "label": ((((((roman + " [") + p.rootNum) + ":") + p.rootDen) + qTag) + "]") });
             }
             return { "seed": [(-27), (-17)], "customCode16": code16, "cx1Hex": packProgPatchHex(code16), "l02Ops": [0, 2, 1, 7], "crcV2": 1, "dSnap": 2, "lRad": 5, "chords": chords, "summary": romList.join(" \u2192 ") };
           }
@@ -646,7 +646,7 @@
               }
               var qTag = ((cls.quality === "pow5") ? "5" : ((cls.quality === "planed") ? "M*" : ((cls.quality === "quartal") ? "Q4" : ((cls.quality === "sus2") ? "sus2" : ((cls.quality === "pedal") ? "drn" : (rs.minor ? "m" : ((cls.quality === "dom7") ? "7" : ((cls.quality === "dim") ? "\u00b0" : "M"))))))));
               romSummary.push(roman);
-              chords.push({ "idx": (c + 1), "pair": rs.pair, "op": rs.op, "roman": roman, "quality": cls.quality, "rootNum": rs.rootNum, "rootDen": rs.rootDen, "minor": (((vMode === 1) || (vMode === 2)) ? false : rs.minor), "pulses": rs.pulses, "intervals": cls.intervals, "centsTenths": mOps.centsTenthsFromRatio(rs.rootNum, rs.rootDen), "label": ((((((roman + " [") + rs.rootNum) + ":") + rs.rootDen) + qTag) + "]") });
+              chords.push({ "idx": (c + 1), "pair": rs.pair, "op": rs.op, "roman": roman, "quality": cls.quality, "rootNum": rs.rootNum, "rootDen": rs.rootDen, "minor": (((vMode === 2) && (cls.quality === "planed")) ? false : Boolean(rs.minor)), "pulses": rs.pulses, "intervals": cls.intervals, "centsTenths": mOps.centsTenthsFromRatio(rs.rootNum, rs.rootDen), "label": ((((((roman + " [") + rs.rootNum) + ":") + rs.rootDen) + qTag) + "]") });
             }
             return { "seed": [a, b], "l02Ops": syr.ops.slice(0), "crcV2": syr.crcV2, "dSnap": syr.dSnap, "lRad": syr.lRad, "chords": chords, "summary": romSummary.join(" \u2192 ") };
           }
@@ -734,7 +734,7 @@
             var bassNum = rNum;
             var bassDen = rDen;
             var slashTag = "";
-            if (((nxtIn && ((nxtIn.rootNum !== rNum) || (nxtIn.rootDen !== rDen))) && (sec !== "outro"))) {
+            if ((((((nxtIn && (vMode !== 1)) && (vMode !== 2)) && (chIn.quality !== "pow5")) && ((nxtIn.rootNum !== rNum) || (nxtIn.rootDen !== rDen))) && (sec !== "outro"))) {
               if (((((((!isMin) && (!Boolean(nxtIn.minor))) && (rNum === 3)) && (rDen === 2)) && (((nxtIn.rootNum === 5) && (nxtIn.rootDen === 3)) || ((nxtIn.rootNum === 1) && (nxtIn.rootDen === 1)))) && ((mix & 1) === 0))) {
                 bassNum = 15;
                 bassDen = 8;
@@ -769,20 +769,28 @@
                     }
                   }
                 } else {
-                  if ((((rNum === 8) && (rDen === 5)) || ((rNum === 4) && (rDen === 3)))) {
-                    newIvs = ((flavor === 2) ? [[1, 1], [5, 4], [3, 2], [5, 3]] : [[1, 1], [5, 4], [3, 2], [9, 4]]);
-                    colorSuffix = ((flavor === 2) ? "6" : "add9");
-                    changedIvs = true;
-                  } else {
+                  if ((chIn.quality === "pow5")) {
                     if (((flavor === 0) && (slashTag === ""))) {
                       newIvs = [[1, 1], [9, 8], [3, 2], [2, 1]];
                       colorSuffix = "sus2";
                       changedIvs = true;
+                    }
+                  } else {
+                    if ((((rNum === 8) && (rDen === 5)) || ((rNum === 4) && (rDen === 3)))) {
+                      newIvs = ((flavor === 2) ? [[1, 1], [5, 4], [3, 2], [5, 3]] : [[1, 1], [5, 4], [3, 2], [9, 4]]);
+                      colorSuffix = ((flavor === 2) ? "6" : "add9");
+                      changedIvs = true;
                     } else {
-                      if ((((((flavor === 1) && (localBarIdx === (secBars - 1))) && (rNum === 3)) && (rDen === 2)) && (slashTag === ""))) {
-                        newIvs = [[1, 1], [4, 3], [3, 2], [16, 9]];
-                        colorSuffix = "7sus4";
+                      if (((flavor === 0) && (slashTag === ""))) {
+                        newIvs = [[1, 1], [9, 8], [3, 2], [2, 1]];
+                        colorSuffix = "sus2";
                         changedIvs = true;
+                      } else {
+                        if ((((((flavor === 1) && (localBarIdx === (secBars - 1))) && (rNum === 3)) && (rDen === 2)) && (slashTag === ""))) {
+                          newIvs = [[1, 1], [4, 3], [3, 2], [16, 9]];
+                          colorSuffix = "7sus4";
+                          changedIvs = true;
+                        }
                       }
                     }
                   }
@@ -821,7 +829,7 @@
             return outCh;
           }
           function encodeCxPrimary(pairOrCxSpec) {
-            /* @dqf:L914 [= MESH] */
+            /* @dqf:L922 [= MESH] */
             if (((typeof (pairOrCxSpec)) === "number")) {
               return encodeCustomProg16(pairOrCxSpec);
             }
@@ -842,7 +850,7 @@
             throw new TypeError("dqf.chord_progression.encode: expected pair array, CX1 spec, or integer code");
           }
           function decodeCxPrimary(progOrCx) {
-            /* @dqf:L935 [= MESH] */
+            /* @dqf:L943 [= MESH] */
             if (((typeof (progOrCx)) === "number")) {
               var idxN = decodeCustomProg16(progOrCx);
               return { "code": cleanZero(Math.trunc(progOrCx)), "c0": idxN[0], "c1": idxN[1], "c2": idxN[2], "c3": idxN[3], "indices": idxN };
@@ -880,7 +888,11 @@
             if (!((((cxProg.chords.length === 4) && (cxProg.chords[0].roman === "bVI")) && (cxProg.chords[3].roman === "i")))) return false;
             if (!(((p1.chords[2].intervals[3][0] === 16) && (p1.chords[2].intervals[3][1] === 9)))) return false;
             var cxPlaned = compileCustomRomanProgression(cxCode, 2);
-            if (!(((cxPlaned.chords[3].intervals[1][0] === 3) && (cxPlaned.chords[3].intervals[1][1] === 2)))) return false;
+            if (!((((cxPlaned.chords[3].intervals[1][0] === 3) && (cxPlaned.chords[3].intervals[1][1] === 2)) && (cxPlaned.chords[3].minor === true)))) return false;
+            var cxPow5 = compileCustomRomanProgression(cxCode, 1);
+            if (!((cxPow5.chords[3].minor === true))) return false;
+            var enrI5 = enrichSectionChordStage(cxPlaned.chords[3], cxPlaned.chords[2], 0, 4, "verse2", false, 2, 2654435769);
+            if (!((((enrI5.bassRootNum === undefined) || (enrI5.bassRootNum === 1)) && (enrI5.minor === true)))) return false;
             var cxBlues = compileCustomRomanProgression(cxCode, 3);
             if (!(((cxBlues.chords[0].intervals[3][0] === 16) && (cxBlues.chords[0].intervals[3][1] === 9)))) return false;
             var vl = buildVoiceLedChordTenths(p1.chords[0], 264);

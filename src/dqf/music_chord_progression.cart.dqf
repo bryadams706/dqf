@@ -566,7 +566,7 @@ CARTRIDGE dqf.chord_progression (
           quality: cls.quality,
           rootNum: p.rootNum,
           rootDen: p.rootDen,
-          minor: (vMode == 1 || vMode == 2) ? false : p.minor,
+          minor: (vMode == 2 && cls.quality == "planed") ? false : BOOL_VAL(p.minor),
           pulses: 4,
           intervals: cls.intervals,
           centsTenths: mOps.centsTenthsFromRatio(p.rootNum, p.rootDen),
@@ -709,7 +709,7 @@ CARTRIDGE dqf.chord_progression (
           quality: cls.quality,
           rootNum: rs.rootNum,
           rootDen: rs.rootDen,
-          minor: (vMode == 1 || vMode == 2) ? false : rs.minor,
+          minor: (vMode == 2 && cls.quality == "planed") ? false : BOOL_VAL(rs.minor),
           pulses: rs.pulses,
           intervals: cls.intervals,
           centsTenths: mOps.centsTenthsFromRatio(rs.rootNum, rs.rootDen),
@@ -822,7 +822,7 @@ CARTRIDGE dqf.chord_progression (
       LET bassDen = rDen;
       LET slashTag = "";
 
-      IF (nxtIn && (nxtIn.rootNum != rNum || nxtIn.rootDen != rDen) && sec != "outro") {
+      IF (nxtIn && vMode != 1 && vMode != 2 && chIn.quality != "pow5" && (nxtIn.rootNum != rNum || nxtIn.rootDen != rDen) && sec != "outro") {
         IF (!isMin && !BOOL_VAL(nxtIn.minor) && rNum == 3 && rDen == 2 && ((nxtIn.rootNum == 5 && nxtIn.rootDen == 3) || (nxtIn.rootNum == 1 && nxtIn.rootDen == 1)) && (mix & 1) == 0) {
           SET bassNum = 15;
           SET bassDen = 8;
@@ -858,20 +858,28 @@ CARTRIDGE dqf.chord_progression (
               }
             }
           } ELSE {
-            IF ((rNum == 8 && rDen == 5) || (rNum == 4 && rDen == 3)) {
-              SET newIvs = flavor == 2 ? [[1, 1], [5, 4], [3, 2], [5, 3]] : [[1, 1], [5, 4], [3, 2], [9, 4]];
-              SET colorSuffix = flavor == 2 ? "6" : "add9";
-              SET changedIvs = true;
-            } ELSE {
+            IF (chIn.quality == "pow5") {
               IF (flavor == 0 && slashTag == "") {
                 SET newIvs = [[1, 1], [9, 8], [3, 2], [2, 1]];
                 SET colorSuffix = "sus2";
                 SET changedIvs = true;
+              }
+            } ELSE {
+              IF ((rNum == 8 && rDen == 5) || (rNum == 4 && rDen == 3)) {
+                SET newIvs = flavor == 2 ? [[1, 1], [5, 4], [3, 2], [5, 3]] : [[1, 1], [5, 4], [3, 2], [9, 4]];
+                SET colorSuffix = flavor == 2 ? "6" : "add9";
+                SET changedIvs = true;
               } ELSE {
-                IF (flavor == 1 && localBarIdx == secBars - 1 && rNum == 3 && rDen == 2 && slashTag == "") {
-                  SET newIvs = [[1, 1], [4, 3], [3, 2], [16, 9]];
-                  SET colorSuffix = "7sus4";
+                IF (flavor == 0 && slashTag == "") {
+                  SET newIvs = [[1, 1], [9, 8], [3, 2], [2, 1]];
+                  SET colorSuffix = "sus2";
                   SET changedIvs = true;
+                } ELSE {
+                  IF (flavor == 1 && localBarIdx == secBars - 1 && rNum == 3 && rDen == 2 && slashTag == "") {
+                    SET newIvs = [[1, 1], [4, 3], [3, 2], [16, 9]];
+                    SET colorSuffix = "7sus4";
+                    SET changedIvs = true;
+                  }
                 }
               }
             }
@@ -974,7 +982,11 @@ CARTRIDGE dqf.chord_progression (
       ASSERT(cxProg.chords.length == 4 && cxProg.chords[0].roman == "bVI" && cxProg.chords[3].roman == "i");
       ASSERT(p1.chords[2].intervals[3][0] == 16 && p1.chords[2].intervals[3][1] == 9);
       LET cxPlaned = compileCustomRomanProgression(cxCode, 2);
-      ASSERT(cxPlaned.chords[3].intervals[1][0] == 3 && cxPlaned.chords[3].intervals[1][1] == 2);
+      ASSERT(cxPlaned.chords[3].intervals[1][0] == 3 && cxPlaned.chords[3].intervals[1][1] == 2 && cxPlaned.chords[3].minor == true);
+      LET cxPow5 = compileCustomRomanProgression(cxCode, 1);
+      ASSERT(cxPow5.chords[3].minor == true);
+      LET enrI5 = enrichSectionChordStage(cxPlaned.chords[3], cxPlaned.chords[2], 0, 4, "verse2", false, 2, 2654435769);
+      ASSERT((enrI5.bassRootNum == undefined || enrI5.bassRootNum == 1) && enrI5.minor == true);
       LET cxBlues = compileCustomRomanProgression(cxCode, 3);
       ASSERT(cxBlues.chords[0].intervals[3][0] == 16 && cxBlues.chords[0].intervals[3][1] == 9);
       LET vl = buildVoiceLedChordTenths(p1.chords[0], 264);
@@ -994,5 +1006,5 @@ CARTRIDGE dqf.chord_progression (
       ASSERT(badHex);
     }
   }
-  SEAL LEN:42496 | BLK:256 | CRC16:0x1D50 | F257:144 | F65537:20850 | ECC62:GKH4o7AVL9U1H0l3tH4sGEZ455Z8yD2VK1YKFOh2BI4gQ8tOCzF8YeBA423j3AG3nX9UM0xEFLE5Vi6e019JBzv1xJ9xS2BG6aADui40uBn59VIGTSAGA9Ec2RK85n38CEhT8Jr3YZESQ6pl8gMA9h8X4CFk6zn9z31Sk7Bf6Cp5mwCXt69Y04m9E440vAs83kA9efEVt9n02x36m31xt2TM7n2511AXFBL50IrG7cB3RGLrBQBBWzGHB4LY2C23k17qGGh75Rh8jI7k1EQ27S45drDLN0B7DD9CeY6U95YZDUoFyk8DA0LB1p92QS6vJCqu7OWAjk2QZ8mp1W40zK8Fh4XO2f57MKH2PAbB47VD2ZB7r5fTGer2124A3F9d572FQS3AF5riCIpBql44fCJ0DgC3fJC3g0sU6lVEba09fAGHFIcGv8FiV9Ie1a09mDBcF21V9nH2ux6E0Bpl5mF9LhGP140l8tEA574FNEG76Y35NF
+  SEAL LEN:43279 | BLK:256 | CRC16:0x65DD | F257:235 | F65537:64415 | ECC62:GKH4o7AVL9U1H0l3tH4sGEZ455Z8yD2VK1YKFOh2BI4gQ8tOCzF8YeBA423j3AG3nX9UM0xEFLE5Vi6e019JBzv1xJ9xS2BG6aADui40uBn59VIGTSAGA9Ec2RK85n38CEhT8Jr3YZESQ6pl8gMA9h8X4CFk6zn9z31Sk7Bf6Cp5mwCXt69Y04m9E440vAs83kA9efEVt9n02x36m31xt2TM7n2511AXFBL50IrG7cB3RGLrBQBBWzGHB4LY2C23k17qGGh75Rh8jI7k1EQ27S45drDLNA7zBe7Cga9Co8DmEPY8QACWqEqa3TkA276YECHG0BL1mI4CiEOp2XYBXg6CmEEP0j4EXt6JuF8RCaM5buGIxBFK9CH3EwDA87Gq33Y6ymAaxCjz0e98kC2ym6BC13P3MJ2cn8qX0ihCWu96HFLy3ijEe2BUi56K2zfFpC1BvByrA32CVLARBDO71PsF2ABIJ25mBXd905BD98U5405Ed30sC95bAtw1vR
 }

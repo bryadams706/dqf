@@ -696,8 +696,17 @@
             }
             var chRootNum = (chStage.rootNum || 1);
             var chRootDen = (chStage.rootDen || 1);
-            var thirdNum = (chStage.minor ? 6 : 5);
-            var thirdDen = (chStage.minor ? 5 : 4);
+            var barHasMinorThird = false;
+            for (var bti = 0; bti < notes.length; bti++) {
+              if ((((!notes[bti].palm) && (notes[bti].ratio[0] === 6)) && (notes[bti].ratio[1] === 5))) {
+                barHasMinorThird = true;
+                break;
+              }
+            }
+            var isOpenPowerStage = (chStage.quality === "pow5");
+            var effMinorThird = Boolean((chStage.minor || (isOpenPowerStage && barHasMinorThird)));
+            var thirdNum = (effMinorThird ? 6 : (isOpenPowerStage ? 4 : 5));
+            var thirdDen = (effMinorThird ? 5 : (isOpenPowerStage ? 3 : 4));
             var refTriad = [1000, truncDivV3((1000 * thirdNum), thirdDen), 1500];
             if ((Array.isArray(chStage.intervals) && (chStage.intervals.length > 0))) {
               refTriad = [];
@@ -800,7 +809,7 @@
             return { "barRole": role, "notes": notes, "chugRiserSteps": chugSteps };
           }
           function resolveSectionFillMode8(fillSettingIn, secIdxIn, totalSecsIn, leadsIntoLoud, fallbackGxMode) {
-            /* @dqf:L826 [= MESH] */
+            /* @dqf:L835 [= MESH] */
             var fs = cleanZero(Math.trunc(Number(fillSettingIn)));
             if ((((!Number.isNaN(fs)) && (fs >= 0)) && (fs <= 7))) {
               return fs;
@@ -818,7 +827,7 @@
             return midCycle[(sIdx & 3)];
           }
           function buildClimbingBuildDrumHits(barPulses, dScalePct) {
-            /* @dqf:L845 [= MESH] */
+            /* @dqf:L854 [= MESH] */
             var len = Math.max(2, cleanZero(Math.trunc((barPulses || 8))));
             var sc = Math.max(40, Math.min(140, cleanZero(Math.trunc((dScalePct || 100)))));
             var startP = ((len >= 8) ? cleanZero(Math.trunc((len) / 2)) : Math.max(0, (len - 4)));
@@ -836,7 +845,7 @@
             return hits;
           }
           function buildLinearCrossoverDrumHits(barPulses, dScalePct) {
-            /* @dqf:L864 [= MESH] */
+            /* @dqf:L873 [= MESH] */
             var len = Math.max(2, cleanZero(Math.trunc((barPulses || 8))));
             var sc = Math.max(40, Math.min(140, cleanZero(Math.trunc((dScalePct || 100)))));
             var startP = Math.max(0, (len - 4));
@@ -855,7 +864,7 @@
             return hits;
           }
           function synthPickScrapeInt24(durationMsIn, gainBpsIn) {
-            /* @dqf:L884 [= MESH] */
+            /* @dqf:L893 [= MESH] */
             var durMs = Math.max(120, Math.min(1600, cleanZero(Math.trunc((durationMsIn || 360)))));
             var gainBps = Math.max(500, Math.min(10000, cleanZero(Math.trunc((gainBpsIn || 7200)))));
             var totalSamples = Math.max(256, cleanZero(Math.trunc(((SAMPLE_RATE * durMs)) / 1000)));
@@ -910,7 +919,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": peak, "sampleRate": SAMPLE_RATE };
           }
           function synthFeedbackBloomInt24(freqTenthsIn, durationMsIn, gainBpsIn) {
-            /* @dqf:L940 [= MESH] */
+            /* @dqf:L949 [= MESH] */
             var fTenths = Math.max(550, Math.min(8800, cleanZero(Math.trunc((freqTenthsIn || 1470)))));
             var durMs = Math.max(160, Math.min(2400, cleanZero(Math.trunc((durationMsIn || 480)))));
             var gainBps = Math.max(500, Math.min(10000, cleanZero(Math.trunc((gainBpsIn || 7000)))));
@@ -974,7 +983,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": peak, "sampleRate": SAMPLE_RATE };
           }
           function synthFretChuckInt24(isElectricIn, gainBpsIn) {
-            /* @dqf:L1005 [= MESH] */
+            /* @dqf:L1014 [= MESH] */
             var isElec = Boolean(isElectricIn);
             var totalSamples = cleanZero(Math.trunc(((SAMPLE_RATE * 54)) / 1000));
             var pcmL = new Int32Array(totalSamples);
@@ -1039,7 +1048,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": peak, "sampleRate": SAMPLE_RATE };
           }
           function synthBellHarmonicInt24(freqTenthsIn, durMsIn, gainBpsIn) {
-            /* @dqf:L1071 [= MESH] */
+            /* @dqf:L1080 [= MESH] */
             var fTenths = Math.max(550, Math.min(24000, cleanZero(Math.trunc((freqTenthsIn || 2940)))));
             var durMs = Math.max(180, Math.min(2600, cleanZero(Math.trunc((durMsIn || 680)))));
             var totalSamples = cleanZero(Math.trunc(((SAMPLE_RATE * durMs)) / 1000));
@@ -1095,7 +1104,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": peak, "sampleRate": SAMPLE_RATE };
           }
           function synthAmbientVolumeSwellInt24(voicesTenthsIn, durMsIn, gainBpsIn) {
-            /* @dqf:L1128 [= MESH] */
+            /* @dqf:L1137 [= MESH] */
             var rawV = ((Array.isArray(voicesTenthsIn) && (voicesTenthsIn.length > 0)) ? voicesTenthsIn : [1470, 2205, 2940]);
             var nV = Math.min(4, rawV.length);
             var durMs = Math.max(360, Math.min(3600, cleanZero(Math.trunc((durMsIn || 1100)))));

@@ -660,8 +660,9 @@
             var hasLead7 = ((scaleMask18 & (((1) | 0) << (16))) !== 0);
             var isMinorKey = Boolean((hasMin3 && (!hasMaj3)));
             var minorCore = (hasLead7 ? [0, 5, 8, 9, 11, 12, 13, 15] : [0, 5, 8, 9, 11, 13, 15]);
-            var allowedIdx = (isMinorKey ? (hasPhryg ? [2].concat(minorCore) : minorCore) : [1, 3, 6, 9, 12, 13, 14, 15]);
-            var chosen4 = [(isMinorKey ? 0 : 1), 13, 5, 15];
+            var majorCore = (hasLead7 ? [1, 3, 9, 12, 14] : [1, 9, 12, 14, 15]);
+            var allowedIdx = (isMinorKey ? (hasPhryg ? [2].concat(minorCore) : minorCore) : majorCore);
+            var chosen4 = [(isMinorKey ? 0 : 1), (isMinorKey ? 13 : 9), (isMinorKey ? 5 : 14), (isMinorKey ? 15 : 12)];
             for (var b = 0; b < 4; b++) {
               var melR = ((anchors4 && anchors4[b]) ? anchors4[b] : [1, 1]);
               var melFold = mPort.ops.foldOctaveRatio(melR[0], melR[1]);
@@ -713,6 +714,18 @@
                 }
                 if (((b > 0) && (cIdx !== chosen4[(b - 1)]))) {
                   sc += 360;
+                  var prevCh = pal[chosen4[(b - 1)]];
+                  if (prevCh) {
+                    var prevRFold = mPort.ops.foldOctaveRatio(prevCh.rootNum, prevCh.rootDen);
+                    var prevRC = mPort.ops.centsTenthsFromRatio(prevRFold[0], prevRFold[1]);
+                    var drPrev = circDistCentsTenths(cRoot, prevRC);
+                    var d3Prev = circDistCentsTenths(cThird, prevRC);
+                    var d5Prev = circDistCentsTenths(cFifth, prevRC);
+                    var minPrevRub = Math.min(drPrev, Math.min(d3Prev, d5Prev));
+                    if ((((minPrevRub >= 150) && (minPrevRub <= 1350)) && (cIdx !== (isMinorKey ? 0 : 1)))) {
+                      sc -= 2200;
+                    }
+                  }
                 } else if ((b > 0)) {
                   sc -= 420;
                 }
@@ -739,7 +752,7 @@
             return { "chorusIndices4": chosen4, "chorusProgCode16": progPort.ops.encodeCustomProg16(chosen4), "chorusSummary": formatRomanSummary4Wx(pal, chosen4), "verseIndices4": verse4, "verseProgCode16": progPort.ops.encodeCustomProg16(verse4), "verseSummary": formatRomanSummary4Wx(pal, verse4) };
           }
           function buildCallResponsePocket8(melodyGate8, basePocket8) {
-            /* @dqf:L850 [= MESH] */
+            /* @dqf:L863 [= MESH] */
             var mGate = (melodyGate8 & 255);
             var gaps = ((mGate ^ (-1)) & 255);
             var resp = 1;
@@ -764,7 +777,7 @@
             return (resp & 255);
           }
           function runWritersRoomTournament(optsIn) {
-            /* @dqf:L876 [= MESH] */
+            /* @dqf:L889 [= MESH] */
             var o = (optsIn || {});
             var cfg = decodeWx12(((o.writersRoomCode12 !== undefined) ? o.writersRoomCode12 : encodeWx12({ "writingMode": o.writingMode, "poolSizeIdx": o.poolSizeIdx, "activeTakeIdx": o.activeTakeIdx, "contrastStrictness": o.contrastStrictness, "melodyContourBias": o.melodyContourBias, "lockMask2": o.lockMask2 })));
             var baseRiff = sanitizeCandidatePair((((o.baseRiffSeed && o.baseRiffSeed[0]) !== undefined) ? o.baseRiffSeed[0] : 7), (((o.baseRiffSeed && o.baseRiffSeed[1]) !== undefined) ? o.baseRiffSeed[1] : 5));
@@ -911,6 +924,11 @@
             if (!((trn128.active && (trn128.takes.length >= 3)))) return false;
             var isoSibs = expandIsoLradSiblings([3, 2], 1);
             if (!((((((isoSibs.length === 3) && (isoSibs[0][0] === 36)) && (isoSibs[1][0] === 37)) && (isoSibs[2][0] === 38)) && (isoSibs[0][1] === 26)))) return false;
+            var mixoHarm = harmonizeMelodyToRoman4([[1, 1], [4, 3], [3, 2], [16, 9]], 10313, 2654435769);
+            for (var mhi = 0; mhi < 4; mhi++) {
+              if (!(((mixoHarm.chorusIndices4[mhi] !== 6) && (mixoHarm.chorusIndices4[mhi] !== 13)))) return false;
+              if (!(((mixoHarm.verseIndices4[mhi] !== 6) && (mixoHarm.verseIndices4[mhi] !== 13)))) return false;
+            }
             var badWxRange = false;
             try {
               encodeWx12(40960);
