@@ -1135,10 +1135,18 @@
               var dClean = Math.abs((freqHz - 3350));
               var pkClean10 = (1024 + cleanZero(Math.trunc((((1950 - Math.min(1950, dClean)) * 680)) / 1950)));
               amp14 = cleanZero(Math.trunc(((amp14 * pkClean10)) / 1024));
-            } else if ((((fam === 0) && (freqHz >= 1100)) && (freqHz <= 4200))) {
-              var dPaf = Math.abs((freqHz - 2380));
-              var pkPaf10 = (1024 + cleanZero(Math.trunc((((1550 - Math.min(1550, dPaf)) * 780)) / 1550)));
-              amp14 = cleanZero(Math.trunc(((amp14 * pkPaf10)) / 1024));
+            } else if ((((fam === 0) && (freqHz >= 1000)) && (freqHz <= 4200))) {
+              if ((warmthIdx === 0)) {
+                if ((freqHz >= 1100)) {
+                  var dPaf = Math.abs((freqHz - 2380));
+                  var pkPaf10 = (1024 + cleanZero(Math.trunc((((1550 - Math.min(1550, dPaf)) * 780)) / 1550)));
+                  amp14 = cleanZero(Math.trunc(((amp14 * pkPaf10)) / 1024));
+                }
+              } else if ((freqHz <= 3900)) {
+                var dPafW = Math.abs((freqHz - 2150));
+                var pkPafW10 = (1024 + cleanZero(Math.trunc((((1450 - Math.min(1450, dPafW)) * 430)) / 1450)));
+                amp14 = cleanZero(Math.trunc(((amp14 * pkPafW10)) / 1024));
+              }
             } else if (((fam === 0) && (freqHz < 110))) {
               amp14 = cleanZero(Math.trunc(((amp14 * 830)) / 1024));
             }
@@ -1154,7 +1162,7 @@
             return clampIntV3(amp14, 0, 28000);
           }
           function getDualPadTables(freqTenthsIn, fsCfg, optVfCfg) {
-            /* @dqf:L982 [= MESH] */
+            /* @dqf:L990 [= MESH] */
             var fT = clampIntV3((freqTenthsIn || 1100), 280, 14000);
             var fam = clampIntV3(fsCfg.voiceFamily, 0, 7);
             var bw = clampIntV3(fsCfg.bwSpread, 0, 3);
@@ -1384,7 +1392,7 @@
             return entry;
           }
           function readHermiteWaveInt24(waveArr, mask, idxInt, frac10) {
-            /* @dqf:L1237 [= MESH] */
+            /* @dqf:L1245 [= MESH] */
             var ym1 = waveArr[((idxInt - 1) & mask)];
             var y0 = waveArr[(idxInt & mask)];
             var y1 = waveArr[((idxInt + 1) & mask)];
@@ -1397,7 +1405,7 @@
             return (y0 + cleanZero(Math.trunc(((t2 * frac10)) / 1024)));
           }
           function renderFourierGuitarEventInt24(freqsArr, nSamplesIn, opts) {
-            /* @dqf:L1252 [? DAMPER] */
+            /* @dqf:L1260 [? DAMPER] */
             var nSamples = Math.max(128, cleanZero(Math.trunc((nSamplesIn || 4800))));
             var outBuf = new Int32Array(nSamples);
             var nV = (freqsArr ? freqsArr.length : 0);
@@ -1590,7 +1598,7 @@
             return rendered;
           }
           function processVoiceFoundryEqInt24(pcmIn, vfSpecIn) {
-            /* @dqf:L1487 [? DAMPER] */
+            /* @dqf:L1495 [? DAMPER] */
             var n = (pcmIn ? pcmIn.length : 0);
             if (((n === 0) || (!vfSpecIn))) {
               return pcmIn;
@@ -1688,7 +1696,7 @@
             return out;
           }
           function analyzeSingleCycleAndHarmonics32(pcm, optHintFreqTenths) {
-            /* @dqf:L1597 [= MESH] */
+            /* @dqf:L1605 [= MESH] */
             var n = (pcm ? pcm.length : 0);
             var emptyHarm = new Int32Array(32);
             if ((n < 256)) {
@@ -1793,7 +1801,7 @@
             return { "periodSamples": bestLag, "estFreqHzTenths": Math.max(100, truncDivV3(((SAMPLE_RATE * 10) + cleanZero(Math.trunc((bestLag) / 2))), bestLag)), "zeroCrossIdx": zcIdx, "twoCycleWave": twoCycle, "harm32Permil": harm32Permil, "h2ToH1Permil": h2ToH1Permil, "evenBps": cleanZero(evenBps), "oddBps": cleanZero(oddBps) };
           }
           function getVocalGlottalWave2048(charModeIn) {
-            /* @dqf:L1726 [= MESH] */
+            /* @dqf:L1734 [= MESH] */
             var cm = clampIntV3(charModeIn, 0, 3);
             var cache4 = FS_RUNTIME_STATE.vocalGlottalCache4;
             if (cache4[cm]) {
@@ -1830,7 +1838,7 @@
             return res;
           }
           function getDrumModalWaves16384(modalKindIn) {
-            /* @dqf:L1763 [= MESH] */
+            /* @dqf:L1771 [= MESH] */
             var mk = clampIntV3(modalKindIn, 0, 2);
             var cache3 = FS_RUNTIME_STATE.drumModalCache3;
             if (cache3[mk]) {
@@ -2384,27 +2392,27 @@
             return rawVF1Codec.packPatchHex(encodeVF1Strict(specOrCode));
           }
           function encodeVf12(specOrCode) {
-            /* @dqf:L1972 [= MESH] */
+            /* @dqf:L1980 [= MESH] */
             return encodeVF1Strict(specOrCode);
           }
           function decodeVf12(codeOrHex) {
-            /* @dqf:L1978 [= MESH] */
+            /* @dqf:L1986 [= MESH] */
             return decodeVF1Strict(codeOrHex);
           }
           function normalizeVfSpec(raw) {
-            /* @dqf:L1984 [= MESH] */
+            /* @dqf:L1992 [= MESH] */
             return fsPort.ops.normalizeVfSpec(raw);
           }
           function isNeutralVfSpec(raw) {
-            /* @dqf:L1990 [= MESH] */
+            /* @dqf:L1998 [= MESH] */
             return fsPort.ops.isNeutralVfSpec(raw);
           }
           function processVoiceFoundryEqInt24(pcmIn, vfSpecIn) {
-            /* @dqf:L1996 [? DAMPER] */
+            /* @dqf:L2004 [? DAMPER] */
             return fsPort.ops.processVoiceFoundryEqInt24(pcmIn, vfSpecIn);
           }
           function analyzeSingleCycleAndHarmonics32(pcm, optHintFreqTenths) {
-            /* @dqf:L2002 [= MESH] */
+            /* @dqf:L2010 [= MESH] */
             return fsPort.ops.analyzeSingleCycleAndHarmonics32(pcm, optHintFreqTenths);
           }
           function verifyCompiledBrick() {

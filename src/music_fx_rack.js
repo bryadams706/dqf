@@ -1191,10 +1191,10 @@
             if ((pkInfo[0] === 0)) {
               return false;
             }
-            var lowMidW = ((mode === 1) ? 980 : ((mode === 2) ? 950 : 920));
-            var upMidW = ((mode === 1) ? 1080 : ((mode === 2) ? 1120 : 1160));
-            var airW = ((mode === 1) ? 1060 : ((mode === 2) ? 1100 : 1140));
-            var ultraW = ((mode === 1) ? 580 : 460);
+            var lowMidW = ((mode === 1) ? 1012 : ((mode === 2) ? 1028 : 1038));
+            var upMidW = ((mode === 1) ? 1028 : ((mode === 2) ? 1042 : 1056));
+            var airW = ((mode === 1) ? 1024 : ((mode === 2) ? 1034 : 1046));
+            var ultraW = ((mode === 1) ? 520 : 410);
             var lp1L = 0;
             var lp2L = 0;
             var lp3L = 0;
@@ -1392,10 +1392,10 @@
             var gBps = clampIntV3(cleanZero(Math.trunc((o.gainBps || 7800))), 1000, 9800);
             var targetPeak = cleanZero(Math.trunc(((INT24_MAX * gBps)) / 10000));
             var bodyRef = st.refBodyPeak;
-            var lowMidW = ((mode === 1) ? 980 : ((mode === 2) ? 950 : 920));
-            var upMidW = ((mode === 1) ? 1080 : ((mode === 2) ? 1120 : 1160));
-            var airW = ((mode === 1) ? 1060 : ((mode === 2) ? 1100 : 1140));
-            var ultraW = ((mode === 1) ? 580 : 460);
+            var lowMidW = ((mode === 1) ? 1012 : ((mode === 2) ? 1028 : 1038));
+            var upMidW = ((mode === 1) ? 1028 : ((mode === 2) ? 1042 : 1056));
+            var airW = ((mode === 1) ? 1024 : ((mode === 2) ? 1034 : 1046));
+            var ultraW = ((mode === 1) ? 520 : 410);
             var tapeKnee = Math.max(600000, cleanZero(Math.trunc(((bodyRef * ((mode === 1) ? 2200 : ((mode === 2) ? 1650 : 1350)))) / 1000)));
             var tapeNumScale = (tapeKnee + cleanZero(Math.trunc(((bodyRef * 940)) / 1000)));
             var slopePermil = ((mode === 1) ? 500 : ((mode === 2) ? 680 : 800));

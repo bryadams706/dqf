@@ -1,0 +1,840 @@
+-- ============================================================================
+-- src/dqf/reckless_sculptor.cart.dqf -- 12-Bit Reckless Ignition, Keystone
+-- Lock, Two-Sided Quarter-Wave Seam Veto & #@(0, 0) Crafty Snap Engine
+-- Bricks (2):
+--   1. dqf.reckless_sculptor_orbit (Layer 1 - Reversible [S19] 7/12 Sculpt Stepper)
+--   2. dqf.reckless_sculptor       (Layer 2 - RX1 126976..131071 Keyed Cartridge)
+-- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, RAW_BLOCK == 0.
+-- ============================================================================
+
+CARTRIDGE dqf.reckless_sculptor_orbit (
+  layer: 1,
+  kind: "stepper",
+  out: "src/reckless_sculptor.js",
+  installer: "install_reckless_sculptor",
+  requires: ["z2.p0_quadrature", "dqf.prng_weyl"],
+  inPin: "reckless_sculpt_frame",
+  outPin: "reckless_sculpt_frame",
+  rosetta: ["KERNEL", "L01", "L12_EXT_4BAND", "S19", "S20", "S38"]
+) {
+  doc {
+    summary: "Reversible 2-stage Keystone-Lock & [S19] 7/12 Damped-I Sculptor stepper: pins an immutable reckless spark slot while chiseling surrounding 3-bit slot nibbles toward quarter-wave bridge targets with pure XOR/delta 0-LSB receipts.",
+    in: "RECKLESS_SCULPT_FRAME { frameTag: 'RECKLESS_SCULPT_FRAME', stage, relaxI, rx1Code, keystoneSlot, slotCount, picksPacked, bridgePacked, rubMask8 }",
+    out: "{ state: RECKLESS_SCULPT_FRAME, receipt: RECKLESS_SCULPT_RECEIPT } where stepRev(stepFwd(x)) === x to 0 LSB with pure state-coupled delta/XOR receipts",
+    guards: [
+      "Never mutate the locked keystoneSlot during stage 0..2 sculpting passes; only surrounding unlocked slots chisel toward bridgePacked (ROSETTA-FIRST).",
+      "Emit pure transition delta receipts { dStage, dRelax, xorPacked, xorRub8 } with zero full-state snapshots and strict ASSERT_PORT RangeError/TypeError boundaries (CLASS-21 / CLASS-39)."
+    ]
+  }
+
+  / wedge z2Port   = bind("z2.p0_quadrature");
+  / wedge prngPort = bind("dqf.prng_weyl");
+
+  ^ incline RX1_ORBIT_BASE : int[126976..126976] (export: true) = 126976;
+  ^ incline RX1_ORBIT_LIMIT : int[131071..131071] = 131071;
+
+  @ anchor datum #@(0, 0) {
+    frameTag: "RECKLESS_SCULPT_FRAME",
+    stage: 0,
+    relaxI: 2400,
+    rx1Code: 129447,
+    keystoneSlot: 0,
+    slotCount: 3,
+    picksPacked: 1,
+    bridgePacked: 73,
+    rubMask8: 6
+  }
+
+  ~ spectrum SCHEMA_RECKLESS_SCULPT_FRAME (tag: "RECKLESS_SCULPT_FRAME") {
+    stage        : int[0..3] (required),
+    relaxI       : int[1..4800] (required),
+    rx1Code      : int[126976..131071] (required),
+    keystoneSlot : int[-1..7] (required),
+    slotCount    : int[1..8] (required),
+    picksPacked  : int[0..16777215] (required),
+    bridgePacked : int[0..16777215] (required),
+    rubMask8     : int[0..255] (required)
+  }
+
+  ~ spectrum SCHEMA_RECKLESS_SCULPT_RECEIPT (tag: "RECKLESS_SCULPT_RECEIPT") {
+    $ becklin dStage    : int[0..1] (required),
+    $ becklin dRelax    : int[0..4800] (required),
+    $ becklin xorPacked : int[0..16777215] (required),
+    $ becklin xorRub8   : int[0..255] (required)
+  }
+
+  > gradient stepRecklessSculptFwd (params: ["frameIn"], primary: "stepFwd", role: "reversible_fwd") {
+    ? DAMPER {
+      CALL ASSERT_PORT(frameIn, "RECKLESS_SCULPT_FRAME", SCHEMA_RECKLESS_SCULPT_FRAME);
+      LET f = frameIn;
+      IF (f.keystoneSlot >= f.slotCount) {
+        RAISE_RANGE("dqf.reckless_sculptor_orbit.stepFwd: keystoneSlot exceeds slotCount.");
+      }
+      IF (f.stage >= 3) {
+        RETURN {
+          state: {
+            frameTag: "RECKLESS_SCULPT_FRAME",
+            stage: f.stage,
+            relaxI: f.relaxI,
+            rx1Code: f.rx1Code,
+            keystoneSlot: f.keystoneSlot,
+            slotCount: f.slotCount,
+            picksPacked: f.picksPacked,
+            bridgePacked: f.bridgePacked,
+            rubMask8: f.rubMask8
+          },
+          receipt: {
+            frameTag: "RECKLESS_SCULPT_RECEIPT",
+            dStage: 0,
+            dRelax: 0,
+            xorPacked: 0,
+            xorRub8: 0
+          }
+        };
+      }
+
+      LET nextRelax = MAX_INT(1, TRUNC_DIV(7 * f.relaxI, 12));
+      LET dRelax = CLEAN_ZERO(f.relaxI - nextRelax);
+      LET off12 = f.rx1Code - RX1_ORBIT_BASE;
+      LET bridgePull = SHR_U32(off12, 6) & 3;
+      LET nextPicks = f.picksPacked;
+      LET nextRub = f.rubMask8;
+
+      FOR s IN 0 ..< f.slotCount {
+        LET bitS = SHL_I32(1, s);
+        IF (s == f.keystoneSlot) {
+          SET nextRub = nextRub & (255 ^ bitS);
+          CONTINUE;
+        }
+        LET shift3 = s * 3;
+        LET curNib = SHR_U32(nextPicks, shift3) & 7;
+        LET brNib = SHR_U32(f.bridgePacked, shift3) & 7;
+        LET hasRub = (nextRub & bitS) != 0;
+        LET doChisel = false;
+        IF (f.stage == 0) {
+          SET doChisel = (hasRub && ((s & 1) == 1)) || (!hasRub && bridgePull >= 3 && curNib != brNib && ((s & 1) == 1));
+        } ELIF (f.stage == 1) {
+          SET doChisel = hasRub || (bridgePull >= 2 && curNib != brNib);
+        } ELSE {
+          SET doChisel = hasRub || (bridgePull >= 1 && curNib != brNib);
+        }
+        IF (doChisel) {
+          LET clrMask = 16777215 ^ SHL_I32(7, shift3);
+          SET nextPicks = (nextPicks & clrMask) | SHL_I32(brNib, shift3);
+          SET nextRub = nextRub & (255 ^ bitS);
+        }
+      }
+
+      RETURN {
+        state: {
+          frameTag: "RECKLESS_SCULPT_FRAME",
+          stage: CLEAN_ZERO(f.stage + 1),
+          relaxI: nextRelax,
+          rx1Code: f.rx1Code,
+          keystoneSlot: f.keystoneSlot,
+          slotCount: f.slotCount,
+          picksPacked: nextPicks,
+          bridgePacked: f.bridgePacked,
+          rubMask8: nextRub
+        },
+        receipt: {
+          frameTag: "RECKLESS_SCULPT_RECEIPT",
+          dStage: 1,
+          dRelax: dRelax,
+          xorPacked: CLEAN_ZERO((f.picksPacked ^ nextPicks) & 16777215),
+          xorRub8: CLEAN_ZERO((f.rubMask8 ^ nextRub) & 255)
+        }
+      };
+    }
+  }
+
+  > gradient stepRecklessSculptRev (params: ["bundleIn"], primary: "stepRev", role: "reversible_rev") {
+    % LEVER {
+      IF (!bundleIn || TYPEOF(bundleIn) != "object" || !bundleIn.state || !bundleIn.receipt) {
+        RAISE_TYPE("dqf.reckless_sculptor_orbit.stepRev expects { state, receipt }.");
+      }
+      CALL ASSERT_PORT(bundleIn.state, "RECKLESS_SCULPT_FRAME", SCHEMA_RECKLESS_SCULPT_FRAME);
+      CALL ASSERT_PORT(bundleIn.receipt, "RECKLESS_SCULPT_RECEIPT", SCHEMA_RECKLESS_SCULPT_RECEIPT);
+      LET st = bundleIn.state;
+      LET rc = bundleIn.receipt;
+      IF (st.stage < rc.dStage) {
+        RAISE_RANGE("dqf.reckless_sculptor_orbit.stepRev: stage underflow below datum 0.");
+      }
+      LET prevRelax = CLEAN_ZERO(st.relaxI + rc.dRelax);
+      IF (prevRelax < 1 || prevRelax > 4800) {
+        RAISE_RANGE("dqf.reckless_sculptor_orbit.stepRev: reconstructed relaxI out of [1..4800].");
+      }
+      RETURN {
+        frameTag: "RECKLESS_SCULPT_FRAME",
+        stage: CLEAN_ZERO(st.stage - rc.dStage),
+        relaxI: prevRelax,
+        rx1Code: st.rx1Code,
+        keystoneSlot: st.keystoneSlot,
+        slotCount: st.slotCount,
+        picksPacked: CLEAN_ZERO((st.picksPacked ^ rc.xorPacked) & 16777215),
+        bridgePacked: st.bridgePacked,
+        rubMask8: CLEAN_ZERO((st.rubMask8 ^ rc.xorRub8) & 255)
+      };
+    }
+  }
+
+  ! breaker reckless_sculptor_orbit_proofs {
+    runtime_checks {
+      LET f0 = {
+        frameTag: "RECKLESS_SCULPT_FRAME",
+        stage: 0,
+        relaxI: 2400,
+        rx1Code: 129447,
+        keystoneSlot: 0,
+        slotCount: 3,
+        picksPacked: 1,
+        bridgePacked: 73,
+        rubMask8: 6
+      };
+      LET s1 = stepRecklessSculptFwd(f0);
+      ASSERT(s1.state.stage == 1 && s1.state.relaxI == 1400 && s1.state.picksPacked == 9 && s1.state.rubMask8 == 4);
+      LET s2 = stepRecklessSculptFwd(s1.state);
+      ASSERT(s2.state.stage == 2 && s2.state.relaxI == 816 && s2.state.picksPacked == 73 && s2.state.rubMask8 == 0);
+      LET r1 = stepRecklessSculptRev({ state: s2.state, receipt: s2.receipt });
+      ASSERT(DEEP_EQ(r1, s1.state));
+      LET r0 = stepRecklessSculptRev({ state: r1, receipt: s1.receipt });
+      ASSERT(DEEP_EQ(r0, f0));
+      RETURN true;
+    }
+  }
+}
+
+CARTRIDGE dqf.reckless_sculptor (
+  layer: 2,
+  kind: "codec",
+  socket: "prose_shaper",
+  pack: "prose",
+  uiTitle: "RX1 Reckless Ignition & Keystone Sculptor",
+  presetAlias: "RX_PRESETS_4",
+  out: "src/reckless_sculptor.js",
+  installer: "install_reckless_sculptor",
+  requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.reckless_sculptor_orbit"],
+  optional: ["dqf.variation_gravity"],
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  rosetta: ["KERNEL", "L01", "L12_EXT_4BAND", "S17", "S19", "S23", "S38"]
+) {
+  doc {
+    summary: "Bijective 12-bit RX1 Reckless Ignition, Keystone Sculptor, Two-Sided Quarter-Wave Bridge & #@(0, 0) Crafty Snap Cartridge (126976..131071): separates high-heat generative spark ignition from [S19] 7/12 keystone-locked chiseling, enforces [L12] two-sided ingress+egress impedance bridges, and scores datum-locked musical tension snaps.",
+    in: "12-bit RX1 spec { recklessHeat, keystoneMode, sculptDepth, bridgePull, gritFloor, antiCliche } or RX1XXXXXXXX patch hex",
+    out: "Bijective RX1 code (126976..131071), 32/32 1-bit self-healing RX1XXXXXXXX patch hex, reversible sculpt trajectories, quarter-wave bridge audits & crafty-snap scores",
+    guards: [
+      "Evaluate BOTH ingress (Z_home -> Z_wild) and egress (Z_wild -> Z_return) reflection ratios against [L12] 3431/4142 bps cushions before admitting an excursion (ROSETTA-FIRST).",
+      "Veto any outside melodic note whose resolution shifts the home #@(0, 0) datum, exceeds the Tick-3 3-hop watchdog, or jumps > 2450 cent-tenths in a panic bailout leap (CLASS-39)."
+    ]
+  }
+
+  UI_LAYOUT L01_4TAP [5858, 2426, 1005, 711] BG #050912FF FG #E2E8F0FF
+
+  # lattice RX1 keyway(126976..131071, mask: 51893) {
+    / recklessHeat : u2 = 3 "Ignition Heat" options: [[0, "0: Safe Greedy"], [1, "1: Warm Explore"], [2, "2: Bold Tail"], [3, "3: Full Reckless Spark"]]
+    / keystoneMode : u2 = 1 "Keystone Lock" options: [[0, "0: Opening Anchor"], [1, "1: Peak Spark Lock"], [2, "2: Cadence Landing"], [3, "3: Mid-Arch Pivot"]]
+    / sculptDepth  : u2 = 2 "Chisel Passes" options: [[0, "0: Raw Draft (0 Pass)"], [1, "1: Coarse Chisel (1 Pass)"], [2, "2: Bridge Sculpt (2 Pass)"], [3, "3: Full Polish (3 Pass)"]]
+    / bridgePull   : u2 = 2 "Quarter-Wave Pull" options: [[0, "0: Hard Cut"], [1, "1: Rub Only"], [2, "2: Quarter-Wave Bridge"], [3, "3: Full Seam Weld"]]
+    / gritFloor    : u2 = 1 "Grit Preserve" options: [[0, "0: Clean Studio"], [1, "1: Keep 711 bps Bite"], [2, "2: Raw Live Edge"], [3, "3: Uncut Garage"]]
+    / antiCliche   : u2 = 2 "Anti-Cliche Veto" options: [[0, "0: Off"], [1, "1: Mild Tail Boost"], [2, "2: Veto Top-1 Safe Pick"], [3, "3: Wild Underdog"]]
+
+    @ preset reckless_keystone_bridge "Reckless Spark + Peak Keystone Lock + 2-Pass Quarter-Wave Sculpt (Default)" {
+      recklessHeat: 3, keystoneMode: 1, sculptDepth: 2, bridgePull: 2, gritFloor: 1, antiCliche: 2
+    }
+    @ preset crafty_pedal_snap "Crafty #@(0, 0) Pedal Snap + Tight Voice-Led Return + Live Grit" {
+      recklessHeat: 2, keystoneMode: 2, sculptDepth: 2, bridgePull: 2, gritFloor: 2, antiCliche: 1
+    }
+    @ preset cathedral_seam_weld "Full 3-Pass Quarter-Wave Seam Weld + Mid-Arch Keystone Pivot" {
+      recklessHeat: 2, keystoneMode: 3, sculptDepth: 3, bridgePull: 3, gritFloor: 0, antiCliche: 1
+    }
+    @ preset raw_garage_lightning "Uncut 1-Pass Garage Ignition + Opening Riff Lock" {
+      recklessHeat: 3, keystoneMode: 0, sculptDepth: 1, bridgePull: 1, gritFloor: 3, antiCliche: 3
+    }
+  }
+
+  / wedge z2Port    = bind("z2.p0_quadrature");
+  / wedge prngPort  = bind("dqf.prng_weyl");
+  / wedge orbitPort = bind("dqf.reckless_sculptor_orbit");
+  / wedge vxPort    = bind("dqf.variation_gravity", optional: true);
+  / wedge rL01      = rosetta_bind(L01.Unity4);
+
+  ^ incline CEIL_SQ53_RX : int[94906265..94906265] = 94906265;
+  ^ incline LAMINAR_SEAM_CEIL_BPS : int[3431..3431] (export: true) = 3431;
+  ^ incline REDLINE_SEAM_CEIL_BPS : int[4142..4142] (export: true) = 4142;
+  ^ incline RELAX_HEAT_4 : intList = [600, 1200, 1800, 2400];
+
+  > gradient assertSafePosIntRx (params: ["val", "label", "maxVal"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (TYPEOF(val) != "number" || !IS_SAFE_INT(val) || IS_NEG_ZERO(val)) {
+        RAISE_RANGE("dqf.reckless_sculptor: " + label + " must be a safe non-float integer.");
+      }
+      IF (val < 1 || val > maxVal) {
+        RAISE_RANGE("dqf.reckless_sculptor: " + label + " out of [1.." + STR_VAL(maxVal) + "].");
+      }
+      RETURN CLEAN_ZERO(val);
+    }
+  }
+
+  > gradient assertCents12000Rx (params: ["val", "label"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (TYPEOF(val) != "number" || !IS_SAFE_INT(val) || IS_NEG_ZERO(val)) {
+        RAISE_RANGE("dqf.reckless_sculptor: " + label + " must be an integer cent-tenths value.");
+      }
+      IF (val < 0 || val > 12000) {
+        RAISE_RANGE("dqf.reckless_sculptor: " + label + " out of [0..12000] cent-tenths.");
+      }
+      RETURN val == 12000 ? 0 : CLEAN_ZERO(val);
+    }
+  }
+
+  > gradient circDist12000Rx (params: ["cA", "cB"], role: "diverge_view", export: false) {
+    = MESH {
+      LET d = ABS_INT(cA - cB) % 12000;
+      RETURN d > 6000 ? CLEAN_ZERO(12000 - d) : CLEAN_ZERO(d);
+    }
+  }
+
+  > gradient encodeRx12 (inParam: "specOrCode", role: "bijective_codec", export: true) {
+    = MESH { RETURN encodeRX1Strict(specOrCode); }
+  }
+
+  > gradient decodeRx12 (inParam: "codeOrHex", role: "bijective_codec", export: true) {
+    = MESH {
+      LET d = decodeRX1Strict(codeOrHex);
+      RETURN {
+        code: d.code,
+        recklessHeat: d.recklessHeat,
+        keystoneMode: d.keystoneMode,
+        sculptDepth: d.sculptDepth,
+        bridgePull: d.bridgePull,
+        gritFloor: d.gritFloor,
+        antiCliche: d.antiCliche,
+        initRelaxI: RELAX_HEAT_4[d.recklessHeat]
+      };
+    }
+  }
+
+  > gradient packRx1Hex (params: ["specOrCode"], role: "bijective_codec", export: true) {
+    = MESH { RETURN packRX1HexStrict(encodeRX1Strict(specOrCode)); }
+  }
+
+  > gradient healRx1Hex (params: ["rawHex"], role: "bijective_codec", export: true) {
+    = MESH { RETURN unpackAndHealRX1Strict(rawHex); }
+  }
+
+  > gradient packPicks3 (params: ["picksArr"], role: "diverge_view", export: true) {
+    = MESH {
+      IF (!IS_ARRAY(picksArr) || picksArr.length < 1 || picksArr.length > 8) {
+        RAISE_RANGE("dqf.reckless_sculptor.packPicks3 expects 1..8 slot indices in [0..7].");
+      }
+      LET acc = 0;
+      FOR i IN 0 ..< picksArr.length {
+        LET v = picksArr[i];
+        IF (TYPEOF(v) != "number" || !IS_SAFE_INT(v) || IS_NEG_ZERO(v) || v < 0 || v > 7) {
+          RAISE_RANGE("dqf.reckless_sculptor.packPicks3: slot pick out of [0..7].");
+        }
+        SET acc = acc | SHL_I32(v & 7, i * 3);
+      }
+      RETURN CLEAN_ZERO(acc);
+    }
+  }
+
+  > gradient unpackPicks3 (params: ["packedIn", "slotCount"], role: "diverge_view", export: true) {
+    = MESH {
+      IF (TYPEOF(packedIn) != "number" || !IS_SAFE_INT(packedIn) || IS_NEG_ZERO(packedIn) || packedIn < 0 || packedIn > 16777215) {
+        RAISE_RANGE("dqf.reckless_sculptor.unpackPicks3: packedIn out of [0..16777215].");
+      }
+      LET n = assertSafePosIntRx(slotCount, "slotCount", 8);
+      LET out = [];
+      FOR i IN 0 ..< n {
+        CALL out.push(SHR_U32(packedIn, i * 3) & 7);
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient igniteRecklessDraft (params: ["slotsIn", "seedU32", "rx1In"], role: "mesh", export: true) {
+    = MESH {
+      IF (!IS_ARRAY(slotsIn) || slotsIn.length < 1 || slotsIn.length > 8) {
+        RAISE_RANGE("dqf.reckless_sculptor.igniteRecklessDraft expects 1..8 slot candidate arrays.");
+      }
+      LET cfg = (rx1In == undefined || rx1In == null)
+        ? decodeRx12(encodeRX1Strict({}))
+        : ((TYPEOF(rx1In) == "string" || TYPEOF(rx1In) == "number") ? decodeRx12(rx1In) : decodeRx12(encodeRX1Strict(rx1In)));
+      LET nSlots = slotsIn.length;
+      LET curSeed = SHR_U32(TRUNC_INT(seedU32 == undefined ? 2654435769 : seedU32), 0);
+      LET rawPicks = [];
+      LET sparkScores = [];
+
+      FOR s IN 0 ..< nSlots {
+        LET cands = slotsIn[s];
+        IF (!IS_ARRAY(cands) || cands.length < 1 || cands.length > 8) {
+          RAISE_RANGE("dqf.reckless_sculptor.igniteRecklessDraft: each slot requires 1..8 candidates.");
+        }
+        SET curSeed = prngPort.stepFwd(curSeed);
+        LET bestSafeIdx = 0;
+        LET bestSafeVal = -999999;
+        LET bestSparkIdx = 0;
+        LET bestSparkVal = -999999;
+        FOR ci IN 0 ..< cands.length {
+          LET item = cands[ci];
+          LET baseBps = TYPEOF(item) == "number" ? TRUNC_INT(item) : TRUNC_INT((item && item.safeBps) || 5000);
+          LET sparkBps = TYPEOF(item) == "number"
+            ? (baseBps + (ci > 0 ? (cfg.antiCliche * 900 + cfg.recklessHeat * 450) : 0))
+            : (TRUNC_INT((item && item.sparkBps) || baseBps) + (ci > 0 ? (cfg.antiCliche * 650) : 0));
+          IF (baseBps > bestSafeVal) {
+            SET bestSafeVal = baseBps;
+            SET bestSafeIdx = ci;
+          }
+          IF (sparkBps > bestSparkVal) {
+            SET bestSparkVal = sparkBps;
+            SET bestSparkIdx = ci;
+          }
+        }
+        LET chosenIdx = cfg.recklessHeat == 0 ? bestSafeIdx : ((cfg.recklessHeat >= 2 || ((curSeed & 1) == 1)) ? bestSparkIdx : bestSafeIdx);
+        CALL rawPicks.push(chosenIdx);
+        CALL sparkScores.push(cfg.recklessHeat >= 2 ? bestSparkVal : bestSafeVal);
+      }
+
+      LET ksSlot = 0;
+      IF (cfg.keystoneMode == 1) {
+        LET topSpark = -999999;
+        FOR k IN 0 ..< nSlots {
+          IF (sparkScores[k] > topSpark) {
+            SET topSpark = sparkScores[k];
+            SET ksSlot = k;
+          }
+        }
+      } ELIF (cfg.keystoneMode == 2) {
+        SET ksSlot = nSlots - 1;
+      } ELIF (cfg.keystoneMode == 3) {
+        SET ksSlot = TRUNC_DIV(nSlots, 2);
+      }
+
+      LET ksPick = rawPicks[ksSlot];
+      LET ksItem = slotsIn[ksSlot][ksPick];
+      LET ksReg = (ksItem && TYPEOF(ksItem) == "object" && ksItem.reg != undefined) ? TRUNC_INT(ksItem.reg) : ksPick;
+
+      LET bridgePicks = [];
+      LET rubMask = 0;
+      FOR s2 IN 0 ..< nSlots {
+        IF (s2 == ksSlot) {
+          CALL bridgePicks.push(ksPick);
+          CONTINUE;
+        }
+        LET cands2 = slotsIn[s2];
+        LET curP = rawPicks[s2];
+        LET curObj = cands2[curP];
+        LET curReg = (curObj && TYPEOF(curObj) == "object" && curObj.reg != undefined) ? TRUNC_INT(curObj.reg) : curP;
+        IF (curReg != ksReg) {
+          SET rubMask = rubMask | SHL_I32(1, s2);
+        }
+        LET bestBrIdx = curP;
+        LET bestBrScore = -999999;
+        FOR bi IN 0 ..< cands2.length {
+          LET bObj = cands2[bi];
+          LET bReg = (bObj && TYPEOF(bObj) == "object" && bObj.reg != undefined) ? TRUNC_INT(bObj.reg) : bi;
+          LET bBase = TYPEOF(bObj) == "number" ? TRUNC_INT(bObj) : TRUNC_INT((bObj && bObj.safeBps) || 5000);
+          LET alignBonus = (bReg == ksReg) ? 4500 : -2500;
+          IF (bBase + alignBonus > bestBrScore) {
+            SET bestBrScore = bBase + alignBonus;
+            SET bestBrIdx = bi;
+          }
+        }
+        CALL bridgePicks.push(bestBrIdx);
+      }
+
+      RETURN {
+        frameTag: "RECKLESS_SCULPT_FRAME",
+        stage: 0,
+        relaxI: cfg.initRelaxI,
+        rx1Code: cfg.code,
+        keystoneSlot: ksSlot,
+        slotCount: nSlots,
+        picksPacked: packPicks3(rawPicks),
+        bridgePacked: packPicks3(bridgePicks),
+        rubMask8: CLEAN_ZERO(rubMask & 255)
+      };
+    }
+  }
+
+  > gradient stepSculptFwd (params: ["frameIn"], role: "damper", export: true) {
+    ? DAMPER { RETURN orbitPort.stepFwd(frameIn); }
+  }
+
+  > gradient stepSculptRev (params: ["bundleIn"], role: "lever", export: true) {
+    % LEVER { RETURN orbitPort.stepRev(bundleIn); }
+  }
+
+  > gradient runRecklessSculptOrbit (params: ["slotsIn", "seedU32", "rx1In"], role: "damper", export: true) {
+    ? DAMPER {
+      LET cfg = (rx1In == undefined || rx1In == null)
+        ? decodeRx12(encodeRX1Strict({}))
+        : ((TYPEOF(rx1In) == "string" || TYPEOF(rx1In) == "number") ? decodeRx12(rx1In) : decodeRx12(encodeRX1Strict(rx1In)));
+      LET f0 = igniteRecklessDraft(slotsIn, seedU32, cfg.code);
+      LET cur = f0;
+      LET receipts = [];
+      FOR passIdx IN 0 ..< cfg.sculptDepth {
+        LET stp = orbitPort.stepFwd(cur);
+        SET cur = stp.state;
+        CALL receipts.push(stp.receipt);
+      }
+      RETURN {
+        rx1Code: cfg.code,
+        rx1Hex: packRX1HexStrict(cfg.code),
+        keystoneSlot: f0.keystoneSlot,
+        initialFrame: f0,
+        finalFrame: cur,
+        receipts: receipts,
+        initialPicks: unpackPicks3(f0.picksPacked, f0.slotCount),
+        finalPicks: unpackPicks3(cur.picksPacked, cur.slotCount)
+      };
+    }
+  }
+
+  > gradient seamReflectionBps (params: ["zLeftIn", "zRightIn"], role: "diverge_view", export: true) {
+    = MESH {
+      LET zL = assertSafePosIntRx(zLeftIn, "zLeft", CEIL_SQ53_RX);
+      LET zR = assertSafePosIntRx(zRightIn, "zRight", CEIL_SQ53_RX);
+      RETURN CLEAN_ZERO(TRUNC_DIV(ABS_INT(zR - zL) * 10000, zL + zR));
+    }
+  }
+
+  > gradient findQuarterWaveBridge (params: ["zLeftIn", "zRightIn", "candidatesIn"], role: "diverge_view", export: true) {
+    = MESH {
+      LET zL = assertSafePosIntRx(zLeftIn, "zLeft", CEIL_SQ53_RX);
+      LET zR = assertSafePosIntRx(zRightIn, "zRight", CEIL_SQ53_RX);
+      IF (!IS_ARRAY(candidatesIn) || candidatesIn.length < 1) {
+        RAISE_RANGE("dqf.reckless_sculptor.findQuarterWaveBridge expects a non-empty candidates array.");
+      }
+      LET zIdeal = MAX_INT(1, z2Port.ops.isqrt53(zL * zR));
+      LET bestIdx = 0;
+      LET bestId = "";
+      LET bestZ = zIdeal;
+      LET bestInBps = 10000;
+      LET bestOutBps = 10000;
+      LET bestMaxBps = 10001;
+
+      FOR i IN 0 ..< candidatesIn.length {
+        LET item = candidatesIn[i];
+        LET cz = TYPEOF(item) == "number"
+          ? assertSafePosIntRx(item, "candidateZ", CEIL_SQ53_RX)
+          : assertSafePosIntRx(item && item.z, "candidate.z", CEIL_SQ53_RX);
+        LET cid = (item && TYPEOF(item) == "object" && item.id != undefined) ? STR_VAL(item.id) : ("cand_" + STR_VAL(i));
+        LET gIn = seamReflectionBps(zL, cz);
+        LET gOut = seamReflectionBps(cz, zR);
+        LET gMax = MAX_INT(gIn, gOut);
+        IF (gMax < bestMaxBps || (gMax == bestMaxBps && ABS_INT(cz - zIdeal) < ABS_INT(bestZ - zIdeal))) {
+          SET bestIdx = i;
+          SET bestId = cid;
+          SET bestZ = cz;
+          SET bestInBps = gIn;
+          SET bestOutBps = gOut;
+          SET bestMaxBps = gMax;
+        }
+      }
+
+      RETURN {
+        zIdeal: zIdeal,
+        bestIndex: bestIdx,
+        bestId: bestId,
+        bestZ: bestZ,
+        ingressGammaBps: bestInBps,
+        egressGammaBps: bestOutBps,
+        maxGammaBps: bestMaxBps,
+        laminarOk: bestMaxBps <= LAMINAR_SEAM_CEIL_BPS
+      };
+    }
+  }
+
+  > gradient scoreTransitionSeamBps (params: ["ingLeftZ", "bridgeInZ", "bridgeOutZ", "egRightZ", "optCeilBps"], role: "diverge_view", export: true) {
+    = MESH {
+      LET ceilBps = optCeilBps == undefined
+        ? LAMINAR_SEAM_CEIL_BPS
+        : assertSafePosIntRx(optCeilBps, "ceilingBps", 10000);
+      LET gIn = seamReflectionBps(ingLeftZ, bridgeInZ);
+      LET gOut = seamReflectionBps(bridgeOutZ, egRightZ);
+      LET gMax = MAX_INT(gIn, gOut);
+      RETURN {
+        accepted: (gIn <= ceilBps) && (gOut <= ceilBps),
+        ingressGammaBps: gIn,
+        egressGammaBps: gOut,
+        maxGammaBps: gMax,
+        ceilingBps: ceilBps,
+        seamScoreBps: MAX_INT(0, 10000 - gMax)
+      };
+    }
+  }
+
+  > gradient auditionBridgedExcursion (params: ["homeInZ", "wildZ", "homeOutZ", "bridgeCandsIn", "safeFallbackId", "optCeilBps"], role: "damper", export: true) {
+    ? DAMPER {
+      LET ceilBps = optCeilBps == undefined
+        ? LAMINAR_SEAM_CEIL_BPS
+        : assertSafePosIntRx(optCeilBps, "ceilingBps", 10000);
+      LET zHomeIn = assertSafePosIntRx(homeInZ, "homeInZ", CEIL_SQ53_RX);
+      LET zWild = assertSafePosIntRx(wildZ, "wildZ", CEIL_SQ53_RX);
+      LET zHomeOut = assertSafePosIntRx(homeOutZ, "homeOutZ", CEIL_SQ53_RX);
+      LET fallbackId = STR_VAL(safeFallbackId || "safe_home");
+
+      LET directIn = seamReflectionBps(zHomeIn, zWild);
+      LET directOut = seamReflectionBps(zWild, zHomeOut);
+      IF (directIn <= ceilBps && directOut <= ceilBps) {
+        RETURN {
+          accepted: true,
+          vetoed: false,
+          mode: "direct_excursion",
+          selectedId: "wild_excursion",
+          ingressBridgeId: "",
+          egressBridgeId: "",
+          ingressGammaBps: directIn,
+          egressGammaBps: directOut,
+          maxGammaBps: MAX_INT(directIn, directOut)
+        };
+      }
+
+      LET cands = IS_ARRAY(bridgeCandsIn) ? bridgeCandsIn : [];
+      IF (cands.length == 0) {
+        RETURN {
+          accepted: false,
+          vetoed: true,
+          mode: directIn > ceilBps ? "veto_unbridged_ingress" : "veto_unbridged_egress",
+          selectedId: fallbackId,
+          ingressBridgeId: "",
+          egressBridgeId: "",
+          ingressGammaBps: directIn,
+          egressGammaBps: directOut,
+          maxGammaBps: MAX_INT(directIn, directOut)
+        };
+      }
+
+      LET brIn = findQuarterWaveBridge(zHomeIn, zWild, cands);
+      LET brOut = findQuarterWaveBridge(zWild, zHomeOut, cands);
+      LET inOk = brIn.maxGammaBps <= ceilBps;
+      LET outOk = brOut.maxGammaBps <= ceilBps;
+      IF (inOk && outOk) {
+        RETURN {
+          accepted: true,
+          vetoed: false,
+          mode: "quarter_wave_bridged",
+          selectedId: "wild_excursion",
+          ingressBridgeId: brIn.bestId,
+          egressBridgeId: brOut.bestId,
+          ingressGammaBps: brIn.maxGammaBps,
+          egressGammaBps: brOut.maxGammaBps,
+          maxGammaBps: MAX_INT(brIn.maxGammaBps, brOut.maxGammaBps)
+        };
+      }
+
+      RETURN {
+        accepted: false,
+        vetoed: true,
+        mode: !inOk ? "veto_unbridged_ingress" : "veto_unbridged_egress",
+        selectedId: fallbackId,
+        ingressBridgeId: brIn.bestId,
+        egressBridgeId: brOut.bestId,
+        ingressGammaBps: brIn.maxGammaBps,
+        egressGammaBps: brOut.maxGammaBps,
+        maxGammaBps: MAX_INT(brIn.maxGammaBps, brOut.maxGammaBps)
+      };
+    }
+  }
+
+  > gradient scoreCraftySnapBps (params: ["snapIn"], role: "damper", export: true) {
+    ? DAMPER {
+      IF (!snapIn || TYPEOF(snapIn) != "object") {
+        RAISE_TYPE("dqf.reckless_sculptor.scoreCraftySnapBps expects a snap specification object.");
+      }
+      LET outC = assertCents12000Rx(snapIn.outsideCents, "outsideCents");
+      LET resC = assertCents12000Rx(snapIn.resolveCents, "resolveCents");
+      LET tones = snapIn.chordTonesCents;
+      IF (!IS_ARRAY(tones) || tones.length < 1 || tones.length > 8) {
+        RAISE_RANGE("dqf.reckless_sculptor.scoreCraftySnapBps requires 1..8 chordTonesCents.");
+      }
+      LET datumLocked = snapIn.datumLocked == undefined ? 1 : (snapIn.datumLocked ? 1 : 0);
+      IF (datumLocked == 0) {
+        RETURN {
+          accepted: false,
+          snapBps: 0,
+          kind: "veto_datum_shift",
+          stepCents: circDist12000Rx(outC, resC),
+          targetDistCents: 0
+        };
+      }
+      LET hops = snapIn.hopsToSnap == undefined ? 1 : assertSafePosIntRx(snapIn.hopsToSnap, "hopsToSnap", 16);
+      IF (hops > 3) {
+        RETURN {
+          accepted: false,
+          snapBps: 0,
+          kind: "veto_tick3_overrun",
+          stepCents: circDist12000Rx(outC, resC),
+          targetDistCents: 0
+        };
+      }
+
+      LET minTargetDist = 12000;
+      FOR ti IN 0 ..< tones.length {
+        LET tc = assertCents12000Rx(tones[ti], "chordToneCents");
+        LET d = circDist12000Rx(resC, tc);
+        IF (d < minTargetDist) {
+          SET minTargetDist = d;
+        }
+      }
+      LET stepCents = circDist12000Rx(outC, resC);
+      IF (minTargetDist > 350) {
+        RETURN {
+          accepted: false,
+          snapBps: 0,
+          kind: "veto_unresolved_target",
+          stepCents: stepCents,
+          targetDistCents: minTargetDist
+        };
+      }
+      IF (stepCents > 2450) {
+        RETURN {
+          accepted: false,
+          snapBps: 0,
+          kind: "veto_bailout_leap",
+          stepCents: stepCents,
+          targetDistCents: minTargetDist
+        };
+      }
+
+      LET hemiBonus = snapIn.hemiolaDownbeatLock ? 711 : 0;
+      LET hopTrim = (hops - 1) * 280;
+      IF (stepCents <= 120) {
+        LET reframeOk = true;
+        IF (IS_ARRAY(snapIn.prevChordTonesCents) && snapIn.prevChordTonesCents.length > 0) {
+          LET prevMin = 12000;
+          FOR pi IN 0 ..< snapIn.prevChordTonesCents.length {
+            LET pc = assertCents12000Rx(snapIn.prevChordTonesCents[pi], "prevChordToneCents");
+            LET pd = circDist12000Rx(outC, pc);
+            IF (pd < prevMin) {
+              SET prevMin = pd;
+            }
+          }
+          SET reframeOk = prevMin > 350;
+        }
+        IF (!reframeOk) {
+          RETURN {
+            accepted: false,
+            snapBps: 0,
+            kind: "neutral_static_consonance",
+            stepCents: stepCents,
+            targetDistCents: minTargetDist
+          };
+        }
+        LET reframeScore = MAX_INT(1005, 4568 - TRUNC_DIV(stepCents * 3, 2) - minTargetDist - hopTrim + hemiBonus);
+        RETURN {
+          accepted: true,
+          snapBps: CLEAN_ZERO(reframeScore),
+          kind: "common_tone_reframe",
+          stepCents: stepCents,
+          targetDistCents: minTargetDist
+        };
+      }
+
+      IF (snapIn.pedalDroneActive) {
+        LET basePedal = stepCents <= 1350
+          ? (4142 - TRUNC_DIV(ABS_INT(stepCents - 1100), 8))
+          : (3680 - TRUNC_DIV(ABS_INT(stepCents - 2040), 10));
+        LET pedalScore = MAX_INT(1005, basePedal - TRUNC_DIV(minTargetDist, 2) - hopTrim + hemiBonus);
+        RETURN {
+          accepted: true,
+          snapBps: CLEAN_ZERO(pedalScore),
+          kind: "pedal_drone_tendency_snap",
+          stepCents: stepCents,
+          targetDistCents: minTargetDist
+        };
+      }
+
+      LET baseTight = stepCents <= 1350 ? 3431 : 2850;
+      LET tightScore = MAX_INT(711, baseTight - TRUNC_DIV(minTargetDist, 2) - hopTrim + hemiBonus);
+      RETURN {
+        accepted: true,
+        snapBps: CLEAN_ZERO(tightScore),
+        kind: "tight_voice_lead_snap",
+        stepCents: stepCents,
+        targetDistCents: minTargetDist
+      };
+    }
+  }
+
+  ! breaker verify_reckless_sculptor {
+    runtime_checks {
+      FOR c IN 126976 ..< 131072 {
+        LET dec = decodeRX1Strict(c);
+        ASSERT(dec.code == c && encodeRX1Strict(dec) == c);
+      }
+      LET refCode = encodeRX1Strict({});
+      ASSERT(refCode == 129447);
+      LET refHex = packRX1HexStrict(refCode);
+      LET raw4 = NEW_U8(4);
+      FOR bi IN 0 ..< 4 {
+        SET raw4[bi] = PARSE_INT16(refHex.slice(3 + bi * 2, 5 + bi * 2)) & 255;
+      }
+      FOR bit IN 0 ..< 32 {
+        LET mut = FROM_U8(raw4);
+        LET bIdx = SHR_U32(bit, 3);
+        SET mut[bIdx] = mut[bIdx] ^ SHL_I32(1, 7 - (bit & 7));
+        LET badHex = "RX1" +
+          mut[0].toString(16).toUpperCase().padStart(2, "0") +
+          mut[1].toString(16).toUpperCase().padStart(2, "0") +
+          mut[2].toString(16).toUpperCase().padStart(2, "0") +
+          mut[3].toString(16).toUpperCase().padStart(2, "0");
+        LET healed = unpackAndHealRX1Strict(badHex);
+        ASSERT(healed.code == refCode);
+      }
+
+      -- 1. Reckless Ignition -> Peak Keystone Lock -> 2-Pass Chisel & 0-LSB Unwind
+      LET slots3 = [
+        [{ safeBps: 7200, sparkBps: 6800, reg: 0 }, { safeBps: 5400, sparkBps: 9400, reg: 1 }],
+        [{ safeBps: 8800, sparkBps: 8600, reg: 0 }, { safeBps: 7600, sparkBps: 7200, reg: 1 }],
+        [{ safeBps: 8700, sparkBps: 8500, reg: 0 }, { safeBps: 7500, sparkBps: 7100, reg: 1 }]
+      ];
+      LET orb = runRecklessSculptOrbit(slots3, 17, refCode);
+      ASSERT(orb.keystoneSlot == 0);
+      ASSERT(orb.initialPicks[0] == 1 && orb.initialPicks[1] == 0 && orb.initialPicks[2] == 0);
+      ASSERT(orb.finalPicks[0] == 1 && orb.finalPicks[1] == 1 && orb.finalPicks[2] == 1);
+      ASSERT(orb.finalFrame.rubMask8 == 0 && orb.finalFrame.relaxI < orb.initialFrame.relaxI);
+      LET unw = orb.finalFrame;
+      FOR ri DOWN (orb.receipts.length - 1) ..= 0 {
+        SET unw = stepSculptRev({ state: unw, receipt: orb.receipts[ri] });
+      }
+      ASSERT(DEEP_EQ(unw, orb.initialFrame));
+
+      -- 2. Quarter-Wave Geometric-Mean Bridge & Two-Sided Ingress/Egress Seam Veto
+      ASSERT(seamReflectionBps(1000, 4000) == 6000);
+      LET qwb = findQuarterWaveBridge(1000, 4000, [
+        { id: "too_low", z: 1200 },
+        { id: "quarter_wave_2000", z: 2000 },
+        { id: "too_high", z: 3500 }
+      ]);
+      ASSERT(qwb.zIdeal == 2000 && qwb.bestId == "quarter_wave_2000" && qwb.ingressGammaBps == 3333 && qwb.egressGammaBps == 3333 && qwb.laminarOk);
+      LET bridgedOk = auditionBridgedExcursion(1000, 4000, 1000, [{ id: "qw_2000", z: 2000 }], "safe_verse", 3431);
+      ASSERT(bridgedOk.accepted && !bridgedOk.vetoed && bridgedOk.mode == "quarter_wave_bridged");
+      -- Asymmetric trap: ingress bridged (1000 -> 2000 -> 4000), egress unbridged back to z=300!
+      LET egressTrap = auditionBridgedExcursion(1000, 4000, 300, [{ id: "qw_2000", z: 2000 }], "safe_verse", 3431);
+      ASSERT(!egressTrap.accepted && egressTrap.vetoed && egressTrap.mode == "veto_unbridged_egress" && egressTrap.selectedId == "safe_verse");
+
+      -- 3. Four #@(0, 0) Crafty Snap vs Mistake Musical Proofs
+      LET triadMin = [0, 3156, 7020];
+      LET sShift = scoreCraftySnapBps({ outsideCents: 1100, resolveCents: 0, chordTonesCents: triadMin, datumLocked: 0 });
+      ASSERT(!sShift.accepted && sShift.kind == "veto_datum_shift" && sShift.snapBps == 0);
+      LET sBail = scoreCraftySnapBps({ outsideCents: 6100, resolveCents: 0, chordTonesCents: triadMin, datumLocked: 1 });
+      ASSERT(!sBail.accepted && sBail.kind == "veto_bailout_leap" && sBail.snapBps == 0);
+      LET sPedal = scoreCraftySnapBps({ outsideCents: 1100, resolveCents: 0, chordTonesCents: triadMin, datumLocked: 1, pedalDroneActive: 1, hopsToSnap: 1 });
+      ASSERT(sPedal.accepted && sPedal.kind == "pedal_drone_tendency_snap" && sPedal.snapBps == 4142);
+      LET sReframe = scoreCraftySnapBps({
+        outsideCents: 7020,
+        resolveCents: 7020,
+        prevChordTonesCents: [1960, 5116, 8980],
+        chordTonesCents: triadMin,
+        datumLocked: 1
+      });
+      ASSERT(sReframe.accepted && sReframe.kind == "common_tone_reframe" && sReframe.snapBps == 4568);
+      RETURN true;
+    }
+  }
+  SEAL LEN:34753 | BLK:256 | CRC16:0xA604 | F257:173 | F65537:33874 | ECC62:6QJ2JA8XM3A51h9AyV3zrAEZFkJ2Rj5vA4ZU57RFOIBfVFZWAJIEQn3gM9lKAI25Ts2rN35Q9Ca1Vp9se3uI3gH9CCDvqAO36KlEPCGVqBxBBoZ8bF8TcEVMGcs0QY1Eh6VC7D49HqD9I7Rc7hqFsr3UK2JsBsG2171g43UO0qs0NBCQM2tz8Tm1LMEbG9Or9iWESZBoMC7a5ar103BrT8PYC4n0OO2kRAH7GIbALmDx27Ab4Rg2rl6pC9EA2tb7te1hX4gODlJBs6Ax8DKa1EX8B3AO1EB92ILCkdGZoCkA1z16bK2rtEvnCFt3txGGX19S5am97t1nyCjv0G72nmG9i1lb96dAzw2He40w7Bs1iQ0V19zS6eH7AG0wc7wB4Ba8SN6525v16mhGrUGQ9CS2
+}

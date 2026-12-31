@@ -72,7 +72,9 @@ CARTRIDGE dqf.distortion_cartridge (
     { id: "tight_modern",        title: "Seattle DS-1 / Rat Grunge Snarl",         topology: 5, driveIdx: 6, midFocus: 3, cabBody: 1, sustainComp: 2 },
     { id: "bypass_native",       title: "Bypass (Genre / Synth Native)",           topology: 0, driveIdx: 2, midFocus: 0, cabBody: 1, sustainComp: 0 },
     { id: "s38_mirror_wavefold", title: "[S38] Zone-II' Mirror-Wedge Wavefolder",  topology: 6, driveIdx: 5, midFocus: 2, cabBody: 2, sustainComp: 2 },
-    { id: "s49_syracuse_crush",  title: "[S49] v_rho Radix-sqrt(2) 3 dB Crush",    topology: 7, driveIdx: 5, midFocus: 3, cabBody: 1, sustainComp: 1 }
+    { id: "s49_syracuse_crush",  title: "[S49] v_rho Radix-sqrt(2) 3 dB Crush",    topology: 7, driveIdx: 5, midFocus: 3, cabBody: 1, sustainComp: 1 },
+    { id: "ultra_lead_400w",     title: "British Ultra-Lead Warm Stack + Oversized 400W 4x12", topology: 2, driveIdx: 6, midFocus: 1, cabBody: 3, sustainComp: 2, ampVoicing: 1 },
+    { id: "triple_vac_sag",      title: "Triple-Stage Vacuum-Sag Stack + Oversized Heavy 4x12", topology: 3, driveIdx: 6, midFocus: 1, cabBody: 3, sustainComp: 3, ampVoicing: 2 }
   ];
 
   ^ incline CAB_FIR128_TIGHT_MODERN_Q14 : i16Table (export: true) = [
@@ -123,6 +125,7 @@ CARTRIDGE dqf.distortion_cartridge (
     code: 1,
     id: 1,
     title: 1,
+    ampVoicing: 1,
     topology: 1,
     driveIdx: 1,
     midFocus: 1,
@@ -838,5 +841,5 @@ CARTRIDGE dqf.distortion_cartridge (
       ASSERT(badHex);
     }
   }
-  SEAL LEN:37000 | BLK:256 | CRC16:0x6887 | F257:43 | F65537:18893 | ECC62:GjF02q9AiAji7oX9Po1ng8PK6QZ9L8ENQEFGCPS3hL72Y96lFrvCnU4q9G1q9Z4ANfEOKDLKGcW3OC5xC4FV1PmFJJGmh2C19ZO9oJ3tl8Q0CNZC3uEwhAxCFctDeuB3pD2k6mpFW4B4Q4XcDzk6Wj3956bB2ktBpTA08DIXEAF1yq4LyCvG83O6apA6A3AXDoV27X6WH4NG31N9jG7LxCH4FpJ3t30Tv0xR7mE19HC8qElHGXYD988lZ1hm27r6tn570EDh6siF4VC6w9Y3EMW1Zn5qgDwgFakCq8AiQ0970iE73gD9n3js9fd2Sx1yG9Da2Fj8hH2dl0s7BiFG9hFun5vYDtQ1Fd9YpBysEu7EP00ID0Gy8bE3jT6Dx46hAP9G0y8vw6OS8taEzV5mSDni5xH93zAkB9WN1vGCFx33lFUN6kP
+  SEAL LEN:37378 | BLK:256 | CRC16:0x9C84 | F257:208 | F65537:19037 | ECC62:GjF02q9AiAji7oX9Po1ng8PK6QZ9L8ENQEFGCPS3hL72Y96lFrvCnU6nfEIU2DmFFeFD6Cg65UmCHiGinAdZ8ST2Ew2dx9vQBY3A3fCOt2Rg7yODiQEQcEcPAbP5xlGtF1wA3v7EvK7WR4KWB3xBErEwjBFm6XH8ec6Df17h1O2AXkEibF7xFjw9Y27TEC7i7w0FOQ1au6E43NB92yAaPAYLGQeGvQ0Eu4na0EA6hCEa79hf5ASEPXA8X2gO7r57dV2siFzr56t3hK0Ie2LnBwa8Kr7YH0a977vDhE4Q55cz0RC0kn5tsDHhCjLEFx3zr8OVG944Ma94K40i28p8vB4ct23I0f88L5D4s3kz4s27jl7GoCCQ2TaEzyEJpDm91eP8oFBvK9Z40WuFlb94p5pD9X77gNDdeEWQGvqB0cBiIDKU3sk43DB86
 }

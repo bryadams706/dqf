@@ -132,6 +132,7 @@
         id: "dqf.writers_room",
         kind: "codec",
         requires: ["z2.p0_quadrature", "dqf.l02_tape", "dqf.prng_weyl", "dqf.music_lattice", "dqf.genre_cartridge", "dqf.chord_progression", "dqf.interest_scanner"],
+        optional: ["dqf.reckless_sculptor"],
         legacyAlias: "writersRoom",
         pins: { in: "xx1_spec", out: "xx1_code" },
         doc: {
@@ -154,6 +155,20 @@
           var genrePort = ports["dqf.genre_cartridge"];
           var progPort = ports["dqf.chord_progression"];
           var interestPort = ports["dqf.interest_scanner"];
+          var _optRef_rxPort = null;
+          function _getOpt_rxPort() {
+            if (_optRef_rxPort !== null) return _optRef_rxPort;
+            _optRef_rxPort = ports.optional("dqf.reckless_sculptor");
+            return _optRef_rxPort;
+          }
+          var rxPort = {
+            get: _getOpt_rxPort,
+            get ops() { var p = _getOpt_rxPort(); return p ? p.ops : null; },
+            get encode() { var p = _getOpt_rxPort(); return p ? p.encode : null; },
+            get decode() { var p = _getOpt_rxPort(); return p ? p.decode : null; },
+            get stepFwd() { var p = _getOpt_rxPort(); return p ? p.stepFwd : null; },
+            get stepRev() { var p = _getOpt_rxPort(); return p ? p.stepRev : null; }
+          };
           var CEIL_SQ53 = 94906265;
           var WX_BASE = 36864;
           var WX_SPAN = 4096;
@@ -168,12 +183,12 @@
           var WRITERS_PRESETS_6 = [{"id": "melody_first_12", "title": "Melody-First + Write Band Around Hook (12 Takes)", "spec": {"writingMode": 3, "poolSizeIdx": 2, "activeTakeIdx": 0, "contrastStrictness": 2, "melodyContourBias": 0, "lockMask2": 0}}, {"id": "anthem_leap_16", "title": "Soaring Chorus Leap + Counter-Harmony (16 Takes)", "spec": {"writingMode": 3, "poolSizeIdx": 3, "activeTakeIdx": 0, "contrastStrictness": 3, "melodyContourBias": 1, "lockMask2": 0}}, {"id": "chorus_dna_12", "title": "Chorus-First Hook -> L02 Contracted Verse (12 Takes)", "spec": {"writingMode": 2, "poolSizeIdx": 2, "activeTakeIdx": 0, "contrastStrictness": 2, "melodyContourBias": 0, "lockMask2": 0}}, {"id": "band_coalition_12", "title": "4-Role Band Jam Tournament (Drums/Bass/Gtr/Prod)", "spec": {"writingMode": 1, "poolSizeIdx": 2, "activeTakeIdx": 0, "contrastStrictness": 2, "melodyContourBias": 0, "lockMask2": 0}}, {"id": "stepwise_vocal_12", "title": "Intimate Stepwise Vocal Hook + Spacious Pocket", "spec": {"writingMode": 3, "poolSizeIdx": 2, "activeTakeIdx": 0, "contrastStrictness": 2, "melodyContourBias": 2, "lockMask2": 0}}, {"id": "single_seed_off", "title": "Direct Single-Seed Bypass (Classic Mode)", "spec": {"writingMode": 0, "poolSizeIdx": 0, "activeTakeIdx": 0, "contrastStrictness": 0, "melodyContourBias": 0, "lockMask2": 0}}];
           var HARVESTED_HOOK_ARCHETYPES_12 = [{"id": "seattle_sigh_leap", "label": "Stepwise Sigh -> Chorus Leap", "gateMask8": 149, "idealOnsets": 4, "leapBonus": 420, "stepBonus": 360, "octBonus": 450}, {"id": "anthem_fifth_sustain", "label": "Anthem 5th-to-3rd Sustain", "gateMask8": 145, "idealOnsets": 3, "leapBonus": 520, "stepBonus": 260, "octBonus": 350}, {"id": "syncopated_call_stab", "label": "Syncopated Call & Band Stab", "gateMask8": 173, "idealOnsets": 5, "leapBonus": 340, "stepBonus": 380, "octBonus": 300}, {"id": "shoegaze_add9_bell", "label": "Floating Add9 Bell Arch", "gateMask8": 169, "idealOnsets": 4, "leapBonus": 300, "stepBonus": 440, "octBonus": 620}, {"id": "baritone_pedal_climb", "label": "Baritone Pedal -> Upper 3rd", "gateMask8": 165, "idealOnsets": 4, "leapBonus": 480, "stepBonus": 310, "octBonus": 380}, {"id": "aksak_223_hook", "label": "Aksak 2+2+3 Odd-Meter Hook", "gateMask8": 85, "idealOnsets": 4, "leapBonus": 390, "stepBonus": 390, "octBonus": 320}, {"id": "phrygian_tension_drop", "label": "Phrygian Tension -> Tonic Lock", "gateMask8": 153, "idealOnsets": 4, "leapBonus": 310, "stepBonus": 460, "octBonus": 240}, {"id": "postgrunge_pickup_tag", "label": "Beat-4 Pickup -> Downbeat Hook", "gateMask8": 209, "idealOnsets": 4, "leapBonus": 460, "stepBonus": 340, "octBonus": 480}, {"id": "septimal_blues_cry", "label": "Septimal 7:4 Cry & Fall", "gateMask8": 171, "idealOnsets": 4, "leapBonus": 440, "stepBonus": 350, "octBonus": 280}, {"id": "funk_offbeat_answer", "label": "16th Off-Beat Pocket Answer", "gateMask8": 218, "idealOnsets": 5, "leapBonus": 320, "stepBonus": 410, "octBonus": 360}, {"id": "octave_chime_cascade", "label": "Octave Chime Cascade", "gateMask8": 181, "idealOnsets": 5, "leapBonus": 400, "stepBonus": 330, "octBonus": 720}, {"id": "duplex_12_8_soar", "label": "12/8 Compound Soaring Arch", "gateMask8": 149, "idealOnsets": 4, "leapBonus": 500, "stepBonus": 360, "octBonus": 540}];
           function clampInt(v, lo, hi) {
-            /* @dqf:L254 [= MESH] */
+            /* @dqf:L255 [= MESH] */
             var n = cleanZero(Math.trunc(v));
             return ((n < lo) ? lo : ((n > hi) ? hi : n));
           }
           function popcount8(maskIn) {
-            /* @dqf:L260 [= MESH] */
+            /* @dqf:L261 [= MESH] */
             var m = (maskIn & 255);
             var c = 0;
             var _wbCap_1 = 1048576, _wbCnt_1 = 0;
@@ -185,7 +200,7 @@
             return c;
           }
           function popcount16(maskIn) {
-            /* @dqf:L271 [= MESH] */
+            /* @dqf:L272 [= MESH] */
             var m = (maskIn & 65535);
             var c = 0;
             var _wbCap_2 = 64, _wbCnt_2 = 0;
@@ -197,7 +212,7 @@
             return c;
           }
           function crc16WxBytes(bytes, len) {
-            /* @dqf:L282 [= MESH] */
+            /* @dqf:L283 [= MESH] */
             var crc = 32897;
             for (var i = 0; i < len; i++) {
               crc = (crc ^ ((((bytes[i] & 255)) | 0) << (8)));
@@ -208,12 +223,12 @@
             return ((crc ^ WX_CRC_XOR) & 65535);
           }
           function toHexByte(b) {
-            /* @dqf:L294 [= MESH] */
+            /* @dqf:L295 [= MESH] */
             var h = (b & 255).toString(16).toUpperCase();
             return ((h.length < 2) ? ("0" + h) : h);
           }
           function isHex8UpperWx(s) {
-            /* @dqf:L300 [= MESH] */
+            /* @dqf:L301 [= MESH] */
             if (((!s) || (s.length !== 8))) {
               return false;
             }
@@ -226,7 +241,7 @@
             return true;
           }
           function formatRomanSummary4Wx(pal, indices4) {
-            /* @dqf:L314 [= MESH] */
+            /* @dqf:L315 [= MESH] */
             var parts = [];
             for (var i = 0; i < indices4.length; i++) {
               parts.push(pal[indices4[i]].roman);
@@ -234,14 +249,14 @@
             return parts.join(" -> ");
           }
           function decodeWx12OrHex(codeOrHex) {
-            /* @dqf:L323 [= MESH] */
+            /* @dqf:L324 [= MESH] */
             if (((typeof (codeOrHex)) === "string")) {
               return unpackAndHealPatchHex(codeOrHex).spec;
             }
             return decodeWx12(codeOrHex);
           }
           function checkWxFieldInt(s, key, defVal, maxVal) {
-            /* @dqf:L331 [= MESH] */
+            /* @dqf:L332 [= MESH] */
             if (((!Object.prototype.hasOwnProperty.call(s, key)) || (s[key] === undefined))) {
               return defVal;
             }
@@ -252,7 +267,7 @@
             return cleanZero(n);
           }
           function encodeWx12(specIn) {
-            /* @dqf:L343 [= MESH] */
+            /* @dqf:L344 [= MESH] */
             if (((typeof (specIn)) === "number")) {
               var cNum = assertSafeNonNegZeroInt(specIn, "WX1.encode");
               if (((cNum < WX_BASE) || (cNum >= WX_LIMIT))) {
@@ -288,7 +303,7 @@
             return cleanZero(((((((WX_BASE | mode) | (((pool) | 0) << (2))) | (((take) | 0) << (4))) | (((cont) | 0) << (6))) | (((arch) | 0) << (8))) | (((lock) | 0) << (10))));
           }
           function decodeWx12(codeIn) {
-            /* @dqf:L380 [= MESH] */
+            /* @dqf:L381 [= MESH] */
             var w = assertSafeNonNegZeroInt(codeIn, "WX1.decode");
             if ((((w < WX_BASE) || (w >= WX_LIMIT)) || (w > CEIL_SQ53))) {
               throw new RangeError(("Invalid 12-bit WX1 Writers' Room code: " + codeIn));
@@ -303,7 +318,7 @@
             return { "code": w, "writingMode": writingMode, "modeName": MODE_NAMES_4[writingMode], "modeLabel": MODE_LABELS_4[writingMode], "poolSizeIdx": poolSizeIdx, "poolSize": POOL_SIZES_4[poolSizeIdx], "activeTakeIdx": activeTakeIdx, "takeLabel": TAKE_LABELS_4[activeTakeIdx], "contrastStrictness": contrastStrictness, "minContrastBits": (contrastStrictness + 1), "melodyContourBias": melodyContourBias, "contourName": CONTOUR_NAMES_4[melodyContourBias], "lockMask2": lockMask2, "lockChorus": ((lockMask2 & 1) !== 0), "lockVerse": ((lockMask2 & 2) !== 0) };
           }
           function packPatchHex(codeOrSpec) {
-            /* @dqf:L396 [= MESH] */
+            /* @dqf:L397 [= MESH] */
             var w = encodeWx12(codeOrSpec);
             var b = new Uint8Array(2);
             b[0] = ((((w) >>> 0) >>> (8)) & 255);
@@ -312,7 +327,7 @@
             return (((("WX1" + toHexByte(b[0])) + toHexByte(b[1])) + toHexByte(((((tag) >>> 0) >>> (8)) & 255))) + toHexByte((tag & 255)));
           }
           function unpackAndHealPatchHex__checkValid(_ctx_unpackAndHealPatchHex, arr) {
-            /* @dqf:L406 [= MESH] */
+            /* @dqf:L407 [= MESH] */
             var code = (((((arr[0]) | 0) << (8)) | arr[1]) & 65535);
             if (((code < WX_BASE) || (code >= (WX_BASE + WX_SPAN)))) {
               return null;
@@ -322,7 +337,7 @@
             return ((gotTag === expTag) ? code : null);
           }
           function unpackAndHealPatchHex(hexIn) {
-            /* @dqf:L417 [= MESH] */
+            /* @dqf:L418 [= MESH] */
             if (((typeof (hexIn)) !== "string")) {
               throw new TypeError("WX1.unpackAndHealPatchHex: expected string wire (CLASS-39).");
             }
@@ -352,7 +367,7 @@
             throw new RangeError(("Unrecoverable multi-bit fault in WX1 patch hex: " + hexIn));
           }
           function expandIsoLradSiblings(seedPairIn, depthKIn) {
-            /* @dqf:L449 [= MESH] */
+            /* @dqf:L450 [= MESH] */
             if (((!Array.isArray(seedPairIn)) || (seedPairIn.length < 2))) {
               throw new TypeError("dqf.writers_room.expandIsoLradSiblings: expected [a, b] pair.");
             }
@@ -380,7 +395,7 @@
             return cur;
           }
           function selectHookArchetype(contourBias, barLen, seedU32) {
-            /* @dqf:L478 [= MESH] */
+            /* @dqf:L479 [= MESH] */
             if ((barLen === 7)) {
               return HARVESTED_HOOK_ARCHETYPES_12[5];
             }
@@ -400,7 +415,7 @@
             return HARVESTED_HOOK_ARCHETYPES_12[pool8[((((seedU32) >>> 0) >>> (4)) % pool8.length)]];
           }
           function getPresetById(id) {
-            /* @dqf:L499 [= MESH] */
+            /* @dqf:L500 [= MESH] */
             for (var i = 0; i < WRITERS_PRESETS_6.length; i++) {
               if ((WRITERS_PRESETS_6[i].id === id)) {
                 return WRITERS_PRESETS_6[i];
@@ -409,7 +424,7 @@
             return WRITERS_PRESETS_6[0];
           }
           function sanitizeCandidatePair(aIn, bIn) {
-            /* @dqf:L509 [= MESH] */
+            /* @dqf:L510 [= MESH] */
             var a = cleanZero(clampInt((aIn || 7), (-64), 64));
             var b = cleanZero(clampInt((bIn || 5), (-45), 45));
             if (((a === 0) && (b === 0))) {
@@ -428,7 +443,7 @@
             return [cleanZero(a), cleanZero(b)];
           }
           function buildCandidatePool__pushUnique(_ctx_buildCandidatePool, p, seenMap, outArr) {
-            /* @dqf:L529 [= MESH] */
+            /* @dqf:L530 [= MESH] */
             var sp = sanitizeCandidatePair(p[0], p[1]);
             var k = ((sp[0] + ",") + sp[1]);
             if ((!seenMap[k])) {
@@ -437,7 +452,7 @@
             }
           }
           function buildCandidatePool(seedU32In, poolSizeIn, baseSeedIn) {
-            /* @dqf:L539 [= MESH] */
+            /* @dqf:L540 [= MESH] */
             var _ctx_buildCandidatePool = {};
             var poolSize = clampInt((poolSizeIn || 12), 4, 16);
             var seen = Object.create(null);
@@ -467,12 +482,12 @@
             return out;
           }
           function circDistCentsTenths(c1, c2) {
-            /* @dqf:L568 [= MESH] */
+            /* @dqf:L569 [= MESH] */
             var d = (Math.abs((c1 - c2)) % 12000);
             return ((d <= 6000) ? d : (12000 - d));
           }
           function evaluateCandidateForSection__pickAnchorRatio(_ctx_evaluateCandidateForSection, bNotes) {
-            /* @dqf:L574 [= MESH] */
+            /* @dqf:L575 [= MESH] */
             var bestR = [1, 1];
             var bestDur = (-1);
             for (var k = 0; k < bNotes.length; k++) {
@@ -489,7 +504,7 @@
             return bestR;
           }
           function evaluateCandidateForSection(seedPair, opts) {
-            /* @dqf:L592 [= MESH] */
+            /* @dqf:L593 [= MESH] */
             var _ctx_evaluateCandidateForSection = {};
             var code29 = opts.genreCode29;
             var barLen = Math.max(4, cleanZero(Math.trunc((opts.barLen || 8))));
@@ -576,7 +591,41 @@
             var hookArch = (opts.hookArchetype || HARVESTED_HOOK_ARCHETYPES_12[0]);
             var archGateMatch = (8 - popcount8(((gate8 ^ hookArch.gateMask8) & 255)));
             var archFitBonus = Math.min(750, (((archGateMatch * 75) + ((leapCount > 0) ? cleanZero(Math.trunc((hookArch.leapBonus) / 4)) : 0)) + ((stepCount > 0) ? cleanZero(Math.trunc((hookArch.stepBonus) / 4)) : 0)));
-            var melodyHookBps = clampInt(((((varietyScore + breathScore) + archScore) + contourBonus) + archFitBonus), 0, 10000);
+            var craftySnapAdj = 0;
+            if (((rxPort.ops && ((typeof (rxPort.ops.scoreCraftySnapBps)) === "function")) && (pitchCents.length >= 2))) {
+              var refRF = mPort.ops.foldOctaveRatio((refCh.rootNum || 1), (refCh.rootDen || 1));
+              var ref3F = mPort.ops.foldOctaveRatio(((refCh.rootNum || 1) * (refCh.minor ? 6 : 5)), ((refCh.rootDen || 1) * (refCh.minor ? 5 : 4)));
+              var ref5F = mPort.ops.foldOctaveRatio(((refCh.rootNum || 1) * 3), ((refCh.rootDen || 1) * 2));
+              var refTriadC = [mPort.ops.centsTenthsFromRatio(refRF[0], refRF[1]), mPort.ops.centsTenthsFromRatio(ref3F[0], ref3F[1]), mPort.ops.centsTenthsFromRatio(ref5F[0], ref5F[1])];
+              var hasDrone = (((gate8 & 1) !== 0) ? 1 : 0);
+              var hasHemi = (((gate8 & 9) === 9) ? 1 : 0);
+              for (var sp = 0; sp < (pitchCents.length - 1); sp++) {
+                var cOut = (((pitchCents[sp] % 12000) + 12000) % 12000);
+                var dT0 = circDistCentsTenths(cOut, refTriadC[0]);
+                var dT1 = circDistCentsTenths(cOut, refTriadC[1]);
+                var dT2 = circDistCentsTenths(cOut, refTriadC[2]);
+                var minTriad = Math.min(dT0, Math.min(dT1, dT2));
+                if ((minTriad >= 450)) {
+                  var cRes1 = (((pitchCents[(sp + 1)] % 12000) + 12000) % 12000);
+                  var sn1 = rxPort.ops.scoreCraftySnapBps({ "outsideCents": cOut, "resolveCents": cRes1, "chordTonesCents": refTriadC, "datumLocked": 1, "pedalDroneActive": hasDrone, "hopsToSnap": 1, "hemiolaDownbeatLock": hasHemi });
+                  if (sn1.accepted) {
+                    craftySnapAdj = Math.min(650, (craftySnapAdj + cleanZero(Math.trunc((sn1.snapBps) / 10))));
+                  } else if (((sp + 2) < pitchCents.length)) {
+                    var cRes2 = (((pitchCents[(sp + 2)] % 12000) + 12000) % 12000);
+                    var sn2 = rxPort.ops.scoreCraftySnapBps({ "outsideCents": cOut, "resolveCents": cRes2, "chordTonesCents": refTriadC, "datumLocked": 1, "pedalDroneActive": hasDrone, "hopsToSnap": 2, "hemiolaDownbeatLock": hasHemi });
+                    if (sn2.accepted) {
+                      craftySnapAdj = Math.min(650, (craftySnapAdj + cleanZero(Math.trunc((sn2.snapBps) / 12))));
+                    }
+                  }
+                }
+              }
+              var cTail = (((pitchCents[(pitchCents.length - 1)] % 12000) + 12000) % 12000);
+              var tailMin = Math.min(circDistCentsTenths(cTail, refTriadC[0]), Math.min(circDistCentsTenths(cTail, refTriadC[1]), circDistCentsTenths(cTail, refTriadC[2])));
+              if ((tailMin >= 850)) {
+                craftySnapAdj = (craftySnapAdj - 360);
+              }
+            }
+            var melodyHookBps = clampInt((((((varietyScore + breathScore) + archScore) + contourBonus) + archFitBonus) + craftySnapAdj), 0, 10000);
             var pocket16 = (((opts.pocketMask16 !== undefined) ? (cleanZero(Math.trunc(opts.pocketMask16)) & 65535) : ((barLen > 8) ? (pocket8 | (((pocket8) | 0) << (8))) : pocket8)) & ((((1) | 0) << (Math.min(16, barLen))) - 1));
             var onsets = ((barLen > 8) ? popcount16(gate16) : popcount8(gate8));
             var hasDownbeatOrPush = (((gate16 & 1) !== 0) || ((gate16 & 8) !== 0));
@@ -603,7 +652,7 @@
             return { "seed": [seedPair[0], seedPair[1]], "totalBps": totalBps, "melodyHookBps": melodyHookBps, "pocketLockBps": pocketLockBps, "harmonicColorBps": harmonicColorBps, "sectionEnvelopeBps": sectionEnvelopeBps, "gateMask8": (gate8 & 255), "gateMask16": (gate16 & 65535), "anchors4": anchors4 };
           }
           function harmonizeMelodyToRoman4(anchors4, scaleMask18, seedU32) {
-            /* @dqf:L707 [= MESH] */
+            /* @dqf:L762 [= MESH] */
             var pal = progPort.ops.ROMAN_PALETTE_16;
             var hasMin3 = ((scaleMask18 & (((1) | 0) << (5))) !== 0);
             var hasMaj3 = ((scaleMask18 & (((1) | 0) << (6))) !== 0);
@@ -690,7 +739,7 @@
             return { "chorusIndices4": chosen4, "chorusProgCode16": progPort.ops.encodeCustomProg16(chosen4), "chorusSummary": formatRomanSummary4Wx(pal, chosen4), "verseIndices4": verse4, "verseProgCode16": progPort.ops.encodeCustomProg16(verse4), "verseSummary": formatRomanSummary4Wx(pal, verse4) };
           }
           function buildCallResponsePocket8(melodyGate8, basePocket8) {
-            /* @dqf:L795 [= MESH] */
+            /* @dqf:L850 [= MESH] */
             var mGate = (melodyGate8 & 255);
             var gaps = ((mGate ^ (-1)) & 255);
             var resp = 1;
@@ -715,7 +764,7 @@
             return (resp & 255);
           }
           function runWritersRoomTournament(optsIn) {
-            /* @dqf:L821 [= MESH] */
+            /* @dqf:L876 [= MESH] */
             var o = (optsIn || {});
             var cfg = decodeWx12(((o.writersRoomCode12 !== undefined) ? o.writersRoomCode12 : encodeWx12({ "writingMode": o.writingMode, "poolSizeIdx": o.poolSizeIdx, "activeTakeIdx": o.activeTakeIdx, "contrastStrictness": o.contrastStrictness, "melodyContourBias": o.melodyContourBias, "lockMask2": o.lockMask2 })));
             var baseRiff = sanitizeCandidatePair((((o.baseRiffSeed && o.baseRiffSeed[0]) !== undefined) ? o.baseRiffSeed[0] : 7), (((o.baseRiffSeed && o.baseRiffSeed[1]) !== undefined) ? o.baseRiffSeed[1] : 5));

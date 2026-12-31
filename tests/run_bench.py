@@ -60,6 +60,7 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "dc_manifold.js": ("dc_manifold_orbit", "dc_manifold"),
     "env_persona.js": ("env_persona_orbit", "env_persona", "pressure_timelapse", "vision_peel"),
     "pressure_timelapse.js": ("pressure_timelapse",),
+    "reckless_sculptor.js": ("reckless_sculptor_orbit", "reckless_sculptor", "writers_room"),
     "music_core.js": ("music_core", "osc_rotor", "env_s20", "air_s17", "galois_dac", "lead_vocal", "tone_forge", "music_lattice", "orbital_song"),
     "rosetta_atoms.js": ("osc_rotor", "env_s20", "air_s17", "galois_dac", "rosetta_synth", "sub_transient_air", "sub_periodic_attack", "sub_periodic_sustain", "sub_dual_decay", "base_string", "base_glottis", "base_membrane", "base_plate"),
     "rosetta_seeds.js": ("sub_transient_air", "sub_periodic_attack", "sub_periodic_sustain", "sub_dual_decay", "base_string", "base_glottis", "base_membrane", "base_plate", "poly_string_deck", "vocal_tract_l2", "drum_shell_snare_l2", "bronze_cymbal_l2"),

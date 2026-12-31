@@ -76,6 +76,7 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
   / wedge genrePort = bind("dqf.genre_cartridge");
   / wedge progPort = bind("dqf.chord_progression");
   / wedge interestPort = bind("dqf.interest_scanner");
+  / wedge rxPort = bind("dqf.reckless_sculptor", optional: true);
 
   ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
   ^ incline WX_BASE : int[36864..36864] (export: true) = 36864;
@@ -676,7 +677,61 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
       LET hookArch = (opts.hookArchetype || HARVESTED_HOOK_ARCHETYPES_12[0]);
       LET archGateMatch = (8 - popcount8(((gate8 ^ hookArch.gateMask8) & 255)));
       LET archFitBonus = MIN_INT(750, (((archGateMatch * 75) + ((leapCount > 0) ? TRUNC_DIV(hookArch.leapBonus, 4) : 0)) + ((stepCount > 0) ? TRUNC_DIV(hookArch.stepBonus, 4) : 0)));
-      LET melodyHookBps = clampInt(((((varietyScore + breathScore) + archScore) + contourBonus) + archFitBonus), 0, 10000);
+      LET craftySnapAdj = 0;
+      IF ((rxPort.ops && (TYPEOF(rxPort.ops.scoreCraftySnapBps) == "function")) && (pitchCents.length >= 2)) {
+        LET refRF = mPort.ops.foldOctaveRatio((refCh.rootNum || 1), (refCh.rootDen || 1));
+        LET ref3F = mPort.ops.foldOctaveRatio(((refCh.rootNum || 1) * (refCh.minor ? 6 : 5)), ((refCh.rootDen || 1) * (refCh.minor ? 5 : 4)));
+        LET ref5F = mPort.ops.foldOctaveRatio(((refCh.rootNum || 1) * 3), ((refCh.rootDen || 1) * 2));
+        LET refTriadC = [
+          mPort.ops.centsTenthsFromRatio(refRF[0], refRF[1]),
+          mPort.ops.centsTenthsFromRatio(ref3F[0], ref3F[1]),
+          mPort.ops.centsTenthsFromRatio(ref5F[0], ref5F[1])
+        ];
+        LET hasDrone = ((gate8 & 1) != 0) ? 1 : 0;
+        LET hasHemi = ((gate8 & 9) == 9) ? 1 : 0;
+        FOR sp IN 0 ..< (pitchCents.length - 1) {
+          LET cOut = ((pitchCents[sp] % 12000) + 12000) % 12000;
+          LET dT0 = circDistCentsTenths(cOut, refTriadC[0]);
+          LET dT1 = circDistCentsTenths(cOut, refTriadC[1]);
+          LET dT2 = circDistCentsTenths(cOut, refTriadC[2]);
+          LET minTriad = MIN_INT(dT0, MIN_INT(dT1, dT2));
+          IF ((minTriad >= 450)) {
+            LET cRes1 = ((pitchCents[(sp + 1)] % 12000) + 12000) % 12000;
+            LET sn1 = rxPort.ops.scoreCraftySnapBps({
+              outsideCents: cOut,
+              resolveCents: cRes1,
+              chordTonesCents: refTriadC,
+              datumLocked: 1,
+              pedalDroneActive: hasDrone,
+              hopsToSnap: 1,
+              hemiolaDownbeatLock: hasHemi
+            });
+            IF (sn1.accepted) {
+              SET craftySnapAdj = MIN_INT(650, (craftySnapAdj + TRUNC_DIV(sn1.snapBps, 10)));
+            } ELIF (((sp + 2) < pitchCents.length)) {
+              LET cRes2 = ((pitchCents[(sp + 2)] % 12000) + 12000) % 12000;
+              LET sn2 = rxPort.ops.scoreCraftySnapBps({
+                outsideCents: cOut,
+                resolveCents: cRes2,
+                chordTonesCents: refTriadC,
+                datumLocked: 1,
+                pedalDroneActive: hasDrone,
+                hopsToSnap: 2,
+                hemiolaDownbeatLock: hasHemi
+              });
+              IF (sn2.accepted) {
+                SET craftySnapAdj = MIN_INT(650, (craftySnapAdj + TRUNC_DIV(sn2.snapBps, 12)));
+              }
+            }
+          }
+        }
+        LET cTail = ((pitchCents[(pitchCents.length - 1)] % 12000) + 12000) % 12000;
+        LET tailMin = MIN_INT(circDistCentsTenths(cTail, refTriadC[0]), MIN_INT(circDistCentsTenths(cTail, refTriadC[1]), circDistCentsTenths(cTail, refTriadC[2])));
+        IF ((tailMin >= 850)) {
+          SET craftySnapAdj = (craftySnapAdj - 360);
+        }
+      }
+      LET melodyHookBps = clampInt((((((varietyScore + breathScore) + archScore) + contourBonus) + archFitBonus) + craftySnapAdj), 0, 10000);
       LET pocket16 = ((opts.pocketMask16 != undefined) ? (TRUNC_INT(opts.pocketMask16) & 65535) : ((barLen > 8) ? (pocket8 | SHL_I32(pocket8, 8)) : pocket8)) & (SHL_I32(1, MIN_INT(16, barLen)) - 1);
       LET onsets = (barLen > 8) ? popcount16(gate16) : popcount8(gate8);
       LET hasDownbeatOrPush = (((gate16 & 1) != 0) || ((gate16 & 8) != 0));
@@ -981,5 +1036,5 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
       ASSERT(badWxForeign);
     }
   }
-  SEAL LEN:46735 | BLK:256 | CRC16:0x16D3 | F257:170 | F65537:62013 | ECC62:59v5OSBI0AMAEYED9OC5q6Bf40P6JXBbb1aTCtp3CxArFBycFqN4P846CG8MALXD3O0in2D75Nd7Nw0fACVh9Pu0eg9UbGbt4Km7uxDbV7595AtBhNEAw8PUFD7G2c6ZzEINGGEE5z4THCcO9KL78n6Yi6vo4Tj6sE4jKEI54q6BKMEMW4DACBBBW09ubG8w8NXAgqGEPA6YENaBEz7cP0427whG8IGOHE0C4GYH2i1hQ7WSCbLALa7h57GZ2AA9zg35C4lUBMFCjd7CZ0g2As1GE38qKEBW0UO3htGm0Dtd2dEGmR0C22kdDJ8E4p6puD9AFtx58u68p5d4Ge157LCDY3Mv4PW9nVERb93z3cpCOKDeM2SL23jGnJ6MmBGgEbs3e5GCh12z3L61P2FqW0oD46EGrw1jVFKb5ztFpZCRx1N4EOxDy5Dno77x8UH05BFBqCYv8y23Cx4WA65eDDj8QUC5XBkIDLu74M2ak8q20P56FVBfSC2I03G0rE3Ws4ID0zdCDK8mUAAeC6n9cmBmd7iY7iz6n59Gg
+  SEAL LEN:49544 | BLK:256 | CRC16:0x8FDA | F257:232 | F65537:8167 | ECC62:59v5OSBI0AMAEYED9OC5q6Bf40P6JXBbb1aTCtp9HN4Bb7kTFv80fP5Pp8qgEOuEsv6rHBJGBhp5gwCZr4jk5TUEIe9de1ha2Cp1f27dp43n7Yx7SjDdy4iG4Xo9lM5D51EAFgEEk39mmApz9QwEHbCNNAlq7qHG5E0i30rADem8ugEMI3101gt26qCS2FKt7hqGTD4hT3yE0olEvyCGR8lM3mo5Cc8kV7iHGQQ6DJ0Bn0Ve4LoAOx14H1QC8r9FqSBANBOg2X4DBhDoxCj72Mj9dvGLk1m61AwBqwE9O5qR78a9pg9DAFjY0et8qF8JZ4uP4BH5Rd1MdEa66M9DNo99x4Ky7cI99m6jOAdS6RYE8JGfAGZfAD67Om8JX1NRB2LDTj6hmBQY6Ty3gP0MU5i57UHAMoEfh7YyAaKDY43upAHf0mZ5j63br3I70030HR9RX56kBFO9ASFeS1PT0zn1urEgl1CT6rz0Ak7IBC1O2NDCUF4kiFQfEC5Gdo3nIFddDjs8PtFKJ2KL8oN0rW3NJ8TVBKi4m83G97jlGrD6O77bq3ee3Ij0eWB7Q75H6QoBKY
 }
