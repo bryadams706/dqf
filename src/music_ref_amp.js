@@ -1558,7 +1558,7 @@
             if ((u === 0)) {
               return 0;
             }
-            if ((ampVoicing === 1)) {
+            if (((ampVoicing === 1) && (topo >= 2))) {
               var ul1 = ((u >= 0) ? truncDivV3((u * 2760000), (1180000 + u)) : truncDivV3((u * 2380000), (960000 - u)));
               var gsUl1 = (gsArr[0] + cleanZero(Math.trunc((((ul1 - gsArr[0]) * 290)) / 1024)));
               gsArr[0] = gsUl1;
@@ -1569,7 +1569,7 @@
               var ul3In = cleanZero(Math.trunc(((gsUl2 * 1310)) / 1024));
               return ((ul3In >= 0) ? truncDivV3((ul3In * 2860000), (1200000 + ul3In)) : truncDivV3((ul3In * 2560000), (1060000 - ul3In)));
             }
-            if ((ampVoicing === 2)) {
+            if (((ampVoicing === 2) && (topo >= 2))) {
               var tr1 = ((u >= 0) ? truncDivV3((u * 2820000), (1120000 + u)) : truncDivV3((u * 2540000), (1020000 - u)));
               var gsTr1 = (gsArr[0] + cleanZero(Math.trunc((((tr1 - gsArr[0]) * 305)) / 1024)));
               gsArr[0] = gsTr1;

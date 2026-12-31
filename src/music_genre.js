@@ -580,7 +580,7 @@
                 }
                 prevL02Deg = propL02Deg;
                 var chosenL02 = degs[propL02Deg];
-                if (((((cfg.scaleMask18 !== 40099) && (chosenL02.ratio[0] === 17)) && (chosenL02.ratio[1] === 12)) && ((gs.durPulses >= 2) || ((gs.relPulse & 1) === 0)))) {
+                if ((((cfg.scaleMask18 !== 40099) && (chosenL02.ratio[0] === 17)) && (chosenL02.ratio[1] === 12))) {
                   propL02Deg = Math.min((nDeg - 1), (propL02Deg + 1));
                   chosenL02 = degs[propL02Deg];
                 }
@@ -611,7 +611,11 @@
                   harmL02 = (((hfL02[0] === 1) && (hfL02[1] === 1)) ? [2, 1] : hfL02);
                 }
                 var roleL02 = (isAccelLaunchL02 ? "l01_accel_slide" : ((isFillBar && (gs.relPulse >= (barLen - 4))) ? "tick3_fill" : (isPalmL02 ? "gate1_chug" : ((octL02 > 1) ? "pell_arch_peak" : (gs.isDatumZero ? "p7_datum_lock" : ((gs.op === 0) ? "p0_swap_1p" : "p_snap_2p"))))));
-                notes.push({ "relPulse": gs.relPulse, "durPulses": gs.durPulses, "ratio": [chosenL02.ratio[0], chosenL02.ratio[1]], "octaveMul": octL02, "role": roleL02, "gate": ((gs.op === 0) ? 1 : (gs.isDatumZero ? 0 : 2)), "l02Op": gs.op, "palm": isPalmL02, "transitionSlide": isAccelLaunchL02, "anticipateNext": Boolean(((((!isFillBar) && (hasPushWellL02 || (isChorusSec && ((barInCycle === 0) || (barInCycle === 2))))) && ((gs.relPulse + gs.durPulses) >= barLen)) && (gs.durPulses === 1))), "graceFromRatio": (isAccelLaunchL02 ? [degs[Math.max(0, (propL02Deg - 1))].ratio[0], degs[Math.max(0, (propL02Deg - 1))].ratio[1]] : ((((((((!isFillBar) && (cfg.flairLevel >= 1)) && (gs.op >= 1)) && (gs.op <= 4)) && (gs.durPulses >= 2)) && (propL02Deg > 0)) && (gsI === 0)) ? [degs[(propL02Deg - 1)].ratio[0], degs[(propL02Deg - 1)].ratio[1]] : null)), "harmonyRatio": harmL02 });
+                var graceDegL02 = Math.max(0, (propL02Deg - 1));
+                if ((((cfg.scaleMask18 !== 40099) && (degs[graceDegL02].ratio[0] === 17)) && (degs[graceDegL02].ratio[1] === 12))) {
+                  graceDegL02 = Math.max(0, (graceDegL02 - 1));
+                }
+                notes.push({ "relPulse": gs.relPulse, "durPulses": gs.durPulses, "ratio": [chosenL02.ratio[0], chosenL02.ratio[1]], "octaveMul": octL02, "role": roleL02, "gate": ((gs.op === 0) ? 1 : (gs.isDatumZero ? 0 : 2)), "l02Op": gs.op, "palm": isPalmL02, "transitionSlide": isAccelLaunchL02, "anticipateNext": Boolean(((((!isFillBar) && (hasPushWellL02 || (isChorusSec && ((barInCycle === 0) || (barInCycle === 2))))) && ((gs.relPulse + gs.durPulses) >= barLen)) && (gs.durPulses === 1))), "graceFromRatio": (isAccelLaunchL02 ? [degs[graceDegL02].ratio[0], degs[graceDegL02].ratio[1]] : ((((((((!isFillBar) && (cfg.flairLevel >= 1)) && (gs.op >= 1)) && (gs.op <= 4)) && (gs.durPulses >= 2)) && (propL02Deg > 0)) && (gsI === 0)) ? [degs[graceDegL02].ratio[0], degs[graceDegL02].ratio[1]] : null)), "harmonyRatio": harmL02 });
               }
               var dotMaskL02 = applyDottedQ12MicroTimingGenre(notes, barLen, barInCycle, isFillBar, cfg, baseA, baseB);
               return { "barLen": barLen, "isFillBar": isFillBar, "transitionMode": activeTransMode, "grooveMode": grooveMode, "twinSeed": twinSeed, "l02AccentMask": rhyGate.accentMask16, "l02ChugMask": rhyGate.p0ChugMask16, "dottedBounceMask": dotMaskL02, "hitMask": leadGate.hitMask, "notes": notes };
@@ -676,7 +680,7 @@
                 var hasSustainWell = Boolean((gravField && (((gravField.pullA10 > 0) && (((gravField.wellA === 1) || (gravField.wellA === 3)) || (gravField.wellA === 7))) || ((gravField.pullB10 > 0) && (((gravField.wellB === 1) || (gravField.wellB === 3)) || (gravField.wellB === 7))))));
                 var hasPushWell = Boolean((gravField && (((gravField.pullA10 >= 512) && (gravField.wellA === 6)) || (((gravField.pullB10 >= 512) && (gravField.wellB === 6)) && (gravField.mode === "parallel")))));
                 var durP = ((isFillBar && (activeTransMode === 2)) ? Math.min(2, nextGap) : (((!isFillBar) && (nextGap > 1)) ? nextGap : 1));
-                if (((((cfg.scaleMask18 !== 40099) && (chosen.ratio[0] === 17)) && (chosen.ratio[1] === 12)) && ((durP >= 2) || ((t & 1) === 0)))) {
+                if ((((cfg.scaleMask18 !== 40099) && (chosen.ratio[0] === 17)) && (chosen.ratio[1] === 12))) {
                   curDeg = Math.min((nDeg - 1), (curDeg + 1));
                   chosen = degs[curDeg];
                 }
@@ -719,14 +723,18 @@
                   harmRat = (((hfRel[0] === 1) && (hfRel[1] === 1)) ? [2, 1] : hfRel);
                 }
                 var useSubHalf16 = Boolean((((((((((!isFillBar) && (!isPalm)) && (cfg.flairLevel >= 1)) && (durP === 1)) && (t > 0)) && (t < (barLen - 1))) && (r1 === 1)) && (l1 === 0)) && ((((t + barInCycle) + Math.abs(baseA)) & 3) === 1)));
-                notes.push({ "relPulse": t, "durPulses": durP, "subHalf": (useSubHalf16 ? 1 : 0), "ratio": [chosen.ratio[0], chosen.ratio[1]], "octaveMul": octMul, "role": roleTag, "gate": st16.gate, "palm": isPalm, "transitionSlide": isAccelSlideLaunch, "anticipateNext": Boolean((((!isFillBar) && ((hasPushWell || (isChorusSec && ((barInCycle === 0) || (barInCycle === 2)))) || (barInCycle === 1))) && (t === (barLen - 1)))), "graceFromRatio": (isAccelSlideLaunch ? [degs[Math.max(0, (curDeg - 1))].ratio[0], degs[Math.max(0, (curDeg - 1))].ratio[1]] : (((((!isFillBar) && (cfg.flairLevel >= 1)) && (st16.gate === 3)) && (curDeg > 0)) ? [degs[(curDeg - 1)].ratio[0], degs[(curDeg - 1)].ratio[1]] : null)), "harmonyRatio": harmRat });
+                var graceDegSt = Math.max(0, (curDeg - 1));
+                if ((((cfg.scaleMask18 !== 40099) && (degs[graceDegSt].ratio[0] === 17)) && (degs[graceDegSt].ratio[1] === 12))) {
+                  graceDegSt = Math.max(0, (graceDegSt - 1));
+                }
+                notes.push({ "relPulse": t, "durPulses": durP, "subHalf": (useSubHalf16 ? 1 : 0), "ratio": [chosen.ratio[0], chosen.ratio[1]], "octaveMul": octMul, "role": roleTag, "gate": st16.gate, "palm": isPalm, "transitionSlide": isAccelSlideLaunch, "anticipateNext": Boolean((((!isFillBar) && ((hasPushWell || (isChorusSec && ((barInCycle === 0) || (barInCycle === 2)))) || (barInCycle === 1))) && (t === (barLen - 1)))), "graceFromRatio": (isAccelSlideLaunch ? [degs[graceDegSt].ratio[0], degs[graceDegSt].ratio[1]] : (((((!isFillBar) && (cfg.flairLevel >= 1)) && (st16.gate === 3)) && (curDeg > 0)) ? [degs[graceDegSt].ratio[0], degs[graceDegSt].ratio[1]] : null)), "harmonyRatio": harmRat });
               }
             }
             var dotMask = applyDottedQ12MicroTimingGenre(notes, barLen, barInCycle, isFillBar, cfg, baseA, baseB);
             return { "barLen": barLen, "isFillBar": isFillBar, "transitionMode": activeTransMode, "dottedBounceMask": dotMask, "hitMask": hitArr, "notes": notes };
           }
           function getGenreById(id) {
-            /* @dqf:L911 [= MESH] */
+            /* @dqf:L919 [= MESH] */
             for (var i = 0; i < GENRE_LIBRARY_9.length; i++) {
               if ((GENRE_LIBRARY_9[i].id === id)) {
                 return GENRE_LIBRARY_9[i];
@@ -735,7 +743,7 @@
             return GENRE_LIBRARY_9[0];
           }
           function getScaleById(id) {
-            /* @dqf:L922 [= MESH] */
+            /* @dqf:L930 [= MESH] */
             for (var i = 0; i < SCALE_LIBRARY_9.length; i++) {
               if ((SCALE_LIBRARY_9[i].id === id)) {
                 return SCALE_LIBRARY_9[i];
@@ -851,7 +859,7 @@
             get stepRev() { var p = _getOpt_r5Port(); return p ? p.stepRev : null; }
           };
           function crc16ChiralRow10(bytes) {
-            /* @dqf:L1004 [= MESH] */
+            /* @dqf:L1012 [= MESH] */
             var crc = 65535;
             for (var i = 0; i < 10; i++) {
               crc = (crc ^ ((((bytes[i] & 255)) | 0) << (8)));
@@ -866,12 +874,12 @@
             return ((crc ^ 32897) & 65535);
           }
           function byteToHex2Alb(v) {
-            /* @dqf:L1021 [= MESH] */
+            /* @dqf:L1029 [= MESH] */
             var h = (v & 255).toString(16).toUpperCase();
             return ((h.length < 2) ? ("0" + h) : h);
           }
           function stripHexOnlyAlb(s) {
-            /* @dqf:L1028 [= MESH] */
+            /* @dqf:L1036 [= MESH] */
             var out = "";
             for (var i = 0; i < s.length; i++) {
               var cc = s.charCodeAt(i);
@@ -882,12 +890,12 @@
             return out;
           }
           function signS8Alb(u8) {
-            /* @dqf:L1041 [= MESH] */
+            /* @dqf:L1049 [= MESH] */
             var v = (u8 & 255);
             return ((v >= 128) ? (v - 256) : v);
           }
           function packRowSeal(trk) {
-            /* @dqf:L1048 [= MESH] */
+            /* @dqf:L1056 [= MESH] */
             var code29 = (((cleanZero(Math.trunc((trk.genreCode29 || 0))) & 536870911)) >>> 0);
             var rA = (clampIntV3(cleanZero(Math.trunc((trk.riffSeed ? trk.riffSeed[0] : 7))), (-127), 127) & 255);
             var rB = (clampIntV3(cleanZero(Math.trunc((trk.riffSeed ? trk.riffSeed[1] : 5))), (-127), 127) & 255);
@@ -916,7 +924,7 @@
             return hex;
           }
           function unpackAndHealRowSeal(hexIn) {
-            /* @dqf:L1079 [= MESH] */
+            /* @dqf:L1087 [= MESH] */
             if (((typeof (hexIn)) !== "string")) {
               throw new TypeError("dqf.riff_album: expected string row seal");
             }
@@ -955,7 +963,7 @@
             return { "genreCode29": code29, "riffSeed": [cleanZero(signS8Alb(buf[4])), cleanZero(signS8Alb(buf[5]))], "progSeed": [cleanZero(signS8Alb(buf[6])), cleanZero(signS8Alb(buf[7]))], "pocketMask8": (buf[8] & 255), "bpm": (40 + ((((bpmHi) | 0) << (8)) | (buf[9] & 255))), "healedBit": healedBit };
           }
           function csvEscapeFieldAlb(val) {
-            /* @dqf:L1125 [= MESH] */
+            /* @dqf:L1133 [= MESH] */
             var s = String((((val === undefined) || (val === null)) ? "" : val));
             var needQ = false;
             for (var i = 0; i < s.length; i++) {
@@ -970,7 +978,7 @@
             return s;
           }
           function parseCsvLineAlb(line) {
-            /* @dqf:L1142 [= MESH] */
+            /* @dqf:L1150 [= MESH] */
             var cols = [];
             var cur = "";
             var inQuotes = false;
@@ -1010,7 +1018,7 @@
             return cols;
           }
           function encodeAlbumCsv(tracksIn) {
-            /* @dqf:L1182 [= MESH] */
+            /* @dqf:L1190 [= MESH] */
             if ((!Array.isArray(tracksIn))) {
               throw new TypeError("dqf.riff_album.encode: expected tracks array");
             }
@@ -1032,7 +1040,7 @@
             return lines.join("\n");
           }
           function decodeAlbumCsv(csvText) {
-            /* @dqf:L1213 [= MESH] */
+            /* @dqf:L1221 [= MESH] */
             if (((typeof (csvText)) !== "string")) {
               throw new TypeError("dqf.riff_album.decode: expected CSV string");
             }

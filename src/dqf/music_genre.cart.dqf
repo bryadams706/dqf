@@ -647,7 +647,7 @@ CARTRIDGE dqf.genre_cartridge (
           }
           SET prevL02Deg = propL02Deg;
           LET chosenL02 = degs[propL02Deg];
-          IF (cfg.scaleMask18 != 40099 && chosenL02.ratio[0] == 17 && chosenL02.ratio[1] == 12 && (gs.durPulses >= 2 || (gs.relPulse & 1) == 0)) {
+          IF (cfg.scaleMask18 != 40099 && chosenL02.ratio[0] == 17 && chosenL02.ratio[1] == 12) {
             SET propL02Deg = MIN_INT(nDeg - 1, propL02Deg + 1);
             SET chosenL02 = degs[propL02Deg];
           }
@@ -690,6 +690,10 @@ CARTRIDGE dqf.genre_cartridge (
             : (isFillBar && gs.relPulse >= barLen - 4
                 ? "tick3_fill"
                 : (isPalmL02 ? "gate1_chug" : (octL02 > 1 ? "pell_arch_peak" : (gs.isDatumZero ? "p7_datum_lock" : (gs.op == 0 ? "p0_swap_1p" : "p_snap_2p")))));
+          LET graceDegL02 = MAX_INT(0, propL02Deg - 1);
+          IF (cfg.scaleMask18 != 40099 && degs[graceDegL02].ratio[0] == 17 && degs[graceDegL02].ratio[1] == 12) {
+            SET graceDegL02 = MAX_INT(0, graceDegL02 - 1);
+          }
           CALL notes.push({
             relPulse: gs.relPulse,
             durPulses: gs.durPulses,
@@ -702,9 +706,9 @@ CARTRIDGE dqf.genre_cartridge (
             transitionSlide: isAccelLaunchL02,
             anticipateNext: BOOL_VAL(!isFillBar && (hasPushWellL02 || (isChorusSec && (barInCycle == 0 || barInCycle == 2))) && (gs.relPulse + gs.durPulses >= barLen) && gs.durPulses == 1),
             graceFromRatio: isAccelLaunchL02
-              ? [degs[MAX_INT(0, propL02Deg - 1)].ratio[0], degs[MAX_INT(0, propL02Deg - 1)].ratio[1]]
+              ? [degs[graceDegL02].ratio[0], degs[graceDegL02].ratio[1]]
               : ((!isFillBar && cfg.flairLevel >= 1 && gs.op >= 1 && gs.op <= 4 && gs.durPulses >= 2 && propL02Deg > 0 && gsI == 0)
-                  ? [degs[propL02Deg - 1].ratio[0], degs[propL02Deg - 1].ratio[1]]
+                  ? [degs[graceDegL02].ratio[0], degs[graceDegL02].ratio[1]]
                   : null),
             harmonyRatio: harmL02
           });
@@ -816,7 +820,7 @@ CARTRIDGE dqf.genre_cartridge (
           LET durP = (isFillBar && activeTransMode == 2)
             ? MIN_INT(2, nextGap)
             : ((!isFillBar && nextGap > 1) ? nextGap : 1);
-          IF (cfg.scaleMask18 != 40099 && chosen.ratio[0] == 17 && chosen.ratio[1] == 12 && (durP >= 2 || (t & 1) == 0)) {
+          IF (cfg.scaleMask18 != 40099 && chosen.ratio[0] == 17 && chosen.ratio[1] == 12) {
             SET curDeg = MIN_INT(nDeg - 1, curDeg + 1);
             SET chosen = degs[curDeg];
           }
@@ -875,6 +879,10 @@ CARTRIDGE dqf.genre_cartridge (
             ((t + barInCycle + ABS_INT(baseA)) & 3) == 1
           );
 
+          LET graceDegSt = MAX_INT(0, curDeg - 1);
+          IF (cfg.scaleMask18 != 40099 && degs[graceDegSt].ratio[0] == 17 && degs[graceDegSt].ratio[1] == 12) {
+            SET graceDegSt = MAX_INT(0, graceDegSt - 1);
+          }
           CALL notes.push({
             relPulse: t,
             durPulses: durP,
@@ -887,9 +895,9 @@ CARTRIDGE dqf.genre_cartridge (
             transitionSlide: isAccelSlideLaunch,
             anticipateNext: BOOL_VAL(!isFillBar && (hasPushWell || (isChorusSec && (barInCycle == 0 || barInCycle == 2)) || barInCycle == 1) && t == barLen - 1),
             graceFromRatio: isAccelSlideLaunch
-              ? [degs[MAX_INT(0, curDeg - 1)].ratio[0], degs[MAX_INT(0, curDeg - 1)].ratio[1]]
+              ? [degs[graceDegSt].ratio[0], degs[graceDegSt].ratio[1]]
               : ((!isFillBar && cfg.flairLevel >= 1 && st16.gate == 3 && curDeg > 0)
-                  ? [degs[curDeg - 1].ratio[0], degs[curDeg - 1].ratio[1]]
+                  ? [degs[graceDegSt].ratio[0], degs[graceDegSt].ratio[1]]
                   : null),
             harmonyRatio: harmRat
           });
@@ -1264,5 +1272,5 @@ CARTRIDGE dqf.riff_album (
       ASSERT(dec[0].genreCode29 == g0 && dec[1].genreCode29 == g1);
     }
   }
-  SEAL LEN:52040 | BLK:256 | CRC16:0x1B40 | F257:25 | F65537:7144 | ECC62:3zL70a7Vt6BF1sx0bT0IPAxIGm5FfRFfY9Sr871GR610P5hr5Rp7z395GCEu2jT0e95Qr4ssE5i9ii1HL2F579dCU64Ws7fi6514rt5qQ1q68eS75dBlG42I837EA16PA68L6Tb3G21M7GGMC1A92R5689GdCPkB6RABF5noGTV68f7Rn83wFca3TZGRa9pl3jRAU7CnGCbG9rm7SPCKM2EcGftCPW0rLH0i7is5nFDl80QXDmI0pm3ZcAEG35rArJBMJ2yv9rs6OH4Yl3YDCDn1RUCe9EVnBWQEWIF7gDE65TQ7Mm6G88q89Bk9X7DDYCmf2fx15N3rLB1aAR67UE4NDCE563V8h70B764o1agCVK3teBNS7XU6vw44o9uU76ZDrWCiqB8pA3j9ZIBDRCltDhlDoOELe7SN1cB5p07eS6655Ib0TjFgj3yv6fWFxZErZ2IdFay5DbCnu5QkFfU19P01nA9d3Y66PD2B48mSAX69gS8ie3ZQBw0EZp4n615NDAhDrn8Nw5CpGQ3251Gti5B2FYsE5Y7MMF2N2nl0eQBmH2Ep7oF0KPEGn7Hq15G5Rn0ryG9GC1vCfMDOR2Bt0In7rBFi3FAE
+  SEAL LEN:52373 | BLK:256 | CRC16:0xACA8 | F257:9 | F65537:374 | ECC62:3zL70a7Vt6BF1sx0bT0IPAxIGm5FfRFfY9Sr871GR610P5hr5Rp7z395GCEu2jT0e95Qr4ssE5i9ii1HL2F579dCU64Ws7fi6514rt5qQ1q68eS75dBlG42I837EA16PA68L6Tb3G21M7GGMC1A92R5689GdCPkB6RABF5noGTV68f7Rn83wFca3TZGRa9pl3jRAU7CnGCbG9rm7SPCKM2EcGftCPW0rLH0i7is5nFDl80QXDmI0pm3ZcAEG35rArJBMJ2yv9rs6OH4Yl3YDCDn1RUCe9EVnBWQEWIF7gDE65TQ7Mm6G88q89Bk6CP6MzAojCNpDqe49UAk4AZj8RH2aN6otCN52sE93W8xl5SV6x59it1jn53mEYLFH9Ctd5UkCGM5nk3Wa2jf2DC6NaBDm9wi4nx6yy3Kf5x70m5GA91XV5esDSd4e1Ao9EYI6ofE6l1b74ef9Op0rw2tp5IaCr0BELAky4mLEx51ov7F5BjqBjF3xpGwsG0vEvTBrkCHDDn67v33yA2R6DKe4Y4Br8Bbw5r5GYwGSJ1i55vh0AK5DW41P0V26fP9SV2mU4YTF8oGU95Z6AXSCG5BCIGEhBbIG484MgCqwGnn
 }
