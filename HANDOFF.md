@@ -53,6 +53,19 @@ Shared engineering handoff log between **Mobile Cloud Sessions** (`antigravity.g
 
 ---
 
+## Next Session Pickup Queue (`2026-12-31` — Root-Cause Diagnosed & Ready to Execute)
+
+1. **Restore Plucked Dispersive Guitar String Physics on Lead Guitar (`Ch 1` & `Ch 6`, Eliminating Synth-Like Sustain):**
+   - **Root Cause (Isolated & Verified):** Lowering `verseLeadDistCode` `driveIdx` to `<= 2` in Pass 122 caused `renderStudioInstrumentInt24` (`src/dqf/music_lattice.cart.dqf:764`) to flip `isCleanGtr = true` across all `63` quiet-section (`Intro`, `Verse 1`, `Verse 2`, `Breakdown`) Lead Guitar notes. Inside `renderIdealGuitarMikedInt24` (`src/dqf/music_ref_amp.cart.dqf:1901-2023`), `isClean = true` (designed for `clean_bed` chord pads, not single-note lead riffs) skipped `renderPhysicalGuitarEventInt24` (`rawWg = 0%`), switched `FS1` to a 1-cycle (`SINGLE_N = 2048`, `cyclesC0 = 1`) static periodic wavetable (`stiffnessMode = 0`, `bwSpread = 0`, `chirp14 = 0`, vibrato disabled), reduced attack level (`466k` vs `1,672k`), and disabled post-amp string decay (`natDecay10 = 1024`, holding `87%` at `200 ms` and `72%` at `550 ms` like an organ/flute synth vs `27%` plucked guitar decay). In addition, on loud sustained single-note leads (`nV <= 2`), `wgSamples = MIN_INT(nSamples, 11520)` fades the physical dispersive steel waveguide (`GW1`) out after `140..240 ms` onto static 1-cycle `FS1` sustain.
+   - **Ready Fix:** Keep `verseLeadDistCode` at `topology: 1, driveIdx: 3` with `effAmpV = 0` (`isCleanGtr = false`, preserving warm clean-edge tube breakup without high-gain amp fizz) in `src/dqf/music_orbital_song.cart.dqf` & `src/dqf/music_genre.cart.dqf`, and extend `renderPhysicalGuitarEventInt24` physical dispersive string waveguide across full `nSamples` for single-note / dyad lead guitar (`nV <= 2`) in `src/dqf/music_ref_amp.cart.dqf` while keeping `Studio v4` `#90A8` (`renderRung1PhraseInt24`) `0-LSB` untouched.
+2. **Guard `exportLastPcmWav24()` Against Exporting `1,024`-Sample `waveThumb` (`6,188 B`) (`apps/music_lab/controller.js:1088-1129`):**
+   - **Root Cause (Verified from `Specimen 9` = `6,188 B` = `44 + 1024 * 6`):** Clicking `.wav` during rolling-window streaming fires off-thread `render_live_mix_wav` with no initial progress toast; a second click while `workerInFlight == true` (or a `{ ok: false }` worker reply) falls through `if (!workerInFlight)` and encodes `lastPcmInt24L` (the `1,024`-sample `waveThumb` preview buffer) as a `.wav` download.
+   - **Ready Fix:** Show an immediate `"Rendering full 48 kHz 24-bit .wav..."` toast, coalesce duplicate clicks while `wavExportInFlight`, pass `plan` + `renderOpts` fallback into `render_live_mix_wav`, and block `encodeWav24Bytes` whenever `lastSongRendered && lastSongRendered.thumbOnly`.
+3. **QSP (*Quadrature Signal Processing*) Terminology Rollout (Pending User Go-Ahead):**
+   - Standardize **QSP** across Studio UI (`rosetta` & `music` skins in `src/dqf/domain_skin.cart.dqf`), internal rules/skills/docs, and Mobile SDK packs while preserving outward `AN-01` `ece` skin `"DSP / RTL Datapath"` vocabulary and backward-compatible `FX1` / `dqf.fx_rack` / `dqf.dsp_filter` wire & port bindings.
+
+---
+
 ## Session Log
 
 ### 2026-12-30 (Pass 122 — Merged to `main` & Synced to GitHub Pages + Google Drive) — Music Lab `3.8.53` Stripped-Back Transparency (`0` Silent `Listen Mode` Choir/Cello/B3/Quad Clutter), True Simultaneous L+R Double-Tracked Galois Rhythm Wall (`Ch 2` Left + `Ch 5` Right Across Driven `l02_hybrid`, `comp_chug`, `power_comp`, `wall_sustain` & Riser Builds), Modal `pow5` & Cross-Relation-Free `WX1` Semitone Walk-Up Fix, and Clean Quiet-Verse Headroom (`CLASS-56`, `116/116` Sealed `.dqf` Units, `113/113` Bricks, `35/35` Disjoint `XX1` Cartridges, `49/49` Golden Locks, `Rosetta 12.56.69`, `Music Lab 3.8.53`, `Studio v4 1.0.55`, `UI Playground 2.1.120` & `Unified Deck 1.4.137`)
