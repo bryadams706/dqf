@@ -1066,7 +1066,7 @@ CARTRIDGE dqf.ref_amp (
     }
   }
 
-  > gradient stepOv1NotesIntoStereoInt24 (params: ["freqsArr", "nSamples", "ovCodeIn", "velQ10", "rollSmp", "takeSalt", "isClean", "isPalm", "outL", "outR"], role: "damper", export: false) {
+  > gradient stepOv1NotesIntoStereoInt24 (params: ["freqsArr", "nSamples", "ovCodeIn", "velQ10", "rollSmp", "takeSalt", "isClean", "isPalm", "outL", "outR", "optLaneStates", "optLaneGroup"], role: "damper", export: false) {
     ? DAMPER {
       IF (!ovPort || !ovPort.stepFwd || !freqsArr || freqsArr.length == 0 || nSamples <= 0) {
         RETURN 0;
@@ -1080,48 +1080,77 @@ CARTRIDGE dqf.ref_amp (
       LET nV = freqsArr.length;
       LET polyDiv = nV >= 4 ? 3 : (nV >= 2 ? 2 : 1);
       LET strikeBase = TRUNC_DIV(4200000 * CLAMP_INT(velQ10, 380, 1024), 1024 * polyDiv);
-      LET envTau = isClean ? 96000 : (isPalm ? 6400 : 36000);
-      LET fadeEnd = MIN_INT(768, TRUNC_DIV(nSamples, 3));
+      LET fadeEnd = MIN_INT(512, TRUNC_DIV(nSamples, 4));
+      LET useLaneBank = BOOL_VAL(optLaneStates && IS_ARRAY(optLaneStates));
+      LET baseGrp = CLAMP_INT(TRUNC_INT(optLaneGroup || 0), 0, 5);
       FOR vi IN 0 ..< nV {
         LET fT = CLAMP_INT(TRUNC_INT(freqsArr[vi] || 1100), 200, 32000);
         LET wCar24 = CLAMP_INT(TRUNC_DIV(fT * 21961, 100), 16, 26000000);
-        IF (oscOps) {
+        IF (oscOps && oscOps.tuneRotor) {
           LET rat = coreOps.hzTenthsToTickRatio(fT, SAMPLE_RATE);
-          SET wCar24 = CLAMP_INT(oscOps.wQ24FromRatio(rat.ratioNum, rat.ratioDen), 16, 26000000);
+          LET tuned = oscOps.tuneRotor({ frameTag: "ROTOR_RATIO_CMD", ratioNum: rat.ratioNum, ratioDen: rat.ratioDen });
+          SET wCar24 = CLAMP_INT(tuned.wQ24, 16, 26000000);
         }
         LET startIdx = CLAMP_INT(vi * rollSmp, 0, MAX_INT(0, nSamples - 32));
-        LET ovSt = {
-          ovCode: useOvCode,
-          wCar: wCar24,
-          xc: 0,
-          yc: 0,
-          xb: 0,
-          yb: 0,
-          xm: 3145728,
-          ym: 0,
-          xe: 8388608,
-          ye: 0,
-          gearRem: (vi * 7 + takeSalt * 3) & 15,
-          strikerVel: strikeBase,
-          hitPhase: (vi + takeSalt) & 3,
-          outL: 0,
-          outR: 0,
-          outMid: 0
-        };
+        LET laneSlot = (baseGrp + vi) % 6;
+        LET prevLane = useLaneBank ? optLaneStates[laneSlot] : null;
+        LET ovSt = prevLane
+          ? {
+              ovCode: useOvCode,
+              wCar: wCar24,
+              xc: FLOOR_DIV_POW2(prevLane.xc, 2),
+              yc: FLOOR_DIV_POW2(prevLane.yc, 2),
+              xb: FLOOR_DIV_POW2(prevLane.xb, 2),
+              yb: FLOOR_DIV_POW2(prevLane.yb, 2),
+              xm: FLOOR_DIV_POW2(prevLane.xm, 2) + 1572864,
+              ym: FLOOR_DIV_POW2(prevLane.ym, 2),
+              xe: 8388608,
+              ye: 0,
+              gearRem: prevLane.gearRem,
+              strikerVel: strikeBase,
+              hitPhase: prevLane.hitPhase,
+              outL: prevLane.outL,
+              outR: prevLane.outR,
+              outMid: prevLane.outMid
+            }
+          : {
+              ovCode: useOvCode,
+              wCar: wCar24,
+              xc: 0,
+              yc: 0,
+              xb: 0,
+              yb: 0,
+              xm: 3145728,
+              ym: 0,
+              xe: 8388608,
+              ye: 0,
+              gearRem: (vi * 7 + takeSalt * 3) & 15,
+              strikerVel: strikeBase,
+              hitPhase: (vi + takeSalt) & 3,
+              outL: 0,
+              outR: 0,
+              outMid: 0
+            };
         LET hitOut = ovPort.stepFwd(ovSt);
         SET ovSt = (hitOut && hitOut.state != undefined) ? hitOut.state : hitOut;
-        LET env20 = 1048576;
+        LET palmEnv20 = 1048576;
         FOR s IN startIdx ..< nSamples {
           IF (s > startIdx) {
             SET ovSt = ovPort.stepFwd(ovSt);
           }
           LET remS = nSamples - s;
           LET tail10 = (fadeEnd > 0 && remS < fadeEnd) ? TRUNC_DIV(remS * 1024, fadeEnd) : 1024;
-          LET env10 = FLOOR_DIV_POW2(env20, 1024);
-          LET scale10 = FLOOR_DIV_POW2(env10 * tail10, 1024);
+          LET scale10 = isPalm
+            ? FLOOR_DIV_POW2(FLOOR_DIV_POW2(palmEnv20, 1024) * tail10, 1024)
+            : tail10;
           SET outL[s] = CLAMP_INT(outL[s] + FLOOR_DIV_POW2(ovSt.outL * scale10, 1024), -FULL_SCALE_24, FULL_SCALE_24);
           SET outR[s] = CLAMP_INT(outR[s] + FLOOR_DIV_POW2(ovSt.outR * scale10, 1024), -FULL_SCALE_24, FULL_SCALE_24);
-          SET env20 = coreOps.stepEnvQ20(env20, envTau);
+          IF (isPalm) {
+            SET palmEnv20 = coreOps.stepEnvQ20(palmEnv20, 6400);
+          }
+        }
+        IF (useLaneBank) {
+          SET optLaneStates[laneSlot] = ovSt;
         }
       }
       SET outL[0] = 0;
@@ -1188,6 +1217,7 @@ CARTRIDGE dqf.ref_amp (
 
       LET groupBufs = [null, null, null, null, null, null];
       LET groupBufsB = (engineMode == 3 || engineMode == 4) ? [null, null, null, null, null, null] : null;
+      LET ovLanes = (engineMode == 4) ? [null, null, null, null, null, null] : null;
       LET evs = phrase.events;
       FOR i IN 0 ..< evs.length {
         LET ev = evs[i];
@@ -1233,7 +1263,7 @@ CARTRIDGE dqf.ref_amp (
         IF (engineMode == 4) {
           SET note24 = NEW_I32(durSmp);
           SET note24B = NEW_I32(durSmp);
-          CALL stepOv1NotesIntoStereoInt24(ev.freqs, durSmp, ovCode12, ev.velQ10, ev.rollSamples || 0, grp & 3, isClean, ev.palmMute, note24, note24B);
+          CALL stepOv1NotesIntoStereoInt24(ev.freqs, durSmp, ovCode12, ev.velQ10, ev.rollSamples || 0, grp & 3, isClean, ev.palmMute, note24, note24B, ovLanes, grp);
         } ELIF (engineMode == 3) {
           LET rsEv = rsOps.renderRosettaSeedEventInt24(ev.freqs, durSmp, evOpts);
           SET note24 = rsEv.railA;
@@ -1814,50 +1844,20 @@ CARTRIDGE dqf.ref_amp (
       LET rsOps = rsPort.ops;
       LET gwOps = gwPort.ops;
       LET coreOps = corePort.ops;
+      LET takeSalt = panBias < 0 ? 1 : (panBias > 0 ? 2 : 0);
       LET rawSrcMode = o.gtrSourceMode != undefined ? o.gtrSourceMode : o.sourceMode;
       LET gtrSrcMode = rawSrcMode == undefined ? 0 : CLAMP_INT(TRUNC_INT(rawSrcMode), 0, 4);
-      IF (gtrSrcMode == 4 && ovPort && ovPort.stepFwd) {
-        CALL stepOv1NotesIntoStereoInt24(
-          freqsArr,
-          nSamples,
-          o.ovCode12,
-          velQ10,
-          rollSmp + takeSalt * 4,
-          panBias < 0 ? 1 : (panBias > 0 ? 2 : 0),
-          isClean,
-          isPalm,
-          pcmL,
-          pcmR
-        );
-        LET crossOv10 = isClean ? 380 : 192;
-        LET panOvL10 = panBias < 0 ? 1024 : (panBias > 0 ? crossOv10 : 960);
-        LET panOvR10 = panBias > 0 ? 1024 : (panBias < 0 ? crossOv10 : 960);
-        LET pkOv = 0;
-        FOR ovi IN 0 ..< nSamples {
-          LET rawOvL = panBias > 0 ? pcmR[ovi] : pcmL[ovi];
-          LET rawOvR = panBias > 0 ? pcmL[ovi] : pcmR[ovi];
-          LET scL = CLAMP_INT(FLOOR_DIV_POW2(TRUNC_DIV(rawOvL * gainBps, 10000) * panOvL10, 1024), -FULL_SCALE_24, FULL_SCALE_24);
-          LET scR = CLAMP_INT(FLOOR_DIV_POW2(TRUNC_DIV(rawOvR * gainBps, 10000) * panOvR10, 1024), -FULL_SCALE_24, FULL_SCALE_24);
-          SET pcmL[ovi] = scL;
-          SET pcmR[ovi] = scR;
-          LET magOv = ABS_INT(scL) > ABS_INT(scR) ? ABS_INT(scL) : ABS_INT(scR);
-          IF (magOv > pkOv) { SET pkOv = magOv; }
-        }
-        SET pcmL[0] = 0;
-        SET pcmR[0] = 0;
-        SET pcmL[nSamples - 1] = 0;
-        SET pcmR[nSamples - 1] = 0;
-        RETURN { pcmL: pcmL, pcmR: pcmR, peak: CLEAN_ZERO(pkOv) };
-      }
+      LET useOv1Source = BOOL_VAL(gtrSrcMode == 4 && ovPort && ovPort.stepFwd);
       LET hasCustomRs = BOOL_VAL(
-        gtrSrcMode == 3 ||
-        (gtrSrcMode == 0 && TYPEOF(o.rsCode12) == "number" && o.rsCode12 >= 102400 && o.rsCode12 < 106496)
+        !useOv1Source && (
+          gtrSrcMode == 3 ||
+          (gtrSrcMode == 0 && TYPEOF(o.rsCode12) == "number" && o.rsCode12 >= 102400 && o.rsCode12 < 106496)
+        )
       );
       LET customVfSpec = (TYPEOF(o.vfCode12) == "number" && o.vfCode12 >= 98304 && o.vfCode12 < 102400)
         ? vfOps.decodeVf12(o.vfCode12)
         : null;
       LET hasCustomVf = BOOL_VAL(customVfSpec && !vfOps.isNeutralVfSpec(customVfSpec));
-      LET takeSalt = panBias < 0 ? 1 : (panBias > 0 ? 2 : 0);
       LET driveIn = o.driveIdx == undefined ? (isClean ? 1 : 5) : CLAMP_INT(o.driveIdx, 0, 7);
       LET topoIn = isClean ? 0 : CLAMP_INT(o.topology == undefined ? 2 : TRUNC_INT(o.topology), 1, 7);
       LET midFocusIn = o.midFocus == undefined
@@ -1969,18 +1969,6 @@ CARTRIDGE dqf.ref_amp (
           LET magRs = MAX_INT(sRsL < 0 ? -sRsL : sRsL, sRsR < 0 ? -sRsR : sRsR);
           IF (magRs > peakRs) { SET peakRs = magRs; }
         }
-        LET chkRsFrames = MIN_INT(nSamples, 8);
-        LET micRsBlk = NEW_I32(chkRsFrames * 2);
-        FOR rbi IN 0 ..< chkRsFrames {
-          SET micRsBlk[rbi * 2] = pcmL[rbi];
-          SET micRsBlk[rbi * 2 + 1] = pcmR[rbi];
-        }
-        CALL CHAMBER_BLOCK_FWD(cabChamber, micRsBlk, micRsBlk, chkRsFrames);
-        CALL CHAMBER_BLOCK_REV(cabChamber, micRsBlk, micRsBlk, chkRsFrames);
-        FOR rbo IN 0 ..< chkRsFrames {
-          SET pcmL[rbo] = micRsBlk[rbo * 2];
-          SET pcmR[rbo] = micRsBlk[rbo * 2 + 1];
-        }
         SET pcmL[0] = 0;
         SET pcmR[0] = 0;
         SET pcmL[nSamples - 1] = 0;
@@ -2009,7 +1997,35 @@ CARTRIDGE dqf.ref_amp (
             ? { stringGauge: 2, pickMaterial: 1, bridgeWoodDamp: 1, pickupCoilVoicing: 1, doubleTrackMode: 0, sympatheticCoupling: 1 }
             : null);
       LET rawDry = null;
-      IF (gtrSrcMode == 2 || (gtrSrcMode == 0 && !customFsSpec)) {
+      LET ovSideDry = null;
+      IF (useOv1Source) {
+        LET ovTmpL = NEW_I32(nSamples);
+        LET ovTmpR = NEW_I32(nSamples);
+        CALL stepOv1NotesIntoStereoInt24(
+          freqsArr,
+          nSamples,
+          o.ovCode12,
+          velQ10,
+          rollSmp + takeSalt * 4,
+          takeSalt,
+          isClean,
+          isPalm,
+          ovTmpL,
+          ovTmpR,
+          o.ovLanes,
+          o.stringGroup
+        );
+        SET rawDry = NEW_I32(nSamples);
+        IF (panBias == 0) {
+          SET ovSideDry = NEW_I32(nSamples);
+        }
+        FOR ovi IN 0 ..< nSamples {
+          SET rawDry[ovi] = FLOOR_DIV_POW2(ovTmpL[ovi] + ovTmpR[ovi], 2);
+          IF (ovSideDry) {
+            SET ovSideDry[ovi] = FLOOR_DIV_POW2(ovTmpR[ovi] - ovTmpL[ovi], 8);
+          }
+        }
+      } ELIF (gtrSrcMode == 2 || (gtrSrcMode == 0 && !customFsSpec)) {
         SET rawDry = renderPhysicalGuitarEventInt24(freqsArr, nSamples, {
           palmMute: isPalm,
           legatoSlur: isLegato,
@@ -2118,11 +2134,8 @@ CARTRIDGE dqf.ref_amp (
                 : (hasCabOpt
                     ? (panBias > 0 && mappedCab == 0 ? 2 : (panBias > 0 && mappedCab == 1 ? 0 : mappedCab))
                     : (isLeadMic ? 2 : (panBias > 0 ? 2 : 0)))));
-      LET cabSec = isClean ? 2 : (cabPri == 4 ? 0 : (cabPri == 5 ? 4 : (cabPri == 0 ? 2 : (cabPri == 2 ? 0 : 1))));
       LET cabMain = processTap3CabinetInt24(tap2, { cabMicAxis: cabPri });
       IF (hasCustomVf) { SET cabMain = vfOps.processVoiceFoundryEqInt24(cabMain, customVfSpec); }
-      LET cabAlt = cabMain;
-      LET airDelay = 0;
 
       LET tailFade = fretMute
         ? MAX_INT(240, TRUNC_DIV(SAMPLE_RATE * 24, 1000))
@@ -2154,8 +2167,9 @@ CARTRIDGE dqf.ref_amp (
               : MIN_INT(1024, 16 + TRUNC_DIV(SHR_U32(postAmpEnv20, 10) * 1300, 1024)));
         SET postAmpEnv20 = coreOps.stepEnvQ20(postAmpEnv20, postAmpTau);
         LET totEnv10 = TRUNC_DIV(endE * natDecay10, 1024);
-        LET dryL = cabMain[i];
-        LET dryR = cabAlt[i];
+        LET sideOv = ovSideDry ? ovSideDry[i] : 0;
+        LET dryL = cabMain[i] - sideOv;
+        LET dryR = cabMain[i] + sideOv;
         LET scaleNumL = TRUNC_DIV(dryL * outTrim10, 1024) * totEnv10;
         LET scaleNumR = TRUNC_DIV(dryR * outTrim10, 1024) * totEnv10;
         LET gL = phiCarryDivInto(TRUNC_DIV(scaleNumL * gainBps, 10000) * panL10, 1048576, remOut, 0);
@@ -2338,11 +2352,27 @@ CARTRIDGE dqf.ref_amp (
       LET vfOps = vfPort.ops;
       LET rsOps = rsPort.ops;
       IF (t1.engineMode == 4) {
-        SET stereoL = t1.hasVfActive ? vfOps.processVoiceFoundryEqInt24(t1.pcm, t1.vfSpec) : t1.pcm;
-        SET stereoR = t1.hasVfActive ? vfOps.processVoiceFoundryEqInt24(t1.railB || t1.pcm, t1.vfSpec) : (t1.railB || t1.pcm);
-        SET tap1Out = stereoL;
-        SET tap2 = stereoL;
-        SET tap3 = stereoL;
+        LET nOv4 = t1.pcm.length;
+        LET ovMid4 = NEW_I32(nOv4);
+        LET ovSide4 = NEW_I32(nOv4);
+        LET ovRailB4 = t1.railB || t1.pcm;
+        FOR o4 IN 0 ..< nOv4 {
+          SET ovMid4[o4] = FLOOR_DIV_POW2(t1.pcm[o4] + ovRailB4[o4], 2);
+          SET ovSide4[o4] = FLOOR_DIV_POW2(ovRailB4[o4] - t1.pcm[o4], 4);
+        }
+        SET tap1Out = t1.hasVfActive ? vfOps.processVoiceFoundryEqInt24(ovMid4, t1.vfSpec) : ovMid4;
+        SET tap2 = processTap2El34PreampInt24(ovMid4, cfg);
+        LET tap3OvRaw = processTap3CabinetInt24(tap2, cfg);
+        SET tap3 = t1.hasVfActive ? vfOps.processVoiceFoundryEqInt24(tap3OvRaw, t1.vfSpec) : tap3OvRaw;
+        SET stereoL = NEW_I32(nOv4);
+        SET stereoR = NEW_I32(nOv4);
+        FOR os4 IN 0 ..< nOv4 {
+          SET stereoL[os4] = CLAMP_INT(tap3[os4] - ovSide4[os4], -FULL_SCALE_24, FULL_SCALE_24);
+          SET stereoR[os4] = CLAMP_INT(tap3[os4] + ovSide4[os4], -FULL_SCALE_24, FULL_SCALE_24);
+        }
+        CALL applyZeroCrossingLoopWrapInt24(tap1Out);
+        CALL applyZeroCrossingLoopWrapInt24(tap2);
+        CALL applyZeroCrossingLoopWrapInt24(tap3);
         CALL applyZeroCrossingLoopWrapInt24(stereoL);
         CALL applyZeroCrossingLoopWrapInt24(stereoR);
       } ELIF (t1.engineMode == 3) {
@@ -2868,7 +2898,17 @@ CARTRIDGE dqf.ref_amp (
         IF (cPm > cMaxPm) { SET cMaxPm = cPm; }
       }
       ASSERT((cMaxPm - cMinPm) <= 180);
+
+      -- CLASS-65 guards: OV1 (gtrSourceMode == 4 & Studio v4 engineMode == 4) takeSalt + oscOps.tuneRotor + RA1 amp/cab & persistent 6-string lanes
+      IF (ovPort && ovPort.stepFwd) {
+        LET ovMikedL = renderIdealGuitarMikedInt24([1470, 2205, 2940], 220, { gtrSourceMode: 4, ovCode12: 120505, panBias: -1, ampVoicing: 1, driveIdx: 7 });
+        LET ovMikedR = renderIdealGuitarMikedInt24([1470, 2205, 2940], 220, { gtrSourceMode: 4, ovCode12: 120505, panBias: 1, ampVoicing: 1, driveIdx: 7 });
+        ASSERT(ovMikedL.peak >= 200000 && ovMikedL.peak <= FULL_SCALE_24);
+        ASSERT(ovMikedR.peak >= 200000 && ovMikedR.peak <= FULL_SCALE_24);
+        LET ovV4 = renderRung1PhraseInt24(RA1_PRESETS[0].spec, 24000, { engineMode: 4, ovCode12: 120505 });
+        ASSERT(ovV4.tap1Telem.peak24 >= 100000 && ovV4.tap3Telem.peak24 >= 200000 && ovV4.tap3Telem.peak24 <= 6500000);
+      }
     }
   }
-  SEAL LEN:131420 | BLK:256 | CRC16:0xB004 | F257:73 | F65537:62618 | ECC62:BKD4467H4Dw6F6H4HdG103O68lZ3d4ApK6y35goFnAEDMGjx2weDKkAeK9Oo0W03niF2M4Cz1xI9Ak9U32dTGWj23VAvH03E2zV8SYDZjAMp8142H68X15NNG7O4l8BLy40dGa1Ab35rL573DvX8Sb2CC6uEEeL6aS8ge9BC0My1o65AR5ys22y4V05aABT2Gko5UQBP31PWEujGd79W66BA3a9FTn6qCAO6EZ03QjGWfFGU9IIDZZ39W69RFYO2yjGhT9Df2cTFG1Cpu9k7CS90Al7TZ4MYBv5CvF9s2BI5G5f97e9S61gi0s56MTEkQ7Tu10z2MR0fuDK73Sg99k8BJ3VXDMY6Fb0mk2DN9Ey7twAJo2Sa5ov5g00FrEQ86id9a6AAzBVg1UcCJw6pv20o6vlAvK8Q34e88FN3Qw2PHARyA25D0d5eT6f8BUR4GE9Jg422GnQ8mt8Ke2mS6Wj5y40ey0pl46R4NjFGrEqCByw8kFDGC6Eo5I41KaCLCFnt5vy7Py9RG3Rt5nG2yvGNG7J8DiCEVU5ue8ia7fS0xzFO0FAyDbd0SE1GI6US6ai7BZ7q2Frn6JNBTM4TPBJ1ABe9MwFle1MH5shDHA2xVFoSDBqFAb8hLECSDSN2VI6ilAh13ZN7Z1C64FX66IJCDYAeZ7tpCAX3O54eB4iH3TAG0j0ux0uzE3R1Cu5h9EFVFYoFVgDDM7eCF0A8lq14t0uECQjDDA6gFDktBlpCCSBmY8Bt6Ff8fRBxUEXZ1Jv6AXDdgBGXCSK3286FpBa75RVFReAWv1y477YG6n3ho4l7DOFF2JE93CaD5j30OP8U8E39D6sD0p5cJ3j19e6E1n5tgA016neBHc0r12jd4tM8bP4yY5XdAGT60WEEv2Hj6hnD1C5kP1uY90gAIt3MeEQ43NI26tCMy03ZAjoE3H5Co51P7wg0l5GDe3rg47E6lNEWt8fgE6x67A6YvGhO3Gu61B2ZJ5Tp0BB2lf6E5AHeDQGEuRBObEXT5ZI4l96sdEJ20fm4o5CND9Fs7T05dQ7WZCqvD6f4ak6Ia3P29iW3XQALh10K1NqCJTAMfC8KDFy6P28uiCs66s05a5EVG7MUFc9DCF1G779N7E88yjB3a90EFfT0fFAYaCgbEQJ6Sj3igGxkF7D8YQAIRETo5NJ368DeM9ks48WAfL2rUD2H2jY6gv6RS1NX9CEB4pA1o1G09eP7tD2RC6LQAZ3GfT2qOADGEn15Ax4cn9Q7CTbDWMFFo80nFIfDmX1DY7Fz9TTAQj85K1qt9cYG97AvjGCh4IKE5rEmE7PCCZb1RCGDiF6k1p2CPx3oO2ws1DE6VJ9qTBex1tgEOt2Pz1OxCcx9Bu0JtF5dBd4B4iEOe8yDF1X6572NGCRgEP50XeAjs20r1cVAKm1JLBxU1J37jl8Nc6aKFrx6NK0gC7Fx05Q6iJ7XqFAb45kB2319PEEL3aJ9QgFhx3rX92P5Id9CUCxK97RGTE1AE45f0Ig7456Ef86e47sD7VFLAFrk3o64ma
+  SEAL LEN:133373 | BLK:256 | CRC16:0x30D0 | F257:178 | F65537:59919 | ECC62:BKD4467H4Dw6F6H4HdG103O68lZ3d4ApK6y35goFnAEDMGjx2weDKkAeK9Oo0W03niF2M4Cz1xI9Ak9U32dTGWj23VAvH03E2zV8SYDZjAMp8142H68X15NNG7O4l8BLy40dGa1Ab35rL573DvX8Sb2CC6uEEeL6aS8ge9BC0My1o65AR5ys22y4V05aABT2Gko5UQBP31PWEujGd79W66BA3a9FTn6qCAO6EZ03QjGWfFGU9IIDZZ39W69RFYO2yjGhT9Df2cTFG1Cpu9k7CS90Al7TZ4MYBv5CvF9s2BI5G5f97e9S61gi0s56MTEkQ7Tu10z2MR0fuDK73Sg99k8BJ3VXDMY6Fb0mk2DN9Ey7twAJo2Sa5ov5g00FrEQ86id9a6AAzBVg1UcCJw6pv20o6vlAvK8Q34e88FN3Qw2PHARyA25D0d5eT6f8BUR4GE9Jg422GnQ8mt8Ke2mS6Wj5y40ey0pl46R4NjFGrEqCByw8kFDGC6Eo5I41KaCLCFnt5vy7Py9RG3Rt5nG2yvGNG7J8DiCEVU5ue8ia7fS0xzFO0FAyF4A6lGCTkGIE50w8A97Oj3Xh3kP5vz9o4BMV0uw4vuBsWGbq80s6o91uT3H6GWVCDU7BAAiQ8gMEzAFjv7IJEgg2oG0cY6BI4Y9CPHGLp3JD0XNFwE8ue8ed2QA2GkCStEBcDvn7061bzCdSEjbGW4BPR1iK625E0B4Dk9Nj40j4MO7avBlwFOiDHC3kqBA195WB6WAoACzm4b41aGGzvGGC0ipEo94vzGvX7yc3Ck0Y8EWj9ggH2LEyC9eB8G66A4FDY3BLFu4BXsFtMAjs3sqAssBaG7wjAIt1HnELFEdj2dTF6DAmC97d3PZ2723E2BN9GrD7BJ7ZAD4oEh52RpFICC4XFP539e37lFmIAQe66XCsa0UQ9LZAjLECwAIM3DW5CJGKt7YWFAp6PjBmT1FU8271KYAYh1A82kNBDBAYg9yiA1GBCuFms2UnEZrGNs4xO9vNCzm8CoCPg7v2A4c1cE8KY1On4E20MP4Xv9gI5iy5IA9mz9Rf1rA9auBmeCRS5WVDvh7lCBm4Cy553kAZu5NR7zQ9tF0Gm98G18t4K6BFmCf1Cyu36xD4E6CO4Kp1mVAaUBgnBUdFwx1cV6olBIxGQ2AOC0aKFl09lt0686Gl0kL15K0LuApr3jw3FY9J86Z68CO3Ak0XC9bU1YA4uMA7pEYY8rn3CC9WN2Y53BKERb8PQ61PE9K0nRARw5GK0Lg5x49RiDNv9bT5XtBkl0AZDzj4T53JQ6lC3xwBqm4ao38cATjF2Y97T30z7UA4v96FuBmQ1ENAugDI56ZoAQrBDs4Ks9QgCL904z2kaBzS4UP3DRD5D24s4y1GKu3anBVhAerED5FyF8jM6L4CdA5wd5q8Awe1m3BlpCRY8iG0WH9jLFmT3mo1bK1zW3t01MC0tN3In14eBxs8Lv4Oq0le6qq6HDDyI28m1eP7Rp2n40vvE1HANhA6pGzr52pDHxBTj46K3jZ78mFdV4PI4JD5N8DLhEgAEnw
 }

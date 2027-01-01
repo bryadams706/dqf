@@ -5307,7 +5307,7 @@ FROZEN_LEGACY_DSP_RATCHET: Dict[str, int] = {
     "dqf.poly_string_deck": 4,
     "dqf.prng_weyl": 2,
     "dqf.q64_canvas": 1,
-    "dqf.ref_amp": 10,
+    "dqf.ref_amp": 9,
     "dqf.rosetta_synth": 44,
     "dqf.s20_damper": 2,
     "dqf.s26_timber_room": 8,
@@ -5363,6 +5363,102 @@ def enforce_orbital_cartridge_laws(ast: Dict[str, Any]) -> Dict[str, Any]:
     primaries: set[str] = set()
     for g in ast.get("gradients", []):
         gattrs = g["attrs"]
+        g_params: set[str] = set()
+        if isinstance(gattrs.get("inParam"), str):
+            g_params.add(gattrs["inParam"])
+        if isinstance(gattrs.get("params"), list):
+            for p_nm in gattrs["params"]:
+                if isinstance(p_nm, str):
+                    g_params.add(p_nm)
+
+        local_decls: set[str] = set()
+
+        def _collect_local_decls(slist: List[Dict[str, Any]]) -> None:
+            for st_node in slist:
+                sk_n = st_node.get("kind")
+                if sk_n == "let" and st_node["name"] not in g_params:
+                    local_decls.add(str(st_node["name"]))
+                elif sk_n == "for" and st_node["var"] not in g_params:
+                    local_decls.add(str(st_node["var"]))
+                for sv in st_node.values():
+                    if isinstance(sv, list):
+                        if sv and isinstance(sv[0], dict) and sv[0].get("kind") in _ORB_STMT_KINDS:
+                            _collect_local_decls(sv)
+                        else:
+                            for it in sv:
+                                if isinstance(it, tuple) and len(it) == 2 and isinstance(it[1], list):
+                                    _collect_local_decls(it[1])
+
+        for step_d in g["steps"]:
+            if "stmts" in step_d:
+                _collect_local_decls(step_d["stmts"])
+
+        declared_so_far: set[str] = set(g_params)
+
+        def _check_lex_expr(en: Any, g_nm: str) -> None:
+            if not isinstance(en, dict):
+                return
+            if en.get("kind") == "var":
+                vn = str(en.get("name", ""))
+                if vn in local_decls and vn not in declared_so_far:
+                    raise DqfCompileError(
+                        f"{src_file}: [CLASS-65 LEXICAL LET FIREWALL] gradient '{bid}.{g_nm}' references local "
+                        f"'{vn}' before its LET/FOR declaration (JS var-hoisting undefined/NaN hazard)."
+                    )
+            for ev in en.values():
+                if isinstance(ev, dict):
+                    _check_lex_expr(ev, g_nm)
+                elif isinstance(ev, list):
+                    for eit in ev:
+                        if isinstance(eit, dict):
+                            _check_lex_expr(eit, g_nm)
+
+        def _check_lex_stmts(slist: List[Dict[str, Any]], g_nm: str) -> None:
+            for st_node in slist:
+                sk_n = st_node.get("kind")
+                if sk_n == "let":
+                    _check_lex_expr(st_node.get("expr"), g_nm)
+                    declared_so_far.add(str(st_node["name"]))
+                elif sk_n == "set":
+                    _check_lex_expr(st_node.get("target"), g_nm)
+                    _check_lex_expr(st_node.get("expr"), g_nm)
+                elif sk_n == "call_stmt":
+                    _check_lex_expr(st_node.get("expr"), g_nm)
+                elif sk_n == "if":
+                    for c_e, b_s in st_node.get("branches", []):
+                        _check_lex_expr(c_e, g_nm)
+                        _check_lex_stmts(b_s, g_nm)
+                    if st_node.get("elseBody") is not None:
+                        _check_lex_stmts(st_node["elseBody"], g_nm)
+                elif sk_n == "for":
+                    _check_lex_expr(st_node.get("start"), g_nm)
+                    _check_lex_expr(st_node.get("end"), g_nm)
+                    if st_node.get("step") is not None:
+                        _check_lex_expr(st_node["step"], g_nm)
+                    declared_so_far.add(str(st_node["var"]))
+                    _check_lex_stmts(st_node.get("body", []), g_nm)
+                elif sk_n == "while_bounded":
+                    _check_lex_expr(st_node.get("cond"), g_nm)
+                    _check_lex_expr(st_node.get("cap"), g_nm)
+                    _check_lex_stmts(st_node.get("body", []), g_nm)
+                elif sk_n == "return":
+                    if st_node.get("expr") is not None:
+                        _check_lex_expr(st_node["expr"], g_nm)
+                elif sk_n == "raise":
+                    _check_lex_expr(st_node.get("msg"), g_nm)
+                elif sk_n == "assert":
+                    _check_lex_expr(st_node.get("cond"), g_nm)
+                    _check_lex_expr(st_node.get("msg"), g_nm)
+                elif sk_n == "try":
+                    _check_lex_stmts(st_node.get("tryBody") or [], g_nm)
+                    if st_node.get("errVar"):
+                        declared_so_far.add(str(st_node["errVar"]))
+                    _check_lex_stmts(st_node.get("catchBody") or [], g_nm)
+
+        for step_c in g["steps"]:
+            if "stmts" in step_c:
+                _check_lex_stmts(step_c["stmts"], g["name"])
+
         pr = gattrs.get("primary")
         pr_list = pr if isinstance(pr, list) else ([pr] if isinstance(pr, str) else [])
         primaries.update(pr_list)
@@ -8236,8 +8332,29 @@ def run_compiler_self_test() -> Dict[str, Any]:
         if not caught_orb:
             raise AssertionError(f"strictOrbital law verifier failed to reject '{bad_orb_tag}' with {exp_orb_code}")
 
+    # 35. CLASS-65 lexical LET use-before-declaration firewall (blocks var-hoisting undefined/NaN bugs)
+    caught_ubd = False
+    try:
+        ubd_ast = parse_dqf_text(
+            'CARTRIDGE dqf.bad_let_ubd (layer: 1, kind: "codec", rosetta: ["KERNEL"]) {\n'
+            '  doc { summary: "s", in: "i", out: "o", guards: ["g"] }\n'
+            '  @ anchor datum #@(0, 0) 0\n'
+            '  > gradient enc (inParam: "x", primary: "encode", role: "mesh") {\n'
+            '    = MESH { LET y = x + salt * 4; LET salt = 2; RETURN y; }\n'
+            "  }\n"
+            '  > gradient dec (inParam: "x", primary: "decode", role: "mesh") { = MESH { RETURN x; } }\n'
+            "}\n",
+            "<test_class65_ubd>",
+            require_seal=False,
+        )
+        verify_cartridge_against_rosetta(ubd_ast, REPO_ROOT)
+    except DqfCompileError as exc:
+        caught_ubd = "CLASS-65" in str(exc)
+    if not caught_ubd:
+        raise AssertionError("CLASS-65 lexical LET firewall failed to reject use-before-declaration")
+
     elapsed_ms = (time.perf_counter_ns() - t0) // 1000000
-    return {"ok": True, "checks": 34, "elapsedMs": elapsed_ms}
+    return {"ok": True, "checks": 35, "elapsedMs": elapsed_ms}
 
 
 def main(argv: Sequence[str] | None = None) -> int:

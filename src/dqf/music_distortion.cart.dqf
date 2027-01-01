@@ -321,6 +321,41 @@ CARTRIDGE dqf.distortion_cartridge (
     }
   }
 
+  > gradient deriveQuietVerseCode (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      LET d = decodeDist13(codeIn);
+      IF (d.topology == 0) {
+        RETURN d.code;
+      }
+      LET vTopo = d.topology >= 6 ? d.topology : 1;
+      RETURN encodeDist13({
+        topology: vTopo,
+        driveIdx: MAX_INT(1, MIN_INT(2, d.driveIdx)),
+        midFocus: d.midFocus,
+        cabBody: d.cabBody,
+        sustainComp: MAX_INT(2, d.sustainComp)
+      });
+    }
+  }
+
+  > gradient deriveGaloisRightWallCode (params: ["codeIn"], role: "diverge_view") {
+    = MESH {
+      LET d = decodeDist13(codeIn);
+      IF (d.topology == 0) {
+        RETURN d.code;
+      }
+      LET rCab = d.cabBody == 3 ? 2 : (d.cabBody == 2 ? 3 : (d.cabBody == 1 ? 3 : 2));
+      LET rMid = d.midFocus == 1 ? 2 : (d.midFocus == 2 ? 1 : (d.midFocus == 3 ? 2 : 1));
+      RETURN encodeDist13({
+        topology: d.topology,
+        driveIdx: d.driveIdx,
+        midFocus: rMid,
+        cabBody: rCab,
+        sustainComp: d.sustainComp
+      });
+    }
+  }
+
   > gradient crc16Dx1 (params: ["b0", "b1"], role: "diverge_view", export: false) {
     = MESH {
       LET crc = 65535;
@@ -841,5 +876,5 @@ CARTRIDGE dqf.distortion_cartridge (
       ASSERT(badHex);
     }
   }
-  SEAL LEN:37378 | BLK:256 | CRC16:0x09CE | F257:16 | F65537:139 | ECC62:GjF02q9AiAji7oX9Po1ng8PK6QZ9L8ENQ5mECPS3hL72Y96lFrvCnU34C5ez2DmFFeFD6Cg65UmCHiGinAdZ8ST2Ew2dx9vQBY3A3fCOt2Rg7yODiQEQcEcPAbP5xlGtF1wA3v7EvK7WR4KWB3xBErEwjBFm6XH8ec6Df17h1O2AXkEibF7xFjw9Y27TEC7i7w0FOQ1au6E43NB92yAaPAYLGQeGvQ0Eu4na0EA6hCEa79hf5ASEPXA8X2gO7r57dV2siFzr56t3hK0Ie2LnBwa8Kr7YH0a977vDhE4Q55cz0RC0kn5tsDHhCjLEFx3zr8OVG944Ma94K40i28p8vB4ct23I0f88L5D4s3kz4s27jl7GoCCQ2TaEzyEJpDm91eP8oFBvK9Z40WuFlb94p5pD9X77gNDdeEWQGvqB0cBiIDKU3sk43DB86
+  SEAL LEN:38412 | BLK:256 | CRC16:0x2858 | F257:79 | F65537:13669 | ECC62:GjF02q9AiAji7oX9Po1ng8PK6QZ9L8ENQ5mECPS3hL72Y96lFrvCnU34C5ez2DmFFeFD6Cg65UmCHiGinAdZ8ST2Ew2dx9vQBY3A3fCOt2Rg7yODiQEQcEcPAbP5xlGtF1wA3v7EvK7WR4KWB3xBErEwjBFm6XH8ec6Df17h1O2AXkEkZFjD1SaA7UGfZA6I7Qn4mpDfjEVq5d54ftBuC57oB3WFXg5XuGJw8Xx6WNBMmFoM4dhAk9CWr3Vr2wi7h80q72dHFeU3uW5846ni4rz0E78ir9MT9b571a5cuAniFFJ2OZ1nuFo78l6Ewh7zeEJUDOq7yI3hf6HpCX48taEWkB2sEFxAke2JS7n89Gc2RY1299dX7pyABfErF4bzFVO6T60hN2jO6Vs4DzDZdAtb9kQ4emB2Q3ZhC9966Z2QVEtz1Dv145GJ9Cfw8J7Fvt8Tv
 }

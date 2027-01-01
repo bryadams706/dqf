@@ -1310,6 +1310,7 @@ CARTRIDGE dqf.fx_rack (
         plateWordIdx: 0,
         plateGate10: 1024,
         plateHold: 0,
+        prevPlateMode: -1,
         prevRoomWet: -1,
         lp1L: 0, lp2L: 0, lp3L: 0, lp4L: 0, prevTpL: 0, dcLpL: 0,
         lp1R: 0, lp2R: 0, lp3R: 0, lp4R: 0, prevTpR: 0, dcLpR: 0,
@@ -1339,6 +1340,15 @@ CARTRIDGE dqf.fx_rack (
       LET o = liveOpts || {};
       LET targRoomWet = CLAMP_INT(o.roomWetBps == undefined ? 0 : TRUNC_INT(o.roomWetBps), 0, 4000);
       LET plateModeLive = CLAMP_INT(o.roomPlateMode == undefined ? 0 : TRUNC_INT(o.roomPlateMode), 0, 2);
+      IF (st.prevPlateMode != plateModeLive) {
+        IF (plateModeLive >= 2 && st.prevPlateMode < 2) {
+          SET st.plateGate10 = 0;
+          SET st.plateHold = 0;
+        } ELIF (plateModeLive == 1) {
+          SET st.plateGate10 = 1024;
+        }
+        SET st.prevPlateMode = plateModeLive;
+      }
       LET prevRoomWet = st.prevRoomWet < 0 ? targRoomWet : st.prevRoomWet;
       SET st.prevRoomWet = targRoomWet;
       LET mode = CLAMP_INT(o.busCompMode == undefined ? 0 : TRUNC_INT(o.busCompMode), 0, 3);
@@ -1770,6 +1780,31 @@ CARTRIDGE dqf.fx_rack (
         ASSERT(pB.pcmL[msK] == onePass.pcmL[2400 + msK] && pB.pcmR[msK] == onePass.pcmR[2400 + msK]);
       }
 
+      -- Gated-plate (roomPlateMode == 2) initial-gate parity: 4-sample transient opens gate from 0 identically offline & live
+      LET gpOffL = NEW_I32(2500);
+      LET gpOffR = NEW_I32(2500);
+      LET gpLiveInL = NEW_I32(2500);
+      LET gpLiveInR = NEW_I32(2500);
+      FOR gpi IN 0 ..< 4 {
+        SET gpOffL[gpi] = 400000;
+        SET gpOffR[gpi] = 400000;
+        SET gpLiveInL[gpi] = 400000;
+        SET gpLiveInR[gpi] = 400000;
+      }
+      CALL processHouseholderPlateInt24(gpOffL, gpOffR, 2000, 1);
+      LET bsGpWet = createLiveBusState(2400000);
+      LET bsGpDry = createLiveBusState(2400000);
+      LET gpWetRes = stepBusSlabInt24(bsGpWet, gpLiveInL, gpLiveInR, NEW_I32(2500), NEW_I32(2500), { roomWetBps: 2000, roomPlateMode: 2, limiterMode: 0, gainBps: 9800 });
+      LET gpDryRes = stepBusSlabInt24(bsGpDry, gpLiveInL, gpLiveInR, NEW_I32(2500), NEW_I32(2500), { roomWetBps: 0, roomPlateMode: 2, limiterMode: 0, gainBps: 9800 });
+      ASSERT(bsGpWet.plateGate10 == 256);
+      LET maxGpOff = 0;
+      LET maxGpLive = 0;
+      FOR gpj IN 500 ..< 2500 {
+        SET maxGpOff = MAX_INT(maxGpOff, ABS_INT(gpOffL[gpj]));
+        SET maxGpLive = MAX_INT(maxGpLive, ABS_INT(gpWetRes.pcmL[gpj] - gpDryRes.pcmL[gpj]));
+      }
+      ASSERT(maxGpOff > 1000 && ABS_INT(maxGpLive - maxGpOff) <= 64);
+
       LET dcTailL = NEW_I32(12000);
       LET dcTailR = NEW_I32(12000);
       FOR dtI IN 0 ..< 400 {
@@ -1798,5 +1833,5 @@ CARTRIDGE dqf.fx_rack (
       ASSERT(badHex);
     }
   }
-  SEAL LEN:76240 | BLK:256 | CRC16:0x3A3B | F257:121 | F65537:25296 | ECC62:4qR60V01v3W93lM4usCbpC7EEMJFrF0RI4xkB8I9uQE8i8WY6m52Dl8fHAWg7yMCW6CW0FRQCD61HI8PO0ZmDBrGUE7NRA3IB7Q8pEBa8EOfG8I0577BH9Zh2IoDis2EpCGlBbkFr36vtB8h5aJ4f92NY7MhChADqmAe78io7n74uq6xr852DLw97U261891EvN5lSANf1PrCX1GkDFeK0Gm8uiH1ZCcd9Yx3P1FhnFcoGCo3TjAK43N251Y3cC7QLElhAHG2i68ey2M65WW2qW5ToGv033X9tV09O6k3DGj5AlD9b7dQ6OgDEC4Re5RP3ULAgn5TbH1OBh0FpXGi5B2cFq54DBAPt2X4CdS2aPCYm7DM3Tb85H19jBDz8xp31c9V58coDBq9vMErUGycAMQ4B9EZqDVtGRU4DC2YcE0XCVQ7nI5IJ7PG3pp437CJRBFH0yt04G3U8Edw8mRAO054QFMyEqd9rg52R2eZBwB6GB0FN8Xn4qkGvIA8D1VY5LICQJ3Zg6Y09SL7Eo5fUCbXADF7mjGA1AMJFGkFlb9KI0SB0xAB4o6McCkJ33V574EG5Cgo5ckG4rAyX5YuAyWCE8E674h2Flw18b1jE6tXB9n1aKBX7AeMEu0ERY70E4829GG5dUD9dEmq34GGwO0WE9Mw4XSEUq3o18LZGMMEYt84wCqbDlKBqE8NG2Ru9ZE3uK8yFAer0LA88bAN01A20yJ3eo6lHGeu3aa1ILCtq70tGq94JP0Wo790D8a40j7ob5CaGkF1h90zJ6wQAaqG3o7Xd5GV9JLBJtBakDx76id9RW9Av1uO9BvCI3FVV1pY8oC2uy5zqANWEmv3AZ4Zm0iE5Ve2jlFRK6x22Kl84x6o956XDdbEAVCDM
+  SEAL LEN:77886 | BLK:256 | CRC16:0x8454 | F257:108 | F65537:15352 | ECC62:4qR60V01v3W93lM4usCbpC7EEMJFrF0RI4xkB8I9uQE8i8WY6m52Dl8fHAWg7yMCW6CW0FRQCD61HI8PO0ZmDBrGUE7NRA3IB7Q8pEBa8EOfG8I0577BH9Zh2IoDis2EpCGlBbkFr36vtB8h5aJ4f92NY7MhChADqmAe78io7n74uq6xr852DLw97U261891EvN5lSANf1PrCX1GkDFeK0Gm8uiH1ZCcd9Yx3P1FhnFcoGCo3TjAK43N251Y3cC7QLElhAHG2i68ey2M65WW2qW5ToGv033X9tV09O6k3DGj5AlD9b7dQ6OgDEC4Re5RP3ULAgn5TbH1OBh0FpXGi5B2cFq54DBAPt2X4CdS2aPCYm7DM3Tb85H19jBDz8xp31c9V58coDBq9vMErUGycAMQ4B9EZqDVtGRU4DC2YcE0XCVQ7nI5IJ7PG3pp437CJRBFH0yt04G3U8Edw8mRAO054QFMyEqd9rg52R2eZBwB6GB0FN8Xn4qkGvIA8D1VY5LICQJ3Zg6Y09SL7Eo5fUCbXADF7mjGA1AMJFGkFlb9KI0SB0xAB4o6McCkJ33V574EG5Cgo5ckG4rAyX5YuAyWCE8E674h2Flw18b1jE6tX1bmApXDib7czBrUFRT6g990lFpR4G967A9tw14D8aj6af9H3D0bERk1SBGuXEiXGsrBGA1u9ATADGBFM17IBEO19MOEp40lf08A26I6d96p81Nr2tzBTOCpb8YKCJB0XS5mG7ie6fU57kCiV9KMEED3IYDry0gyEaa7TH1PZEUk3K5DmNEO98EdBQeFrj8bv5Jg9fwCdG7UMDwL8Zk49ABhi7OMF1iEtiC0n7oFDv16gx3u6CJg3Lj231EdJ7fi1tY23z71U8ifEGbDKBBZ8560442EvFBu6F280V8
 }

@@ -185,9 +185,25 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/z2_alu.js');"
         "require('./src/prng_weyl.js');"
         "require('./src/l02_tape.js');"
+        "require('./src/zint_wasm.js');"
+        "require('./src/nafrho.js');"
+        "require('./src/lattice_cover.js');"
+        "require('./src/vec_expr.js');"
         "require('./src/pll_stencil.js');"
         "require('./src/lz62_bundle.js');"
+        "require('./packs/domain_skin_data.pack.js');"
+        "require('./packs/kinematic_lexicon_data.pack.js');"
+        "require('./packs/bare_prose_data.pack.js');"
         "require('./packs/style_harvester_data.pack.js');"
+        "require('./src/kinematic_lexicon.js');"
+        "require('./src/variation_gravity.js');"
+        "require('./src/bare_prose.js');"
+        "require('./src/kinematic_twin.js');"
+        "require('./src/domain_skin.js');"
+        "require('./src/fermat_ecc48.js');"
+        "require('./src/wire_ecc.js');"
+        "require('./src/problem_solver.js');"
+        "require('./src/agent_link.js');"
         "require('./src/music_core.js');"
         "require('./src/rosetta_atoms.js');"
         "require('./src/synchro_transmission.js');"
@@ -226,6 +242,9 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/music_style_harvester.js');"
         "require('./src/ui_page_layout.js');"
         "require('./src/sieve_kitter.js');"
+        "require('./src/dc_manifold.js');"
+        "require('./src/env_persona.js');"
+        "require('./src/reckless_sculptor.js');"
         "const B = globalThis.DQF.bricks;"
         "const Arr = B['dqf.guitar_arranger'].ops;"
         "const Bx = B['dqf.gravity_baseline'].ops;"
@@ -252,8 +271,12 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const Fs = B['dqf.fourier_synth'].ops;"
         "const Vf = B['dqf.voice_foundry'].ops;"
         "const Rs = B['dqf.rosetta_synth'].ops;"
+        "const Ov = B['dqf.orbital_stacked_voice'].ops;"
         "const Sb = B['dqf.sieve_kitter'].ops;"
         "const Tx = B['dqf.synchro_transmission'].ops;"
+        "const Dm = B['dqf.dc_manifold'].ops;"
+        "const Ex = B['dqf.env_persona'].ops;"
+        "const Rx = B['dqf.reckless_sculptor'].ops;"
         "const Ix = B['dqf.channel_interest'].ops;"
         "const Song = B['dqf.orbital_song'].ops;"
         "const intervals = M.CANONICAL_18.map((it, idx) => ({"
@@ -291,12 +314,16 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "const fs1 = (Fs.FS_PRESETS_6 || []).map((p) => ({ id: p.id, hex: Fs.packPatchHex(p.spec) }));"
         "const vf1 = (Vf.VF_PRESETS_6 || []).map((p) => ({ id: p.id, hex: Vf.packPatchHex(p.spec) }));"
         "const rs1 = (Rs.RS_PRESETS_6 || []).map((p) => ({ id: p.id, hex: Rs.packPatchHex(p.spec) }));"
+        "const ov1 = (Ov.PRESETS || []).map((p) => ({ id: p.id, hex: Ov.packPatchHex(p.spec) }));"
         "const sb1 = (Sb.PRESETS || []).map((p) => ({ id: p.id, hex: Sb.packPatchHex(p.spec) }));"
         "const tx1 = (Tx.TX_PRESETS_4 || Tx.PRESETS || []).map((p) => ({ id: p.id, hex: Tx.packPatchHex(p.spec) }));"
+        "const dm1 = (Dm.PRESETS || []).map((p) => ({ id: p.id, hex: Dm.packPatchHex(p.spec) }));"
+        "const ex1 = (Ex.PRESETS || []).map((p) => ({ id: p.id, hex: Ex.packPatchHex(p.spec) }));"
+        "const rx1 = (Rx.PRESETS || []).map((p) => ({ id: p.id, hex: Rx.packPatchHex(p.spec) }));"
         "const ix1 = Ix.IX_PRESETS_6.map((p) => ({ id: p.id, hex: Ix.packPatchHex(p.spec) }));"
         "const forms = (Song.SONG_FORMS_14 || Song.SONG_FORMS_8).map((f) => ({ id: f.id, label: f.shortTitle || f.title || f.id }));"
         "const songWiringAscii = typeof globalThis.DQF.formatWiringMapAscii === 'function' ? globalThis.DQF.formatWiringMapAscii('dqf.orbital_song') : '';"
-        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, wx1, kx1, lx1, yx1, zx1, hx1, lv1, vc1, gw1, tb1, tf1, ra1, fs1, vf1, rs1, sb1, tx1, ix1, forms, songWiringAscii }));"
+        "console.log(JSON.stringify({ intervals, progs, genres, dx1, fx1, cy1, gx1, px1, ax1, bx1, wx1, kx1, lx1, yx1, zx1, hx1, lv1, vc1, gw1, tb1, tf1, ra1, fs1, vf1, rs1, ov1, sb1, tx1, dm1, ex1, rx1, ix1, forms, songWiringAscii }));"
     )
     proc = subprocess.run(
         ["node", "-e", js_code],
@@ -411,8 +438,12 @@ def build_music_lab_digest_md(cheat: Dict[str, Any], apps_list: List[Dict[str, A
             "- **`FS1` 24-Bit Analytical Harmonic Synth Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("fs1", [])) or "—"),
             "- **`VF1` Voice Foundry Mid-Scoop/Tilt EQ & Cycle Microscope Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("vf1", [])) or "—"),
             "- **`RS1` Pure Rosetta 3-Seed `[S27]+[S38]` Symplectic Rotor Synth Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("rs1", [])) or "—"),
+            "- **`OV1` Clean-Room `strictOrbital` 3-Shell Stacked-Orbit Voice Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("ov1", [])) or "—"),
             "- **`SB1` Zero-Bitmask `[S20]` Parity Sieve, Reverse `Becklin $` BOM Kitter & `F_11` Chiral Tool Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("sb1", [])) or "—"),
             "- **`TX1` Zero-Cross `P0` Synchro-Gearbox & Operational Neutral Pre-Charge Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("tx1", [])) or "—"),
+            "- **`DM1` Infinite-Horizon `[S72]` Two-AI `DC-Bias Manifold` Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("dm1", [])) or "—"),
+            "- **`EX1` Zero-PII `[S72]` Environment Persona & Coalition Router Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("ex1", [])) or "—"),
+            "- **`RX1` `[S19]` Reckless Ignition, Quarter-Wave Bridge & `#@(0,0)` Crafty-Snap Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("rx1", [])) or "—"),
             "- **`IX1` 5-Channel Interest Mixer & S20 Learning Presets:** " + (", ".join(f"`{p['id']}={p['hex']}`" for p in cheat.get("ix1", [])) or "—"),
             "",
         ]

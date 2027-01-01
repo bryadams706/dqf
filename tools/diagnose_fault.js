@@ -686,6 +686,81 @@ function main() {
       }
     }
   }
+  if (kernelTopo._sb && kernelTopo._sb.DQF && kernelTopo._sb.DQF.bricks) {
+    const bricksLive = kernelTopo._sb.DQF.bricks;
+    const dqfRoot = path.join(REPO_ROOT, "src", "dqf");
+    function walkDqfUnits(dir) {
+      let acc = [];
+      if (!fs.existsSync(dir)) return acc;
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      for (let ei = 0; ei < entries.length; ei++) {
+        const fp = path.join(dir, entries[ei].name);
+        if (entries[ei].isDirectory()) acc = acc.concat(walkDqfUnits(fp));
+        else if (entries[ei].name.endsWith(".dqf")) acc.push(fp);
+      }
+      return acc;
+    }
+    const dqfUnits = walkDqfUnits(dqfRoot);
+    for (let ui = 0; ui < dqfUnits.length; ui++) {
+      const uPath = dqfUnits[ui];
+      const uRel = path.relative(REPO_ROOT, uPath);
+      const uTxt = fs.readFileSync(uPath, "utf8");
+      const portToBrick = Object.create(null);
+      const wRe = /\/\s*wedge\s+([A-Za-z_]\w*)\s*=\s*bind\(\x22([^\x22]+)\x22/g;
+      let wm;
+      while ((wm = wRe.exec(uTxt)) !== null) {
+        portToBrick[wm[1]] = wm[2];
+      }
+      const aliasToBrick = Object.create(null);
+      const aRe = /\bLET\s+([A-Za-z_]\w*)\s*=[^\n;]*?\b([A-Za-z_]\w*)\.ops\b(?!\s*\.)/g;
+      let am;
+      while ((am = aRe.exec(uTxt)) !== null) {
+        if (portToBrick[am[2]]) aliasToBrick[am[1]] = portToBrick[am[2]];
+      }
+      const uLines = uTxt.split(/\r?\n/);
+      for (let li = 0; li < uLines.length; li++) {
+        const rawLn = uLines[li].split("--")[0];
+        for (const pVar of Object.keys(portToBrick)) {
+          const bId = portToBrick[pVar];
+          const bObj = bricksLive[bId];
+          if (!bObj) continue;
+          const pCallRe = new RegExp("\\b" + pVar + "\\.ops\\.([A-Za-z_]\\w*)\\s*\\(", "g");
+          let pm;
+          while ((pm = pCallRe.exec(rawLn)) !== null) {
+            if (typeof (bObj.ops && bObj.ops[pm[1]]) !== "function") {
+              classFindings.push({
+                bugClass: "CLASS-65 [DEAD_PORT_OPS_CALL]",
+                file: uRel,
+                line: li + 1,
+                detail: pVar + ".ops." + pm[1] + "() missing on bound brick '" + bId + "'"
+              });
+            }
+          }
+        }
+        for (const aVar of Object.keys(aliasToBrick)) {
+          const bId = aliasToBrick[aVar];
+          const bObj = bricksLive[bId];
+          if (!bObj) continue;
+          const aCallRe = new RegExp("(?<!\\?\\s*" + aVar + "\\.\\w+\\s*\\([\\s\\S]{0,40})\\b" + aVar + "\\.([A-Za-z_]\\w*)\\s*\\(", "g");
+          let cm;
+          while ((cm = aCallRe.exec(rawLn)) !== null) {
+            const fnName = cm[1];
+            const guardRe = new RegExp("\\b" + aVar + "\\." + fnName + "\\b");
+            const beforeCall = rawLn.slice(0, cm.index);
+            if (guardRe.test(beforeCall)) continue;
+            if (typeof (bObj.ops && bObj.ops[fnName]) !== "function") {
+              classFindings.push({
+                bugClass: "CLASS-65 [DEAD_PORT_OPS_CALL]",
+                file: uRel,
+                line: li + 1,
+                detail: aVar + "." + fnName + "() missing on bound brick '" + bId + "'"
+              });
+            }
+          }
+        }
+      }
+    }
+  }
   const uiFormatChecks = inspectUiFormatReadiness("", kernelTopo._sb);
   for (let u = 0; u < uiFormatChecks.length; u++) {
     const ur = uiFormatChecks[u];
