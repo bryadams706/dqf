@@ -4,7 +4,7 @@
  *
  * Benchmarks and verifies 0-LSB / 0-drift integer parity across all 4 CMP-01 tracks:
  *   Track 1: DQF.createXx1Codec + tools/compile_xx1_codecs.py 25/25 XX1 table throughput
- *   Track 2: dqf.wasm_dsp_int24 inline i64 Wasm vs pure-JS 128-tap Q14 FIR & AMDF speedup
+ *   Track 2: dqf.wasm_qsp_int24 inline i64 Wasm vs pure-JS 128-tap Q14 FIR & AMDF speedup
  *   Track 3: Inline byte-assembled i64 Wasm 64-square Chess bitboard (i64.popcnt/ctz/rays)
  *            vs split [lo32, hi32] 32-bit JS bitboard kernel (BigInt == 0 across seam)
  *   Track 4: Build-time @dqf-slice-dag UI Playground diet, LZ62 v2 key-interned bundle
@@ -173,7 +173,7 @@ function main() {
   ).trim();
 
   // Track 2: Wasm i64 vs Pure-JS 128-Tap Q14 FIR Benchmark (192,000 stereo samples = 4s @ 48 kHz)
-  const wasmDsp = DQF.bricks["dqf.wasm_dsp_int24"].ops;
+  const wasmDsp = DQF.bricks["dqf.wasm_qsp_int24"].ops;
   const N = 192000;
   const pcmIn = new Int32Array(N);
   const taps128 = new Int16Array(128);

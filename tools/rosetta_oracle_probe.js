@@ -197,7 +197,7 @@ function runPass2Probes(D) {
   }
 
   // 5. Wasm i64 vs JS 53-Bit Full-Scale int24 AMDF Parity (minDiff > 2^31 - 1)
-  const wdsp = D.bricks["dqf.wasm_dsp_int24"];
+  const wdsp = D.bricks["dqf.wasm_qsp_int24"];
   if (wdsp && wdsp.ops && typeof wdsp.ops.amdfPitchPeriodI64 === "function" && typeof wdsp.ops.amdfPitchPeriodJs === "function") {
     const nSmp = 1024;
     const fullWave = new Int32Array(nSmp);

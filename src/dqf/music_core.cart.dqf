@@ -1,5 +1,5 @@
 -- ============================================================================
--- src/dqf/music_core.cart.dqf — Shared Zero-Closure Integer DSP & Rosetta Laws
+-- src/dqf/music_core.cart.dqf — Shared Zero-Closure Integer QSP & Rosetta Laws
 -- Brick (1): dqf.music_core
 -- Authoritative dqfc v3 Zero-Raw-JS Source (RAW_BLOCK == 0).
 -- Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0.
@@ -15,7 +15,7 @@ CARTRIDGE dqf.music_core (
   rosetta: ["KERNEL", "L01", "L02", "L10_EXT_QUAD4", "L12_EXT_4BAND", "S17", "S20"]
 ) {
   doc {
-    summary: "Shared zero-closure integer DSP tables, 14-step binary-log2 cents, zero-deadband Q18 DC blocker, Rosetta [S17] 239-step Ammann/Weyl stepper, [L10_EXT_QUAD4] 4-beat panner, [L12_EXT_4BAND] saturation router & Universal XX1 heal/probe helpers.",
+    summary: "Shared zero-closure integer QSP tables, 14-step binary-log2 cents, zero-deadband Q18 DC blocker, Rosetta [S17] 239-step Ammann/Weyl stepper, [L10_EXT_QUAD4] 4-beat panner, [L12_EXT_4BAND] saturation router & Universal XX1 heal/probe helpers.",
     in: "[num, den] integer pitch ratio or 24-bit PCM seam buffers",
     out: "Integer tenths-of-a-cent (0..12000) or normalized XX1 / PCM seam receipt",
     guards: [
@@ -101,21 +101,37 @@ CARTRIDGE dqf.music_core (
     }
   }
 
-  > gradient stepSvfQ10 (params: ["sigIn", "stObj", "fQ10In", "qQ10In", "optClampAbs"], role: "diverge_view") {
+  > gradient stepQspSplitQ10 (params: ["sigIn", "stObj", "fQ10In", "qQ10In", "optClampAbs"], role: "diverge_view") {
     ? DAMPER {
       LET lim = optClampAbs > 0 ? TRUNC_INT(optClampAbs) : 4096;
       LET sig = TRUNC_INT(sigIn || 0);
-      LET fQ10 = CLAMP_INT(fQ10In || 128, 8, 420);
-      LET qQ10 = CLAMP_INT(qQ10In || 340, 220, 900);
+      LET g = CLAMP_INT(fQ10In || 128, 8, 420);
+      LET k = CLAMP_INT(qQ10In || 340, 220, 900);
       LET bp0 = TRUNC_INT(stObj.bp || 0);
       LET lp0 = TRUNC_INT(stObj.lp || 0);
-      LET hp = sig - lp0 - TRUNC_DIV(qQ10 * bp0, 1024);
-      LET bp1 = CLAMP_INT(bp0 + TRUNC_DIV(fQ10 * hp, 1024), -lim, lim);
-      LET lp1 = CLAMP_INT(lp0 + TRUNC_DIV(fQ10 * bp1, 1024), -lim, lim);
-      SET stObj.hp = CLEAN_ZERO(hp);
+      LET err = sig - lp0;
+      LET den20 = 1048576 + g * k;
+      LET bpRaw = TRUNC_DIV(bp0 * 1048576 + g * 1024 * err, den20);
+      IF (bpRaw == bp0 && bp0 != 0 && err == 0) {
+        SET bpRaw = bp0 > 0 ? (bp0 - 1) : (bp0 + 1);
+      }
+      LET dLp = TRUNC_DIV(g * bpRaw, 1024);
+      IF (dLp == 0 && err != 0 && bpRaw == 0) {
+        SET dLp = err > 0 ? 1 : -1;
+      }
+      LET bp1 = CLAMP_INT(bpRaw, -lim, lim);
+      LET lp1 = CLAMP_INT(lp0 + dLp, -lim, lim);
+      LET hp1 = sig - lp1 - TRUNC_DIV(k * bp1, 1024);
+      SET stObj.hp = CLEAN_ZERO(hp1);
       SET stObj.bp = CLEAN_ZERO(bp1);
       SET stObj.lp = CLEAN_ZERO(lp1);
       RETURN stObj;
+    }
+  }
+
+  > gradient stepSvfQ10 (params: ["sigIn", "stObj", "fQ10In", "qQ10In", "optClampAbs"], role: "diverge_view") {
+    ? DAMPER {
+      RETURN stepQspSplitQ10(sigIn, stObj, fQ10In, qQ10In, optClampAbs);
     }
   }
 
@@ -580,5 +596,5 @@ CARTRIDGE dqf.music_core (
       ASSERT (pr.ok && pr.zeroStartOk && pr.peak == 12000);
     }
   }
-  SEAL LEN:20135 | BLK:256 | CRC16:0xE2FD | F257:116 | F65537:11112 | ECC62:1sA0IdBQy4IH5xs0cK54N3LtB498yI2K4E0kDfe1zgBYM6Jt7ie111935Dxl8yu8Uh996B5n6oM4mN97a1F396h4QI2iG7DlCQq3KDGSgBAr28y0DZ42T5jgD9IGZy9M12h670uEceFop7ufEu96TlE5m5u57OJ71n1ghB1D6ArACOE6Q4cbBa66n60Py7vSDb6EXjGFk3QuDS40XZ3BU0G6AZrCiDCKU21u0Nv1ABByy
+  SEAL LEN:20670 | BLK:256 | CRC16:0x552C | F257:234 | F65537:22459 | ECC62:3dk0Id5aM4IH5xs0cK54N3LtB498yI2K4E0kDfe1zgAIx2n6BEJD48AiwDgy3H7Beo4qF14jCKbGj70sa29b3hlE1R0xZDnS3T03312ehCEv26n74u4zi7vKDeyFR3AU81TU0NjAoSFFw0ToAt2FEF8ZQ9BX0fXBnJ4yX24G2Rn51F9GS91BG6c0Jg9YsEcDFKXCRkEOT7I6AaD8SNGk8GXs2oU8yG7Rx7OD1wq7Xj9SEG3E0GV
 }

@@ -8,6 +8,7 @@
   "use strict";
 
   function install_pack_pack_kinematic_lexicon(DQF) {
+    var __DQF_AOT_SEAL__ = "SEAL16:0044698:9189:026:15468";
     function cleanZero(x) { return x === 0 ? 0 : x; }
     function assertU16Query(v, label) {
       if (typeof v !== "number" || !Number.isSafeInteger(v) || Object.is(v, -0) || v < 0 || v > 65535) {

@@ -8,123 +8,12 @@
   "use strict";
 
   function install_wire_ecc(DQF) {
-    function cleanZero(x) {
-      return x === 0 ? 0 : x;
-    }
-    var assertOrbitalPort = DQF.assertOrbitalPort;
-
-    function floorShr1(x) {
-      return ((x - (x & 1)) / 2) || 0;
-    }
-
-    function floorDivPow2V3(num, scalePow2) {
-      var rem = scalePow2 <= 1073741824 ? (num & (scalePow2 - 1)) : (((num % scalePow2) + scalePow2) % scalePow2);
-      return ((num - rem) / scalePow2) || 0;
-    }
-
-    function floorDivPosV3(num, divPos) {
-      if (divPos <= 0) throw new RangeError('dqfc.v3 FLOOR_DIV requires positive divisor, got ' + divPos);
-      var rem = num % divPos;
-      if (rem < 0) rem += divPos;
-      return ((num - rem) / divPos) || 0;
-    }
-
-    function truncDivV3(a, b) {
-      if (b === 0) throw new RangeError('dqfc.v3 TRUNC_DIV division by zero');
-      return cleanZero(Math.trunc(a / b));
-    }
-
-    function euclidModV3(a, m) {
-      if (m <= 0) throw new RangeError('dqfc.v3 EUCLID_MOD requires positive modulus');
-      if (m <= 1073741824 && (m & (m - 1)) === 0) return a & (m - 1);
-      var r = a % m;
-      return (r < 0 ? (r + m) : r) || 0;
-    }
-
-    function clampIntV3(v, lo, hi) {
-      var n = Math.trunc(v || 0);
-      return cleanZero(n < lo ? lo : (n > hi ? hi : n));
-    }
-
-    function isSafeIntV3(val) {
-      return typeof val === "number" && Number.isSafeInteger(val) && !Object.is(val, -0);
-    }
-
-    function assertSafeNonNegZeroInt(val, label) {
-      if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {
-        throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");
-      }
-      return cleanZero(val);
-    }
-
-    function copyIntArray(vec) {
-      var out = [];
-      for (var i = 0; i < vec.length; i++) {
-        out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));
-      }
-      return out;
-    }
-
-    function utf8EncodeV3(s) {
-      var str = String(s === undefined || s === null ? "" : s);
-      if (typeof TextEncoder !== "undefined") { return new TextEncoder().encode(str); }
-      var bytes = [];
-      for (var i = 0; i < str.length; i++) {
-        var c = str.charCodeAt(i);
-        if (c < 128) { bytes.push(c); }
-        else if (c < 2048) { bytes.push(192 | (c >>> 6), 128 | (c & 63)); }
-        else if (c >= 55296 && c <= 56319 && i + 1 < str.length) {
-          var c2 = str.charCodeAt(i + 1);
-          if (c2 >= 56320 && c2 <= 57343) {
-            var cp = 65536 + ((c - 55296) << 10) + (c2 - 56320);
-            bytes.push(240 | (cp >>> 18), 128 | ((cp >>> 12) & 63), 128 | ((cp >>> 6) & 63), 128 | (cp & 63));
-            i++;
-          } else { bytes.push(239, 191, 189); }
-        } else if (c >= 56320 && c <= 57343) { bytes.push(239, 191, 189); }
-        else { bytes.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63)); }
-      }
-      return new Uint8Array(bytes);
-    }
-    function utf8DecodeV3(u8, strict) {
-      if (typeof TextDecoder !== "undefined") {
-        return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
-      }
-      var out = "";
-      var len = u8 ? u8.length : 0;
-      var i = 0;
-      while (i < len) {
-        var b0 = u8[i] & 255;
-        if (b0 < 128) { out += String.fromCharCode(b0); i++; }
-        else if (b0 >= 194 && b0 <= 223) {
-          if (i + 1 >= len || (u8[i + 1] & 192) !== 128) {
-            if (strict) throw new TypeError("Invalid 2-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 31) << 6) | (u8[i + 1] & 63)); i += 2; }
-        } else if (b0 >= 224 && b0 <= 239) {
-          var b1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var b2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          if (i + 2 >= len || (b1 & 192) !== 128 || (b2 & 192) !== 128 || (b0 === 224 && b1 < 160) || (b0 === 237 && b1 >= 160)) {
-            if (strict) throw new TypeError("Invalid 3-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)); i += 3; }
-        } else if (b0 >= 240 && b0 <= 244) {
-          var q1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var q2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          var q3 = i + 3 < len ? (u8[i + 3] & 255) : 0;
-          if (i + 3 >= len || (q1 & 192) !== 128 || (q2 & 192) !== 128 || (q3 & 192) !== 128 || (b0 === 240 && q1 < 144) || (b0 === 244 && q1 >= 144)) {
-            if (strict) throw new TypeError("Invalid 4-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else {
-            var cp4 = (((b0 & 7) << 18) | ((q1 & 63) << 12) | ((q2 & 63) << 6) | (q3 & 63)) - 65536;
-            out += String.fromCharCode(55296 + (cp4 >>> 10), 56320 + (cp4 & 1023)); i += 4;
-          }
-        } else {
-          if (strict) throw new TypeError("Invalid UTF-8 lead byte.");
-          out += "\uFFFD"; i++;
-        }
-      }
-      return out;
-    }
+    var __DQF_AOT_SEAL__ = "SEAL16:0166221:15FF:085:16660";
+    var _v3 = DQF._v3;
+    var cleanZero = _v3.cleanZero;
+    var truncDivV3 = _v3.truncDivV3;
+    var utf8EncodeV3 = _v3.utf8EncodeV3;
+    var utf8DecodeV3 = _v3.utf8DecodeV3;
 
     (function registerCartridgeScope_0() {
       var _compiledOpsRef = null;
@@ -167,8 +56,20 @@
           var DIRECT15_MAX_A = 52946;
           var DIRECT15_MAX_B = 32767;
           var R5_STATE = {"synMap": null};
+          function buildCrc16Lut256(frameIn) {
+            /* @dqf:L46 [= MESH] */
+            var lut = new Array(256);
+            for (var k = 0; k < 256; k++) {
+              var c = (((k) | 0) << (8));
+              for (var b = 0; b < 8; b++) {
+                c = ((((c & 32768) !== 0) ? ((((c) | 0) << (1)) ^ 4129) : (((c) | 0) << (1))) & 65535);
+              }
+              lut[k] = c;
+            }
+            return lut;
+          }
           function bytesToHexR5(bytes) {
-            /* @dqf:L42 [= MESH] */
+            /* @dqf:L60 [= MESH] */
             var s = "";
             for (var i = 0; i < bytes.length; i++) {
               s = (s + (bytes[i] & 255).toString(16).padStart(2, "0"));
@@ -176,7 +77,7 @@
             return s;
           }
           function stripR5Prefix(hexStr) {
-            /* @dqf:L52 [= MESH] */
+            /* @dqf:L70 [= MESH] */
             var s = String((hexStr || "")).trim();
             if (((s.length >= 4) && (s.slice(0, 4).toUpperCase() === "0XR5"))) {
               return s.slice(4);
@@ -187,29 +88,27 @@
             return s;
           }
           function crc16CcittSliceR5(bytes, startIdx) {
-            /* @dqf:L65 [= MESH] */
+            /* @dqf:L83 [= MESH] */
             var crc = 32897;
-            var s0 = (startIdx || 0);
-            for (var i = s0; i < bytes.length; i++) {
-              crc = (crc ^ ((((bytes[i] & 255)) | 0) << (8)));
-              for (var b = 0; b < 8; b++) {
-                if (((crc & 32768) !== 0)) {
-                  crc = (((((crc) | 0) << (1)) ^ 4129) & 65535);
-                } else {
-                  crc = ((((crc) | 0) << (1)) & 65535);
-                }
-              }
+            for (var i = (startIdx || 0); i < bytes.length; i++) {
+              crc = ((((((crc) | 0) << (8)) & 65535) ^ CRC16_LUT256[(((((crc) >>> 0) >>> (8)) ^ (bytes[i] & 255)) & 255)]) & 65535);
             }
             return ((crc) >>> 0);
           }
           function crc16Radix5(hi16, lo16, lspinBit) {
-            /* @dqf:L83 [= MESH] */
-            var b = [((((hi16) >>> 0) >>> (8)) & 255), (hi16 & 255), ((((lo16) >>> 0) >>> (8)) & 255), (lo16 & 255)];
-            var c = crc16CcittSliceR5(b, 0);
+            /* @dqf:L93 [= MESH] */
+            var c = crc16CcittSliceR5([((((hi16) >>> 0) >>> (8)) & 255), (hi16 & 255), ((((lo16) >>> 0) >>> (8)) & 255), (lo16 & 255)], 0);
             return ((((c & 65534) | (lspinBit & 1))) >>> 0);
           }
+          function frameR5U32(u32, lsBit) {
+            /* @dqf:L100 [= MESH] */
+            var hi16 = (truncDivV3(u32, TWO16) & 65535);
+            var lo16 = (u32 % TWO16);
+            var tag16 = crc16Radix5(hi16, lo16, (lsBit & 1));
+            return ("0xR5" + bytesToHexR5([((((hi16) >>> 0) >>> (8)) & 255), (hi16 & 255), ((((lo16) >>> 0) >>> (8)) & 255), (lo16 & 255), ((((tag16) >>> 0) >>> (8)) & 255), (tag16 & 255)]));
+          }
           function getR5SyndromeMap(frameIn) {
-            /* @dqf:L91 [= MESH] */
+            /* @dqf:L113 [= MESH] */
             if (R5_STATE.synMap) {
               return R5_STATE.synMap;
             }
@@ -231,7 +130,7 @@
             return mp;
           }
           function packOps(ops, optLspin) {
-            /* @dqf:L115 [= MESH] */
+            /* @dqf:L137 [= MESH] */
             var bodyLen = (((ops.length > 0) && (ops[(ops.length - 1)] === 7)) ? (ops.length - 1) : ops.length);
             if ((bodyLen > 13)) {
               return null;
@@ -247,15 +146,10 @@
               }
               acc = ((acc * 5) + ops[i]);
             }
-            var lsBit = (((optLspin !== undefined) ? optLspin : lspin) & 1);
-            var hi16 = (truncDivV3(acc, TWO16) & 65535);
-            var lo16 = (acc % TWO16);
-            var tag16 = crc16Radix5(hi16, lo16, lsBit);
-            var bytes = [((((hi16) >>> 0) >>> (8)) & 255), (hi16 & 255), ((((lo16) >>> 0) >>> (8)) & 255), (lo16 & 255), ((((tag16) >>> 0) >>> (8)) & 255), (tag16 & 255)];
-            return ("0xR5" + bytesToHexR5(bytes));
+            return frameR5U32(acc, (((optLspin !== undefined) ? optLspin : lspin) & 1));
           }
           function packDirect15(aIn, bIn, optLspin) {
-            /* @dqf:L145 [= MESH] */
+            /* @dqf:L158 [= MESH] */
             var L02 = l02Port.ops;
             var zLoc = zintPort.ops;
             var aNum = (((typeof (aIn)) === "number") ? cleanZero(Math.trunc(aIn)) : zLoc.from(aIn).toNumber());
@@ -269,15 +163,10 @@
               return packOps(syr.ops, syr.lspin);
             }
             var u32 = ((L02_DIRECT_OFFSET + (aNum * DIRECT15_STRIDE_B)) + bNum);
-            var lsBit = (((optLspin !== undefined) ? optLspin : syr.lspin) & 1);
-            var hi16 = (truncDivV3(u32, TWO16) & 65535);
-            var lo16 = (u32 % TWO16);
-            var tag16 = crc16Radix5(hi16, lo16, lsBit);
-            var bytes = [((((hi16) >>> 0) >>> (8)) & 255), (hi16 & 255), ((((lo16) >>> 0) >>> (8)) & 255), (lo16 & 255), ((((tag16) >>> 0) >>> (8)) & 255), (tag16 & 255)];
-            return ("0xR5" + bytesToHexR5(bytes));
+            return frameR5U32(u32, (((optLspin !== undefined) ? optLspin : syr.lspin) & 1));
           }
           function packSignedGap(aIn, bIn, optLspin) {
-            /* @dqf:L173 [= MESH] */
+            /* @dqf:L177 [= MESH] */
             var L02 = l02Port.ops;
             var zLoc = zintPort.ops;
             var aNum = (((typeof (aIn)) === "number") ? cleanZero(Math.trunc(aIn)) : zLoc.from(aIn).toNumber());
@@ -294,15 +183,10 @@
               return packOps(syr.ops, syr.lspin);
             }
             var u32 = ((L02_SIGNED_GAP_OFFSET + ((aNum + SIGNED_GAP_BIAS) * SIGNED_GAP_SPAN)) + (bNum + SIGNED_GAP_BIAS));
-            var lsBit = (((optLspin !== undefined) ? optLspin : syr.lspin) & 1);
-            var hi16 = (truncDivV3(u32, TWO16) & 65535);
-            var lo16 = (u32 % TWO16);
-            var tag16 = crc16Radix5(hi16, lo16, lsBit);
-            var bytes = [((((hi16) >>> 0) >>> (8)) & 255), (hi16 & 255), ((((lo16) >>> 0) >>> (8)) & 255), (lo16 & 255), ((((tag16) >>> 0) >>> (8)) & 255), (tag16 & 255)];
-            return ("0xR5" + bytesToHexR5(bytes));
+            return frameR5U32(u32, (((optLspin !== undefined) ? optLspin : syr.lspin) & 1));
           }
           function unpackRadix5Bytes6(b) {
-            /* @dqf:L204 [= MESH] */
+            /* @dqf:L199 [= MESH] */
             var L02 = l02Port.ops;
             var zLoc = zintPort.ops;
             if ((b.length !== 6)) {
@@ -378,8 +262,8 @@
             }
             return { "a": dec.a, "b": dec.b, "ops": revOps, "tag16": tag16, "mode": "radix5" };
           }
-          function unpack(hexStr) {
-            /* @dqf:L293 [= MESH] */
+          function parseR5Bytes6(hexStr) {
+            /* @dqf:L288 [= MESH] */
             var clean = stripR5Prefix(hexStr);
             if ((clean.length !== 12)) {
               throw new Error("Radix-5 48-bit frame requires 12 hex digits.");
@@ -388,18 +272,33 @@
             for (var i = 0; i < 6; i++) {
               b[i] = parseInt(clean.slice((i * 2), ((i * 2) + 2)), 16);
             }
-            return unpackRadix5Bytes6(b);
+            return b;
+          }
+          function tryFlipR5Bit(b, bit) {
+            /* @dqf:L302 [? DAMPER] */
+            var trial = Uint8Array.from(b);
+            var bp = (((bit) >>> 0) >>> (3));
+            trial[bp] = (trial[bp] ^ (((1) | 0) << ((7 - (bit & 7)))));
+            var dec = null;
+            var ok = false;
+            try {
+              dec = unpackRadix5Bytes6(trial);
+              ok = true;
+            } catch (errFlip) {
+              ok = false;
+            }
+            if ((!ok)) {
+              return null;
+            }
+            return { "alreadyValid": false, "healedHex": ("0xR5" + bytesToHexR5(trial)), "bitIdx": bit, "decoded": dec };
+          }
+          function unpack(hexStr) {
+            /* @dqf:L322 [= MESH] */
+            return unpackRadix5Bytes6(parseR5Bytes6(hexStr));
           }
           function heal(hexStr) {
-            /* @dqf:L307 [? DAMPER] */
-            var clean = stripR5Prefix(hexStr);
-            if ((clean.length !== 12)) {
-              throw new Error("Radix-5 48-bit frame requires 12 hex digits.");
-            }
-            var b = new Uint8Array(6);
-            for (var i = 0; i < 6; i++) {
-              b[i] = parseInt(clean.slice((i * 2), ((i * 2) + 2)), 16);
-            }
+            /* @dqf:L328 [? DAMPER] */
+            var b = parseR5Bytes6(hexStr);
             var cleanOk = false;
             var okDec = null;
             try {
@@ -415,50 +314,29 @@
             var lo = ((((b[2]) | 0) << (8)) | b[3]);
             var tg = ((((b[4]) | 0) << (8)) | b[5]);
             var syn = ((crc16Radix5(hi, lo, 0) ^ tg) & 65534);
-            var map = getR5SyndromeMap();
             if ((syn === 0)) {
               var trial47 = Uint8Array.from(b);
               trial47[5] = (trial47[5] ^ 1);
               var dec47 = unpackRadix5Bytes6(trial47);
               return { "alreadyValid": false, "healedHex": ("0xR5" + bytesToHexR5(trial47)), "bitIdx": 47, "decoded": dec47 };
             }
+            var map = getR5SyndromeMap();
             if ((map[syn] !== undefined)) {
-              var candBit = map[syn];
-              var trial = Uint8Array.from(b);
-              var bp1 = (((candBit) >>> 0) >>> (3));
-              trial[bp1] = (trial[bp1] ^ (((1) | 0) << ((7 - (candBit & 7)))));
-              var hit1 = false;
-              var dec1 = null;
-              try {
-                dec1 = unpackRadix5Bytes6(trial);
-                hit1 = true;
-              } catch (err1) {
-                hit1 = false;
-              }
+              var hit1 = tryFlipR5Bit(b, map[syn]);
               if (hit1) {
-                return { "alreadyValid": false, "healedHex": ("0xR5" + bytesToHexR5(trial)), "bitIdx": candBit, "decoded": dec1 };
+                return hit1;
               }
             }
             for (var bit = 0; bit < 48; bit++) {
-              var t2 = Uint8Array.from(b);
-              var bp2 = (((bit) >>> 0) >>> (3));
-              t2[bp2] = (t2[bp2] ^ (((1) | 0) << ((7 - (bit & 7)))));
-              var hit2 = false;
-              var d2 = null;
-              try {
-                d2 = unpackRadix5Bytes6(t2);
-                hit2 = true;
-              } catch (err2) {
-                hit2 = false;
-              }
+              var hit2 = tryFlipR5Bit(b, bit);
               if (hit2) {
-                return { "alreadyValid": false, "healedHex": ("0xR5" + bytesToHexR5(t2)), "bitIdx": bit, "decoded": d2 };
+                return hit2;
               }
             }
             throw new Error("Unrecoverable >1-bit fault in 48-bit Radix-5 frame.");
           }
           function encode(pair) {
-            /* @dqf:L377 [% LEVER] */
+            /* @dqf:L370 [% LEVER] */
             var L02 = l02Port.ops;
             var syr = L02.encodeFull(pair[0], pair[1], false);
             var h = packOps(syr.ops, syr.lspin);
@@ -476,10 +354,11 @@
             throw new RangeError("L02 tape exceeds 13-hop Radix-5, direct15 (0..52946, 0..32767), and signed_gap ([-5440..5439]^2) 48-bit capacity.");
           }
           function decode(hexStr) {
-            /* @dqf:L397 [% LEVER] */
+            /* @dqf:L390 [% LEVER] */
             var r = unpack(hexStr);
             return [r.a, r.b];
           }
+          var CRC16_LUT256 = buildCrc16Lut256();
           function verifyCompiledBrick() {
             var testVectors = [[17, 4, "radix5"], [4161, 520, "direct15"], [(-4161), 520, "signed_gap"]];
             for (var v = 0; v < testVectors.length; v++) {
@@ -506,6 +385,8 @@
             L02_DIRECT_OFFSET: L02_DIRECT_OFFSET,
             DIRECT15_MAX_A: DIRECT15_MAX_A,
             DIRECT15_MAX_B: DIRECT15_MAX_B,
+            bytesToHexR5: bytesToHexR5,
+            crc16CcittSliceR5: crc16CcittSliceR5,
             packOps: packOps,
             packDirect15: packDirect15,
             packSignedGap: packSignedGap,
@@ -521,6 +402,8 @@
             L02_DIRECT_OFFSET: L02_DIRECT_OFFSET,
             DIRECT15_MAX_A: DIRECT15_MAX_A,
             DIRECT15_MAX_B: DIRECT15_MAX_B,
+            bytesToHexR5: bytesToHexR5,
+            crc16CcittSliceR5: crc16CcittSliceR5,
             packOps: packOps,
             packDirect15: packDirect15,
             packSignedGap: packSignedGap,
@@ -618,52 +501,116 @@
           var WIRE_STATE = {"customFrames": {}};
           var L05_AR_SUITE = [-1, 1, -3, 3, -7, 7, -17, 17, -41, 41];
           var L05_BR_SUITE = [1, 1, 2, 2, 5, 5, 12, 12, 29, 29];
-          var ADJ_PREFIXES = ["quasi-", "pseudo-", "semi-", "multi-", "non-", "anti-", "pre-", "post-", "sub-", "hyper-", "ultra-", "self-", "cross-", "co-"];
-          var ADJ_SUF6 = ["ical", "ious", "eous", "able", "ible", "less", "like"];
-          var ADJ_SUF5 = ["ous", "ish", "ive", "ful"];
-          var LY_NOUNS = ["family", "supply", "reply", "ally", "assembly", "anomaly"];
-          var AL_IC_NOUNS = ["signal", "terminal", "channel", "journal", "material", "metal", "animal", "capital", "hospital", "arrival", "proposal", "refusal", "approval", "removal", "trial", "denial", "burial", "panic", "traffic", "fabric", "metric", "topic", "logic", "music", "public", "republic"];
-          var TION_BREAKER = ["rupt", "plos", "fract", "collis", "destruct"];
-          var TION_INCLINE = ["escal", "tens", "press", "accumul", "amplif"];
-          var TION_WEDGE = ["declar", "proclam", "instruct", "translat", "convers", "adapt", "inject", "actuat"];
-          var TION_GRAD = ["direct", "project", "traject", "transmis", "migr", "navig"];
-          var TION_SPEC = ["oscill", "fluctu", "vibr", "radiat", "distort"];
-          var TION_LAT = ["regul", "constitut", "organiz", "synchron", "calibr"];
-          var TION_BECK = ["dissip", "evacu", "exhaust", "deplet", "reduct"];
-          var TION_IFACE = ["restrict", "prohibit", "partit", "separ", "isol"];
-          var MENT_BREAKER = ["judg", "commit", "lock", "agree", "settle"];
-          var MENT_GRAD = ["move", "advance", "align"];
-          var MENT_WEDGE = ["instru", "adjust", "equip"];
-          var ITY_SPEC = ["equit", "injust", "inequit", "instabil", "ambigu", "complex", "turbul"];
-          var ITY_INCL = ["intens", "sever", "grav", "hostil", "urgent", "fierce"];
-          var ITY_BECK = ["dark", "empti", "void", "quiet", "still"];
-          var AGENT_SUF = ["er", "or", "ist", "ian", "ant", "ent"];
           var ROS_PRIMITIVES = {"0": {"code": 0, "kind": "sep", "sym": ";", "canon": "clause_break", "kin": "break", "tech": "clause_break", "gen": [1, 0], "desc": "Clause boundary separator"}, "1": {"code": 1, "kind": "noun", "sym": "_", "canon": "base", "kin": "base", "tech": "substrate_field", "gen": [2, -1], "desc": "Base datum floor / arena / medium / bus / channel"}, "2": {"code": 2, "kind": "noun", "sym": "#", "canon": "lattice", "kin": "lattice", "tech": "baseline_cycle", "gen": [3, 2], "desc": "Discrete gear lattice / order / rule / justice / cycle"}, "3": {"code": 3, "kind": "noun", "sym": "@", "canon": "anchor", "kin": "anchor", "tech": "state_anchor", "gen": [17, 12], "desc": "Agent / target / flywheel loop / persistent node / cell"}, "4": {"code": 4, "kind": "noun", "sym": "/", "canon": "wedge", "kin": "wedge", "tech": "adapter_hook", "gen": [4, 3], "desc": "45 deg undercut wedge / speech-act / tool / valve / codec"}, "5": {"code": 5, "kind": "noun", "sym": "^", "canon": "incline", "kin": "incline", "tech": "gain_ramp", "gen": [6, 4], "desc": "Stepped phase incline / menace / pressure / load climb"}, "6": {"code": 6, "kind": "noun", "sym": "~", "canon": "spectrum", "kin": "spectrum", "tech": "signal_stream", "gen": [9, 8], "desc": "Unisolated wave spectrum / flux / inequity / payload stream"}, "7": {"code": 7, "kind": "noun", "sym": ">", "canon": "gradient", "kin": "gradient", "tech": "vector_sequence", "gen": [15, 8], "desc": "Forward drive gradient / path / route / packet trajectory"}, "8": {"code": 8, "kind": "noun", "sym": "!", "canon": "breaker", "kin": "breaker", "tech": "commit_latch", "gen": [8, 6], "desc": "135 deg Tick-3 safety breaker / snap / verdict / signature"}, "9": {"code": 9, "kind": "noun", "sym": "|", "canon": "interface", "kin": "interface", "tech": "filter_gate", "gen": [12, 8], "desc": "0 deg flat interface wall / sides / threshold / gateway"}, "10": {"code": 10, "kind": "noun", "sym": "$", "canon": "becklin", "kin": "becklin", "tech": "drain_sink", "gen": [-4, 3], "desc": "Vertical -z Becklin exhaust / bleed / relief / void sink"}, "11": {"code": 11, "kind": "verb", "sym": "=", "canon": "mesh", "kin": "mesh", "tech": "transduce", "gen": [3, 2], "desc": "1:1 phase-lock mesh / blend / align / couple / encode / sync"}, "12": {"code": 12, "kind": "verb", "sym": "+", "canon": "torque", "kin": "torque", "tech": "construct", "gen": [6, 4], "desc": "90 deg orthogonal torque / pivot / build / write / escalate"}, "13": {"code": 13, "kind": "verb", "sym": "%", "canon": "lever", "kin": "lever", "tech": "actuate", "gen": [3, -2], "desc": "1716 bps pilot fulcrum lever / execute / drive / route / open"}, "14": {"code": 14, "kind": "verb", "sym": "?", "canon": "damper", "kin": "damper", "tech": "validate", "gen": [-4, 3], "desc": "2426 bps 8-tick cushion damper / guard / buffer / verify / query"}, "15": {"code": 15, "kind": "verb", "sym": "-", "canon": "diverge", "kin": "diverge", "tech": "compress", "gen": [-7, 5], "desc": "180 deg diverge / clamp / beset / block / strip / shed / bleed"}};
-          var VERB_LEX = {"mesh": [11, "mesh"], "blend": [11, "mesh_blend"], "mix": [11, "mesh_blend"], "fuse": [11, "mesh_fuse"], "merge": [11, "mesh_fuse"], "weave": [11, "mesh_weave"], "wove": [11, "mesh_weave"], "bind": [11, "mesh_bind"], "bound": [11, "mesh_bind"], "tie": [11, "mesh_bind"], "knit": [11, "mesh_bind"], "link": [11, "mesh_link"], "couple": [11, "mesh_couple"], "join": [11, "mesh_couple"], "combine": [11, "mesh_blend"], "unite": [11, "mesh_couple"], "align": [11, "mesh_align"], "match": [11, "mesh_align"], "sync": [11, "mesh_sync"], "synchronize": [11, "mesh_sync"], "lock": [11, "mesh_lock"], "engage": [11, "mesh_lock"], "translate": [11, "mesh_transduce"], "transduce": [11, "mesh_transduce"], "convert": [11, "mesh_transduce"], "encode": [11, "mesh_encode"], "decode": [11, "mesh_decode"], "unpack": [11, "mesh_decode"], "map": [11, "mesh_map"], "parse": [11, "mesh_parse"], "exchange": [11, "mesh_exchange"], "trade": [11, "mesh_exchange"], "share": [11, "mesh_share"], "agree": [11, "mesh_align"], "nod": [11, "mesh_align"], "codraft": [11, "mesh_couple"], "co-draft": [11, "mesh_couple"], "collaborate": [11, "mesh_couple"], "torque": [12, "torque"], "pivot": [12, "torque_pivot"], "turn": [12, "torque_pivot"], "steer": [12, "torque_steer"], "rotate": [12, "torque_rotate"], "swing": [12, "torque_pivot"], "swung": [12, "torque_pivot"], "twist": [12, "torque_twist"], "redirect": [12, "torque_pivot"], "shift": [12, "torque_shift"], "detour": [12, "torque_pivot"], "cross": [12, "torque_cross"], "build": [12, "torque_build"], "built": [12, "torque_build"], "create": [12, "torque_build"], "make": [12, "torque_build"], "made": [12, "torque_build"], "construct": [12, "torque_build"], "assemble": [12, "torque_assemble"], "compile": [12, "torque_assemble"], "write": [12, "torque_commit"], "wrote": [12, "torque_commit"], "written": [12, "torque_commit"], "add": [12, "torque_add"], "mount": [12, "torque_mount"], "install": [12, "torque_mount"], "deploy": [12, "torque_deploy"], "place": [12, "torque_stage"], "set": [12, "torque_stage"], "put": [12, "torque_stage"], "lay": [12, "torque_stage"], "laid": [12, "torque_stage"], "climb": [12, "torque_climb"], "rise": [12, "torque_climb"], "rose": [12, "torque_climb"], "escalate": [12, "torque_climb"], "exceed": [12, "torque_exceed"], "emit": [12, "torque_emit"], "design": [12, "torque_build"], "stage": [12, "torque_stage"], "lever": [13, "lever"], "actuate": [13, "lever_actuate"], "use": [13, "lever_actuate"], "apply": [13, "lever_apply"], "run": [13, "lever_execute"], "ran": [13, "lever_execute"], "execute": [13, "lever_execute"], "perform": [13, "lever_execute"], "strike": [13, "lever_strike"], "struck": [13, "lever_strike"], "hit": [13, "lever_strike"], "fire": [13, "lever_strike"], "shoot": [13, "lever_strike"], "shot": [13, "lever_strike"], "smite": [13, "lever_strike"], "launch": [13, "lever_launch"], "drive": [13, "lever_drive"], "drove": [13, "lever_drive"], "push": [13, "lever_drive"], "press": [13, "lever_drive"], "thrust": [13, "lever_drive"], "force": [13, "lever_drive"], "pound": [13, "lever_drive"], "hammer": [13, "lever_drive"], "bark": [13, "lever_project"], "declare": [13, "lever_project"], "speak": [13, "lever_project"], "spoke": [13, "lever_project"], "deliver": [13, "lever_deliver"], "lead": [13, "lever_guide"], "led": [13, "lever_guide"], "walk": [13, "lever_advance"], "step": [13, "lever_advance"], "march": [13, "lever_advance"], "move": [13, "lever_advance"], "slip": [13, "lever_slip"], "slide": [13, "lever_slip"], "slid": [13, "lever_slip"], "thread": [13, "lever_slip"], "nudge": [13, "lever_nudge"], "pry": [13, "lever_pry"], "pried": [13, "lever_pry"], "unlatch": [13, "lever_unlatch"], "open": [13, "lever_open"], "unlock": [13, "lever_open"], "loosen": [13, "lever_open"], "release": [13, "lever_release"], "free": [13, "lever_release"], "route": [13, "lever_route"], "bypass": [13, "lever_bypass"], "send": [13, "lever_dispatch"], "sent": [13, "lever_dispatch"], "forward": [13, "lever_route"], "transmit": [13, "lever_route"], "inject": [13, "lever_inject"], "expose": [13, "lever_expose"], "reveal": [13, "lever_expose"], "uncover": [13, "lever_expose"], "admit": [13, "lever_expose"], "trigger": [13, "lever_trigger"], "switch": [13, "lever_route"], "sort": [13, "lever_sort"], "seek": [13, "lever_seek"], "want": [13, "lever_seek"], "fix": [13, "lever_repair"], "heal": [13, "lever_repair"], "repair": [13, "lever_repair"], "sample": [13, "lever_probe"], "damper": [14, "damper"], "cushion": [14, "damper_cushion"], "absorb": [14, "damper_absorb"], "soften": [14, "damper_cushion"], "buffer": [14, "damper_buffer"], "queue": [14, "damper_buffer"], "shield": [14, "damper_shield"], "protect": [14, "damper_shield"], "guard": [14, "damper_guard"], "shepherd": [14, "damper_guard"], "hold": [14, "damper_hold"], "held": [14, "damper_hold"], "keep": [14, "damper_hold"], "kept": [14, "damper_hold"], "retain": [14, "damper_retain"], "preserve": [14, "damper_preserve"], "store": [14, "damper_store"], "anchor": [14, "damper_hold"], "brace": [14, "damper_brace"], "pause": [14, "damper_settle"], "settle": [14, "damper_settle"], "wait": [14, "damper_settle"], "rest": [14, "damper_settle"], "accept": [14, "damper_settle"], "validate": [14, "damper_verify"], "verify": [14, "damper_verify"], "check": [14, "damper_verify"], "audit": [14, "damper_inspect"], "inspect": [14, "damper_inspect"], "monitor": [14, "damper_monitor"], "watch": [14, "damper_monitor"], "test": [14, "damper_probe"], "ask": [14, "damper_query"], "query": [14, "damper_query"], "remember": [14, "damper_retain"], "know": [14, "damper_retain"], "diverge": [15, "diverge"], "beset": [15, "diverge_beset"], "surround": [15, "diverge_beset"], "hem": [15, "diverge_beset"], "siege": [15, "diverge_beset"], "corner": [15, "diverge_beset"], "trap": [15, "diverge_clamp"], "jam": [15, "diverge_clamp"], "clamp": [15, "diverge_clamp"], "block": [15, "diverge_block"], "bar": [15, "diverge_block"], "fortify": [15, "diverge_block"], "halt": [15, "diverge_block"], "stop": [15, "diverge_block"], "stall": [15, "diverge_block"], "freeze": [15, "diverge_clamp"], "froze": [15, "diverge_clamp"], "seal": [15, "diverge_clamp"], "close": [15, "diverge_close"], "shut": [15, "diverge_close"], "slam": [15, "diverge_close"], "refuse": [15, "diverge_reject"], "deny": [15, "diverge_reject"], "reject": [15, "diverge_reject"], "compress": [15, "diverge_compress"], "pack": [15, "diverge_compress"], "reduce": [15, "diverge_reduce"], "cut": [15, "diverge_cut"], "lower": [15, "diverge_yield"], "yield": [15, "diverge_yield"], "drop": [15, "diverge_shed"], "shed": [15, "diverge_shed"], "strip": [15, "diverge_strip"], "scrub": [15, "diverge_strip"], "prune": [15, "diverge_prune"], "peel": [15, "diverge_strip"], "clear": [15, "diverge_drain"], "flush": [15, "diverge_drain"], "drain": [15, "diverge_drain"], "bleed": [15, "diverge_bleed"], "bled": [15, "diverge_bleed"], "vent": [15, "diverge_bleed"], "exit": [15, "diverge_exit"], "escape": [15, "diverge_exit"], "collapse": [15, "diverge_sink"], "fall": [15, "diverge_sink"], "fell": [15, "diverge_sink"], "sink": [15, "diverge_sink"], "sank": [15, "diverge_sink"], "isolate": [15, "diverge_part"], "decouple": [15, "diverge_part"], "separate": [15, "diverge_part"], "split": [15, "diverge_part"], "part": [15, "diverge_part"], "quit": [15, "diverge_part"], "leave": [15, "diverge_part"], "left": [15, "diverge_part"], "depart": [15, "diverge_part"], "destroy": [15, "diverge_sever"], "sever": [15, "diverge_sever"]};
-          var NOUN_LEX = {"base": [1, "datum_base"], "floor": [1, "datum_base"], "ground": [1, "datum_base"], "earth": [1, "datum_base"], "world": [1, "datum_base"], "field": [1, "datum_base"], "arena": [1, "datum_base"], "medium": [1, "datum_base"], "channel": [1, "datum_base"], "channels": [1, "datum_base"], "chamber": [1, "datum_base"], "bus": [1, "datum_base"], "track": [1, "datum_base"], "browser": [1, "datum_base"], "network": [1, "datum_base"], "room": [1, "datum_base"], "kitchen": [1, "datum_base"], "hall": [1, "datum_base"], "courtyard": [1, "datum_base"], "corridor": [1, "datum_base"], "water": [1, "datum_base"], "strait": [1, "datum_base"], "valley": [1, "datum_base"], "desk": [1, "datum_base"], "stage": [1, "datum_base"], "foundation": [1, "datum_base"], "substrate": [1, "datum_base"], "lattice": [2, "order_lattice"], "grid": [2, "order_lattice"], "matrix": [2, "order_lattice"], "order": [2, "order_lattice"], "orders": [2, "order_lattice"], "law": [2, "order_lattice"], "justice": [2, "order_lattice"], "truth": [2, "order_lattice"], "rule": [2, "order_lattice"], "rules": [2, "order_lattice"], "code": [2, "order_lattice"], "charter": [2, "order_lattice"], "policy": [2, "order_lattice"], "protocol": [2, "order_lattice"], "system": [2, "order_lattice"], "clock": [2, "cycle_lattice"], "equilibrium": [2, "cycle_lattice"], "cycle": [2, "cycle_lattice"], "retries": [2, "cycle_lattice"], "loop": [2, "cycle_lattice"], "standby": [2, "cycle_lattice"], "tempo": [2, "cycle_lattice"], "rhythm": [2, "cycle_lattice"], "routine": [2, "cycle_lattice"], "table": [2, "order_lattice"], "schedule": [2, "cycle_lattice"], "anchor": [3, "state_anchor"], "flywheel": [3, "rotor_anchor"], "rotor": [3, "rotor_anchor"], "storage": [3, "state_anchor"], "record": [3, "state_anchor"], "records": [3, "state_anchor"], "node": [3, "state_anchor"], "nodes": [3, "state_anchor"], "module": [3, "state_anchor"], "register": [3, "state_anchor"], "cell": [3, "state_anchor"], "stack": [3, "state_anchor"], "project": [3, "state_anchor"], "tape": [3, "state_anchor"], "tapes": [3, "state_anchor"], "vault": [3, "state_anchor"], "target": [3, "target_anchor"], "targets": [3, "target_anchor"], "goal": [3, "target_anchor"], "prize": [3, "target_anchor"], "man": [3, "agent_anchor"], "men": [3, "agent_anchor"], "woman": [3, "agent_anchor"], "women": [3, "agent_anchor"], "person": [3, "agent_anchor"], "people": [3, "agent_anchor"], "brother": [3, "agent_anchor"], "brothers": [3, "agent_anchor"], "shepherd": [3, "agent_anchor"], "keeper": [3, "agent_anchor"], "finder": [3, "agent_anchor"], "custodian": [3, "agent_anchor"], "captain": [3, "agent_anchor"], "captains": [3, "agent_anchor"], "crew": [3, "agent_anchor"], "crews": [3, "agent_anchor"], "chef": [3, "agent_anchor"], "executive": [3, "agent_anchor"], "executives": [3, "agent_anchor"], "chief": [3, "agent_anchor"], "operative": [3, "agent_anchor"], "analyst": [3, "agent_anchor"], "analysts": [3, "agent_anchor"], "rival": [3, "agent_anchor"], "rivals": [3, "agent_anchor"], "vessel": [3, "state_anchor"], "vessels": [3, "state_anchor"], "printer": [3, "fixture_anchor"], "compass": [3, "fixture_anchor"], "skiff": [3, "fixture_anchor"], "craft": [3, "fixture_anchor"], "wedge": [4, "undercut_wedge"], "declaration": [4, "speech_wedge"], "statement": [4, "speech_wedge"], "speech": [4, "speech_wedge"], "voice": [4, "speech_wedge"], "quote": [4, "speech_wedge"], "passage": [4, "speech_wedge"], "sermon": [4, "speech_wedge"], "verdict": [4, "speech_wedge"], "lecture": [4, "speech_wedge"], "proposal": [4, "speech_wedge"], "gesture": [4, "oblique_wedge"], "decoy": [4, "oblique_wedge"], "feint": [4, "oblique_wedge"], "probe": [4, "oblique_wedge"], "pin": [4, "tool_wedge"], "key": [4, "tool_wedge"], "blade": [4, "tool_wedge"], "spoon": [4, "tool_wedge"], "saucepan": [4, "tool_wedge"], "towel": [4, "tool_wedge"], "rosin": [4, "tool_wedge"], "bow": [4, "tool_wedge"], "plugin": [4, "adapter_wedge"], "valve": [4, "adapter_wedge"], "bypass": [4, "oblique_wedge"], "transducer": [4, "adapter_wedge"], "codec": [4, "adapter_wedge"], "tool": [4, "tool_wedge"], "pulse": [4, "oblique_wedge"], "adapter": [4, "adapter_wedge"], "lever": [4, "tool_wedge"], "incline": [5, "phase_incline"], "ramp": [5, "phase_incline"], "slope": [5, "phase_incline"], "pressure": [5, "pressure_incline"], "throughput": [5, "load_incline"], "load": [5, "load_incline"], "menace": [5, "pressure_incline"], "threat": [5, "pressure_incline"], "danger": [5, "pressure_incline"], "wrath": [5, "pressure_incline"], "anger": [5, "pressure_incline"], "fury": [5, "pressure_incline"], "vengeance": [5, "pressure_incline"], "tension": [5, "pressure_incline"], "stress": [5, "pressure_incline"], "strain": [5, "pressure_incline"], "surge": [5, "load_incline"], "escalation": [5, "phase_incline"], "perfectionism": [5, "pressure_incline"], "crisis": [5, "pressure_incline"], "force": [5, "load_incline"], "weight": [5, "load_incline"], "power": [5, "load_incline"], "burden": [5, "load_incline"], "spectrum": [6, "wave_spectrum"], "payload": [6, "wave_spectrum"], "payloads": [6, "wave_spectrum"], "telemetry": [6, "wave_spectrum"], "log": [6, "wave_spectrum"], "logs": [6, "wave_spectrum"], "word": [6, "wave_spectrum"], "words": [6, "wave_spectrum"], "text": [6, "wave_spectrum"], "nonce": [6, "wave_spectrum"], "nonces": [6, "wave_spectrum"], "identifiers": [6, "wave_spectrum"], "current": [6, "wave_spectrum"], "spin": [6, "wave_spectrum"], "spins": [6, "wave_spectrum"], "pages": [6, "wave_spectrum"], "signal": [6, "wave_spectrum"], "signals": [6, "wave_spectrum"], "stream": [6, "wave_spectrum"], "wave": [6, "wave_spectrum"], "waves": [6, "wave_spectrum"], "wake": [6, "wave_spectrum"], "wakes": [6, "wave_spectrum"], "flux": [6, "wave_spectrum"], "chatter": [6, "shear_spectrum"], "commotion": [6, "shear_spectrum"], "distraction": [6, "shear_spectrum"], "alarm": [6, "shear_spectrum"], "inequity": [6, "shear_spectrum"], "inequities": [6, "shear_spectrum"], "tyranny": [6, "shear_spectrum"], "malice": [6, "shear_spectrum"], "chaos": [6, "shear_spectrum"], "evil": [6, "shear_spectrum"], "ripple": [6, "wave_spectrum"], "crosstalk": [6, "shear_spectrum"], "gradient": [7, "drive_gradient"], "path": [7, "drive_gradient"], "paths": [7, "drive_gradient"], "way": [7, "drive_gradient"], "road": [7, "drive_gradient"], "course": [7, "drive_gradient"], "route": [7, "drive_gradient"], "line": [7, "drive_gradient"], "trajectory": [7, "drive_gradient"], "direction": [7, "drive_gradient"], "advance": [7, "drive_gradient"], "stride": [7, "drive_gradient"], "wire": [7, "drive_gradient"], "wires": [7, "drive_gradient"], "packet": [7, "drive_gradient"], "packets": [7, "drive_gradient"], "strings": [7, "drive_gradient"], "vector": [7, "drive_gradient"], "vectors": [7, "drive_gradient"], "thread": [7, "drive_gradient"], "threads": [7, "drive_gradient"], "feed": [7, "drive_gradient"], "throttle": [7, "drive_gradient"], "breaker": [8, "snap_breaker"], "latch": [8, "snap_breaker"], "signature": [8, "snap_breaker"], "signatures": [8, "snap_breaker"], "state": [8, "snap_breaker"], "magnetization": [8, "snap_breaker"], "snap": [8, "snap_breaker"], "strike": [8, "snap_breaker"], "breach": [8, "snap_breaker"], "lockup": [8, "snap_breaker"], "deadlock": [8, "snap_breaker"], "jam": [8, "snap_breaker"], "vote": [8, "snap_breaker"], "deadline": [8, "snap_breaker"], "merger": [8, "snap_breaker"], "buyout": [8, "snap_breaker"], "climax": [8, "snap_breaker"], "shock": [8, "snap_breaker"], "rupture": [8, "snap_breaker"], "interface": [9, "barrier_interface"], "gateway": [9, "barrier_interface"], "limit": [9, "barrier_interface"], "limits": [9, "barrier_interface"], "ceiling": [9, "barrier_interface"], "clearance": [9, "barrier_interface"], "schema": [9, "barrier_interface"], "barrier": [9, "barrier_interface"], "barriers": [9, "barrier_interface"], "gate": [9, "barrier_interface"], "gates": [9, "barrier_interface"], "audits": [9, "barrier_interface"], "side": [9, "barrier_interface"], "sides": [9, "barrier_interface"], "wall": [9, "barrier_interface"], "walls": [9, "barrier_interface"], "door": [9, "barrier_interface"], "doors": [9, "barrier_interface"], "doorway": [9, "barrier_interface"], "turnstile": [9, "barrier_interface"], "checkpoint": [9, "barrier_interface"], "blockade": [9, "barrier_interface"], "pass": [9, "barrier_interface"], "threshold": [9, "barrier_interface"], "edge": [9, "barrier_interface"], "border": [9, "barrier_interface"], "flank": [9, "barrier_interface"], "front": [9, "barrier_interface"], "becklin": [10, "exhaust_becklin"], "heat": [10, "exhaust_becklin"], "noise": [10, "exhaust_becklin"], "sink": [10, "exhaust_becklin"], "drain": [10, "exhaust_becklin"], "exhaust": [10, "exhaust_becklin"], "void": [10, "exhaust_becklin"], "shadow": [10, "exhaust_becklin"], "darkness": [10, "exhaust_becklin"], "dust": [10, "exhaust_becklin"], "ash": [10, "exhaust_becklin"], "waste": [10, "exhaust_becklin"], "loss": [10, "exhaust_becklin"], "lull": [10, "exhaust_becklin"], "silence": [10, "exhaust_becklin"], "relief": [10, "exhaust_becklin"]};
-          var NEG_WORDS = {"not": 1, "never": 1, "neither": 1, "nor": 1, "without": 1, "no": 1, "none": 1, "cannot": 1, "nobody": 1, "nothing": 1};
-          var COND_WORDS = {"if": 1, "when": 1, "whenever": 1, "unless": 1, "provided": 1, "until": 1, "before": 1, "after": 1, "once": 1};
-          var WH_WORDS = {"what": 1, "how": 1, "why": 1, "where": 1, "who": 1, "which": 1, "whom": 1, "whose": 1};
+          var AFFIX_PACK = {"ADJ_PREFIXES": "quasi-|pseudo-|semi-|multi-|non-|anti-|pre-|post-|sub-|hyper-|ultra-|self-|cross-|co-", "ADJ_SUF6": "ical|ious|eous|able|ible|less|like", "ADJ_SUF5": "ous|ish|ive|ful", "LY_NOUNS": "family|supply|reply|ally|assembly|anomaly", "AL_IC_NOUNS": "signal|terminal|channel|journal|material|metal|animal|capital|hospital|arrival|proposal|refusal|approval|removal|trial|denial|burial|panic|traffic|fabric|metric|topic|logic|music|public|republic", "AGENT_SUF": "er|or|ist|ian|ant|ent"};
+          var TION_RULES_RAW = [[8, "snap_breaker", "rupt|plos|fract|collis|destruct"], [5, "phase_incline", "escal|tens|press|accumul|amplif"], [4, "speech_wedge", "declar|proclam|instruct|translat|convers|adapt|inject|actuat"], [7, "drive_gradient", "direct|project|traject|transmis|migr|navig"], [6, "wave_spectrum", "oscill|fluctu|vibr|radiat|distort"], [2, "order_lattice", "regul|constitut|organiz|synchron|calibr"], [10, "exhaust_becklin", "dissip|evacu|exhaust|deplet|reduct"], [9, "barrier_interface", "restrict|prohibit|partit|separ|isol"]];
+          var MENT_RULES_RAW = [[8, "snap_breaker", "judg|commit|lock|agree|settle"], [7, "drive_gradient", "move|advance|align"], [4, "tool_wedge", "instru|adjust|equip"]];
+          var ITY_RULES_RAW = [[6, "shear_spectrum", "equit|injust|inequit|instabil|ambigu|complex|turbul"], [5, "pressure_incline", "intens|sever|grav|hostil|urgent|fierce"], [10, "exhaust_becklin", "dark|empti|void|quiet|still"]];
+          var PREP_NOUN_ROLE = {"into": [7, "drive_gradient"], "onto": [7, "drive_gradient"], "toward": [7, "drive_gradient"], "towards": [7, "drive_gradient"], "through": [7, "drive_gradient"], "at": [9, "barrier_interface"], "before": [9, "barrier_interface"], "without": [9, "barrier_interface"], "against": [9, "barrier_interface"], "between": [9, "barrier_interface"], "across": [1, "datum_base"], "in": [1, "datum_base"], "on": [1, "datum_base"], "within": [1, "datum_base"], "inside": [1, "datum_base"], "under": [1, "datum_base"], "beneath": [1, "datum_base"], "with": [4, "oblique_wedge"], "via": [4, "oblique_wedge"], "by": [4, "oblique_wedge"]};
+          var VERB_OBJ_ROLE = {"15": [10, "exhaust_becklin"], "13": [3, "target_anchor"], "11": [6, "wave_spectrum"], "12": [4, "tool_wedge"]};
+          var WORD_SET_PACK = {"NEG_WORDS": "not|never|neither|nor|without|no|none|cannot|nobody|nothing", "COND_WORDS": "if|when|whenever|unless|provided|until|before|after|once", "WH_WORDS": "what|how|why|where|who|which|whom|whose", "DETERMINERS": "the|a|an|this|that|these|those|my|our|your|his|her|its|their|each|every|either|any|some|all|both|many|most|few|several|such|another|other", "KEPT_PREPS": "of|on|in|at|by|with|from|into|onto|across|through|under|underneath|beneath|over|between|around|against|toward|towards|via|for|to|upon|throughout|amid|amidst|near", "CONNECTORS": "to|into|onto|from|at|in|on|by|for|with|via|about|across|through|under|underneath|beneath|over|above|below|between|around|against|among|within|inside|outside|behind|beside|along|alongside|during|since|upon|throughout|amid|amidst|near|toward|towards|while|although|though|instead|than|then|and|or|but|so|that|because|as|the|a|an|this|these|those|its|their|theirs|our|ours|your|yours|my|mine|his|her|hers|he|him|she|they|them|it|there|here|all|both|each|every|any|some|many|most|few|other|another|such|own|else|am|is|are|was|were|be|been|being|do|does|did|have|has|had|shall|may|might|must|can|could|would|should|will|back|up|down|out|off|aside|of", "MODIFIERS": "incoming|edge|non-critical|oblique|pilot|excess|normal-incidence|asynchronous|cryptographic|untrusted|mutual|shared|raw|prior|automated|operational|kinematic|reversible|noisy|horizontal|localized|electric-field|magnetic|non-volatile|zero-letter|redundant|intense|biblical|quasi-biblical|pulp|philosophical|righteous|selfish|evil|weak|blessed|great|furious|single|working|heavy|heavy-metal|plain|narrow|open|closed|cramped|warm|brief|final|early|hostile|quiet|fierce|permanent|equal|rival|opposite|antiparallel|strict|frontal|baseline|api|session|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third", "IRREG_PARTICIPLES": "bent|broken|lost|stolen|frozen|woven|torn|worn|hidden|written|driven|fallen|sworn|shaken|taken|drawn"};
           var COLLAB_WORDS = {"you": "peer_anchor", "we": "dyad_anchor", "us": "dyad_anchor", "i": "origin_anchor", "me": "origin_anchor"};
-          var DETERMINERS = {"the": 1, "a": 1, "an": 1, "this": 1, "that": 1, "these": 1, "those": 1, "my": 1, "our": 1, "your": 1, "his": 1, "her": 1, "its": 1, "their": 1, "each": 1, "every": 1, "either": 1, "any": 1, "some": 1, "all": 1, "both": 1, "many": 1, "most": 1, "few": 1, "several": 1, "such": 1, "another": 1, "other": 1};
-          var KEPT_PREPS = {"of": 1, "on": 1, "in": 1, "at": 1, "by": 1, "with": 1, "from": 1, "into": 1, "onto": 1, "across": 1, "through": 1, "under": 1, "underneath": 1, "beneath": 1, "over": 1, "between": 1, "around": 1, "against": 1, "toward": 1, "towards": 1, "via": 1, "for": 1, "to": 1, "upon": 1, "throughout": 1, "amid": 1, "amidst": 1, "near": 1};
-          var CONNECTORS = {"to": 1, "into": 1, "onto": 1, "from": 1, "at": 1, "in": 1, "on": 1, "by": 1, "for": 1, "with": 1, "via": 1, "about": 1, "across": 1, "through": 1, "under": 1, "underneath": 1, "beneath": 1, "over": 1, "above": 1, "below": 1, "between": 1, "around": 1, "against": 1, "among": 1, "within": 1, "inside": 1, "outside": 1, "behind": 1, "beside": 1, "along": 1, "alongside": 1, "during": 1, "since": 1, "upon": 1, "throughout": 1, "amid": 1, "amidst": 1, "near": 1, "toward": 1, "towards": 1, "while": 1, "although": 1, "though": 1, "instead": 1, "than": 1, "then": 1, "and": 1, "or": 1, "but": 1, "so": 1, "that": 1, "because": 1, "as": 1, "the": 1, "a": 1, "an": 1, "this": 1, "these": 1, "those": 1, "its": 1, "their": 1, "theirs": 1, "our": 1, "ours": 1, "your": 1, "yours": 1, "my": 1, "mine": 1, "his": 1, "her": 1, "hers": 1, "he": 1, "him": 1, "she": 1, "they": 1, "them": 1, "it": 1, "there": 1, "here": 1, "all": 1, "both": 1, "each": 1, "every": 1, "any": 1, "some": 1, "many": 1, "most": 1, "few": 1, "other": 1, "another": 1, "such": 1, "own": 1, "else": 1, "am": 1, "is": 1, "are": 1, "was": 1, "were": 1, "be": 1, "been": 1, "being": 1, "do": 1, "does": 1, "did": 1, "have": 1, "has": 1, "had": 1, "shall": 1, "may": 1, "might": 1, "must": 1, "can": 1, "could": 1, "would": 1, "should": 1, "will": 1, "back": 1, "up": 1, "down": 1, "out": 1, "off": 1, "aside": 1, "of": 1};
-          var MODIFIERS = {"incoming": 1, "edge": 1, "non-critical": 1, "oblique": 1, "pilot": 1, "excess": 1, "normal-incidence": 1, "asynchronous": 1, "cryptographic": 1, "untrusted": 1, "mutual": 1, "shared": 1, "raw": 1, "prior": 1, "automated": 1, "operational": 1, "kinematic": 1, "reversible": 1, "noisy": 1, "horizontal": 1, "localized": 1, "electric-field": 1, "magnetic": 1, "non-volatile": 1, "zero-letter": 1, "redundant": 1, "intense": 1, "biblical": 1, "quasi-biblical": 1, "pulp": 1, "philosophical": 1, "righteous": 1, "selfish": 1, "evil": 1, "weak": 1, "blessed": 1, "great": 1, "furious": 1, "single": 1, "working": 1, "heavy": 1, "heavy-metal": 1, "plain": 1, "narrow": 1, "open": 1, "closed": 1, "cramped": 1, "warm": 1, "brief": 1, "final": 1, "early": 1, "hostile": 1, "quiet": 1, "fierce": 1, "permanent": 1, "equal": 1, "rival": 1, "opposite": 1, "antiparallel": 1, "strict": 1, "frontal": 1, "baseline": 1, "api": 1, "session": 1, "one": 1, "two": 1, "three": 1, "four": 1, "five": 1, "six": 1, "seven": 1, "eight": 1, "nine": 1, "ten": 1, "first": 1, "second": 1, "third": 1};
-          var IRREG_PARTICIPLES = {"bent": 1, "broken": 1, "lost": 1, "stolen": 1, "frozen": 1, "woven": 1, "torn": 1, "worn": 1, "hidden": 1, "written": 1, "driven": 1, "fallen": 1, "sworn": 1, "shaken": 1, "taken": 1, "drawn": 1};
-          function bytesToHex(bytes) {
-            /* @dqf:L699 [= MESH] */
-            var s = "";
-            for (var i = 0; i < bytes.length; i++) {
-              s = (s + (bytes[i] & 255).toString(16).padStart(2, "0"));
+          var VERB_GROUPS = ["11::mesh", "11:blend:blend|mix|combine", "11:fuse:fuse|merge", "11:weave:weave|wove", "11:bind:bind|bound|tie|knit", "11:link:link", "11:couple:couple|join|unite|codraft|co-draft|collaborate", "11:align:align|match|agree|nod", "11:sync:sync|synchronize", "11:lock:lock|engage", "11:transduce:translate|transduce|convert", "11:encode:encode", "11:decode:decode|unpack", "11:map:map", "11:parse:parse", "11:exchange:exchange|trade", "11:share:share", "12::torque", "12:pivot:pivot|turn|swing|swung|redirect|detour", "12:steer:steer", "12:rotate:rotate", "12:twist:twist", "12:shift:shift", "12:cross:cross", "12:build:build|built|create|make|made|construct|design", "12:assemble:assemble|compile", "12:commit:write|wrote|written", "12:add:add", "12:mount:mount|install", "12:deploy:deploy", "12:stage:place|set|put|lay|laid|stage", "12:climb:climb|rise|rose|escalate", "12:exceed:exceed", "12:emit:emit", "13::lever", "13:actuate:actuate|use", "13:apply:apply", "13:execute:run|ran|execute|perform", "13:strike:strike|struck|hit|fire|shoot|shot|smite", "13:launch:launch", "13:drive:drive|drove|push|press|thrust|force|pound|hammer", "13:project:bark|declare|speak|spoke", "13:deliver:deliver", "13:guide:lead|led", "13:advance:walk|step|march|move", "13:slip:slip|slide|slid|thread", "13:nudge:nudge", "13:pry:pry|pried", "13:unlatch:unlatch", "13:open:open|unlock|loosen", "13:release:release|free", "13:route:route|forward|transmit|switch", "13:bypass:bypass", "13:dispatch:send|sent", "13:inject:inject", "13:expose:expose|reveal|uncover|admit", "13:trigger:trigger", "13:sort:sort", "13:seek:seek|want", "13:repair:fix|heal|repair", "13:probe:sample", "14::damper", "14:cushion:cushion|soften", "14:absorb:absorb", "14:buffer:buffer|queue", "14:shield:shield|protect", "14:guard:guard|shepherd", "14:hold:hold|held|keep|kept|anchor", "14:retain:retain|remember|know", "14:preserve:preserve", "14:store:store", "14:brace:brace", "14:settle:pause|settle|wait|rest|accept", "14:verify:validate|verify|check", "14:inspect:audit|inspect", "14:monitor:monitor|watch", "14:probe:test", "14:query:ask|query", "15::diverge", "15:beset:beset|surround|hem|siege|corner", "15:clamp:trap|jam|clamp|freeze|froze|seal", "15:block:block|bar|fortify|halt|stop|stall", "15:close:close|shut|slam", "15:reject:refuse|deny|reject", "15:compress:compress|pack", "15:reduce:reduce", "15:cut:cut", "15:yield:lower|yield", "15:shed:drop|shed", "15:strip:strip|scrub|peel", "15:prune:prune", "15:drain:clear|flush|drain", "15:bleed:bleed|bled|vent", "15:exit:exit|escape", "15:sink:collapse|fall|fell|sink|sank", "15:part:isolate|decouple|separate|split|part|quit|leave|left|depart", "15:sever:destroy|sever"];
+          var NOUN_GROUPS = ["1:datum:base|floor|ground|earth|world|field|arena|medium|channel|channels|chamber|bus|track|browser|network|room|kitchen|hall|courtyard|corridor|water|strait|valley|desk|stage|foundation|substrate", "2:order:lattice|grid|matrix|order|orders|law|justice|truth|rule|rules|code|charter|policy|protocol|system|table", "2:cycle:clock|equilibrium|cycle|retries|loop|standby|tempo|rhythm|routine|schedule", "3:state:anchor|storage|record|records|node|nodes|module|register|cell|stack|project|tape|tapes|vault|vessel|vessels", "3:rotor:flywheel|rotor", "3:target:target|targets|goal|prize", "3:agent:man|men|woman|women|person|people|brother|brothers|shepherd|keeper|finder|custodian|captain|captains|crew|crews|chef|executive|executives|chief|operative|analyst|analysts|rival|rivals", "3:fixture:printer|compass|skiff|craft", "4:undercut:wedge", "4:speech:declaration|statement|speech|voice|quote|passage|sermon|verdict|lecture|proposal", "4:oblique:gesture|decoy|feint|probe|bypass|pulse", "4:tool:pin|key|blade|spoon|saucepan|towel|rosin|bow|tool|lever", "4:adapter:plugin|valve|transducer|codec|adapter", "5:phase:incline|ramp|slope|escalation", "5:pressure:pressure|menace|threat|danger|wrath|anger|fury|vengeance|tension|stress|strain|perfectionism|crisis", "5:load:throughput|load|surge|force|weight|power|burden", "6:wave:spectrum|payload|payloads|telemetry|log|logs|word|words|text|nonce|nonces|identifiers|current|spin|spins|pages|signal|signals|stream|wave|waves|wake|wakes|flux|ripple", "6:shear:chatter|commotion|distraction|alarm|inequity|inequities|tyranny|malice|chaos|evil|crosstalk", "7:drive:gradient|path|paths|way|road|course|route|line|trajectory|direction|advance|stride|wire|wires|packet|packets|strings|vector|vectors|thread|threads|feed|throttle", "8:snap:breaker|latch|signature|signatures|state|magnetization|snap|strike|breach|lockup|deadlock|jam|vote|deadline|merger|buyout|climax|shock|rupture", "9:barrier:interface|gateway|limit|limits|ceiling|clearance|schema|barrier|barriers|gate|gates|audits|side|sides|wall|walls|door|doors|doorway|turnstile|checkpoint|blockade|pass|threshold|edge|border|flank|front", "10:exhaust:becklin|heat|noise|sink|drain|exhaust|void|shadow|darkness|dust|ash|waste|loss|lull|silence|relief"];
+          function buildCharFlags128(frameIn) {
+            /* @dqf:L678 [= MESH] */
+            var t = new Uint8Array(128);
+            for (var c = 48; c <= 57; c++) {
+              t[c] = 5;
             }
-            return s;
+            for (var c = 65; c <= 90; c++) {
+              t[c] = ((c <= 70) ? 6 : 2);
+            }
+            for (var c = 97; c <= 122; c++) {
+              t[c] = ((c <= 102) ? 6 : 2);
+            }
+            for (var c = 9; c <= 13; c++) {
+              t[c] = 8;
+            }
+            t[32] = 8;
+            t[33] = 16;
+            t[46] = 16;
+            t[58] = 16;
+            t[59] = 16;
+            t[63] = 16;
+            t[44] = 32;
+            t[34] = 64;
+            t[39] = 64;
+            t[41] = 64;
+            return t;
           }
-          function isHexCode(c) {
-            /* @dqf:L709 [= MESH] */
-            return ((((c >= 48) && (c <= 57)) || ((c >= 65) && (c <= 70))) || ((c >= 97) && (c <= 102)));
+          function charFlags(c) {
+            /* @dqf:L700 [= MESH] */
+            if (((c >= 0) && (c < 128))) {
+              return CHAR_FLAGS_128[c];
+            }
+            if ((c === 160)) {
+              return 8;
+            }
+            if (((c === 8217) || (c === 8221))) {
+              return 64;
+            }
+            return 0;
+          }
+          function expandPipeListPack(packObj) {
+            /* @dqf:L715 [= MESH] */
+            var mp = Object.create(null);
+            var ks = Object.keys(packObj);
+            for (var i = 0; i < ks.length; i++) {
+              var k = ks[i];
+              mp[k] = packObj[k].split("|");
+            }
+            return mp;
+          }
+          function compileSubstrRules(rawRules) {
+            /* @dqf:L727 [= MESH] */
+            var out = new Array(rawRules.length);
+            for (var i = 0; i < rawRules.length; i++) {
+              var r = rawRules[i];
+              out[i] = { "pair": [r[0], r[1]], "stems": r[2].split("|") };
+            }
+            return out;
+          }
+          function expandWordSetPack(packObj) {
+            /* @dqf:L738 [= MESH] */
+            var out = Object.create(null);
+            var ks = Object.keys(packObj);
+            for (var i = 0; i < ks.length; i++) {
+              var k = ks[i];
+              var ws = packObj[k].split("|");
+              var mp = Object.create(null);
+              for (var j = 0; j < ws.length; j++) {
+                mp[ws[j]] = 1;
+              }
+              out[k] = mp;
+            }
+            return out;
+          }
+          function expandOpLex(groups, isVerb) {
+            /* @dqf:L755 [= MESH] */
+            var mp = Object.create(null);
+            for (var i = 0; i < groups.length; i++) {
+              var g = groups[i];
+              var c1 = g.indexOf(":");
+              var c2 = g.indexOf(":", (c1 + 1));
+              var op = parseInt(g.slice(0, c1), 10);
+              var sub = g.slice((c1 + 1), c2);
+              var kin = ROS_PRIMITIVES[op].kin;
+              var lbl = ((sub.length === 0) ? kin : (isVerb ? ((kin + "_") + sub) : ((sub + "_") + kin)));
+              var pair = [op, lbl];
+              var words = g.slice((c2 + 1)).split("|");
+              for (var w = 0; w < words.length; w++) {
+                mp[words[w]] = pair;
+              }
+            }
+            return mp;
+          }
+          function bytesToHex(bytes) {
+            /* @dqf:L776 [= MESH] */
+            return radix5Port.ops.bytesToHexR5(bytes);
           }
           function hexToBytes(hexStr) {
-            /* @dqf:L715 [= MESH] */
+            /* @dqf:L782 [= MESH] */
             var raw = String((hexStr || "")).trim();
             if (((raw.length >= 2) && (raw.slice(0, 2).toUpperCase() === "0X"))) {
               raw = raw.slice(2);
@@ -674,7 +621,7 @@
               if ((((c <= 32) || (c === 95)) || (c === 160))) {
                 continue;
               }
-              if ((!isHexCode(c))) {
+              if (((charFlags(c) & 4) === 0)) {
                 throw new Error("Invalid hex wire string.");
               }
               clean = (clean + raw.charAt(i));
@@ -689,104 +636,80 @@
             return out;
           }
           function crc16CcittSlice(bytes, startIdx) {
-            /* @dqf:L743 [= MESH] */
-            var crc = 32897;
-            var s0 = (startIdx || 0);
-            for (var i = s0; i < bytes.length; i++) {
-              crc = (crc ^ ((((bytes[i] & 255)) | 0) << (8)));
-              for (var b = 0; b < 8; b++) {
-                if (((crc & 32768) !== 0)) {
-                  crc = (((((crc) | 0) << (1)) ^ 4129) & 65535);
-                } else {
-                  crc = ((((crc) | 0) << (1)) & 65535);
-                }
-              }
-            }
-            return ((crc) >>> 0);
+            /* @dqf:L810 [= MESH] */
+            return radix5Port.ops.crc16CcittSliceR5(bytes, startIdx);
           }
           function computeWireSyndrome16(baseChiral16, tailBytes, startIdx) {
-            /* @dqf:L761 [= MESH] */
+            /* @dqf:L816 [= MESH] */
             return ((((baseChiral16 ^ crc16CcittSlice(tailBytes, startIdx)) & 65535)) >>> 0);
           }
-          function isAsciiAlnum(c) {
-            /* @dqf:L767 [= MESH] */
-            return ((((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122))) || ((c >= 48) && (c <= 57)));
-          }
           function isAsciiLetter(c) {
-            /* @dqf:L773 [= MESH] */
-            return (((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)));
+            /* @dqf:L822 [= MESH] */
+            return ((charFlags(c) & 2) !== 0);
           }
           function isAsciiDigit(c) {
-            /* @dqf:L779 [= MESH] */
-            return ((c >= 48) && (c <= 57));
+            /* @dqf:L828 [= MESH] */
+            return ((charFlags(c) & 1) !== 0);
           }
           function isWsCode(c) {
-            /* @dqf:L785 [= MESH] */
-            return (((((((c === 32) || (c === 9)) || (c === 10)) || (c === 13)) || (c === 11)) || (c === 12)) || (c === 160));
+            /* @dqf:L834 [= MESH] */
+            return ((charFlags(c) & 8) !== 0);
           }
-          function isTrailQuoteOrParen(c) {
-            /* @dqf:L791 [= MESH] */
-            return (((((c === 34) || (c === 39)) || (c === 8221)) || (c === 8217)) || (c === 41));
-          }
-          function lastNonQuoteChar(tok, skipWs) {
-            /* @dqf:L797 [= MESH] */
+          function lastNonQuoteCode(tok) {
+            /* @dqf:L840 [= MESH] */
             var s = String((tok || ""));
             var idx = (s.length - 1);
             var _wbCap_1 = 65536, _wbCnt_1 = 0;
             while ((idx >= 0)) {
               if (++_wbCnt_1 > _wbCap_1) { throw new RangeError("dqf.wire_ecc: WHILE_BOUNDED exceeded cap " + _wbCap_1); }
               var c = s.charCodeAt(idx);
-              if ((isTrailQuoteOrParen(c) || (skipWs && isWsCode(c)))) {
+              if (((charFlags(c) & 64) !== 0)) {
                 idx = (idx - 1);
                 continue;
               }
-              return s.charAt(idx);
+              return c;
             }
-            return "";
+            return (-1);
           }
           function hasTrailBreakOrComma(tok) {
-            /* @dqf:L813 [= MESH] */
-            var ch = lastNonQuoteChar(tok, false);
-            return ((ch !== "") && (",.;:!?".indexOf(ch) >= 0));
+            /* @dqf:L856 [= MESH] */
+            var c = lastNonQuoteCode(tok);
+            return ((c >= 0) && ((charFlags(c) & 48) !== 0));
           }
           function hasTrailClauseBreak(tok) {
-            /* @dqf:L820 [= MESH] */
-            var ch = lastNonQuoteChar(tok, false);
-            return ((ch !== "") && (".;:!?".indexOf(ch) >= 0));
+            /* @dqf:L863 [= MESH] */
+            var c = lastNonQuoteCode(tok);
+            return ((c >= 0) && ((charFlags(c) & 16) !== 0));
           }
           function hasTrailComma(tok) {
-            /* @dqf:L827 [= MESH] */
-            return (lastNonQuoteChar(tok, false) === ",");
+            /* @dqf:L870 [= MESH] */
+            return (lastNonQuoteCode(tok) === 44);
           }
           function hasTrailQuestion(tok, allowSpaceBeforeQuote) {
-            /* @dqf:L833 [= MESH] */
+            /* @dqf:L876 [= MESH] */
             var s = String((tok || ""));
             var idx = (s.length - 1);
             var _wbCap_2 = 4096, _wbCnt_2 = 0;
-            while (((idx >= 0) && isTrailQuoteOrParen(s.charCodeAt(idx)))) {
+            while (((idx >= 0) && ((charFlags(s.charCodeAt(idx)) & 64) !== 0))) {
               if (++_wbCnt_2 > _wbCap_2) { throw new RangeError("dqf.wire_ecc: WHILE_BOUNDED exceeded cap " + _wbCap_2); }
               idx = (idx - 1);
             }
             if (allowSpaceBeforeQuote) {
               var _wbCap_3 = 4096, _wbCnt_3 = 0;
-              while (((idx >= 0) && isWsCode(s.charCodeAt(idx)))) {
+              while (((idx >= 0) && ((charFlags(s.charCodeAt(idx)) & 8) !== 0))) {
                 if (++_wbCnt_3 > _wbCap_3) { throw new RangeError("dqf.wire_ecc: WHILE_BOUNDED exceeded cap " + _wbCap_3); }
                 idx = (idx - 1);
               }
             }
-            return ((idx >= 0) && (s.charAt(idx) === "?"));
+            return ((idx >= 0) && (s.charCodeAt(idx) === 63));
           }
           function hasAnyTrailPunct(tok) {
-            /* @dqf:L849 [= MESH] */
+            /* @dqf:L892 [= MESH] */
             var s = String((tok || ""));
-            if ((!s.length)) {
-              return false;
-            }
-            var c = s.charCodeAt((s.length - 1));
-            return (isTrailQuoteOrParen(c) || (".;:!?,".indexOf(s.charAt((s.length - 1))) >= 0));
+            return ((s.length > 0) && ((charFlags(s.charCodeAt((s.length - 1))) & 112) !== 0));
           }
           function splitWordsWs(clean) {
-            /* @dqf:L860 [= MESH] */
+            /* @dqf:L899 [= MESH] */
             if ((!clean)) {
               return [];
             }
@@ -797,7 +720,7 @@
             while ((i < n)) {
               if (++_wbCnt_4 > _wbCap_4) { throw new RangeError("dqf.wire_ecc: WHILE_BOUNDED exceeded cap " + _wbCap_4); }
               var _wbCap_5 = 1048576, _wbCnt_5 = 0;
-              while (((i < n) && isWsCode(clean.charCodeAt(i)))) {
+              while (((i < n) && ((charFlags(clean.charCodeAt(i)) & 8) !== 0))) {
                 if (++_wbCnt_5 > _wbCap_5) { throw new RangeError("dqf.wire_ecc: WHILE_BOUNDED exceeded cap " + _wbCap_5); }
                 i = (i + 1);
               }
@@ -806,7 +729,7 @@
               }
               var start = i;
               var _wbCap_6 = 1048576, _wbCnt_6 = 0;
-              while (((i < n) && (!isWsCode(clean.charCodeAt(i))))) {
+              while (((i < n) && ((charFlags(clean.charCodeAt(i)) & 8) === 0))) {
                 if (++_wbCnt_6 > _wbCap_6) { throw new RangeError("dqf.wire_ecc: WHILE_BOUNDED exceeded cap " + _wbCap_6); }
                 i = (i + 1);
               }
@@ -815,12 +738,12 @@
             return out;
           }
           function stripPunct(sIn) {
-            /* @dqf:L885 [= MESH] */
+            /* @dqf:L924 [= MESH] */
             var s = String((sIn || ""));
             var lo = 0;
             var hi = s.length;
             var _wbCap_7 = 4096, _wbCnt_7 = 0;
-            while (((lo < hi) && (!isAsciiAlnum(s.charCodeAt(lo))))) {
+            while (((lo < hi) && ((charFlags(s.charCodeAt(lo)) & 3) === 0))) {
               if (++_wbCnt_7 > _wbCap_7) { throw new RangeError("dqf.wire_ecc: WHILE_BOUNDED exceeded cap " + _wbCap_7); }
               lo = (lo + 1);
             }
@@ -828,7 +751,7 @@
             while ((hi > lo)) {
               if (++_wbCnt_8 > _wbCap_8) { throw new RangeError("dqf.wire_ecc: WHILE_BOUNDED exceeded cap " + _wbCap_8); }
               var c = s.charCodeAt((hi - 1));
-              if ((((isAsciiAlnum(c) || (c === 39)) || (c === 8217)) || (c === 45))) {
+              if ((((((charFlags(c) & 3) !== 0) || (c === 39)) || (c === 8217)) || (c === 45))) {
                 break;
               }
               hi = (hi - 1);
@@ -836,7 +759,7 @@
             return s.slice(lo, hi);
           }
           function peelPossessive(w) {
-            /* @dqf:L904 [= MESH] */
+            /* @dqf:L943 [= MESH] */
             var n = w.length;
             if ((n >= 2)) {
               var cPrev = w.charCodeAt((n - 2));
@@ -851,7 +774,7 @@
             return { "stem": w, "poss": false };
           }
           function hasAnyPrefix(s, list) {
-            /* @dqf:L921 [= MESH] */
+            /* @dqf:L960 [= MESH] */
             for (var i = 0; i < list.length; i++) {
               var p = list[i];
               if (((s.length >= p.length) && (s.slice(0, p.length) === p))) {
@@ -861,7 +784,7 @@
             return false;
           }
           function hasAnySuffix(s, list) {
-            /* @dqf:L933 [= MESH] */
+            /* @dqf:L972 [= MESH] */
             for (var i = 0; i < list.length; i++) {
               var sf = list[i];
               if (((s.length >= sf.length) && (s.slice((s.length - sf.length)) === sf))) {
@@ -871,7 +794,7 @@
             return false;
           }
           function hasAnySubstr(s, list) {
-            /* @dqf:L945 [= MESH] */
+            /* @dqf:L984 [= MESH] */
             for (var i = 0; i < list.length; i++) {
               if ((s.indexOf(list[i]) >= 0)) {
                 return true;
@@ -880,7 +803,7 @@
             return false;
           }
           function isAllDigits(s) {
-            /* @dqf:L956 [= MESH] */
+            /* @dqf:L995 [= MESH] */
             if ((!s.length)) {
               return false;
             }
@@ -892,7 +815,7 @@
             return true;
           }
           function isLikelyAdjectiveOrAdverb(lw) {
-            /* @dqf:L970 [= MESH] */
+            /* @dqf:L1009 [= MESH] */
             if ((isAllDigits(lw) || MODIFIERS[lw])) {
               return true;
             }
@@ -907,25 +830,25 @@
             if (((NOUN_LEX[lw] || VERB_LEX[lw]) || CONNECTORS[lw])) {
               return false;
             }
-            if (((lw.indexOf("-") > 0) && hasAnyPrefix(lw, ADJ_PREFIXES))) {
+            if (((lw.indexOf("-") > 0) && hasAnyPrefix(lw, AFFIXES.ADJ_PREFIXES))) {
               return true;
             }
-            if (((lw.length >= 6) && hasAnySuffix(lw, ADJ_SUF6))) {
+            if (((lw.length >= 6) && hasAnySuffix(lw, AFFIXES.ADJ_SUF6))) {
               return true;
             }
-            if (((lw.length >= 5) && hasAnySuffix(lw, ADJ_SUF5))) {
+            if (((lw.length >= 5) && hasAnySuffix(lw, AFFIXES.ADJ_SUF5))) {
               return true;
             }
-            if ((((lw.length >= 6) && (lw.slice((lw.length - 2)) === "ly")) && (!hasAnySuffix(lw, LY_NOUNS)))) {
+            if ((((lw.length >= 6) && (lw.slice((lw.length - 2)) === "ly")) && (!hasAnySuffix(lw, AFFIXES.LY_NOUNS)))) {
               return true;
             }
-            if ((((lw.length >= 7) && ((lw.slice((lw.length - 2)) === "al") || (lw.slice((lw.length - 2)) === "ic"))) && (!hasAnySuffix(lw, AL_IC_NOUNS)))) {
+            if ((((lw.length >= 7) && ((lw.slice((lw.length - 2)) === "al") || (lw.slice((lw.length - 2)) === "ic"))) && (!hasAnySuffix(lw, AFFIXES.AL_IC_NOUNS)))) {
               return true;
             }
             return false;
           }
           function lookupVerb(lw, prevLw, prevWasPoss, hasPendingMod) {
-            /* @dqf:L1005 [= MESH] */
+            /* @dqf:L1044 [= MESH] */
             if (((((((((!lw) || (lw.length < 3)) || prevWasPoss) || CONNECTORS[lw]) || NEG_WORDS[lw]) || COND_WORDS[lw]) || WH_WORDS[lw]) || COLLAB_WORDS[lw])) {
               return null;
             }
@@ -989,7 +912,7 @@
             return null;
           }
           function lookupNounLex(lw) {
-            /* @dqf:L1071 [= MESH] */
+            /* @dqf:L1110 [= MESH] */
             if (NOUN_LEX[lw]) {
               return NOUN_LEX[lw];
             }
@@ -1004,8 +927,17 @@
             }
             return null;
           }
+          function matchSubstrRule(lw, rules) {
+            /* @dqf:L1128 [= MESH] */
+            for (var i = 0; i < rules.length; i++) {
+              if (hasAnySubstr(lw, rules[i].stems)) {
+                return rules[i].pair;
+              }
+            }
+            return null;
+          }
           function classifyNoun(lw, isProperOrPoss, isNominalizedAdj, prep, lastVerbOp) {
-            /* @dqf:L1089 [= MESH] */
+            /* @dqf:L1139 [= MESH] */
             var direct = lookupNounLex(lw);
             if (direct) {
               return direct;
@@ -1017,85 +949,34 @@
               return [3, "agent_anchor"];
             }
             if (((lw.length >= 4) && ((lw.slice((lw.length - 4)) === "tion") || (lw.slice((lw.length - 4)) === "sion")))) {
-              if (hasAnySubstr(lw, TION_BREAKER)) {
-                return [8, "snap_breaker"];
-              }
-              if (hasAnySubstr(lw, TION_INCLINE)) {
-                return [5, "phase_incline"];
-              }
-              if (hasAnySubstr(lw, TION_WEDGE)) {
-                return [4, "speech_wedge"];
-              }
-              if (hasAnySubstr(lw, TION_GRAD)) {
-                return [7, "drive_gradient"];
-              }
-              if (hasAnySubstr(lw, TION_SPEC)) {
-                return [6, "wave_spectrum"];
-              }
-              if (hasAnySubstr(lw, TION_LAT)) {
-                return [2, "order_lattice"];
-              }
-              if (hasAnySubstr(lw, TION_BECK)) {
-                return [10, "exhaust_becklin"];
-              }
-              if (hasAnySubstr(lw, TION_IFACE)) {
-                return [9, "barrier_interface"];
+              var hitT = matchSubstrRule(lw, TION_RULES);
+              if (hitT) {
+                return hitT;
               }
             }
             if (((lw.length >= 4) && (lw.slice((lw.length - 4)) === "ment"))) {
-              if (hasAnySubstr(lw, MENT_BREAKER)) {
-                return [8, "snap_breaker"];
-              }
-              if (hasAnySubstr(lw, MENT_GRAD)) {
-                return [7, "drive_gradient"];
-              }
-              if (hasAnySubstr(lw, MENT_WEDGE)) {
-                return [4, "tool_wedge"];
+              var hitM = matchSubstrRule(lw, MENT_RULES);
+              if (hitM) {
+                return hitM;
               }
             }
             if ((((lw.length >= 3) && (lw.slice((lw.length - 3)) === "ity")) || ((lw.length >= 4) && (lw.slice((lw.length - 4)) === "ness")))) {
-              if (hasAnySubstr(lw, ITY_SPEC)) {
-                return [6, "shear_spectrum"];
-              }
-              if (hasAnySubstr(lw, ITY_INCL)) {
-                return [5, "pressure_incline"];
-              }
-              if (hasAnySubstr(lw, ITY_BECK)) {
-                return [10, "exhaust_becklin"];
-              }
-              return [2, "order_lattice"];
+              var hitI = matchSubstrRule(lw, ITY_RULES);
+              return (hitI || [2, "order_lattice"]);
             }
-            if (((lw.length >= 5) && hasAnySuffix(lw, AGENT_SUF))) {
+            if (((lw.length >= 5) && hasAnySuffix(lw, AFFIXES.AGENT_SUF))) {
               return [3, "agent_anchor"];
             }
-            if ((((((prep === "into") || (prep === "onto")) || (prep === "toward")) || (prep === "towards")) || (prep === "through"))) {
-              return [7, "drive_gradient"];
+            if ((prep && PREP_NOUN_ROLE[prep])) {
+              return PREP_NOUN_ROLE[prep];
             }
-            if ((((((prep === "at") || (prep === "before")) || (prep === "without")) || (prep === "against")) || (prep === "between"))) {
-              return [9, "barrier_interface"];
-            }
-            if ((((((((prep === "across") || (prep === "in")) || (prep === "on")) || (prep === "within")) || (prep === "inside")) || (prep === "under")) || (prep === "beneath"))) {
-              return [1, "datum_base"];
-            }
-            if ((((prep === "with") || (prep === "via")) || (prep === "by"))) {
-              return [4, "oblique_wedge"];
-            }
-            if ((lastVerbOp === 15)) {
-              return [10, "exhaust_becklin"];
-            }
-            if ((lastVerbOp === 13)) {
-              return [3, "target_anchor"];
-            }
-            if ((lastVerbOp === 11)) {
-              return [6, "wave_spectrum"];
-            }
-            if ((lastVerbOp === 12)) {
-              return [4, "tool_wedge"];
+            if (VERB_OBJ_ROLE[lastVerbOp]) {
+              return VERB_OBJ_ROLE[lastVerbOp];
             }
             return [3, "state_anchor"];
           }
           function hasFiniteVerbAheadInClause(rawWords, startIdx) {
-            /* @dqf:L1181 [= MESH] */
+            /* @dqf:L1180 [= MESH] */
             var Lex = lexPort.ops;
             var lim = Math.min((rawWords.length - 1), (startIdx + 7));
             for (var j = startIdx; j <= lim; j++) {
@@ -1134,7 +1015,7 @@
             return false;
           }
           function isNextWordHeadNoun(rawWords, idx, curOrig, curIsPlural, clauseHasVerb, activePrep) {
-            /* @dqf:L1226 [= MESH] */
+            /* @dqf:L1225 [= MESH] */
             if (((curIsPlural || hasTrailBreakOrComma(curOrig)) || ((idx + 1) >= rawWords.length))) {
               return false;
             }
@@ -1180,7 +1061,7 @@
             return false;
           }
           function hasFollowingNominalHead(rawWords, idx) {
-            /* @dqf:L1277 [= MESH] */
+            /* @dqf:L1276 [= MESH] */
             var Lex = lexPort.ops;
             var lim = Math.min((rawWords.length - 1), (idx + 4));
             for (var j = (idx + 1); j <= lim; j++) {
@@ -1229,7 +1110,7 @@
             return false;
           }
           function packSyracuseWireD6(ops, baseChiral16, isKinematicStream) {
-            /* @dqf:L1328 [= MESH] */
+            /* @dqf:L1327 [= MESH] */
             var hdrLen = ((ops.length & 32767) | (isKinematicStream ? 32768 : 0));
             var bytes = [214, 0, 0, ((((hdrLen) >>> 0) >>> (8)) & 255), (hdrLen & 255)];
             var bitBuf = 0;
@@ -1253,7 +1134,7 @@
             return ("0x" + bytesToHex(bytes));
           }
           function packRosettaWireD7D8(hdrByte, aTrack, bTrack, baseChiral16, flagsByte, payloadU8) {
-            /* @dqf:L1352 [= MESH] */
+            /* @dqf:L1351 [= MESH] */
             var Z = zintPort.ops;
             var bytes = [(hdrByte & 255), 0, 0, (flagsByte & 255)];
             var aEnc = Z.ulebBrick.encode(aTrack);
@@ -1282,35 +1163,38 @@
             bytes[2] = (tag16 & 255);
             return ("0x" + bytesToHex(bytes));
           }
-          function encodeZeroLetterCarrierLines(u8, tag16, modeDigitIn) {
-            /* @dqf:L1384 [= MESH] */
+          function formatZ12CarrierLines(u8, tag16, modeDigitIn, sealVal) {
+            /* @dqf:L1383 [= MESH] */
             if (((!u8) || (!u8.length))) {
               return [];
             }
             var tuples = [];
             for (var i = 0; i < u8.length; i += 2) {
-              var b0 = u8[i];
-              var b1 = (((i + 1) < u8.length) ? u8[(i + 1)] : 0);
+              var b0 = (u8[i] & 255);
+              var b1 = (((i + 1) < u8.length) ? (u8[(i + 1)] & 255) : 0);
               tuples.push((((("(" + (b0 + (2 * b1))) + ",") + (b0 - b1)) + ")"));
             }
             var lines = [];
-            var perLine = 10;
             var modeDigit = (((typeof (modeDigitIn)) === "boolean") ? (modeDigitIn ? 1 : 0) : (cleanZero(Math.trunc((modeDigitIn || 0))) & 7));
             for (var base = 0; base < tuples.length; base += 10) {
-              var slice = tuples.slice(base, (base + perLine));
+              var slice = tuples.slice(base, (base + 10));
               var g1 = slice.slice(0, 5).join(" -> ");
               var g2 = slice.slice(5, 10).join(" -> ");
               var body = (g2 ? ((g1 + " : ") + g2) : g1);
-              if (((base + perLine) >= tuples.length)) {
-                lines.push((((((((("[ \\ " + body) + " : @ (") + u8.length) + ",") + tag16) + ") + (") + modeDigit) + ",0) -> # @ (0,0) . ]"));
+              if (((base + 10) >= tuples.length)) {
+                lines.push((((((((((("[ \\ " + body) + " : @ (") + u8.length) + ",") + tag16) + ") + (") + modeDigit) + ",") + sealVal) + ") -> # @ (0,0) . ]"));
               } else {
                 lines.push((("[ \\ " + body) + " -> \\ $ (0,0) ]"));
               }
             }
             return lines;
           }
+          function encodeZeroLetterCarrierLines(u8, tag16, modeDigitIn) {
+            /* @dqf:L1411 [= MESH] */
+            return formatZ12CarrierLines(u8, tag16, modeDigitIn, 0);
+          }
           function computePartitionBps(skinCnt, connCnt, modCnt, kernCnt) {
-            /* @dqf:L1413 [= MESH] */
+            /* @dqf:L1417 [= MESH] */
             var tot = (((skinCnt + connCnt) + modCnt) + kernCnt);
             if ((tot <= 0)) {
               return { "skin": 5858, "conn": 2426, "mod": 1005, "kern": 711, "sum": 10000 };
@@ -1322,29 +1206,29 @@
             return { "skin": sB, "conn": cB, "mod": mB, "kern": kB, "sum": (((sB + cB) + mB) + kB) };
           }
           function rosettaResFormatInSkin(skinId) {
-            /* @dqf:L1427 [= MESH] */
+            /* @dqf:L1431 [= MESH] */
             var ctx = (this);
             var skOps = skinPort.ops;
             return (skOps ? skOps.formatStream(ctx.seqCodes, ctx.seqSubs, skinId) : ctx.functionalText);
           }
           function rosettaResFormatBareProse(profileId, optVxSpec) {
-            /* @dqf:L1435 [= MESH] */
+            /* @dqf:L1439 [= MESH] */
             var ctx = (this);
             var bpObj = ctx._bpInfo;
             return ((bpObj && ((typeof (bpObj.formatInProfile)) === "function")) ? bpObj.formatInProfile(profileId, optVxSpec) : ctx.bareProseText);
           }
           function streamResFormatInSkinEmpty(frameIn) {
-            /* @dqf:L1443 [= MESH] */
+            /* @dqf:L1447 [= MESH] */
             return "";
           }
           function streamResFormatInSkin(skinId) {
-            /* @dqf:L1449 [= MESH] */
+            /* @dqf:L1453 [= MESH] */
             var ctx = (this);
             var skOps = skinPort.ops;
             return (skOps ? skOps.formatStream(ctx.codes, ctx.subs, skinId) : ctx.classified);
           }
           function encodeTextToRosetta(rawText, railMode, optOpts) {
-            /* @dqf:L1457 [= MESH] */
+            /* @dqf:L1461 [= MESH] */
             var Z = zintPort.ops;
             var Naf = nafPort.ops;
             var L02 = l02Port.ops;
@@ -1943,7 +1827,7 @@
             return { "mode": mode, "isKinematicTextRail": isKinematicTextRail, "isBareProseRail": isBareProseRail, "speechLabel": speechLabel, "flagsByte": flagsByte, "rawText": clean, "carrierSourceText": carrierSourceText, "carrierSourceByteLen": carrierSourceU8.length, "wordCount": rawWords.length, "rawByteLen": rawU8.length, "payloadByteLen": (payloadU8 ? payloadU8.length : 0), "lzInfo": lzInfo, "partBps": partBps, "visualTokens": visualTokens, "nouns": cappedNouns, "verbs": cappedVerbs, "totalSeqLen": totalSeqLen, "cappedSeqLen": capped.length, "truncatedOps": truncatedOps, "seqCodes": seqCodes, "seqSubs": seqSubs, "formatInSkin": rosettaResFormatInSkin, "kinematicText": kinematicText, "functionalText": functionalText, "mappedText": mappedText, "bareProseText": bareProseText, "vxProseText": (bpInfo.vxProse || bareProseText), "bareProse": { "text": bareProseText, "vxProse": (bpInfo.vxProse || bareProseText), "vxCode12": (bpInfo.vxCode12 || 0), "vxHex": (bpInfo.vxHex || ""), "vxSeedU32": (bpInfo.vxSeedU32 || 0), "vxEngagementBps": (bpInfo.vxEngagementBps || 0), "circuit": (bpInfo.circuit || "P0"), "vessel": (bpInfo.vessel || "A"), "terminal": (bpInfo.terminal || "T1"), "castFlag": (bpInfo.castFlag || 0), "topoMask": (bpInfo.topoMask || 2), "motionCodes": ((bpInfo.motionCodes || bpInfo.verbCodes) || []), "dcBondCenti": ((bpInfo.dcBondCenti !== undefined) ? bpInfo.dcBondCenti : 45), "dcStrainCenti": ((bpInfo.dcStrainCenti !== undefined) ? bpInfo.dcStrainCenti : 50), "propHint": (bpInfo.propHint || "shared tactile anchor") }, "_bpInfo": (bpInfo || null), "formatBareProse": rosettaResFormatBareProse, "topologyAddr": bpInfo.topologyAddr, "exclusionFence": bpInfo.exclusionFence, "bareMotionVerbs": bpInfo.motionVerbs, "bareTier": bpInfo.tier, "dslText": (dslParts.length ? dslParts.join(" ; ") : String.fromCharCode(8212)), "aTrack": aTrack, "bTrack": bTrack, "normVal": normVal, "syr": syr, "bijectionOk": bijectionOk, "tag16": tag16, "tagHex": tag16.toString(16).toUpperCase().padStart(4, "0"), "hexWire": hexWire, "wireByteLen": wBytesOut.length, "kinVec": [cleanZero(kinVecA), cleanZero(kinVecB)], "preloadUsed": preloadUsed, "preloadCap": preloadCap, "preloadBps": preloadBps, "l12Info": l12Info, "z12Packet": z12Lines.join("\n") };
           }
           function decodeKinematicStreamFromAB(aIn, bIn, optSkin) {
-            /* @dqf:L2274 [= MESH] */
+            /* @dqf:L2278 [= MESH] */
             var Z = zintPort.ops;
             var Lex = lexPort.ops;
             var a = Z.from(aIn);
@@ -2024,7 +1908,7 @@
             return { "phaseVerified": expB.eq(b), "dualNibble": (rem4 === 2), "codes": codes, "subs": subs, "dsl": dslItems.join(" -> ").split("-> ; ->").join(" ; "), "functional": kinJoined, "kinematic": kinJoined, "classified": clsJoined, "skinned": skinText, "formatInSkin": streamResFormatInSkin };
           }
           function decodeUlebNum(bytes, pos) {
-            /* @dqf:L2376 [= MESH] */
+            /* @dqf:L2380 [= MESH] */
             var p = (pos || 0);
             var val = 0;
             var mult = 1;
@@ -2045,7 +1929,7 @@
             return [val, p];
           }
           function decodeSuiteFrameBytes(blob) {
-            /* @dqf:L2397 [= MESH] */
+            /* @dqf:L2401 [= MESH] */
             var Z = zintPort.ops;
             var Naf = nafPort.ops;
             if ((((blob.length >= 4) && (blob[0] === 3)) && (blob[(blob.length - 1)] === 158))) {
@@ -2218,11 +2102,11 @@
             throw new Error(("Unsupported wire header 0x" + hdr.toString(16).toUpperCase()));
           }
           function registerFrame(hdrByte, codecObj) {
-            /* @dqf:L2629 [= MESH] */
+            /* @dqf:L2633 [= MESH] */
             WIRE_STATE.customFrames[(hdrByte & 255)] = codecObj;
           }
           function unpackAnyWireBytes(bytes) {
-            /* @dqf:L2635 [= MESH] */
+            /* @dqf:L2639 [= MESH] */
             var Z = zintPort.ops;
             var Naf = nafPort.ops;
             var L02 = l02Port.ops;
@@ -2332,7 +2216,7 @@
             return { "frameKind": suite.kind, "tag16": suite.tag16, "flags": 0, "a": suite.a, "b": suite.b, "opsCount": (syrS ? syrS.ops.length : (-1)), "exactText": null, "stream": { "phaseVerified": true, "codes": [], "dsl": "", "functional": "" }, "suiteSummary": suite.summary, "suiteNorm": suite.norm };
           }
           function healWireBytes(corruptBytes) {
-            /* @dqf:L2787 [? DAMPER] */
+            /* @dqf:L2791 [? DAMPER] */
             var Z = zintPort.ops;
             var Naf = nafPort.ops;
             var cleanOk = false;
@@ -2408,7 +2292,7 @@
             throw new Error("Unrecoverable >1-bit corruption (no valid Chiral16 + Fermat-65537 neighbor within Hamming distance 1).");
           }
           function splitNonEmptyLines(raw) {
-            /* @dqf:L2867 [= MESH] */
+            /* @dqf:L2871 [= MESH] */
             if ((!raw)) {
               return [];
             }
@@ -2423,7 +2307,7 @@
             return out;
           }
           function stripAllWs(s) {
-            /* @dqf:L2884 [= MESH] */
+            /* @dqf:L2888 [= MESH] */
             var out = "";
             for (var i = 0; i < s.length; i++) {
               if ((!isWsCode(s.charCodeAt(i)))) {
@@ -2433,7 +2317,7 @@
             return out;
           }
           function parseSignedIntAt(s, posIn, allowNeg) {
-            /* @dqf:L2896 [= MESH] */
+            /* @dqf:L2900 [= MESH] */
             var p = posIn;
             var n = s.length;
             var _wbCap_17 = 4096, _wbCnt_17 = 0;
@@ -2461,7 +2345,7 @@
             return { "val": cleanZero((sgn * parseInt(s.slice(start, p), 10))), "next": p };
           }
           function parseParenPairAt(s, posIn, allowNeg) {
-            /* @dqf:L2922 [= MESH] */
+            /* @dqf:L2926 [= MESH] */
             var p = posIn;
             var n = s.length;
             var _wbCap_19 = 4096, _wbCnt_19 = 0;
@@ -2501,7 +2385,7 @@
             return { "a": n1.val, "b": n2.val, "next": (p + 1) };
           }
           function isZ12CarrierLine(ln) {
-            /* @dqf:L2958 [= MESH] */
+            /* @dqf:L2962 [= MESH] */
             if (((!ln.length) || (ln.charAt(0) !== "["))) {
               return false;
             }
@@ -2517,7 +2401,7 @@
             return (parseParenPairAt(ln, (p + 1), true) !== null);
           }
           function computeZ12CarrierSyndromeF4(u8In) {
-            /* @dqf:L2974 [= MESH] */
+            /* @dqf:L2978 [= MESH] */
             var u8 = (u8In || []);
             var acc = 0;
             var pow3 = 3;
@@ -2531,37 +2415,15 @@
             return cleanZero(acc);
           }
           function encodeZ12CarrierF4(u8In, tag16In, modeDigitIn) {
-            /* @dqf:L2990 [= MESH] */
+            /* @dqf:L2994 [= MESH] */
             var u8 = (u8In || []);
             if ((!u8.length)) {
               return [];
             }
-            var tag16 = (cleanZero(Math.trunc((tag16In || 0))) & 65535);
-            var tF4 = computeZ12CarrierSyndromeF4(u8);
-            var tuples = [];
-            for (var i = 0; i < u8.length; i += 2) {
-              var b0 = (u8[i] & 255);
-              var b1 = (((i + 1) < u8.length) ? (u8[(i + 1)] & 255) : 0);
-              tuples.push((((("(" + (b0 + (2 * b1))) + ",") + (b0 - b1)) + ")"));
-            }
-            var lines = [];
-            var perLine = 10;
-            var modeDigit = (((typeof (modeDigitIn)) === "boolean") ? (modeDigitIn ? 1 : 0) : (cleanZero(Math.trunc((modeDigitIn || 0))) & 7));
-            for (var base = 0; base < tuples.length; base += 10) {
-              var slice = tuples.slice(base, (base + perLine));
-              var g1 = slice.slice(0, 5).join(" -> ");
-              var g2 = slice.slice(5, 10).join(" -> ");
-              var body = (g2 ? ((g1 + " : ") + g2) : g1);
-              if (((base + perLine) >= tuples.length)) {
-                lines.push((((((((((("[ \\ " + body) + " : @ (") + u8.length) + ",") + tag16) + ") + (") + modeDigit) + ",") + (tF4 + 1)) + ") -> # @ (0,0) . ]"));
-              } else {
-                lines.push((("[ \\ " + body) + " -> \\ $ (0,0) ]"));
-              }
-            }
-            return lines;
+            return formatZ12CarrierLines(u8, (cleanZero(Math.trunc((tag16In || 0))) & 65535), modeDigitIn, (computeZ12CarrierSyndromeF4(u8) + 1));
           }
           function parseZ12CarrierMeta(ln) {
-            /* @dqf:L3022 [= MESH] */
+            /* @dqf:L3004 [= MESH] */
             for (var i = 0; i < ln.length; i++) {
               if ((ln.charAt(i) === "@")) {
                 var pp = parseParenPairAt(ln, (i + 1), false);
@@ -2588,7 +2450,7 @@
             return null;
           }
           function scanAllParenPairs(s) {
-            /* @dqf:L3049 [= MESH] */
+            /* @dqf:L3031 [= MESH] */
             var out = [];
             var i = 0;
             var _wbCap_24 = 65536, _wbCnt_24 = 0;
@@ -2607,7 +2469,7 @@
             return out;
           }
           function hasZ12SinkLine(ln) {
-            /* @dqf:L3068 [= MESH] */
+            /* @dqf:L3050 [= MESH] */
             var noWs = stripAllWs(ln);
             if (((((noWs.indexOf("#@(0,0)") >= 0) || (noWs.indexOf("#(0,0)") >= 0)) || (noWs.indexOf("#0") >= 0)) || (noWs.indexOf("\\$(0,0)") >= 0))) {
               return true;
@@ -2621,7 +2483,7 @@
             return ((idx >= 0) && ((ln.charAt(idx) === ".") || (ln.charAt(idx) === "?")));
           }
           function lintZ12Packet(packetText) {
-            /* @dqf:L3082 [= MESH] */
+            /* @dqf:L3064 [= MESH] */
             var raw = String((packetText || "")).trim();
             var lines = splitNonEmptyLines(raw);
             var issues = [];
@@ -2729,7 +2591,7 @@
             return { "valid": (issues.length === 0), "lineCount": lines.length, "totalLetters": totalLetters, "maxHops": maxHops, "hasSink": hasSink, "issues": issues };
           }
           function isZ12SpeechHeaderLine(line) {
-            /* @dqf:L3199 [= MESH] */
+            /* @dqf:L3181 [= MESH] */
             if (((!line.length) || (line.charAt(0) !== "["))) {
               return false;
             }
@@ -2755,7 +2617,7 @@
             return ((q < line.length) && (line.charAt(q) === "*"));
           }
           function splitZ12Steps(inner) {
-            /* @dqf:L3223 [= MESH] */
+            /* @dqf:L3205 [= MESH] */
             var out = [];
             var cur = "";
             var i = 0;
@@ -2810,7 +2672,7 @@
             return out;
           }
           function splitZ12RelOp(rawStep) {
-            /* @dqf:L3276 [= MESH] */
+            /* @dqf:L3258 [= MESH] */
             var ops = ["==", "!=", "<=", ">=", "<", ">"];
             for (var i = 0; i < ops.length; i++) {
               var op = ops[i];
@@ -2822,7 +2684,7 @@
             return [rawStep, ""];
           }
           function decodeZ12Packet(packetText) {
-            /* @dqf:L3290 [= MESH] */
+            /* @dqf:L3272 [= MESH] */
             var lzOps = lz62Port.ops;
             var raw = String((packetText || "")).trim();
             var lint = lintZ12Packet(raw);
@@ -2993,7 +2855,7 @@
             return { "lint": lint, "recoveredText": recoveredText, "carrierTag": carrierTag, "tagVerified": tagVerified, "f4Verified": f4Verified, "healedTupleIdx": healedTupleIdx, "isLz62": isLz62, "isKinematicText": isKinematicText, "isBareProse": isBareProse, "intents": intents, "decodedDsl": opsOut.join(" -> ") };
           }
           function healZ12CarrierPacket(packetText) {
-            /* @dqf:L3497 [? DAMPER] */
+            /* @dqf:L3479 [? DAMPER] */
             var dec = decodeZ12Packet(packetText);
             if ((dec.lint.valid && ((!dec.carrierTag) || (dec.carrierTag >= 0)))) {
               return { "ok": true, "alreadyValid": true, "healedTupleIdx": (-1), "recoveredText": dec.recoveredText, "decoded": dec };
@@ -3004,13 +2866,29 @@
             return { "ok": false, "alreadyValid": false, "healedTupleIdx": (-1), "recoveredText": null, "decoded": dec };
           }
           function encodeWireText(text) {
-            /* @dqf:L3510 [% LEVER] */
+            /* @dqf:L3492 [% LEVER] */
             return encodeTextToRosetta(text, "lz62_bilingual").hexWire;
           }
           function decodeWireHex(hexWire) {
-            /* @dqf:L3516 [% LEVER] */
+            /* @dqf:L3498 [% LEVER] */
             return unpackAnyWireBytes(hexToBytes(hexWire)).exactText;
           }
+          var CHAR_FLAGS_128 = buildCharFlags128();
+          var AFFIXES = expandPipeListPack(AFFIX_PACK);
+          var TION_RULES = compileSubstrRules(TION_RULES_RAW);
+          var MENT_RULES = compileSubstrRules(MENT_RULES_RAW);
+          var ITY_RULES = compileSubstrRules(ITY_RULES_RAW);
+          var VERB_LEX = expandOpLex(VERB_GROUPS, true);
+          var NOUN_LEX = expandOpLex(NOUN_GROUPS, false);
+          var WORD_SETS = expandWordSetPack(WORD_SET_PACK);
+          var NEG_WORDS = WORD_SETS.NEG_WORDS;
+          var COND_WORDS = WORD_SETS.COND_WORDS;
+          var WH_WORDS = WORD_SETS.WH_WORDS;
+          var DETERMINERS = WORD_SETS.DETERMINERS;
+          var KEPT_PREPS = WORD_SETS.KEPT_PREPS;
+          var CONNECTORS = WORD_SETS.CONNECTORS;
+          var MODIFIERS = WORD_SETS.MODIFIERS;
+          var IRREG_PARTICIPLES = WORD_SETS.IRREG_PARTICIPLES;
           function verifyCompiledBrick() {
             var sample = "Validate incoming API payloads at the edge gateway before writing records to storage; if incoming payloads exceed the gateway limit, shed non-critical payloads.";
             var enc = encodeTextToRosetta(sample, "lz62_bilingual");
@@ -3143,7 +3021,7 @@
           var r5Port = ports["wire.radix5_48"];
           var PIPE_STATE = {"pipe": null};
           function opsToR5Encode(ops) {
-            /* @dqf:L3612 [% LEVER] */
+            /* @dqf:L3594 [% LEVER] */
             var h = r5Port.ops.packOps(ops);
             if (h) {
               return h;
@@ -3151,7 +3029,7 @@
             return r5Port.encode(l02Port.decode(ops));
           }
           function opsToR5Decode(hex) {
-            /* @dqf:L3622 [% LEVER] */
+            /* @dqf:L3604 [% LEVER] */
             var u = r5Port.ops.unpack(hex);
             if ((Array.isArray(u.ops) && (u.ops.length > 0))) {
               return u.ops;
@@ -3159,22 +3037,22 @@
             return l02Port.encode([u.a, u.b]);
           }
           function opsToR5Verify(frameIn) {
-            /* @dqf:L3632 [= MESH] */
+            /* @dqf:L3614 [= MESH] */
             return true;
           }
           function getPairPipe(frameIn) {
-            /* @dqf:L3638 [= MESH] */
+            /* @dqf:L3620 [= MESH] */
             if ((!PIPE_STATE.pipe)) {
               PIPE_STATE.pipe = DQF.pipe("pipe.pair_l02_radix5.inner", [l02Port, { "id": "wire.ops_to_r5", "pins": { "in": "l02_ops", "out": "utf8_wire" }, "encode": opsToR5Encode, "decode": opsToR5Decode, "verify": opsToR5Verify }]);
             }
             return PIPE_STATE.pipe;
           }
           function encodePairPipe(pair) {
-            /* @dqf:L3656 [% LEVER] */
+            /* @dqf:L3638 [% LEVER] */
             return getPairPipe().encode(pair);
           }
           function decodePairPipe(hex) {
-            /* @dqf:L3662 [% LEVER] */
+            /* @dqf:L3644 [% LEVER] */
             return getPairPipe().decode(hex);
           }
           function verifyCompiledBrick() {

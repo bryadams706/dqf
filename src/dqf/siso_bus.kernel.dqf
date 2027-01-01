@@ -18,11 +18,23 @@ KERNEL siso_bus (
   }
 
   CAPABILITIES [
-    "DQF", "Object", "Proxy", "ArrayBuffer", "Float32Array", "Float64Array",
+    "DQF", "Object", "Function", "Proxy", "ArrayBuffer", "Float32Array", "Float64Array",
     "Date", "document", "globalThis", "self", "window"
   ];
 
   -- Leaf-Only EXTERN_HOST Kernel Bootstrap & Sealing Syscalls (<= 12 lines, 0 loops, 0 shifts, 0 closures)
+  EXTERN_HOST kernFnToSource (params: ["fn"]) ALLOW ["Function"] {{{
+    return Function.prototype.toString.call(fn);
+  }}}
+
+  EXTERN_HOST kernGetFnVerifiedSeal (params: ["fn"]) ALLOW [] {{{
+    return typeof fn._dqfVerifiedSeal === "string" ? fn._dqfVerifiedSeal : "";
+  }}}
+
+  EXTERN_HOST kernSetFnVerifiedSeal (params: ["fn", "sealStr"]) ALLOW [] {{{
+    fn._dqfVerifiedSeal = sealStr;
+    return sealStr;
+  }}}
   EXTERN_HOST kernFreezeShallow (params: ["obj"]) ALLOW ["Object"] {{{
     return Object.freeze ? Object.freeze(obj) : obj;
   }}}
@@ -192,7 +204,7 @@ KERNEL siso_bus (
     "dqf.orbital_band_field": ["KERNEL", "L01", "L02", "L12"],
     "dqf.macro_song_form": ["KERNEL", "L01", "L12"],
     "dqf.full_band_kit": ["KERNEL", "L01", "L02", "S17", "S20", "S23"],
-    "dqf.dsp_filter": ["KERNEL", "L01", "S20"],
+    "dqf.qsp_filter": ["KERNEL", "L01", "L12_EXT_4BAND", "S20", "S38", "S78"],
     "dqf.distortion_cartridge": ["KERNEL", "L01", "S23"],
     "dqf.fx_rack": ["KERNEL", "L01", "S20", "S23"],
     "dqf.cymbal_cartridge": ["KERNEL", "L01", "L12", "S17", "S20", "S23", "S26", "S34"],
@@ -220,6 +232,7 @@ KERNEL siso_bus (
     "dqf.fourier_synth": ["KERNEL", "L01", "L04_EXT_PROTH_Z2", "S17", "S23", "S27", "S35", "S36"],
     "dqf.voice_foundry": ["KERNEL", "L01", "L12", "S17", "S20", "S36"],
     "dqf.rosetta_synth": ["KERNEL", "L01", "L02", "L04", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S34", "S36", "S38"],
+    "dqf.orbital_stacked_voice": ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S27", "S38", "S44", "S47", "S50", "S51"],
     "dqf.osc_rotor": ["KERNEL", "S27", "S36", "S38"],
     "dqf.env_s20": ["KERNEL", "L01", "L12_EXT_4BAND", "S19", "S20", "S38"],
     "dqf.air_s17": ["KERNEL", "S17"],
@@ -242,7 +255,7 @@ KERNEL siso_bus (
     "dqf.s26_timber_room": ["KERNEL", "L01", "L10_EXT_QUAD4", "L12", "S20", "S26"],
     "dqf.s31_band_turnaround": ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S20", "S26", "S31", "S38"],
     "dqf.ref_amp": ["KERNEL", "L01", "L12", "S20", "S23"],
-    "dqf.wasm_dsp_int24": ["KERNEL", "L01", "S20"],
+    "dqf.wasm_qsp_int24": ["KERNEL", "L01", "S20"],
     "dqf.prime_wire": ["L03", "L04", "L05", "L06", "L11", "L12", "L04_EXT_PROTH_Z2", "S09", "S10", "S11", "S16", "S23", "S26", "S34", "S35", "S37", "S39"],
     "dqf.feedback_seal": ["KERNEL", "S23"],
     "dqf.ui_math_q64": ["KERNEL", "L01", "S25"],
@@ -311,7 +324,7 @@ KERNEL siso_bus (
     "dqf.harmony_solo": { "in": "xx1_spec", "out": "xx1_code" },
     "dqf.lead_vocal": { "in": "xx1_spec", "out": "xx1_code" },
     "dqf.guitar_waveguide": { "in": "xx1_spec", "out": "xx1_code" },
-    "dqf.dsp_filter": { "in": "dsp_svf_frame", "out": "dsp_svf_frame" },
+    "dqf.qsp_filter": { "in": "qsp_split_frame", "out": "qsp_split_frame" },
     "dqf.distortion_cartridge": { "in": "xx1_spec", "out": "xx1_code" },
     "dqf.fx_rack": { "in": "xx1_spec", "out": "xx1_code" },
     "dqf.cymbal_cartridge": { "in": "xx1_spec", "out": "xx1_code" },
@@ -329,6 +342,7 @@ KERNEL siso_bus (
     "dqf.fourier_synth": { "in": "xx1_spec", "out": "xx1_code" },
     "dqf.voice_foundry": { "in": "xx1_spec", "out": "xx1_code" },
     "dqf.rosetta_synth": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.orbital_stacked_voice": { "in": "xx1_spec", "out": "xx1_code" },
     "dqf.osc_rotor": { "in": "rotor_state_frame", "out": "rotor_state_frame" },
     "dqf.env_s20": { "in": "env_s20_frame", "out": "env_s20_frame" },
     "dqf.air_s17": { "in": "air_s17_frame", "out": "air_s17_frame" },
@@ -351,7 +365,7 @@ KERNEL siso_bus (
     "dqf.s26_timber_room": { "in": "s26_room_cmd", "out": "z2_rail_bus" },
     "dqf.s31_band_turnaround": { "in": "s31_turnaround_cmd", "out": "z2_rail_bus" },
     "dqf.ref_amp": { "in": "xx1_spec", "out": "xx1_code" },
-    "dqf.wasm_dsp_int24": { "in": "fir128_spec", "out": "pcm_int24_48k" },
+    "dqf.wasm_qsp_int24": { "in": "fir128_spec", "out": "pcm_int24_48k" },
     "dqf.writers_room": { "in": "xx1_spec", "out": "xx1_code" },
     "dqf.style_harvester": { "in": "style_source", "out": "style_rig_v1" },
     "dqf.prime_wire": { "in": "prime_wire_spec", "out": "u8_wire" },
@@ -378,6 +392,20 @@ KERNEL siso_bus (
     LET portGraph = EMPTY_MAP();
     LET portInstallers = EMPTY_MAP();
     LET facadeCache = EMPTY_MAP();
+    LET strictFacadeCache = EMPTY_MAP();
+    LET aotSealManifest = EMPTY_MAP();
+    LET crc16Lut256 = NEW_U16(256);
+    FOR lutIdx IN 0 ..< 256 {
+      LET cVal = SHL_I32(lutIdx, 8) & 65535;
+      FOR lutBit IN 0 ..< 8 {
+        IF ((cVal & 32768) != 0) {
+          SET cVal = (SHL_I32(cVal, 1) ^ 4129) & 65535;
+        } ELSE {
+          SET cVal = SHL_I32(cVal, 1) & 65535;
+        }
+      }
+      SET crc16Lut256[lutIdx] = cVal;
+    }
     LET mountedCleanup = null;
   }
 
@@ -434,6 +462,118 @@ KERNEL siso_bus (
         IF (!ok) { RETURN false; }
       }
       RETURN true;
+    }
+  }
+
+  > gradient isUpperHex4 (params: ["s"], role: "diverge_view") {
+    = MESH {
+      IF (s.length != 4) { RETURN false; }
+      FOR i IN 0 ..< 4 {
+        LET cc = s.charCodeAt(i);
+        LET ok = (cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 70);
+        IF (!ok) { RETURN false; }
+      }
+      RETURN true;
+    }
+  }
+
+  > gradient verifyInstallerAotSeal (params: ["entityId", "installerFn"], dqfProp: "verifyInstallerAotSeal", role: "diverge_view") {
+    = MESH {
+      IF (TYPEOF(installerFn) != "function") {
+        RAISE_ERR("[! DQF RUNTIME TAMPER BREAKER] '" + STR_VAL(entityId) + "' missing AOT-compiled installerFn; compile via `python tools/dqfc.py compile <unit.dqf>`.");
+      }
+      LET instId = STR_VAL(installerFn._dqfInstallId || installerFn.name || "");
+      LET cachedSeal = kernGetFnVerifiedSeal(installerFn);
+      IF (cachedSeal) {
+        IF (instId && HAS_KEY(aotSealManifest, instId) && aotSealManifest[instId] != cachedSeal) {
+          RAISE_ERR(
+            "[! DQF RUNTIME TAMPER BREAKER] Cross-registry SEAL16 mismatch on '" + instId +
+            "' for '" + STR_VAL(entityId) + "' (expected " + STR_VAL(aotSealManifest[instId]) + ", got " + cachedSeal + ")."
+          );
+        }
+        RETURN true;
+      }
+      LET raw = kernFnToSource(installerFn);
+      LET pfx = "SEAL" + "16:";
+      LET sIdx = raw.indexOf(pfx);
+      IF (sIdx < 0 || sIdx + 29 > raw.length) {
+        RAISE_ERR(
+          "[! DQF RUNTIME TAMPER BREAKER] '" + STR_VAL(entityId) + "' (" + (instId || "anonymous") +
+          ") is missing its AOT compiler SEAL16 stamp. Hand-authored JS is forbidden; re-compile via `python tools/dqfc.py compile`."
+        );
+      }
+      IF (raw.charCodeAt(sIdx + 14) != 58 || raw.charCodeAt(sIdx + 19) != 58 || raw.charCodeAt(sIdx + 23) != 58) {
+        RAISE_ERR("[! DQF RUNTIME TAMPER BREAKER] Malformed SEAL16 delimiter layout in '" + STR_VAL(entityId) + "'.");
+      }
+      LET lenStr = raw.slice(sIdx + 7, sIdx + 14);
+      LET crcStr = raw.slice(sIdx + 15, sIdx + 19);
+      LET f257Str = raw.slice(sIdx + 20, sIdx + 23);
+      LET f65537Str = raw.slice(sIdx + 24, sIdx + 29);
+      IF (!isDigitsOnlyStr(lenStr) || !isUpperHex4(crcStr) || !isDigitsOnlyStr(f257Str) || !isDigitsOnlyStr(f65537Str)) {
+        RAISE_ERR("[! DQF RUNTIME TAMPER BREAKER] Non-canonical SEAL16 fields in '" + STR_VAL(entityId) + "'.");
+      }
+      LET expLen = PARSE_INT10(lenStr);
+      LET expCrc = PARSE_INT16(crcStr);
+      LET expF257 = PARSE_INT10(f257Str);
+      LET expF65537 = PARSE_INT10(f65537Str);
+      LET mStart = sIdx + 7;
+      LET mEnd = sIdx + 29;
+      LET c1 = sIdx + 14;
+      LET c2 = sIdx + 19;
+      LET c3 = sIdx + 23;
+      LET logicalLen = 0;
+      LET crc = 32897;
+      LET f257 = 0;
+      LET f65537 = 0;
+      FOR i IN 0 ..< raw.length {
+        LET cc = raw.charCodeAt(i) & 65535;
+        IF (cc == 13) { CONTINUE; }
+        SET logicalLen = logicalLen + 1;
+        IF (i >= mStart && i < mEnd && i != c1 && i != c2 && i != c3) {
+          SET cc = 48;
+        }
+        LET bv = (cc ^ SHR_U32(cc, 8)) & 255;
+        SET crc = (SHL_I32(crc & 255, 8) ^ crc16Lut256[(SHR_U32(crc, 8) ^ bv) & 255]) & 65535;
+        SET f257 = (f257 * 3 + cc) % 257;
+        SET f65537 = (f65537 * 257 + cc) % 65537;
+      }
+      IF (logicalLen != expLen || crc != expCrc || f257 != expF257 || f65537 != expF65537) {
+        RAISE_ERR(
+          "[! DQF RUNTIME TAMPER BREAKER] Hand-edited @dqf-generated JS detected in '" + STR_VAL(entityId) +
+          "' (" + (instId || "installer") + "): got LEN=" + STR_VAL(logicalLen) + "/CRC=0x" + INT_TO_STR(crc, 16).toUpperCase() +
+          "/F257=" + STR_VAL(f257) + "/F65537=" + STR_VAL(f65537) + " != sealed " + raw.slice(sIdx, sIdx + 29) +
+          ". Edit the authoritative .dqf unit and run `python tools/dqfc.py compile`."
+        );
+      }
+      LET sealTok = raw.slice(sIdx, sIdx + 29);
+      IF (instId && HAS_KEY(aotSealManifest, instId) && aotSealManifest[instId] != sealTok) {
+        RAISE_ERR(
+          "[! DQF RUNTIME TAMPER BREAKER] Cross-registry SEAL16 mismatch on '" + instId +
+          "' (expected " + STR_VAL(aotSealManifest[instId]) + ", got " + sealTok + ")."
+        );
+      }
+      CALL kernSetFnVerifiedSeal(installerFn, sealTok);
+      RETURN true;
+    }
+  }
+
+  > gradient registerAotSealManifest (params: ["manifestMap"], dqfProp: "registerAotSealManifest", role: "diverge_view") {
+    = MESH {
+      IF (!manifestMap || TYPEOF(manifestMap) != "object") { RETURN aotSealManifest; }
+      LET keys = MAP_KEYS(manifestMap);
+      FOR i IN 0 ..< keys.length {
+        LET k = keys[i];
+        IF (TYPEOF(manifestMap[k]) == "string" && manifestMap[k]) {
+          SET aotSealManifest[k] = manifestMap[k];
+        }
+      }
+      FOR j IN 0 ..< installers.length {
+        LET fn = installers[j];
+        IF (TYPEOF(fn) == "function") {
+          CALL verifyInstallerAotSeal(STR_VAL(fn._dqfInstallId || fn.name || "dqf.installer"), fn);
+        }
+      }
+      RETURN aotSealManifest;
     }
   }
 
@@ -933,6 +1073,7 @@ KERNEL siso_bus (
       LET facade = kernFreezeShallow({
         id: brick.id,
         kind: (isCodec && isStepper) ? "duplex" : (isCodec ? "codec" : "stepper"),
+        strictOrbital: brick.strictOrbital === true,
         pins: resolvedPins,
         datum: TYPEOF(brick.datum) == "function" ? brick.datum : defaultPairDatum,
         encode: isCodec ? brick.encode : null,
@@ -949,9 +1090,44 @@ KERNEL siso_bus (
     }
   }
 
+  > gradient makeStrictOrbitalPortFacade (params: ["brick"], role: "diverge_view") {
+    = MESH {
+      IF (strictFacadeCache[brick.id]) { RETURN strictFacadeCache[brick.id]; }
+      LET full = makeFrozenPortFacade(brick);
+      LET allowedPatchOps = EMPTY_MAP();
+      LET patchKeys = ["DATUM_CODE", "PRESETS", "packPatchHex", "unpackAndHealPatchHex", "getPresetById"];
+      IF (full.ops && TYPEOF(full.ops) == "object") {
+        FOR pk IN 0 ..< patchKeys.length {
+          LET pKey = patchKeys[pk];
+          IF (full.ops[pKey] !== undefined) {
+            SET allowedPatchOps[pKey] = full.ops[pKey];
+          }
+        }
+      }
+      LET strictFacade = kernFreezeShallow({
+        id: full.id,
+        kind: full.kind,
+        strictOrbital: true,
+        pins: full.pins,
+        datum: full.datum,
+        encode: full.encode,
+        decode: full.decode,
+        stepFwd: full.stepFwd,
+        stepRev: full.stepRev,
+        ops: kernFreezeShallow(allowedPatchOps),
+        doc: full.doc,
+        uiSpec: full.uiSpec,
+        verify: full.verify
+      });
+      SET strictFacadeCache[brick.id] = strictFacade;
+      RETURN strictFacade;
+    }
+  }
+
   > gradient recordBrickMeta (params: ["brick", "optInstallerFn", "isExplicit"], role: "diverge_view") {
     = MESH {
       CALL DEL_KEY(facadeCache, brick.id);
+      CALL DEL_KEY(strictFacadeCache, brick.id);
       IF (TYPEOF(optInstallerFn) == "function") {
         SET portInstallers[brick.id] = optInstallerFn;
       }
@@ -1081,6 +1257,9 @@ KERNEL siso_bus (
         IF (isOptional) { RETURN null; }
         RAISE_ERR("SISO Interface Fault: '" + caller + "' missing required port '" + targetId + "'.");
       }
+      IF (target.strictOrbital === true && caller != target.id && caller.indexOf("tool.") != 0 && caller.indexOf("test.") != 0) {
+        RETURN makeStrictOrbitalPortFacade(target);
+      }
       RETURN makeFrozenPortFacade(target);
     }
   }
@@ -1100,7 +1279,12 @@ KERNEL siso_bus (
         SET c.cachedEpoch = brickOrder.length;
       }
       IF (c.optCache[optId] !== undefined) { RETURN c.optCache[optId]; }
-      LET resolved = bricks[optId] ? makeFrozenPortFacade(bricks[optId]) : null;
+      LET resolved = null;
+      IF (bricks[optId]) {
+        SET resolved = (bricks[optId].strictOrbital === true && c.brickId != optId)
+          ? makeStrictOrbitalPortFacade(bricks[optId])
+          : makeFrozenPortFacade(bricks[optId]);
+      }
       SET c.optCache[optId] = resolved;
       RETURN resolved;
     }
@@ -1110,6 +1294,19 @@ KERNEL siso_bus (
     = MESH {
       IF (!spec || TYPEOF(spec.id) != "string" || !spec.id) {
         RAISE_ERR("DQF.defineBrick requires a non-empty string 'id'.");
+      }
+      IF (TYPEOF(optInstallerFn) == "function") {
+        CALL verifyInstallerAotSeal(spec.id, optInstallerFn);
+      } ELIF (
+        spec.id.indexOf("test.") != 0 &&
+        spec.id.indexOf("pipe.") != 0 &&
+        spec.id.indexOf("chain.") != 0 &&
+        spec.id.indexOf("loop.") != 0
+      ) {
+        RAISE_ERR(
+          "[! DQF RUNTIME TAMPER BREAKER] Brick '" + spec.id +
+          "' must be registered from an AOT-sealed .dqf installerFn (`python tools/dqfc.py compile`)."
+        );
       }
       LET hardList = IS_ARRAY(spec.requires) ? spec.requires.slice() : [];
       LET optList = IS_ARRAY(spec.optional) ? spec.optional.slice() : [];
@@ -1128,6 +1325,10 @@ KERNEL siso_bus (
       SET built.id = spec.id;
       SET built.requires = hardList;
       SET built.optional = optList;
+      IF (spec.strictOrbital === true) { SET built.strictOrbital = true; }
+      IF (spec.orbitalSeeds && TYPEOF(spec.orbitalSeeds) == "object" && !built.orbitalSeeds) {
+        SET built.orbitalSeeds = spec.orbitalSeeds;
+      }
       IF (spec.doc && !built.doc) { SET built.doc = spec.doc; }
       IF (spec.uiSpec && !built.uiSpec) { SET built.uiSpec = spec.uiSpec; }
       IF (spec.pins && !built.pins) { SET built.pins = spec.pins; }
@@ -1160,6 +1361,7 @@ KERNEL siso_bus (
   > gradient useInstaller (params: ["installerFn"], dqfProp: "use", role: "diverge_view") {
     = MESH {
       IF (TYPEOF(installerFn) != "function") { RAISE_ERR("Expected brick installer function."); }
+      CALL verifyInstallerAotSeal(STR_VAL(installerFn._dqfInstallId || installerFn.name || "dqf.use"), installerFn);
       IF (installers.indexOf(installerFn) < 0) { CALL installers.push(installerFn); }
       RETURN kernInvokeInstallerOnDqf(installerFn);
     }
@@ -2075,6 +2277,9 @@ KERNEL siso_bus (
       FOR i IN 0 ..< list.length {
         CALL chunks.push("(" + list[i].toString() + ")(DQF);");
       }
+      IF (MAP_KEYS(aotSealManifest).length > 0) {
+        CALL chunks.push("if (typeof DQF.registerAotSealManifest === \"function\") DQF.registerAotSealManifest(" + JSON_ENCODE(aotSealManifest) + ");");
+      }
       IF (TYPEOF(workerMainFn) == "function") {
         CALL chunks.push("(" + workerMainFn.toString() + ")(self, DQF);");
       }
@@ -2868,6 +3073,9 @@ KERNEL siso_bus (
       FOR i IN 0 ..< list.length {
         CALL lines.push("(" + list[i].toString() + ")(__dqfObj);");
       }
+      IF (MAP_KEYS(aotSealManifest).length > 0) {
+        CALL lines.push("if (typeof __dqfObj.registerAotSealManifest === \"function\") __dqfObj.registerAotSealManifest(" + JSON_ENCODE(aotSealManifest) + ");");
+      }
       RETURN lines.join("\n");
     }
   }
@@ -3270,6 +3478,7 @@ KERNEL siso_bus (
   }
 
   post_init {
+    CALL verifyInstallerAotSeal("dqf.siso_bus", install_siso_bus);
     CALL kernSealBricksOnDqf(
       bricks,
       getBricksReadOnlyView,
@@ -3318,9 +3527,10 @@ KERNEL siso_bus (
       });
       IF (!xx1Probe.verifyKeyspace()) { RETURN false; }
       IF (computePackTag16("@dqf/probe-pack", [], ["dqf.probe"]) <= 0) { RETURN false; }
+      IF (!verifyInstallerAotSeal("dqf.siso_bus", install_siso_bus)) { RETURN false; }
       RETURN true;
     }
   }
 
-  SEAL LEN:145705 | BLK:256 | CRC16:0x57E1 | F257:156 | F65537:22797 | ECC62:DWN1gA8CDDlc4AaCf85S2BQF07z84v9wXFauCMdDTEENgEznAtb6qdFpA8wiCEF9lW6UdGxrGKo5RC3EBFQEB4m4sj0EZ4Qg5vA4LC23E8fxCFE929AUK5XFGN7FViEakEPZH254Ip6ZAFBF1RaApE6cQ4B6CYU5hHABfGBU6el2276ILGBU2zo8Ew3E34Vf8wf8XY2JS1dG8n77e6CZeCQX0Cp3cS8QSDkY1nD6DU4jpE386s1FtS0RQ9WmCDXE8A9MxFwv0i7DTK6Mi2G4DGeD4o9qf1GuDUl4iB9oo2DnEPQDra71gBFxCBI7fF1qa4P3BTB8Q12BG1303mnFIW7mS3z19I2EMkGZeFTQFER3yoBPv9rY4gtF2YGtu7kt74TB1m8vT4FI5MKCWRGyi0ju9Bq15v2o40P9GiL6xs7EnEdW1eD9dD1Z8FoP5dF4Vj0tf7I11Lv6Ta72k7OX48I5Oo3kt3DD7bk6gaC3x5iL2QFBUbGUw9KgDjp2lIGkl336FTd70c1Z77kC6QO79x1Y14i57bK2Vi9okAEp3LD7o2CK85jwCAWEzRCu5ARZ7yH0nqE1j5ba7cn8wn1kwCh51Yq9ha1JKB2j71O9O9GysBDNGmyBBM8ga7MZDih5mRDQI7Ya6Hc0RXDZUFM4DSKE6eFTO5sn72wFXD8ty49D1xD2UiAgSDtdEmX8P9BvB1RT2nyDQq64q4IP0jV1OvEeo11O1Da3KCBMK40Z6mP8MaCYE3wkAynEhe0JiBcZ9RN9jbFcE6rR9kQ6Sf7sTGPsAwUArd5ld956FVx8EpDKH770DBh8oO9Z6CMsC3k7R42FQAC57JM6mzAGjEGhB135sQ1LS4OSCU02rT3oP2M66w29N9AFg0E903W2YA2md9SaBFiG4c2Bc4CmEHVBOs0WpERF6qq5yp0GxBTL9Or45ICcr8LS09L4c18qA2kY7yO3lA11d9u60kfDULA2p3Yy0R2Dsr7m17J16buGUG0SC6ir3JHBImDbpEIyG987MH3QGGU48SPEYOGjr1G1GEV9hdBEUEIX3eQDn60PN06Y7YA1MbFLPEI64WuEAA8nA4TXC043rt0DOFpN32VCnh4aZGB0EyZ52o4IK8PEBQkGjB4Oo8Nx7RP3KTBBU1o32VT7hT6XY63Y8ie2c961H6dhED365C3Lw2JD1k16w7DTEG3kCu04Yv6If6uM58E8T2EWVAOA64AG56BKI1V53cpEi47MhBFH4IZ7xuGl8Ec2DDd266BeiGNI6I41y1DQK4O7BQoF9QC1G8eEDwmAvHFVx6Vi6Ix1KU1XS334A7EDkv1QOAQ0Cdo19IFAQ2N64Ny6VrAvl10m8qSBeNArU8uX9wOCkY6B5DFa9bK5fk3N5D5fCo78KHCVW0SP2Ve43CDiQDfhEVPAmD0DzCgjB2E0b5BarCma02e3X12Hw8A2BSR7JlB5YENwBdWBQmDGX80Y6yeDbF5jB8H0AUJ3xt3vgD1PBAs89fAt77sdGQ50i9DP61jVCOc7HW5FU6NLFeO50C5dTGehE8z0HIEflGQlCbIDmz6nO6DvFKH1I46EzCvk7x14Sz6phEgJ7pXCWh5EGFUa8lOATxAaJ2WP8MS9MV27BDW00Nf1C2FGN5Gm4F70Rw1PNDiz2TxAD4EHm24X41W1zs1uJ2UyDmoDSH9CS0DV2rw07I53H1VkGA4AJz
+  SEAL LEN:154866 | BLK:256 | CRC16:0xDAC7 | F257:223 | F65537:36439 | ECC62:DWN1gA8CDDlc892Dx7A7e4No0YJ4sgDouDRg3jd9Hg0W8Esa7h7En10s32MN3QG2P6Cpa8aF00k3ti51sEgm5qF7t3EVQ7pF5GvGUFFHb96A4IvArF7cUCXE1t6G62Ftw3BY7AMCDwCxE1qM7tMCIYGLm1hD6pq51m8kK4Y4EKcG9mC0QA4yBBJ30S4Wd4wi4jA5HVBndF490ZKDRhDZD2AuDYM3WFG8xEcY1roFCdGEUDD94HcCjFGCF1122o78Fu1wt6ODCVF8O08lMA3t8i51BdFffCUM0d48XG5lG1lh7w0FCiDoe3eJ9794j9F6y56xDsCAkGGLd9Ne3VuEo3CQUFQn8yI9MYGur6R90UCCHFD0b7t8960G1IBqzAJW63ODEi1T1GG37a66MA2yv5zu7qnEBqFVp4R86TlFeKFpYA5mFHeD6w6RP0zYCFlC52Bk32YwE6nAeH4yO2acAE2Fkk70O51hELEGiRFDR9dD3110x87X81i62G1B1iBRY4gIBgN133EmfCmX2Eg0sZ8epB7vGe3FVd6eA0af35G0yK01j8Ug6J59KS0QaG6qA7nER2GLW2Cc4qlBxDGdzA6uEZz22T7mHBIlGTO4UPEVf3e4Fra6yIDqL8LOBkv1wGDEr7nc3lYDrf6jz4iODFiBkyEPo9qi2sx98q1bLGko14Z1wZD3wA2e5o94pF1CH42i2Jw8ZA1xlEWVGA319sAAW8MwGUt4Il8rOCxa73W7dY0q10AO1slGZn3SYEUC3zs9e67yk6pn0ew2fu5I25Mg82k9pH1OV201FBZ4Ty8njEfv8r226n8ku33TGQa23vGRn17fCCkEzhG9l2O9EW1BKw9I5AXiFA73FHF7vGzGBzNFgaBkOAkJGZh5B8DI0GRRDsnDwvFeQFWQ7irBxcC2LCwiBLL3sCBvI03dBDNEbJFIkFce6Di3Rw0iT58X1dM6D27iuEp3CXwFap1NL5A9BdXAbp51LE3J4CVDJz15u6Cg3Y9BXSC4Q5edCSiBN0EMj6ye8S18LSAFp7Bw4YhGAP8EVBKJ73aG5H00f1GWA0a4wZFSl3zI9Xc0wd2FTBHE29lGJnGZz0BH0v78CTBnJDvoEjRG7vA1B9BuByY6aD8emF07Ehx4YJ03c4BS4BVFpk5OFCl2BjP3GM4s5AUVAZs6fm0oS45Z09R2UFE9m33NFsG2RMD7tBC36Km1Lc57P3Od0Mm18ZCp1Ds7GnNBsy2SN7EJ8H47FjCZQ9baA5w8kJ5Rz75XDvmBabDOEAC70D3BuA1mE0IK8Nv5p64ZZ0eI35s5NICsqAUfFAp8SJB3JCQ37DyBPn2lq2lp7r41otGLBERwCzt0vl5sK7kd4ZB6G64ZmG2T5yd02r2uRFVXBYcB8DBQk59nEd22VXDpj6kT3Va5JE8sQCXv1M21kh0FVGDp8gYAM78o60rj37N6Fr0kN95t6Yb2kODmf4FHGqlBAU7eaBbKERSDvZ4MVEOCFHD1Vw7ts60EDbUFAa92PCgI3wE7ZQ2owBoqGp11F91KQ8jvBXZE0tCSzFDlBoJBvVGMJ41r12nGaj1LOCc49I96ND46v7Fp8xG8u30RCGw6CcCAy1BJf5vX5qWF6q9Sl8xdDCo6X9GW82rI3enGmK4WXB575MMCwQGdp94kDgtGhs52c35b5VkD7J6Iq81j6gE4g84OmBQJ4U47TXGjXAdS7Lk6x6GczFnUBrBAk1CMv3Eg279EXi1uQ3nP92VFo0CmeClIFpn3He00U8m0GLP876A64EVV9r843SE4y8KIDwg2EmBzXEsk85H
 }

@@ -12,12 +12,12 @@ CARTRIDGE dqf.fx_rack (
   inPin: "xx1_spec",
   outPin: "xx1_code",
   legacyAlias: "fxRack",
-  rosetta: ["KERNEL", "L01", "S17", "S20", "S23", "S26", "S41", "S44"]
+  rosetta: ["KERNEL", "L01", "S17", "S20", "S23", "S26", "S41", "S44", "S78"]
 ) {
   doc {
-    summary: "Bijective 12-bit (2048-state) zero-float Studio FX Rack: 90-deg Quadrature Dimension Chorus, Band-Passed & Chord-Quenched Z[sqrt(2)] Stereo Delay, [S44]+[S26]+[S41] Stateless Sum-Conserving Z^4 Householder Plate & Gated Room, 256-Sample 32x16 Block-Slope Brickwall Limiter & 32-bit FX1 Chiral16 patch healer.",
+    summary: "Bijective 12-bit (2048-state) zero-float Studio QSP Rack: [S78] Symplectic Quadrature Chorus & Phaser (opt-in, default Off), Band-Passed & Chord-Quenched Z[sqrt(2)] Stereo Delay (opt-in, default Off), [S44]+[S26]+[S41] Stateless Sum-Conserving Z^4 Householder Plate & Gated Room (opt-in, default Dry), 256-Sample 32x16 Block-Slope Brickwall Limiter & 32-bit FX1 Chiral16 patch healer.",
     in: "{ chorusMode: 0..3, delaySubdiv: 0..7, delayMix: 0..3, limiterMode: 0..3, routing: 0..3 }",
-    out: "14-bit descriptor (8192..10239), self-healing FX1 hex seal & 48 kHz int24 stereo DSP processors",
+    out: "14-bit descriptor (8192..10239), self-healing FX1 hex seal & 48 kHz int24 stereo QSP processors",
     patch: {
       prefix: "FX1",
       base: 8192,
@@ -38,28 +38,29 @@ CARTRIDGE dqf.fx_rack (
 
   uiSpec {
     socketKind: "pcm_insert_int24",
-    title: "FX1 Studio Chorus, Delay & 256-Smp Limiter",
+    title: "FX1 QSP Rack & 256-Smp Ceiling (Default Dry)",
     patchPrefix: "FX1",
     controls: [
-      { key: "chorusMode", label: "Clean Chorus", kind: "select", bits: 2, min: 0, max: 3, def: 1, options: [[0, "0: Off"], [1, "1: Studio Dimension"], [2, "2: Wide 90-deg Quad"], [3, "3: Lush Dream"]] },
-      { key: "delaySubdiv", label: "Z[sqrt(2)] Delay", kind: "range", bits: 3, min: 0, max: 7, def: 5 },
-      { key: "delayMix", label: "Delay Wet", kind: "range", bits: 2, min: 0, max: 3, def: 1 },
-      { key: "limiterMode", label: "256-Smp Limiter", kind: "range", bits: 2, min: 0, max: 3, def: 2 },
-      { key: "routing", label: "Bus Routing", kind: "range", bits: 2, min: 0, max: 3, def: 1 }
+      { key: "chorusMode", label: "Clean Chorus", kind: "select", bits: 2, min: 0, max: 3, def: 0, options: [[0, "0: Off (Dry)"], [1, "1: Studio Dimension"], [2, "2: Wide 90-deg Quad"], [3, "3: Lush Dream"]] },
+      { key: "delaySubdiv", label: "Z[sqrt(2)] Delay", kind: "range", bits: 3, min: 0, max: 7, def: 0 },
+      { key: "delayMix", label: "Delay Wet", kind: "range", bits: 2, min: 0, max: 3, def: 0 },
+      { key: "limiterMode", label: "256-Smp Limiter", kind: "range", bits: 2, min: 0, max: 3, def: 1 },
+      { key: "routing", label: "Bus Routing", kind: "range", bits: 2, min: 0, max: 3, def: 0 }
     ]
   }
 
-  / wedge dspPort = bind("dqf.dsp_filter");
+  / wedge dspPort = bind("dqf.qsp_filter");
   / wedge rS17Fx  = rosetta_bind(S17.Pell9_Cycle2378);
   / wedge rS20Fx  = rosetta_bind(S20.Window8_Cancel);
   / wedge rS26Fx  = rosetta_bind(S26.Combs);
+  / wedge rS78Fx  = rosetta_bind(S78.ZeroFloor_L01Rotor24);
 
   @ anchor datum #@(0, 0) {
-    chorusMode: 1,
-    delaySubdiv: 5,
-    delayMix: 1,
-    limiterMode: 2,
-    routing: 1
+    chorusMode: 0,
+    delaySubdiv: 0,
+    delayMix: 0,
+    limiterMode: 1,
+    routing: 0
   }
 
   ^ incline SAMPLE_RATE : int[48000..48000] = 48000;
@@ -67,17 +68,6 @@ CARTRIDGE dqf.fx_rack (
   ^ incline LOOK : int[256..256] = 256;
   ^ incline S26_PLATE_CAVITIES_4 : intList (export: true) = [226, 416, 626, 761];
   ^ incline S44_DELTA_4 : intList = [1, 1, 0, 0];
-
-  ^ incline HELIX_SIN_Q64 : i16Table = [
-       0,   25,   50,   75,  100,  125,  150,  175,
-     200,  224,  249,  273,  297,  321,  345,  369,
-     392,  415,  438,  460,  483,  505,  526,  548,
-     569,  590,  610,  630,  650,  669,  688,  706,
-     724,  742,  759,  775,  792,  807,  822,  837,
-     851,  865,  878,  891,  903,  915,  926,  936,
-     946,  955,  964,  972,  980,  987,  993,  999,
-    1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024
-  ];
 
   ^ incline FX_DELAY_RATIOS_8 : table (export: true) = [
     [0, 1],
@@ -110,26 +100,12 @@ CARTRIDGE dqf.fx_rack (
     routing: 1
   };
 
-  > gradient sin256Fx (params: ["step"], role: "diverge_view", export: false) {
-    = MESH {
-      LET idx = ((TRUNC_INT(step) % 256) + 256) & 255;
-      LET q = SHR_U32(idx, 6);
-      LET r = idx & 63;
-      IF (q == 0) { RETURN HELIX_SIN_Q64[r]; }
-      IF (q == 1) { RETURN HELIX_SIN_Q64[64 - r]; }
-      IF (q == 2) { RETURN CLEAN_ZERO(-HELIX_SIN_Q64[r]); }
-      RETURN CLEAN_ZERO(-HELIX_SIN_Q64[64 - r]);
-    }
-  }
-
-  > gradient sin16384Fx (params: ["phase14"], role: "diverge_view", export: false) {
+  > gradient triWave16384Fx (params: ["phase14"], role: "diverge_view", export: false) {
     = MESH {
       LET p = phase14 & 16383;
-      LET idx = SHR_U32(p, 6);
-      LET frac = p & 63;
-      LET s0 = sin256Fx(idx);
-      LET s1 = sin256Fx(idx + 1);
-      RETURN s0 + TRUNC_DIV((s1 - s0) * frac, 64);
+      IF (p < 4096) { RETURN FLOOR_DIV_POW2(p, 4); }
+      IF (p < 12288) { RETURN 1024 - FLOOR_DIV_POW2(p - 4096, 4); }
+      RETURN -1024 + FLOOR_DIV_POW2(p - 12288, 4);
     }
   }
 
@@ -199,7 +175,7 @@ CARTRIDGE dqf.fx_rack (
         RETURN CLEAN_ZERO(cNum);
       }
       IF (spec == undefined || spec == null) {
-        RETURN CLEAN_ZERO(8192 | 1 | SHL_I32(5, 2) | SHL_I32(1, 5) | SHL_I32(2, 7) | SHL_I32(1, 9));
+        RETURN CLEAN_ZERO(8192 | SHL_I32(1, 7));
       }
       IF (TYPEOF(spec) != "object" || IS_ARRAY(spec)) {
         RAISE_TYPE("dqf.fx_rack.encode: expected FX1 spec object or integer code");
@@ -217,11 +193,11 @@ CARTRIDGE dqf.fx_rack (
         }
         RETURN CLEAN_ZERO(cOnly);
       }
-      LET ch = checkFxFieldInt(spec, "chorusMode", 1, 3);
-      LET ds = checkFxFieldInt(spec, "delaySubdiv", 5, 7);
-      LET dm = checkFxFieldInt(spec, "delayMix", 1, 3);
-      LET lm = checkFxFieldInt(spec, "limiterMode", 2, 3);
-      LET rt = checkFxFieldInt(spec, "routing", 1, 3);
+      LET ch = checkFxFieldInt(spec, "chorusMode", 0, 3);
+      LET ds = checkFxFieldInt(spec, "delaySubdiv", 0, 7);
+      LET dm = checkFxFieldInt(spec, "delayMix", 0, 3);
+      LET lm = checkFxFieldInt(spec, "limiterMode", 1, 3);
+      LET rt = checkFxFieldInt(spec, "routing", 0, 3);
       RETURN CLEAN_ZERO(8192 | ch | SHL_I32(ds, 2) | SHL_I32(dm, 5) | SHL_I32(lm, 7) | SHL_I32(rt, 9));
     }
   }
@@ -379,8 +355,9 @@ CARTRIDGE dqf.fx_rack (
       LET ringL = NEW_I32(2048);
       LET ringR = NEW_I32(2048);
       LET wPtr = 0;
-      LET lfoPh24 = 0;
-      LET lfoInc = mode == 1 ? 184 : (mode == 2 ? 228 : 268);
+      LET rotX20 = 1048576;
+      LET rotY20 = 0;
+      LET rotSh = mode == 1 ? 14 : (mode == 2 ? 13 : 12);
       LET depthQ6 = mode == 1 ? (6 * 64) : (mode == 2 ? (10 * 64) : (15 * 64));
       LET wetQ10 = mode == 1 ? 176 : (mode == 2 ? 244 : 312);
       LET lpWetL = 0;
@@ -401,9 +378,8 @@ CARTRIDGE dqf.fx_rack (
           IF (choEnv10 < 1024 && (i & 1) == 0) { SET choEnv10 = choEnv10 + 1; }
         }
         IF (choEnv10 != 0) {
-          LET p14 = SHR_U32(lfoPh24, 10) & 16383;
-          LET sSin = sin16384Fx(p14);
-          LET sCos = sin16384Fx((p14 + 4096) & 16383);
+          LET sSin = CLAMP_INT(FLOOR_DIV_POW2(rotY20, 1024), -1024, 1024);
+          LET sCos = CLAMP_INT(FLOOR_DIV_POW2(rotX20, 1024), -1024, 1024);
           LET modLQ6 = FLOOR_DIV_POW2(sSin * depthQ6, 1024);
           LET modRQ6 = FLOOR_DIV_POW2(sCos * depthQ6, 1024);
           LET offL1 = baseLQ6 + modLQ6;
@@ -444,7 +420,8 @@ CARTRIDGE dqf.fx_rack (
           SET bufR[i] = TRUNC_DIV(inR * effDry + dimR * effWet, 1024);
         }
         SET wPtr = (wPtr + 1) & 2047;
-        SET lfoPh24 = (lfoPh24 + lfoInc) & 16777215;
+        SET rotX20 = rotX20 - SAR_I32(rotY20, rotSh);
+        SET rotY20 = rotY20 + SAR_I32(rotX20, rotSh);
       }
       RETURN true;
     }
@@ -458,7 +435,7 @@ CARTRIDGE dqf.fx_rack (
       LET dspOps = dspPort.ops;
       LET hasGate = BOOL_VAL(optGateMap && optGateMap.length > 0);
       LET stages = mode == 1 ? 4 : 6;
-      LET lfoInc = mode == 1 ? 136 : (mode == 2 ? 172 : 118);
+      LET rotShP = mode == 1 ? 10 : (mode == 2 ? 9 : 11);
       LET fbQ10 = mode == 1 ? 104 : (mode == 2 ? 148 : 132);
       LET wetQ10 = mode == 1 ? 176 : (mode == 2 ? 220 : 244);
       LET stXL = NEW_I32(6);
@@ -469,7 +446,8 @@ CARTRIDGE dqf.fx_rack (
       LET fbR = 0;
       LET dcFbL = 0;
       LET dcFbR = 0;
-      LET lfoPh24 = 0;
+      LET rotPX20 = 1048576;
+      LET rotPY20 = 0;
       LET aLQ14 = 13200;
       LET aRQ14 = 12100;
       LET gateEnv10 = hasGate ? (optGateMap[0] ? 1024 : 0) : 1024;
@@ -481,9 +459,10 @@ CARTRIDGE dqf.fx_rack (
           IF (gateEnv10 > 0) { SET gateEnv10 = MAX_INT(0, gateEnv10 - 2); }
         }
         IF ((i & 15) == 0) {
-          LET p14 = SHR_U32(lfoPh24, 10) & 16383;
-          LET uL10 = FLOOR_SHR1(sin16384Fx(p14) + 1024);
-          LET uR10 = FLOOR_SHR1(sin16384Fx((p14 + 4096) & 16383) + 1024);
+          SET rotPX20 = rotPX20 - SAR_I32(rotPY20, rotShP);
+          SET rotPY20 = rotPY20 + SAR_I32(rotPX20, rotShP);
+          LET uL10 = FLOOR_SHR1(CLAMP_INT(FLOOR_DIV_POW2(rotPY20, 1024), -1024, 1024) + 1024);
+          LET uR10 = FLOOR_SHR1(CLAMP_INT(FLOOR_DIV_POW2(rotPX20, 1024), -1024, 1024) + 1024);
           LET sqL10 = FLOOR_DIV_POW2(uL10 * uL10, 1024);
           LET sqR10 = FLOOR_DIV_POW2(uR10 * uR10, 1024);
           SET aLQ14 = 14480 - TRUNC_DIV(sqL10 * 4280, 1024);
@@ -516,7 +495,6 @@ CARTRIDGE dqf.fx_rack (
           SET bufL[i] = TRUNC_DIV(inL * effDry + fbL * effWet, 1024);
           SET bufR[i] = TRUNC_DIV(inR * effDry + fbR * effWet, 1024);
         }
-        SET lfoPh24 = (lfoPh24 + lfoInc) & 16777215;
       }
       RETURN true;
     }
@@ -1359,12 +1337,12 @@ CARTRIDGE dqf.fx_rack (
         RETURN { pcmL: outL, pcmR: outR, peak: 0, grTenthsDb: 0 };
       }
       LET o = liveOpts || {};
-      LET targRoomWet = CLAMP_INT(o.roomWetBps == undefined ? 1450 : TRUNC_INT(o.roomWetBps), 0, 4000);
+      LET targRoomWet = CLAMP_INT(o.roomWetBps == undefined ? 0 : TRUNC_INT(o.roomWetBps), 0, 4000);
       LET plateModeLive = CLAMP_INT(o.roomPlateMode == undefined ? 0 : TRUNC_INT(o.roomPlateMode), 0, 2);
       LET prevRoomWet = st.prevRoomWet < 0 ? targRoomWet : st.prevRoomWet;
       SET st.prevRoomWet = targRoomWet;
-      LET mode = CLAMP_INT(o.busCompMode == undefined ? 2 : TRUNC_INT(o.busCompMode), 0, 3);
-      LET limMode = CLAMP_INT(o.limiterMode == undefined ? 2 : TRUNC_INT(o.limiterMode), 0, 3);
+      LET mode = CLAMP_INT(o.busCompMode == undefined ? 0 : TRUNC_INT(o.busCompMode), 0, 3);
+      LET limMode = CLAMP_INT(o.limiterMode == undefined ? 1 : TRUNC_INT(o.limiterMode), 0, 3);
       LET gBps = CLAMP_INT(TRUNC_INT(o.gainBps || 7800), 1000, 9800);
       LET targetPeak = TRUNC_DIV(INT24_MAX * gBps, 10000);
       LET bodyRef = st.refBodyPeak;
@@ -1709,7 +1687,7 @@ CARTRIDGE dqf.fx_rack (
       LET nyqL = NEW_I32(2048);
       LET nyqR = NEW_I32(2048);
       FOR ni IN 0 ..< 2048 {
-        LET bodySig = sin16384Fx((ni * 68) & 16383) * 1800 + sin16384Fx((ni * 410) & 16383) * 1200;
+        LET bodySig = triWave16384Fx((ni * 68) & 16383) * 1800 + triWave16384Fx((ni * 410) & 16383) * 1200;
         LET nyqBurst = (ni >= 512 && ni < 640) ? (((ni & 1) == 0 ? 1 : -1) * 5800000) : 0;
         SET nyqL[ni] = bodySig + nyqBurst;
         SET nyqR[ni] = bodySig - nyqBurst;
@@ -1732,7 +1710,7 @@ CARTRIDGE dqf.fx_rack (
       LET spikeAmp = TRUNC_DIV(targetCeil * 210, 100);
       FOR s2 IN 0 ..< 4096 {
         LET ph73 = TRUNC_DIV(s2 * 73 * 16384, SAMPLE_RATE) & 16383;
-        LET v73 = TRUNC_DIV(sin16384Fx(ph73) * subAmp, 1024);
+        LET v73 = TRUNC_DIV(triWave16384Fx(ph73) * subAmp, 1024);
         IF (s2 == 1659) { SET v73 = spikeAmp; }
         SET buf2L[s2] = v73;
         SET buf2R[s2] = v73;
@@ -1765,9 +1743,9 @@ CARTRIDGE dqf.fx_rack (
       LET slBasBL = NEW_I32(2400);
       LET slBasBR = NEW_I32(2400);
       FOR msI IN 0 ..< 4800 {
-        SET slFullL[msI] = sin16384Fx((msI * 230) & 16383) * 1700;
-        SET slFullR[msI] = sin16384Fx((msI * 340) & 16383) * 1650;
-        SET slBasFullL[msI] = sin16384Fx((msI * 54) & 16383) * 1400;
+        SET slFullL[msI] = triWave16384Fx((msI * 230) & 16383) * 1700;
+        SET slFullR[msI] = triWave16384Fx((msI * 340) & 16383) * 1650;
+        SET slBasFullL[msI] = triWave16384Fx((msI * 54) & 16383) * 1400;
         SET slBasFullR[msI] = slBasFullL[msI];
         IF (msI < 2400) {
           SET slAL[msI] = slFullL[msI];
@@ -1795,8 +1773,8 @@ CARTRIDGE dqf.fx_rack (
       LET dcTailL = NEW_I32(12000);
       LET dcTailR = NEW_I32(12000);
       FOR dtI IN 0 ..< 400 {
-        SET dcTailL[dtI] = 1800000 + sin16384Fx((dtI * 190) & 16383) * 900;
-        SET dcTailR[dtI] = -1400000 + sin16384Fx((dtI * 270) & 16383) * 850;
+        SET dcTailL[dtI] = 1800000 + triWave16384Fx((dtI * 190) & 16383) * 900;
+        SET dcTailR[dtI] = -1400000 + triWave16384Fx((dtI * 270) & 16383) * 850;
       }
       CALL processStudioConsoleEqAndTapeInt24(dcTailL, dcTailR, 2);
       ASSERT(dcTailL[11999] == 0 && dcTailR[11999] == 0);
@@ -1820,5 +1798,5 @@ CARTRIDGE dqf.fx_rack (
       ASSERT(badHex);
     }
   }
-  SEAL LEN:76811 | BLK:256 | CRC16:0x19BB | F257:133 | F65537:32190 | ECC62:4qR60V2amDsm65V7K7Foq3ZqAThBYaDzV79cA6vDPj80P8VA6fo3OH4jS6d18On1ZMAA55Qf0FaBUGBVK1ds7gmF2oEEBGaC8t05Er1T18DV3Nw8oCAtqF6rBMSDoa7p56UR5X5E4xBAFG1GDk32lf8Ex10k51m3VH75PGbC1eMBRLEPm6YjATA87BBmcF8ZGDL1nv6UpFwA3vL5w04kBAgt91J0g86ig3vD7jK7iqFTd2Yf0Vh1GuG1IFj73gz5PaFjo9Em1XR6W7Cc49B82421aeGzY3A7EawByLGM3FkGFu2A5zEQ7Avq7UgCIZ4Yx0jI1yOGXk6KD9C41TTAkmD9Z5S4956Bwk9ZXAyMDpR2IK9fI028B5XGg41Iv27bELnEcO1lK0qc7WA4hg9WaCV4DK9EvW8zbGAPBLcBJM6Z28V4CPKGLZBWT4203Om4VZ5Gz6Y793M1En02S043ABK6do7113xV3FBGzMEkh0JQDw9CaZEZXC27GkfGulFKeCBq9AEGhDDLX3Pw92SAFLFV9BWL6oy9ViAVO7Ht6jq1aQE7K92i0dGExp8LBExeGTm8tREJN8pC0fqGQW92v82BB4TGNL9nk7nkAnOGnG1WC2AS2KR37M00Z41yDwwDAa2Mv0vZCrkD9i1os2wWAYgCwfAox9HWFWhEgjDH003ZA3Z5a20CmGbAAd27OI2jT7Z4Epu6nzGpSD2lEnwB3QCZg9Bh2fi4HA8lD8le6Hs4O67Ae3X3GbDFc380r54K0R96KrBfP5lo2miBkN2779BLFZx69u9NhDvI3975a8GlI0g4DaFDoM4pI1iiBKUBxe4L7Bi63XeGL8AbbEWhD0d38gAFO5sb8C9AbE1Gd0aL7K5GFZ4xQBghDeVAJBFL62B1CiY
+  SEAL LEN:76240 | BLK:256 | CRC16:0x3A3B | F257:121 | F65537:25296 | ECC62:4qR60V01v3W93lM4usCbpC7EEMJFrF0RI4xkB8I9uQE8i8WY6m52Dl8fHAWg7yMCW6CW0FRQCD61HI8PO0ZmDBrGUE7NRA3IB7Q8pEBa8EOfG8I0577BH9Zh2IoDis2EpCGlBbkFr36vtB8h5aJ4f92NY7MhChADqmAe78io7n74uq6xr852DLw97U261891EvN5lSANf1PrCX1GkDFeK0Gm8uiH1ZCcd9Yx3P1FhnFcoGCo3TjAK43N251Y3cC7QLElhAHG2i68ey2M65WW2qW5ToGv033X9tV09O6k3DGj5AlD9b7dQ6OgDEC4Re5RP3ULAgn5TbH1OBh0FpXGi5B2cFq54DBAPt2X4CdS2aPCYm7DM3Tb85H19jBDz8xp31c9V58coDBq9vMErUGycAMQ4B9EZqDVtGRU4DC2YcE0XCVQ7nI5IJ7PG3pp437CJRBFH0yt04G3U8Edw8mRAO054QFMyEqd9rg52R2eZBwB6GB0FN8Xn4qkGvIA8D1VY5LICQJ3Zg6Y09SL7Eo5fUCbXADF7mjGA1AMJFGkFlb9KI0SB0xAB4o6McCkJ33V574EG5Cgo5ckG4rAyX5YuAyWCE8E674h2Flw18b1jE6tXB9n1aKBX7AeMEu0ERY70E4829GG5dUD9dEmq34GGwO0WE9Mw4XSEUq3o18LZGMMEYt84wCqbDlKBqE8NG2Ru9ZE3uK8yFAer0LA88bAN01A20yJ3eo6lHGeu3aa1ILCtq70tGq94JP0Wo790D8a40j7ob5CaGkF1h90zJ6wQAaqG3o7Xd5GV9JLBJtBakDx76id9RW9Av1uO9BvCI3FVV1pY8oC2uy5zqANWEmv3AZ4Zm0iE5Ve2jlFRK6x22Kl84x6o956XDdbEAVCDM
 }

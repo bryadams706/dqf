@@ -485,6 +485,111 @@ def read_sealed_dqf(dqf_path: pathlib.Path, heal_in_place: bool = False) -> Tupl
 
 
 # ============================================================================
+# SECTION 1B: RUNTIME JS `SEAL16` TAMPER BREAKER (`Function.prototype.toString`)
+# ============================================================================
+
+SEAL16_PLACEHOLDER = "SEAL16:0000000:0000:000:00000"
+_CRC16_CCITT_LUT256_PY: Tuple[int, ...] = tuple(
+    (
+        lambda idx: (
+            lambda acc: [
+                acc := (((acc << 1) ^ 4129) & 65535) if (acc & 32768) else ((acc << 1) & 65535)
+                for _ in range(8)
+            ][-1]
+        )((idx << 8) & 65535)
+    )(i)
+    for i in range(256)
+)
+
+
+def extract_installer_fn_slice(js_code: str, install_fn: Optional[str] = None) -> Tuple[str, int, int]:
+    fn_name = install_fn
+    if not fn_name:
+        m_id = re.search(r"\b(install_[A-Za-z0-9_]+)\._dqfInstallId\s*=", js_code)
+        if not m_id:
+            raise DqfCompileError("Missing `<install_fn>._dqfInstallId` footer in emitted JS")
+        fn_name = m_id.group(1)
+    start_tok = f"function {fn_name}(DQF)"
+    s_pos = js_code.find(start_tok)
+    if s_pos < 0:
+        raise DqfCompileError(f"Missing `{start_tok}` declaration in emitted JS")
+    id_tok = f"{fn_name}._dqfInstallId"
+    id_pos = js_code.find(id_tok, s_pos)
+    if id_pos < 0:
+        raise DqfCompileError(f"Missing `{id_tok}` footer after `{start_tok}`")
+    e_pos = id_pos - 1
+    while e_pos > s_pos and js_code[e_pos] in " \t\r\n":
+        e_pos -= 1
+    if js_code[e_pos] != "}":
+        raise DqfCompileError(f"Expected closing `}}` for `{start_tok}` before `{id_tok}`, found `{js_code[e_pos]}`")
+    return fn_name, s_pos, e_pos + 1
+
+
+def compute_runtime_js_seal_tuple(fn_slice: str) -> Tuple[int, int, int, int, int]:
+    norm = fn_slice.replace("\r", "")
+    u16_bytes = norm.encode("utf-16-le")
+    n_units = len(u16_bytes) // 2
+    s_char_idx = norm.find("SEAL16:")
+    if s_char_idx < 0:
+        raise DqfCompileError("Installer slice missing `SEAL16:` token")
+    # Convert Python char index `s_char_idx` to UTF-16 code-unit index (exact match for astral surrogates too)
+    s_idx = len(norm[:s_char_idx].encode("utf-16-le")) // 2
+    if s_idx + 29 > n_units:
+        raise DqfCompileError("Truncated `SEAL16:` token in installer slice")
+    m_start = s_idx + 7
+    m_end = s_idx + 29
+    c1 = s_idx + 14
+    c2 = s_idx + 19
+    c3 = s_idx + 23
+    crc = 32897
+    f257 = 0
+    f65537 = 0
+    lut = _CRC16_CCITT_LUT256_PY
+    for i in range(n_units):
+        cc = u16_bytes[2 * i] | (u16_bytes[2 * i + 1] << 8)
+        if m_start <= i < m_end and i != c1 and i != c2 and i != c3:
+            cc = 48
+        bv = (cc ^ (cc >> 8)) & 255
+        crc = (((crc & 255) << 8) ^ lut[((crc >> 8) ^ bv) & 255]) & 65535
+        f257 = (f257 * 3 + cc) % 257
+        f65537 = (f65537 * 257 + cc) % 65537
+    return n_units, crc, f257, f65537, s_char_idx
+
+
+def stamp_runtime_js_seal(js_code: str, install_fn: Optional[str] = None) -> str:
+    fn_name, s_pos, e_pos = extract_installer_fn_slice(js_code, install_fn)
+    fn_slice = js_code[s_pos:e_pos]
+    n_units, crc, f257, f65537, _s_idx = compute_runtime_js_seal_tuple(fn_slice)
+    if n_units > 9999999:
+        raise DqfCompileError(f"Installer `{fn_name}` length {n_units} exceeds 7-digit SEAL16 limit")
+    seal_str = f"SEAL16:{n_units:07d}:{crc:04X}:{f257:03d}:{f65537:05d}"
+    m_tok = re.search(r"SEAL16:[0-9]{7}:[0-9A-F]{4}:[0-9]{3}:[0-9]{5}", fn_slice)
+    if not m_tok:
+        raise DqfCompileError(f"Installer `{fn_name}` missing canonical 29-char SEAL16 placeholder")
+    stamped_slice = fn_slice[: m_tok.start()] + seal_str + fn_slice[m_tok.end() :]
+    return js_code[:s_pos] + stamped_slice + js_code[e_pos:]
+
+
+def verify_runtime_js_seal(js_code: str, label: str = "<js>") -> Tuple[str, str]:
+    fn_name, s_pos, e_pos = extract_installer_fn_slice(js_code, None)
+    fn_slice = js_code[s_pos:e_pos]
+    m_tok = re.search(r"SEAL16:([0-9]{7}):([0-9A-F]{4}):([0-9]{3}):([0-9]{5})", fn_slice)
+    if not m_tok:
+        raise DqfCompileError(f"{label}: [! DQF AOT SEAL BREAKER] `{fn_name}` missing SEAL16 runtime stamp")
+    exp_len = int(m_tok.group(1), 10)
+    exp_crc = int(m_tok.group(2), 16)
+    exp_f257 = int(m_tok.group(3), 10)
+    exp_f65537 = int(m_tok.group(4), 10)
+    got_len, got_crc, got_f257, got_f65537, _ = compute_runtime_js_seal_tuple(fn_slice)
+    if (got_len, got_crc, got_f257, got_f65537) != (exp_len, exp_crc, exp_f257, exp_f65537):
+        raise DqfCompileError(
+            f"{label}: [! DQF AOT SEAL BREAKER] `{fn_name}` hand-edited JS mismatch "
+            f"(got {got_len:07d}:{got_crc:04X}:{got_f257:03d}:{got_f65537:05d} != {m_tok.group(0)})"
+        )
+    return fn_name, m_tok.group(0)
+
+
+# ============================================================================
 # SECTION 2: INTEGER-ONLY LEXER (`FloatLiteral == 0` & ZERO BIT-SHIFT TRAPS)
 # ============================================================================
 
@@ -5042,8 +5147,13 @@ def verify_cartridge_against_rosetta(ast: Dict[str, Any], base_dir: pathlib.Path
                     f"(live_fwd={lf}, live_rev={lr}; both must be >= 1 in `> gradient` blocks, ORBITAL-DUPLEX)"
                 )
 
+    # 4C. Native DQF Orbital Execution Laws & Zero-Slack Legacy DSP Ratchet (`ORB-01..09`)
+    orb_receipt = enforce_orbital_cartridge_laws(ast)
+
     # 5. Execute Compile-Time `! breaker` Rosetta.txt & Chamber Round-Trip Proofs
     proof_receipts: Dict[str, Any] = {}
+    if orb_receipt.get("strictOrbital"):
+        proof_receipts["strictOrbitalLaws"] = "ORB-01..09_CLEAN"
     if resolved_chambers:
         proof_receipts["mountedChambers"] = {al: rc["verifiedVectors"] for al, rc in resolved_chambers}
 
@@ -5152,6 +5262,243 @@ def verify_cartridge_against_rosetta(ast: Dict[str, Any], base_dir: pathlib.Path
         "proofReceipts": proof_receipts,
         "resolvedChambers": resolved_chambers,
     }
+
+
+# ============================================================================
+# SECTION 6B: NATIVE DQF ORBITAL EXECUTION LAWS & LEGACY RATCHET (`ORB-01..09`)
+# ============================================================================
+
+# Exact 0-headroom measured baseline across pre-existing cartridges ("Subtract Before Adding").
+# Every unlisted brick, every `strictOrbital: true` brick, and every `src/dqf/orbital/*.dqf`
+# clean-room brick has an unconditional ceiling of 0.
+FROZEN_LEGACY_DSP_RATCHET: Dict[str, int] = {
+    "dqf.acoustic_unplugged": 41,
+    "dqf.air_s17": 1,
+    "dqf.ambient_loop": 2,
+    "dqf.base_glottis": 3,
+    "dqf.base_membrane": 3,
+    "dqf.base_plate": 24,
+    "dqf.base_string": 2,
+    "dqf.bronze_cymbal_l2": 8,
+    "dqf.chamber_rock_palette": 20,
+    "dqf.chord_progression": 2,
+    "dqf.cymbal_cartridge": 26,
+    "dqf.drum_shell_snare_l2": 4,
+    "dqf.env_s20": 6,
+    "dqf.fourier_synth": 4,
+    "dqf.fx_rack": 29,
+    "dqf.guitar_arranger": 17,
+    "dqf.guitar_tab": 3,
+    "dqf.guitar_waveguide": 10,
+    "dqf.harmony_solo": 1,
+    "dqf.kinematic_lexicon": 6,
+    "dqf.l02_tape": 1,
+    "dqf.l12_amp_cabinet": 6,
+    "dqf.lead_vocal": 5,
+    "dqf.macro_song_form": 1,
+    "dqf.midi_ji": 2,
+    "dqf.music_core": 2,
+    "dqf.music_lattice": 87,
+    "dqf.nafrho": 10,
+    "dqf.orbital_band_field": 1,
+    "dqf.orbital_song": 34,
+    "dqf.orbital_wave_transducer": 2,
+    "dqf.osc_rotor": 15,
+    "dqf.poly_string_deck": 4,
+    "dqf.prng_weyl": 2,
+    "dqf.q64_canvas": 1,
+    "dqf.ref_amp": 10,
+    "dqf.rosetta_synth": 44,
+    "dqf.s20_damper": 2,
+    "dqf.s26_timber_room": 8,
+    "dqf.s31_band_turnaround": 8,
+    "dqf.sfx_cartridge": 12,
+    "dqf.sieve_kitter": 15,
+    "dqf.style_harvester": 11,
+    "dqf.sub_dual_decay": 3,
+    "dqf.sub_periodic_attack": 5,
+    "dqf.sub_periodic_sustain": 4,
+    "dqf.sub_transient_air": 1,
+    "dqf.synchro_gear_frame": 6,
+    "dqf.synchro_transmission": 2,
+    "dqf.tone_forge": 9,
+    "dqf.ui_math_q64": 4,
+    "dqf.ui_q64_trig": 2,
+    "dqf.vocal_coach": 2,
+    "dqf.vocal_harmonics": 7,
+    "dqf.vocal_tract_l2": 4,
+    "z2.p0_quadrature": 2,
+}
+
+_ORB_LOSSY_IIR_DIFF_RE = re.compile(
+    r"\b([A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]+\])?)\s*(?:[+\-]=\s*|(?:\=\s*\(*\s*\1\s*[+\-]\s*))\(*\s*"
+    r"(?:floorDivPow2V3|truncDivV3|floorDivPosV3|floorShr1)\s*\([^;\n]*-\s*\1\b"
+)
+_ORB_LOSSY_IIR_BLEND_RE = re.compile(
+    r"(?:floorDivPow2V3|truncDivV3|floorDivPosV3)\s*\([\s(]*[A-Za-z0-9_.\[\]()+\-* ]+\*\s*\d+[\s)]*\+\s*\(*"
+    r"[A-Za-z0-9_.\[\]()+\-* ]+\*\s*\d+[\s)]*,\s*(?:16|32|64|128|256|512|1024|2048|4096|8192|10000|16384)\s*\)"
+)
+_ORB_INLINE_AGC_RE = re.compile(r"\b(?:targetCeil|srcPeak|lift10|pickCrest20)\b")
+_ORB_STMT_KINDS = frozenset(
+    {"let", "set", "if", "for", "while_bounded", "call_stmt", "return", "try", "raise", "assert", "break", "continue"}
+)
+
+
+def is_strict_orbital_cartridge(ast: Dict[str, Any]) -> bool:
+    attrs = ast.get("attrs", {})
+    src_posix = pathlib.Path(str(ast.get("sourceFile", ""))).as_posix()
+    return bool(attrs.get("strictOrbital", False)) or ("/orbital/" in src_posix)
+
+
+def enforce_orbital_cartridge_laws(ast: Dict[str, Any]) -> Dict[str, Any]:
+    src_file = str(ast.get("sourceFile", "<memory>"))
+    bid = str(ast["brickId"])
+    attrs = ast.get("attrs", {})
+    is_strict = is_strict_orbital_cartridge(ast)
+    incline_names = {inc["name"] for inc in ast.get("inclines", [])}
+    wedge_aliases = {w["alias"] for w in ast.get("wedges", []) if w.get("bindKind") == "port"}
+    findings: List[str] = []
+    grad_port_ops: Dict[Tuple[str, str], set[str]] = {}
+
+    primaries: set[str] = set()
+    for g in ast.get("gradients", []):
+        gattrs = g["attrs"]
+        pr = gattrs.get("primary")
+        pr_list = pr if isinstance(pr, list) else ([pr] if isinstance(pr, str) else [])
+        primaries.update(pr_list)
+        if is_strict and gattrs.get("export", True) and not pr_list:
+            findings.append(
+                f"ORB-08 ({bid}.{g['name']}): strictOrbital brick exports non-primary `.ops` helper '{g['name']}'; "
+                "mark internal helpers `export: false` and expose only pin-level datum/stepFwd/stepRev/encode/decode."
+            )
+
+    if is_strict:
+        kind_str = str(attrs.get("kind", "stepper"))
+        has_stepper = ("stepFwd" in primaries) and ("stepRev" in primaries)
+        has_codec = (("encode" in primaries) and ("decode" in primaries)) or bool(ast.get("lattice"))
+        if kind_str in ("stepper", "duplex") and not has_stepper:
+            findings.append(
+                f"ORB-01 ({bid}): strictOrbital {kind_str} brick must declare paired `primary: \"stepFwd\"` and `primary: \"stepRev\"` gradients."
+            )
+        elif not has_stepper and not has_codec:
+            findings.append(
+                f"ORB-01 ({bid}): strictOrbital brick must expose paired (stepFwd & stepRev) or (encode & decode)."
+            )
+
+    def _walk_expr(enode: Any, gname: str, role: str) -> None:
+        if not isinstance(enode, dict):
+            return
+        ek = enode.get("kind")
+        if ek == "intrinsic" and enode.get("fn") == "NEW_I32" and role == "diverge_view":
+            findings.append(
+                f"ORB-01 ({bid}.{gname}): allocates batch `NEW_I32` buffer inside `diverge_view`; model wave/signal evolution via `stepFwd`/`stepRev`."
+            )
+        if ek == "call":
+            callee = enode.get("callee")
+            if isinstance(callee, dict) and callee.get("kind") == "prop":
+                prop = callee.get("prop")
+                obj = callee.get("obj")
+                if isinstance(obj, dict) and obj.get("kind") == "var" and obj.get("name") in wedge_aliases:
+                    if prop in ("encode", "decode"):
+                        grad_port_ops.setdefault((gname, str(obj["name"])), set()).add(str(prop))
+                elif (
+                    isinstance(obj, dict)
+                    and obj.get("kind") == "prop"
+                    and obj.get("prop") == "ops"
+                    and isinstance(obj.get("obj"), dict)
+                    and obj["obj"].get("kind") == "var"
+                    and obj["obj"].get("name") in wedge_aliases
+                ):
+                    if isinstance(prop, str) and (prop.startswith("encode") or prop.startswith("decode")):
+                        tag = "encode" if prop.startswith("encode") else "decode"
+                        grad_port_ops.setdefault((gname, str(obj["obj"]["name"])), set()).add(tag)
+        for v in enode.values():
+            if isinstance(v, dict):
+                _walk_expr(v, gname, role)
+            elif isinstance(v, list):
+                for it in v:
+                    if isinstance(it, dict):
+                        _walk_expr(it, gname, role)
+
+    def _walk_stmts(stmts: List[Dict[str, Any]], gname: str, role: str) -> None:
+        for idx in range(len(stmts) - 1):
+            s0, s1 = stmts[idx], stmts[idx + 1]
+            e0 = s0.get("expr") if s0["kind"] in ("call_stmt", "let", "set") else None
+            e1 = s1.get("expr") if s1["kind"] in ("call_stmt", "let", "set") else None
+            if (
+                isinstance(e0, dict)
+                and e0.get("kind") == "intrinsic"
+                and e0.get("fn") == "CHAMBER_BLOCK_FWD"
+                and isinstance(e1, dict)
+                and e1.get("kind") == "intrinsic"
+                and e1.get("fn") == "CHAMBER_BLOCK_REV"
+            ):
+                a0 = e0["args"][0].get("alias") if e0.get("args") else ""
+                a1 = e1["args"][0].get("alias") if e1.get("args") else ""
+                if a0 and a0 == a1:
+                    findings.append(
+                        f"ORB-03 ({bid}.{gname}): cosmetic back-to-back CHAMBER_BLOCK_FWD + CHAMBER_BLOCK_REV identity no-op on '{a0}'."
+                    )
+        for st in stmts:
+            if st["kind"] == "set":
+                root = st["target"]
+                while isinstance(root, dict) and root.get("kind") in ("index", "prop"):
+                    root = root.get("obj")
+                if isinstance(root, dict) and root.get("kind") == "var" and root.get("name") in incline_names:
+                    findings.append(
+                        f"ORB-06 ({bid}.{gname}): mutates module-level `^ incline` constant '{root['name']}' (violates referential transparency)."
+                    )
+            for val in st.values():
+                if isinstance(val, list):
+                    if val and isinstance(val[0], dict) and val[0].get("kind") in _ORB_STMT_KINDS:
+                        _walk_stmts(val, gname, role)
+                    else:
+                        for item in val:
+                            if isinstance(item, tuple) and len(item) == 2 and isinstance(item[1], list):
+                                _walk_stmts(item[1], gname, role)
+                            elif isinstance(item, dict):
+                                _walk_expr(item, gname, role)
+                elif isinstance(val, dict):
+                    _walk_expr(val, gname, role)
+
+    wb = [0]
+    grad_js_lines: List[str] = []
+    for g in ast.get("gradients", []):
+        gname = g["name"]
+        role = str(g["attrs"].get("role", "diverge_view"))
+        for step in g["steps"]:
+            if "stmts" in step:
+                _walk_stmts(step["stmts"], gname, role)
+                grad_js_lines.extend(emit_v3_stmts_js(step["stmts"], bid, "", wb))
+    js_body = "\n".join(grad_js_lines)
+
+    for (gname, walias), ops_seen in grad_port_ops.items():
+        if "decode" in ops_seen and "encode" in ops_seen:
+            findings.append(
+                f"ORB-09 ({bid}.{gname}): decodes and re-encodes sibling port '{walias}' XX1 patch token (opaque patch hijack)."
+            )
+    for m in _ORB_LOSSY_IIR_DIFF_RE.finditer(js_body):
+        findings.append(f"ORB-02 ({bid}): irreversible 1-pole difference IIR on '{m.group(1)}' (use [S20] or det==1 [S27]+[S38]).")
+    for _m in _ORB_LOSSY_IIR_BLEND_RE.finditer(js_body):
+        findings.append(f"ORB-02 ({bid}): irreversible weighted-average integer IIR blend.")
+    for m in _ORB_INLINE_AGC_RE.finditer(js_body):
+        findings.append(f"ORB-04 ({bid}): inline peak-normalizer AGC / sustain lifter '{m.group(0)}' (use passive [L01] unity taps).")
+
+    if is_strict:
+        non_empty_code_lines = [ln for ln in grad_js_lines if ln.strip() and not ln.strip().startswith("/*")]
+        if len(non_empty_code_lines) > 350:
+            raise DqfCompileError(
+                f"{src_file}: [ORB-COMPLEXITY-CAP] strictOrbital brick '{bid}' has {len(non_empty_code_lines)} "
+                "compiled gradient lines (max 350); decompose into stacked SISO sub-orbits."
+            )
+
+    allowed_debt = 0 if is_strict else FROZEN_LEGACY_DSP_RATCHET.get(bid, 0)
+    if len(findings) > allowed_debt:
+        raise DqfCompileError(
+            f"{src_file}: [! DQF ORBITAL ARCHITECTURE BREAKER] '{bid}' has {len(findings)} orbital-law violation(s) "
+            f"(frozen ratchet ceiling = {allowed_debt}; Subtract Before Adding!). First violation: {findings[0]}"
+        )
+    return {"strictOrbital": is_strict, "findings": len(findings), "ceiling": allowed_debt}
 
 
 # ============================================================================
@@ -5521,6 +5868,10 @@ def emit_single_cartridge_body(
     lines.append("      var _registeredBrick = DQF.defineBrick({")
     lines.append(f'        id: "{brick_id}",')
     lines.append(f'        kind: "{kind_str}",')
+    if is_strict_orbital_cartridge(ast):
+        lines.append("        strictOrbital: true,")
+    if isinstance(attrs.get("orbitalSeeds"), dict):
+        lines.append(f'        orbitalSeeds: {json.dumps(attrs["orbitalSeeds"])},')
     lines.append(f"        requires: {json.dumps(requires_list)},")
     if optional_list:
         lines.append(f"        optional: {json.dumps(optional_list)},")
@@ -6198,6 +6549,43 @@ def emit_js_from_cartridges(
 
     brick_summary = ", ".join(c["brickId"] for c in carts)
     tier_tag = "v3 Compiled Bedrock EDGE" if edge_shared is not None else "v3 Zero-Raw-JS Unsigned-Rail"
+
+    body_lines: List[str] = []
+    if edge_shared is not None:
+        sh_lines, sh_mounts, _rc_mounts = emit_shared_unit_members_js(edge_shared, edge_shared["edgeId"], indent="    ")
+        body_lines.extend(sh_lines)
+        for dprop, gfn in sh_mounts:
+            body_lines.append(f"    DQF.{dprop} = {gfn};")
+
+    for idx, (c_ast, c_ver) in enumerate(zip(carts, verified_list)):
+        body_lines.extend(emit_single_cartridge_body(c_ast, c_ver, install_fn, scope_idx=idx))
+        body_lines.append("")
+
+    body_text = "\n".join(body_lines)
+    local_defined = {g["name"] for g in (edge_shared.get("gradients", []) if edge_shared else [])}
+    v3_helper_names = (
+        "cleanZero",
+        "floorShr1",
+        "floorDivPow2V3",
+        "floorDivPosV3",
+        "truncDivV3",
+        "euclidModV3",
+        "clampIntV3",
+        "isSafeIntV3",
+        "assertSafeNonNegZeroInt",
+        "copyIntArray",
+        "utf8EncodeV3",
+        "utf8DecodeV3",
+    )
+    used_v3 = [h for h in v3_helper_names if h not in local_defined and re.search(rf"\b{h}\b", body_text)]
+    prelude_lines: List[str] = []
+    if used_v3:
+        prelude_lines.append("    var _v3 = DQF._v3;")
+        for h in used_v3:
+            prelude_lines.append(f"    var {h} = _v3.{h};")
+    if "assertOrbitalPort" not in local_defined and re.search(r"\bassertOrbitalPort\b", body_text):
+        prelude_lines.append("    var assertOrbitalPort = DQF.assertOrbitalPort;")
+
     lines: List[str] = [
         f"/* @dqf-generated-from {rel_src} — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile {rel_src}) */",
         "/* ============================================================================",
@@ -6209,76 +6597,11 @@ def emit_js_from_cartridges(
         '  "use strict";',
         "",
         f"  function {install_fn}(DQF) {{",
-        "    function cleanZero(x) {",
-        "      return x === 0 ? 0 : x;",
-        "    }",
-        "    var assertOrbitalPort = DQF.assertOrbitalPort;",
+        f'    var __DQF_AOT_SEAL__ = "{SEAL16_PLACEHOLDER}";',
+        *prelude_lines,
         "",
-        "    function floorShr1(x) {",
-        "      return ((x - (x & 1)) / 2) || 0;",
-        "    }",
-        "",
-        "    function floorDivPow2V3(num, scalePow2) {",
-        "      var rem = scalePow2 <= 1073741824 ? (num & (scalePow2 - 1)) : (((num % scalePow2) + scalePow2) % scalePow2);",
-        "      return ((num - rem) / scalePow2) || 0;",
-        "    }",
-        "",
-        "    function floorDivPosV3(num, divPos) {",
-        "      if (divPos <= 0) throw new RangeError('dqfc.v3 FLOOR_DIV requires positive divisor, got ' + divPos);",
-        "      var rem = num % divPos;",
-        "      if (rem < 0) rem += divPos;",
-        "      return ((num - rem) / divPos) || 0;",
-        "    }",
-        "",
-        "    function truncDivV3(a, b) {",
-        "      if (b === 0) throw new RangeError('dqfc.v3 TRUNC_DIV division by zero');",
-        "      return cleanZero(Math.trunc(a / b));",
-        "    }",
-        "",
-        "    function euclidModV3(a, m) {",
-        "      if (m <= 0) throw new RangeError('dqfc.v3 EUCLID_MOD requires positive modulus');",
-        "      if (m <= 1073741824 && (m & (m - 1)) === 0) return a & (m - 1);",
-        "      var r = a % m;",
-        "      return (r < 0 ? (r + m) : r) || 0;",
-        "    }",
-        "",
-        "    function clampIntV3(v, lo, hi) {",
-        "      var n = Math.trunc(v || 0);",
-        "      return cleanZero(n < lo ? lo : (n > hi ? hi : n));",
-        "    }",
-        "",
-        "    function isSafeIntV3(val) {",
-        '      return typeof val === "number" && Number.isSafeInteger(val) && !Object.is(val, -0);',
-        "    }",
-        "",
-        "    function assertSafeNonNegZeroInt(val, label) {",
-        '      if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {',
-        '        throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");',
-        "      }",
-        "      return cleanZero(val);",
-        "    }",
-        "",
-        "    function copyIntArray(vec) {",
-        "      var out = [];",
-        "      for (var i = 0; i < vec.length; i++) {",
-        '        out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));',
-        "      }",
-        "      return out;",
-        "    }",
-        "",
-        *emit_utf8_v3_helpers_js("    "),
-        "",
+        *body_lines,
     ]
-
-    if edge_shared is not None:
-        sh_lines, sh_mounts, _rc_mounts = emit_shared_unit_members_js(edge_shared, edge_shared["edgeId"], indent="    ")
-        lines.extend(sh_lines)
-        for dprop, gfn in sh_mounts:
-            lines.append(f"    DQF.{dprop} = {gfn};")
-
-    for idx, (c_ast, c_ver) in enumerate(zip(carts, verified_list)):
-        lines.extend(emit_single_cartridge_body(c_ast, c_ver, install_fn, scope_idx=idx))
-        lines.append("")
 
     lines.append("    return DQF;")
     lines.append("  }")
@@ -6295,7 +6618,7 @@ def emit_js_from_cartridges(
     lines.append("  }")
     lines.append('})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));')
     lines.append("")
-    return "\n".join(lines)
+    return stamp_runtime_js_seal("\n".join(lines), install_fn)
 
 
 def sync_code_registry(ast: Dict[str, Any]) -> bool:
@@ -6479,6 +6802,7 @@ def verify_and_emit_pack_js(ast: Dict[str, Any], source_file: str) -> Tuple[str,
         '  "use strict";',
         "",
         f"  function {install_fn}(DQF) {{",
+        f'    var __DQF_AOT_SEAL__ = "{SEAL16_PLACEHOLDER}";',
         "    function cleanZero(x) { return x === 0 ? 0 : x; }",
         "    function assertU16Query(v, label) {",
         '      if (typeof v !== "number" || !Number.isSafeInteger(v) || Object.is(v, -0) || v < 0 || v > 65535) {',
@@ -6563,7 +6887,7 @@ def verify_and_emit_pack_js(ast: Dict[str, Any], source_file: str) -> Tuple[str,
         '})(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));',
         "",
     ]
-    js_code = "\n".join(lines)
+    js_code = stamp_runtime_js_seal("\n".join(lines), install_fn)
     receipt = {
         "packId": pack_id,
         "brickId": brick_id,
@@ -6673,6 +6997,7 @@ def verify_and_emit_kernel_js(ast: Dict[str, Any], source_file: str) -> Tuple[st
         '  "use strict";',
         "",
         f"  function {install_fn}(DQF) {{",
+        f'    var __DQF_AOT_SEAL__ = "{SEAL16_PLACEHOLDER}";',
     ]
     if "cleanZero" not in grad_names:
         lines.extend(
@@ -6738,6 +7063,26 @@ def verify_and_emit_kernel_js(ast: Dict[str, Any], source_file: str) -> Tuple[st
     for dprop, gfn in dqf_mounts:
         lines.append(f"    DQF.{dprop} = {gfn};")
 
+    lines.extend(
+        [
+            "    var _v3Table = {",
+            "      cleanZero: cleanZero,",
+            "      floorShr1: floorShr1,",
+            "      floorDivPow2V3: floorDivPow2V3,",
+            "      floorDivPosV3: floorDivPosV3,",
+            "      truncDivV3: truncDivV3,",
+            "      euclidModV3: euclidModV3,",
+            "      clampIntV3: clampIntV3,",
+            "      isSafeIntV3: isSafeIntV3,",
+            "      assertSafeNonNegZeroInt: assertSafeNonNegZeroInt,",
+            "      copyIntArray: copyIntArray,",
+            "      utf8EncodeV3: utf8EncodeV3,",
+            "      utf8DecodeV3: utf8DecodeV3",
+            "    };",
+            "    DQF._v3 = Object.freeze ? Object.freeze(_v3Table) : _v3Table;",
+        ]
+    )
+
     if root_core_mounts:
         core_ver = str(attrs.get("dqfCoreVersion", "12.48.0"))
         core_pairs = [f"      version: {js_json(core_ver)}"] + [f"      {ck}: {cv}" for ck, cv in root_core_mounts]
@@ -6791,7 +7136,7 @@ def verify_and_emit_kernel_js(ast: Dict[str, Any], source_file: str) -> Tuple[st
             "",
         ]
     )
-    js_code = "\n".join(lines)
+    js_code = stamp_runtime_js_seal("\n".join(lines), install_fn)
     receipt = {
         "kernelId": kernel_id,
         "externHostsVerified": len(ast.get("externHosts", [])),
@@ -7662,7 +8007,7 @@ def run_compiler_self_test() -> Dict[str, Any]:
 
     # 27. Step C Compiled EDGE & KERNEL Envelope Emission (inside install_<unit>, Closures == 0, Object.freeze bootstrap)
     good_edge_ast = parse_dqf_text(
-        'EDGE good_wasm (out: "src/wasm_dsp_int24.js", rosetta: ["KERNEL"]) {\n'
+        'EDGE good_wasm (out: "src/wasm_qsp_int24.js", rosetta: ["KERNEL"]) {\n'
         '  CAPABILITIES ["WebAssembly"]\n'
         '  EXTERN_HOST hasWasm () ALLOW ["WebAssembly"] ' + "{{{\n"
         '    return typeof WebAssembly === "object" && WebAssembly !== null ? 1 : 0;\n'
@@ -7678,9 +8023,9 @@ def run_compiler_self_test() -> Dict[str, Any]:
         require_seal=False,
     )
     good_edge_js, _ge_ver, ge_rec = verify_and_emit_compiled_edge(good_edge_ast, REPO_ROOT)
-    if ge_rec["externHostsVerified"] != 1 or "function install_wasm_dsp_int24(DQF)" not in good_edge_js:
+    if ge_rec["externHostsVerified"] != 1 or "function install_wasm_qsp_int24(DQF)" not in good_edge_js:
         raise AssertionError("Compiled EDGE emitter failed to emit EXTERN_HOST inside install_<stem>(DQF)")
-    if good_edge_js.index("function hasWasm()") < good_edge_js.index("function install_wasm_dsp_int24(DQF)"):
+    if good_edge_js.index("function hasWasm()") < good_edge_js.index("function install_wasm_qsp_int24(DQF)"):
         raise AssertionError("EXTERN_HOST leaked outside install_<stem>(DQF) (breaks Worker .toString() serialization)")
 
     kern_test_ast = parse_dqf_text(
@@ -7827,8 +8172,72 @@ def run_compiler_self_test() -> Dict[str, Any]:
     if u_proc.returncode != 0:
         raise AssertionError(f"CLASS-47 bare-VM UTF-8 fallback self-test failed: {u_proc.stderr or u_proc.stdout}")
 
+    # 33. Runtime JS SEAL16 verification + 1-byte tamper rejection
+    seal_cart_ast = parse_dqf_text(
+        'CARTRIDGE dqf.test_seal16_probe (layer: 1, kind: "stepper", strictOrbital: true, rosetta: ["KERNEL", "S38"]) {\n'
+        '  doc { summary: "s", in: "i", out: "o", guards: ["g"] }\n'
+        '  @ anchor datum #@(0, 0) [0, 0]\n'
+        '  > gradient fwd (inParam: "p", primary: "stepFwd", role: "reversible_fwd") {\n'
+        '    + TORQUE { RETURN [p[0] + p[1], p[1]]; }\n'
+        "  }\n"
+        '  > gradient rev (inParam: "p", primary: "stepRev", role: "reversible_rev") {\n'
+        '    + TORQUE { RETURN [p[0] - p[1], p[1]]; }\n'
+        "  }\n"
+        "}\n",
+        "<test_seal16_probe>",
+        require_seal=False,
+    )
+    seal_ver = verify_cartridge_against_rosetta(seal_cart_ast, REPO_ROOT)
+    seal_js = emit_js_from_cartridge(seal_cart_ast, seal_ver)
+    verify_runtime_js_seal(seal_js, "<test_seal16_probe>")
+    tampered_js = seal_js.replace("p[0] + p[1]", "p[0] - p[1]", 1)
+    caught_py_tamper = False
+    try:
+        verify_runtime_js_seal(tampered_js, "<test_seal16_tampered>")
+    except DqfCompileError as exc:
+        caught_py_tamper = "SEAL BREAKER" in str(exc)
+    if not caught_py_tamper:
+        raise AssertionError("verify_runtime_js_seal failed to reject 1-byte tampered JS")
+
+    # 34. ORB-01..09 clean-room strictOrbital enforcement (rejects IIR, exported non-primary .ops, & >0 debt)
+    for bad_orb_tag, bad_orb_src, exp_orb_code in [
+        (
+            "iir",
+            'CARTRIDGE dqf.bad_orb_iir (layer: 1, kind: "stepper", strictOrbital: true, rosetta: ["KERNEL"]) {\n'
+            '  doc { summary: "s", in: "i", out: "o", guards: ["g"] }\n'
+            '  @ anchor datum #@(0, 0) [0, 0]\n'
+            '  > gradient fwd (inParam: "p", primary: "stepFwd", role: "reversible_fwd") {\n'
+            '    + TORQUE { LET y = p[1]; SET y = y + FLOOR_DIV_POW2((p[0] - y) * 64, 1024); RETURN [p[0], y]; }\n'
+            "  }\n"
+            '  > gradient rev (inParam: "p", primary: "stepRev", role: "reversible_rev") {\n'
+            '    + TORQUE { RETURN p; }\n'
+            "  }\n"
+            "}\n",
+            "ORB-02",
+        ),
+        (
+            "ops_leak",
+            'CARTRIDGE dqf.bad_orb_ops (layer: 1, kind: "stepper", strictOrbital: true, rosetta: ["KERNEL"]) {\n'
+            '  doc { summary: "s", in: "i", out: "o", guards: ["g"] }\n'
+            '  @ anchor datum #@(0, 0) [0, 0]\n'
+            '  > gradient sideDoor (inParam: "p", role: "diverge_view") { = MESH { RETURN p; } }\n'
+            '  > gradient fwd (inParam: "p", primary: "stepFwd", role: "reversible_fwd") { + TORQUE { RETURN p; } }\n'
+            '  > gradient rev (inParam: "p", primary: "stepRev", role: "reversible_rev") { + TORQUE { RETURN p; } }\n'
+            "}\n",
+            "ORB-08",
+        ),
+    ]:
+        caught_orb = False
+        try:
+            b_ast = parse_dqf_text(bad_orb_src, f"<test_orb_{bad_orb_tag}>", require_seal=False)
+            verify_cartridge_against_rosetta(b_ast, REPO_ROOT)
+        except DqfCompileError as exc:
+            caught_orb = exp_orb_code in str(exc)
+        if not caught_orb:
+            raise AssertionError(f"strictOrbital law verifier failed to reject '{bad_orb_tag}' with {exp_orb_code}")
+
     elapsed_ms = (time.perf_counter_ns() - t0) // 1000000
-    return {"ok": True, "checks": 32, "elapsedMs": elapsed_ms}
+    return {"ok": True, "checks": 34, "elapsedMs": elapsed_ms}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -7910,7 +8319,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 packs_dir = REPO_ROOT / "src" / "dqf" / "packs"
                 if packs_dir.is_dir():
                     src_list.extend(sorted(packs_dir.glob("*.pack.dqf")))
-                src_list.extend(sorted((REPO_ROOT / "src" / "dqf").glob("*.cart.dqf")))
+                src_list.extend(sorted((REPO_ROOT / "src" / "dqf").rglob("*.cart.dqf")))
             if not src_list:
                 raise DqfCompileError("compile requires at least one .dqf path or --all")
             if args.out and len(src_list) > 1:
@@ -7960,7 +8369,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "src/ui_lens.js",
                 "src/ui_studio.js",
                 "src/zint_wasm.js",
-                "src/wasm_dsp_int24.js",
+                "src/wasm_qsp_int24.js",
             }
             for df in dqf_files:
                 res = compile_one_file(df, write_output=False)
@@ -8006,6 +8415,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         print(f"[DQFC DRIFT FAIL] Missing compiled target {out_p} for {df}", file=sys.stderr)
                         return 1
                     live_js = out_p.read_text(encoding="utf-8")
+                    verify_runtime_js_seal(live_js, str(out_p))
                     if live_js != res["jsCode"]:
                         print(f"[DQFC DRIFT FAIL] {out_p} differs from {df}; re-run `python tools/dqfc.py compile {df}`", file=sys.stderr)
                         return 1

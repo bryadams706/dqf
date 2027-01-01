@@ -22,8 +22,8 @@ CARTRIDGE dqf.domain_skin (layer: 2, kind: "codec", inPin: "skin_term_key", outP
     cs: { idx: 3, id: "cs", short: "Computer", title: "Computer Systems & Netcode" },
     chem: { idx: 4, id: "chem", short: "Chemistry", title: "Chemistry & Valence Orbit" },
     nt: { idx: 5, id: "nt", short: "Number Theory", title: "Algebraic Number Theory" },
-    rosetta: { idx: 6, id: "rosetta", short: "Rosetta", title: "Canonical DQF Rosetta" },
-    music: { idx: 7, id: "music", short: "Music", title: "Music & Acoustic Studio" },
+    rosetta: { idx: 6, id: "rosetta", short: "Rosetta", title: "Canonical DQF Rosetta & QSP" },
+    music: { idx: 7, id: "music", short: "Music", title: "Music & Acoustic QSP Studio" },
     layout: { idx: 8, id: "layout", short: "UI Layout", title: "UI & Page Architecture" }
   };
   ^ incline OP_SYMBOLS : strList (export: true) = ["", "_", "#", "@", "/", "^", "~", ">", "!", "|", "$", "=", "+", "%", "?", "-"];
@@ -519,5 +519,5 @@ CARTRIDGE dqf.domain_skin (layer: 2, kind: "codec", inPin: "skin_term_key", outP
       ASSERT(!((!threwBad)));
     }
   }
-  SEAL LEN:21172 | BLK:256 | CRC16:0xB36B | F257:106 | F65537:106 | ECC62:DoI7fzBP49tx1JsCsH3Av4hU9Ag91p2jh7da3P1G3W9YN2qy18BChYBB59Q0Frl0zK8lJG0J6bm3jA9TC2nCDi6EvMFVHB263jeFRH7H90Vv8ks29BB8c2pd97l7W19IWCFi1hl7rACFX9TU3pp0Tr54I9MW4Du5aiEMx5KnEl2Er87rMDdv9whAUN0erCbKGsX1xZ1ei3wo2Qg7CBAEzEVO5qz6NmF2d0EWFcp08U3aB9gd3BhDiq9mn
+  SEAL LEN:21182 | BLK:256 | CRC16:0x37E3 | F257:215 | F65537:5173 | ECC62:DoI7fzBP49tx1JsCsH3Av4hU7zY8jgGzeED91gg10RAkK14w8gu9H7Ab45XJ3Jc8qw2Vg2wQAmu5SH9W2BxTFt50jD1vfCtlC9dC8C2yI11c4o911YBvDB8Q6PJ9LO93Z8ND6v8AXW8ek0Q6GLb4696yeD035xNAHE3nEEmo1OnEIBDoU8jxFti6QbAiLBQG8w6Ak5GuH4l848x9oeEH47HG5S61ZE6nx74X45HDcVDm3FTXH2Y02XDrs
 }

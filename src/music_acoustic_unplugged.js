@@ -8,123 +8,11 @@
   "use strict";
 
   function install_music_acoustic_unplugged(DQF) {
-    function cleanZero(x) {
-      return x === 0 ? 0 : x;
-    }
-    var assertOrbitalPort = DQF.assertOrbitalPort;
-
-    function floorShr1(x) {
-      return ((x - (x & 1)) / 2) || 0;
-    }
-
-    function floorDivPow2V3(num, scalePow2) {
-      var rem = scalePow2 <= 1073741824 ? (num & (scalePow2 - 1)) : (((num % scalePow2) + scalePow2) % scalePow2);
-      return ((num - rem) / scalePow2) || 0;
-    }
-
-    function floorDivPosV3(num, divPos) {
-      if (divPos <= 0) throw new RangeError('dqfc.v3 FLOOR_DIV requires positive divisor, got ' + divPos);
-      var rem = num % divPos;
-      if (rem < 0) rem += divPos;
-      return ((num - rem) / divPos) || 0;
-    }
-
-    function truncDivV3(a, b) {
-      if (b === 0) throw new RangeError('dqfc.v3 TRUNC_DIV division by zero');
-      return cleanZero(Math.trunc(a / b));
-    }
-
-    function euclidModV3(a, m) {
-      if (m <= 0) throw new RangeError('dqfc.v3 EUCLID_MOD requires positive modulus');
-      if (m <= 1073741824 && (m & (m - 1)) === 0) return a & (m - 1);
-      var r = a % m;
-      return (r < 0 ? (r + m) : r) || 0;
-    }
-
-    function clampIntV3(v, lo, hi) {
-      var n = Math.trunc(v || 0);
-      return cleanZero(n < lo ? lo : (n > hi ? hi : n));
-    }
-
-    function isSafeIntV3(val) {
-      return typeof val === "number" && Number.isSafeInteger(val) && !Object.is(val, -0);
-    }
-
-    function assertSafeNonNegZeroInt(val, label) {
-      if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {
-        throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");
-      }
-      return cleanZero(val);
-    }
-
-    function copyIntArray(vec) {
-      var out = [];
-      for (var i = 0; i < vec.length; i++) {
-        out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));
-      }
-      return out;
-    }
-
-    function utf8EncodeV3(s) {
-      var str = String(s === undefined || s === null ? "" : s);
-      if (typeof TextEncoder !== "undefined") { return new TextEncoder().encode(str); }
-      var bytes = [];
-      for (var i = 0; i < str.length; i++) {
-        var c = str.charCodeAt(i);
-        if (c < 128) { bytes.push(c); }
-        else if (c < 2048) { bytes.push(192 | (c >>> 6), 128 | (c & 63)); }
-        else if (c >= 55296 && c <= 56319 && i + 1 < str.length) {
-          var c2 = str.charCodeAt(i + 1);
-          if (c2 >= 56320 && c2 <= 57343) {
-            var cp = 65536 + ((c - 55296) << 10) + (c2 - 56320);
-            bytes.push(240 | (cp >>> 18), 128 | ((cp >>> 12) & 63), 128 | ((cp >>> 6) & 63), 128 | (cp & 63));
-            i++;
-          } else { bytes.push(239, 191, 189); }
-        } else if (c >= 56320 && c <= 57343) { bytes.push(239, 191, 189); }
-        else { bytes.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63)); }
-      }
-      return new Uint8Array(bytes);
-    }
-    function utf8DecodeV3(u8, strict) {
-      if (typeof TextDecoder !== "undefined") {
-        return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
-      }
-      var out = "";
-      var len = u8 ? u8.length : 0;
-      var i = 0;
-      while (i < len) {
-        var b0 = u8[i] & 255;
-        if (b0 < 128) { out += String.fromCharCode(b0); i++; }
-        else if (b0 >= 194 && b0 <= 223) {
-          if (i + 1 >= len || (u8[i + 1] & 192) !== 128) {
-            if (strict) throw new TypeError("Invalid 2-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 31) << 6) | (u8[i + 1] & 63)); i += 2; }
-        } else if (b0 >= 224 && b0 <= 239) {
-          var b1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var b2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          if (i + 2 >= len || (b1 & 192) !== 128 || (b2 & 192) !== 128 || (b0 === 224 && b1 < 160) || (b0 === 237 && b1 >= 160)) {
-            if (strict) throw new TypeError("Invalid 3-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)); i += 3; }
-        } else if (b0 >= 240 && b0 <= 244) {
-          var q1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var q2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          var q3 = i + 3 < len ? (u8[i + 3] & 255) : 0;
-          if (i + 3 >= len || (q1 & 192) !== 128 || (q2 & 192) !== 128 || (q3 & 192) !== 128 || (b0 === 240 && q1 < 144) || (b0 === 244 && q1 >= 144)) {
-            if (strict) throw new TypeError("Invalid 4-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else {
-            var cp4 = (((b0 & 7) << 18) | ((q1 & 63) << 12) | ((q2 & 63) << 6) | (q3 & 63)) - 65536;
-            out += String.fromCharCode(55296 + (cp4 >>> 10), 56320 + (cp4 & 1023)); i += 4;
-          }
-        } else {
-          if (strict) throw new TypeError("Invalid UTF-8 lead byte.");
-          out += "\uFFFD"; i++;
-        }
-      }
-      return out;
-    }
+    var __DQF_AOT_SEAL__ = "SEAL16:0066980:0310:233:28348";
+    var _v3 = DQF._v3;
+    var cleanZero = _v3.cleanZero;
+    var truncDivV3 = _v3.truncDivV3;
+    var isSafeIntV3 = _v3.isSafeIntV3;
 
     (function registerCartridgeScope_0() {
       var _compiledOpsRef = null;
@@ -261,20 +149,22 @@
           function stepSvfQ10(sigIn, stObj, fQ10In, qQ10In) {
             /* @dqf:L424 [= MESH] */
             var sig = cleanZero(Math.trunc((sigIn || 0)));
-            var fQ10 = clampInt((fQ10In || 128), 8, 420);
-            var qQ10 = clampInt((qQ10In || 340), 256, 900);
+            var g = clampInt((fQ10In || 128), 8, 420);
+            var k = clampInt((qQ10In || 340), 256, 900);
             var bp0 = cleanZero(Math.trunc((stObj.bp || 0)));
             var lp0 = cleanZero(Math.trunc((stObj.lp || 0)));
-            var hp = ((sig - lp0) - ((((qQ10 * bp0)) | 0) >> (10)));
-            var bp1 = clampInt((bp0 + ((((fQ10 * hp)) | 0) >> (10))), (-4096), 4096);
-            var lp1 = clampInt((lp0 + ((((fQ10 * bp1)) | 0) >> (10))), (-4096), 4096);
+            var err = (sig - lp0);
+            var den20 = (1048576 + (g * k));
+            var bp1 = clampInt(truncDivV3(((bp0 * 1048576) + ((g * 1024) * err)), den20), (-4096), 4096);
+            var lp1 = clampInt((lp0 + cleanZero(Math.trunc(((g * bp1)) / 1024))), (-4096), 4096);
+            var hp = ((sig - lp1) - cleanZero(Math.trunc(((k * bp1)) / 1024)));
             stObj.hp = cleanZero(hp);
             stObj.bp = cleanZero(bp1);
             stObj.lp = cleanZero(lp1);
             return stObj;
           }
           function stepDcBlockQ18(sigIn, accQ18In) {
-            /* @dqf:L440 [= MESH] */
+            /* @dqf:L442 [= MESH] */
             var sig = cleanZero(Math.trunc((sigIn || 0)));
             var acc = cleanZero(Math.trunc((accQ18In || 0)));
             var diff18 = ((sig * 256) - acc);
@@ -287,7 +177,7 @@
             return [cleanZero((sig - dcEst)), cleanZero(nextAcc)];
           }
           function crc16Yx1(word16) {
-            /* @dqf:L454 [= MESH] */
+            /* @dqf:L456 [= MESH] */
             var crc = 65535;
             var w = (word16 & 65535);
             for (var b = 0; b < 16; b++) {
@@ -300,12 +190,12 @@
             return ((crc ^ 57941) & 65535);
           }
           function byteToHex2(bv) {
-            /* @dqf:L468 [= MESH] */
+            /* @dqf:L470 [= MESH] */
             var h = (bv & 255).toString(16).toUpperCase();
             return ((h.length < 2) ? ("0" + h) : h);
           }
           function buildStringWaveTable256(modeIdx, prngOps) {
-            /* @dqf:L474 [= MESH] */
+            /* @dqf:L476 [= MESH] */
             var tbl = new Int32Array(256);
             var raw = new Int32Array(256);
             var sumDC = 0;
@@ -335,7 +225,7 @@
             return tbl;
           }
           function stepBodyFir128Q14(xIn, ring256, ptrIn) {
-            /* @dqf:L505 [= MESH] */
+            /* @dqf:L507 [= MESH] */
             var p = ((ptrIn - 1) & 127);
             ring256[p] = xIn;
             ring256[(p + 128)] = xIn;
@@ -348,7 +238,7 @@
             return [cleanZero(Math.trunc((acc) / 10240)), p];
           }
           function encodeYx12(specIn) {
-            /* @dqf:L519 [= MESH] */
+            /* @dqf:L521 [= MESH] */
             if (((((typeof (specIn)) === "number") && (specIn >= YX1_BASE)) && (specIn < YX1_LIMIT))) {
               return cleanZero(Math.trunc(specIn));
             }
@@ -363,7 +253,7 @@
             return (YX1_BASE + off12);
           }
           function decodeYx12(codeIn) {
-            /* @dqf:L535 [= MESH] */
+            /* @dqf:L537 [= MESH] */
             if ((((typeof (codeIn)) !== "number") || (!isSafeIntV3(codeIn)))) {
               throw new RangeError(("YX1 descriptor out of [53248..57343] range: " + String(codeIn)));
             }
@@ -375,7 +265,7 @@
             return { "code": c, "unpluggedRole": (off & 3), "acousticBody": ((((off) >>> 0) >>> (2)) & 3), "jangleAndCourse": ((((off) >>> 0) >>> (4)) & 3), "noirKeysBlend": ((((off) >>> 0) >>> (6)) & 3), "heavyContrastMode": ((((off) >>> 0) >>> (8)) & 3), "micWoodAir": ((((off) >>> 0) >>> (10)) & 3) };
           }
           function packPatchHex(codeOrSpec) {
-            /* @dqf:L548 [= MESH] */
+            /* @dqf:L550 [= MESH] */
             var c = ((((typeof (codeOrSpec)) === "object") && (codeOrSpec !== null)) ? encodeYx12(codeOrSpec) : cleanZero(Math.trunc(codeOrSpec)));
             if (((c < YX1_BASE) || (c >= YX1_LIMIT))) {
               throw new RangeError("packPatchHex expects YX1 code in [53248..57343].");
@@ -384,13 +274,13 @@
             return (((("YX1" + byteToHex2(((((c) >>> 0) >>> (8)) & 255))) + byteToHex2((c & 255))) + byteToHex2(((((tag) >>> 0) >>> (8)) & 255))) + byteToHex2((tag & 255)));
           }
           function unpackAndHealPatchHex__checkBuf(_ctx_unpackAndHealPatchHex, b) {
-            /* @dqf:L558 [= MESH] */
+            /* @dqf:L560 [= MESH] */
             var w = (((((b[0]) | 0) << (8)) | b[1]) & 65535);
             var t = (((((b[2]) | 0) << (8)) | b[3]) & 65535);
             return (((w >= YX1_BASE) && (w < YX1_LIMIT)) && (crc16Yx1(w) === t));
           }
           function unpackAndHealPatchHex(patchStr) {
-            /* @dqf:L565 [= MESH] */
+            /* @dqf:L567 [= MESH] */
             var _ctx_unpackAndHealPatchHex = {};
             var clean = extractCleanPatchHex8(patchStr, "YX1");
             if ((clean.length !== 8)) {
@@ -425,7 +315,7 @@
             return { "ok": true, "valid": 1, "healed": (healedBit >= 0), "code": word, "spec": decW, "decoded": decW, "healedBit": healedBit, "flippedBit": healedBit, "hex": packPatchHex(word) };
           }
           function getPresetById(idIn) {
-            /* @dqf:L601 [= MESH] */
+            /* @dqf:L603 [= MESH] */
             var key = String((idIn || ""));
             for (var i = 0; i < YX_PRESETS_6.length; i++) {
               if ((YX_PRESETS_6[i].id === key)) {
@@ -435,7 +325,7 @@
             return YX_PRESETS_6[0];
           }
           function peelSpecimenEssence(rawDescIn) {
-            /* @dqf:L612 [= MESH] */
+            /* @dqf:L614 [= MESH] */
             var s = String((rawDescIn || "")).toLowerCase();
             var isChug5 = hasAnyWordCiV3(s, ["chuggy", "open5ths", "5ths", "power"]);
             var isFinger = hasAnyWordCiV3(s, ["wildflowers", "picking", "fingerstyle", "finger"]);
@@ -447,7 +337,7 @@
             return { "yxCode12": code, "yxHex": packPatchHex(code), "unityPartitionBps": [5858, 2426, 1005, 711], "decoded": decodeYx12(code) };
           }
           function planBarUnpluggedCue(yxCodeIn, barCtxIn, seedU32In) {
-            /* @dqf:L625 [= MESH] */
+            /* @dqf:L627 [= MESH] */
             var cfg = (((((typeof (yxCodeIn)) === "number") && (yxCodeIn >= YX1_BASE)) && (yxCodeIn < YX1_LIMIT)) ? decodeYx12(yxCodeIn) : decodeYx12(encodeYx12((yxCodeIn || YX_PRESETS_6[0].spec))));
             var ctx = (barCtxIn || {});
             var barIdx = Math.max(0, cleanZero(Math.trunc((ctx.barIdx || 0))));
@@ -512,7 +402,7 @@
             return { "active": Boolean(((useAcoustic || useFeltPiano) || useMoshpitChug)), "yxCode12": cfg.code, "useAcoustic": useAcoustic, "replaceElectricRhythm": replaceElectricRhythm, "useFeltPiano": useFeltPiano, "useMoshpitChug": useMoshpitChug, "acousticBody": cfg.acousticBody, "jangleAndCourse": cfg.jangleAndCourse, "micWoodAir": cfg.micWoodAir, "pulses": maxP, "strumPatternMask": strumMask, "chugPatternMask": chugMask, "rakeJitterIdx": ((((mix) >>> 0) >>> (7)) & 7), "acousticGainPct": acousticGainPct, "pianoGainPct": pianoGainPct, "moshGainPct": moshGainPct };
           }
           function exciteDispersivePluckRingInto(ringArr, wPtrIn, dLen, pluckRatio10, ampQ10, smoothPasses, texGain, seedIn) {
-            /* @dqf:L691 [= MESH] */
+            /* @dqf:L693 [= MESH] */
             var pNode = clampInt(((((dLen * pluckRatio10)) | 0) >> (10)), 2, Math.max(3, (dLen - 2)));
             var remLen = Math.max(1, (dLen - pNode));
             var rng = (((seedIn || 2654435769)) >>> 0);
@@ -550,7 +440,7 @@
             return ringArr;
           }
           function renderAcousticCueInt24(freqTenthsArr, durationMsIn, yxCodeIn, barCueIn, gainBpsIn, seedU32In) {
-            /* @dqf:L730 [= MESH] */
+            /* @dqf:L732 [= MESH] */
             var cfg = (((((typeof (yxCodeIn)) === "number") && (yxCodeIn >= YX1_BASE)) && (yxCodeIn < YX1_LIMIT)) ? decodeYx12(yxCodeIn) : decodeYx12(encodeYx12((yxCodeIn || YX_PRESETS_6[0].spec))));
             var durMs = clampInt((durationMsIn || 800), 80, 12000);
             var nSamples = Math.max(256, cleanZero(Math.trunc(((SAMPLE_RATE * durMs)) / 1000)));
@@ -841,7 +731,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": peak };
           }
           function renderFeltNoirPianoInt24(freqTenthsArr, durationMsIn, yxCodeIn, gainBpsIn, seedU32In) {
-            /* @dqf:L1020 [= MESH] */
+            /* @dqf:L1022 [= MESH] */
             var cfg = (((((typeof (yxCodeIn)) === "number") && (yxCodeIn >= YX1_BASE)) && (yxCodeIn < YX1_LIMIT)) ? decodeYx12(yxCodeIn) : decodeYx12(encodeYx12((yxCodeIn || YX_PRESETS_6[0].spec))));
             var durMs = clampInt((durationMsIn || 900), 100, 12000);
             var nSamples = Math.max(256, cleanZero(Math.trunc(((SAMPLE_RATE * durMs)) / 1000)));
@@ -947,7 +837,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": peak };
           }
           function renderMoshpitChugBarInt24(rootTenthsIn, durationMsIn, pulsesIn, yxCodeIn, gainBpsIn, seedU32In) {
-            /* @dqf:L1125 [= MESH] */
+            /* @dqf:L1127 [= MESH] */
             var durMs = clampInt((durationMsIn || 800), 80, 12000);
             var nSamples = Math.max(256, cleanZero(Math.trunc(((SAMPLE_RATE * durMs)) / 1000)));
             var pcmL = new Int32Array(nSamples);
@@ -1072,7 +962,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": peak };
           }
           function decodeYx12OrHex(codeOrHex) {
-            /* @dqf:L1247 [= MESH] */
+            /* @dqf:L1249 [= MESH] */
             if (((typeof (codeOrHex)) === "string")) {
               return unpackAndHealPatchHex(codeOrHex).spec;
             }

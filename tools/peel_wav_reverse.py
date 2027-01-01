@@ -1487,6 +1487,278 @@ def run_null_cascade_stereo_int24(
 
 
 # ============================================================================
+# SECTION 4B: PHASE-INVARIANT 3-WINDOW QUADRATURE NULL & [S64] ANNIHILATOR
+# ============================================================================
+
+def classify_s73_null_band(l1_diff_bps: int, cap_bps: int = 10000) -> int:
+    """[S73] Zero-division quadratic cone classifier for L12 2426 / 3431 / 4142 bps corridors."""
+    lv = max(0, int(l1_diff_bps))
+    kv = max(1, int(cap_bps))
+    if lv * lv + 2 * lv * kv - kv * kv >= 0:
+        return 3
+    if lv * lv - 12 * lv * kv + 4 * kv * kv <= 0 and lv * 2 >= kv:
+        return 2
+    if lv * lv + 8 * lv * kv - 2 * kv * kv >= 0:
+        return 1
+    return 0
+
+
+def score_4band_null_sim_bps(ref_bps4: Sequence[int], cand_bps4: Sequence[int]) -> Dict[str, int]:
+    """[S47] Elliptic Sim2_bps + [S73] cone band across 4 [L01] energy bands (0 divisions in cone test)."""
+    a1 = int(ref_bps4[0]) >> 5
+    b1 = int(ref_bps4[1]) >> 5
+    a2 = int(cand_bps4[0]) >> 5
+    b2 = int(cand_bps4[1]) >> 5
+    dot_lo = a1 * a2 + 2 * b1 * b2
+    den_lo = (a1 * a1 + 2 * b1 * b1) * (a2 * a2 + 2 * b2 * b2)
+    sim_lo = (10000 * dot_lo * dot_lo) // den_lo if den_lo > 0 else 10000
+
+    c1 = int(ref_bps4[2]) >> 5
+    d1 = int(ref_bps4[3]) >> 5
+    c2 = int(cand_bps4[2]) >> 5
+    d2 = int(cand_bps4[3]) >> 5
+    dot_hi = c1 * c2 + 2 * d1 * d2
+    den_hi = (c1 * c1 + 2 * d1 * d1) * (c2 * c2 + 2 * d2 * d2)
+    sim_hi = (10000 * dot_hi * dot_hi) // den_hi if den_hi > 0 else 10000
+
+    l1_half = (
+        abs(int(ref_bps4[0]) - int(cand_bps4[0]))
+        + abs(int(ref_bps4[1]) - int(cand_bps4[1]))
+        + abs(int(ref_bps4[2]) - int(cand_bps4[2]))
+        + abs(int(ref_bps4[3]) - int(cand_bps4[3]))
+    ) >> 1
+    return {
+        "simBps": (sim_lo + sim_hi) >> 1,
+        "l1HalfBps": l1_half,
+        "corridorBand": classify_s73_null_band(l1_half, 10000),
+    }
+
+
+def estimate_damped_rotor_annihilator_s64(buf24: Sequence[int], lag_stride: int = 0) -> Dict[str, int]:
+    """[S64]+[S47]+[S36] Search-free 3-lag Cramer annihilator solving {wQ24, rQ24, lagStride} in 1 pass."""
+    n = len(buf24)
+    if n < 64:
+        return {"wQ24": 0, "rQ24": Q24_ONE, "lagStride": 1}
+    stride = int(lag_stride)
+    if stride <= 0:
+        zc = 0
+        for i in range(1, n):
+            if (int(buf24[i - 1]) < 0) != (int(buf24[i]) < 0):
+                zc += 1
+        half_per = n // max(1, zc)
+        stride = clamp_int(half_per // 5, 1, 16)
+    if n <= 2 * stride + 8:
+        stride = 1
+    c01 = 0
+    c02 = 0
+    c11 = 0
+    c12 = 0
+    c22 = 0
+    for t in range(2 * stride, n):
+        s0 = int(buf24[t]) >> 10
+        s1 = int(buf24[t - stride]) >> 10
+        s2 = int(buf24[t - 2 * stride]) >> 10
+        c01 += s0 * s1
+        c02 += s0 * s2
+        c11 += s1 * s1
+        c12 += s1 * s2
+        c22 += s2 * s2
+    max_c = max(1, abs(c01), abs(c02), abs(c11), abs(c12), abs(c22))
+    q15 = 32768
+    n01 = trunc_div(c01 * q15, max_c)
+    n02 = trunc_div(c02 * q15, max_c)
+    n11 = trunc_div(c11 * q15, max_c)
+    n12 = trunc_div(c12 * q15, max_c)
+    n22 = trunc_div(c22 * q15, max_c)
+    det = n11 * n22 - n12 * n12
+    if det <= 0:
+        return {"wQ24": 0, "rQ24": Q24_ONE, "lagStride": stride}
+    pl_q24 = trunc_div((n01 * n22 - n02 * n12) * Q24_ONE, det)
+    rl_q24 = clamp_int(trunc_div((n01 * n12 - n02 * n11) * Q24_ONE, det), 1024, Q24_ONE)
+    rad_l_q24 = int_isqrt(rl_q24 * Q24_ONE)
+    trace_q24 = trunc_div(pl_q24 * Q24_ONE, max(1, rad_l_q24))
+    chord_sq_q24 = max(0, 2 * Q24_ONE - trace_q24)
+    chord_l_q24 = int_isqrt(chord_sq_q24 * Q24_ONE)
+    return {
+        "wQ24": chord_l_q24 // max(1, stride),
+        "rQ24": rad_l_q24,
+        "lagStride": stride,
+    }
+
+
+def _find_voice_onset(pcm_l: Sequence[int], pcm_r: Sequence[int]) -> int:
+    n = min(len(pcm_l), len(pcm_r))
+    pk = 0
+    for i in range(n):
+        m = max(abs(int(pcm_l[i])), abs(int(pcm_r[i])))
+        if m > pk:
+            pk = m
+    thr = max(1024, pk // 8)
+    for i in range(n):
+        if max(abs(int(pcm_l[i])), abs(int(pcm_r[i]))) >= thr:
+            return max(0, i - 8)
+    return 0
+
+
+def _quad_harmonic_profile_bps(
+    pcm_l: Sequence[int], pcm_r: Sequence[int], sr: int, onset: int, f0_tenths: int, max_harms: int = 16
+) -> List[int]:
+    n = min(len(pcm_l), len(pcm_r))
+    win_n = min(max(0, n - onset), (sr * 550) // 1000)
+    if win_n < 64 or f0_tenths <= 0:
+        return [0] * max_harms
+    nyq_tenths = (sr * 10 * 42) // 100
+    tau_ticks = max(512, (sr * 220) // 1000)
+    mags = [0] * max_harms
+    for h_idx in range(max_harms):
+        fh = f0_tenths * (h_idx + 1)
+        if fh <= 20 or fh >= nyq_tenths:
+            continue
+        w_q24, x0_q24 = tune_rotor_q24(fh, sr * 10)
+        rx = x0_q24
+        ry = 0
+        env20 = Q20_ONE
+        acc_i = 0
+        acc_q = 0
+        for t in range(win_n):
+            idx = onset + t
+            s_mid13 = ((int(pcm_l[idx]) + int(pcm_r[idx])) >> 1) >> 10
+            xn = rx - ((w_q24 * ry) >> 24)
+            yn = ry + ((w_q24 * xn) >> 24)
+            cos24 = (rx + xn) >> 1
+            rx = xn
+            ry = yn
+            b_sin13 = ((yn >> 11) * env20) >> 20
+            b_cos13 = ((cos24 >> 11) * env20) >> 20
+            acc_i += s_mid13 * b_sin13
+            acc_q += s_mid13 * b_cos13
+            env20 = step_decay_q20(env20, tau_ticks)
+        is_q = acc_i >> 18
+        qs_q = acc_q >> 18
+        mags[h_idx] = int_isqrt(is_q * is_q + qs_q * qs_q)
+    tot = sum(mags)
+    if tot <= 0:
+        return [0] * max_harms
+    return [(m * 10000) // tot for m in mags]
+
+
+def _window_dynamics_int24(pcm_l: Sequence[int], pcm_r: Sequence[int], sr: int, onset: int) -> Dict[str, int]:
+    n = min(len(pcm_l), len(pcm_r))
+    end = min(n, onset + (sr * 600) // 1000)
+    if end - onset < 64:
+        return {"crestPermil": 1000, "asymBps": 5000, "sustainHoldBps": 5000}
+    pk = 0
+    sq = 0
+    pos_sum = 1
+    neg_sum = 1
+    for i in range(onset, end):
+        m = (int(pcm_l[i]) + int(pcm_r[i])) >> 1
+        am = max(abs(int(pcm_l[i])), abs(int(pcm_r[i])))
+        if am > pk:
+            pk = am
+        ms = m >> 8
+        sq += ms * ms
+        if m >= 0:
+            pos_sum += m
+        else:
+            neg_sum += -m
+    rms = max(1, int_isqrt(sq // max(1, end - onset)) << 8)
+    e_a0 = min(n, onset + (sr * 40) // 1000)
+    e_a1 = min(n, onset + (sr * 160) // 1000)
+    e_b0 = min(n, onset + (sr * 280) // 1000)
+    e_b1 = min(n, onset + (sr * 480) // 1000)
+    rms_early = 1
+    rms_late = 1
+    if e_a1 - e_a0 >= 32:
+        rms_early = max(1, int_isqrt(sum(((int(pcm_l[i]) >> 8) ** 2) for i in range(e_a0, e_a1)) // (e_a1 - e_a0)))
+    if e_b1 - e_b0 >= 32:
+        rms_late = int_isqrt(sum(((int(pcm_l[i]) >> 8) ** 2) for i in range(e_b0, e_b1)) // (e_b1 - e_b0))
+    return {
+        "crestPermil": min(12000, (pk * 1000) // rms),
+        "asymBps": (pos_sum * 10000) // (pos_sum + neg_sum),
+        "sustainHoldBps": min(12000, (rms_late * 10000) // rms_early),
+    }
+
+
+def eval_phase_invariant_quad_null_int24(
+    ref_l: Sequence[int],
+    ref_r: Sequence[int],
+    ref_sr: int,
+    cand_l: Sequence[int],
+    cand_r: Sequence[int],
+    cand_sr: int,
+    f0_tenths: int = 1468,
+) -> Dict[str, Any]:
+    """Phase- & SR-invariant 3-window [L01] + [S27] I^2+Q^2 harmonic + [S73]/[S47] Null Corridor scorer."""
+    on_r = _find_voice_onset(ref_l, ref_r)
+    on_c = _find_voice_onset(cand_l, cand_r)
+
+    def slice_win(buf_l: Sequence[int], buf_r: Sequence[int], sr: int, on: int, ms0: int, ms1: int) -> List[int]:
+        i0 = min(len(buf_l), on + (sr * ms0) // 1000)
+        i1 = min(len(buf_l), on + (sr * ms1) // 1000)
+        if i1 - i0 < 64:
+            i1 = min(len(buf_l), i0 + 64)
+        return measure_acoustic_telemetry_int24(buf_l[:i1], buf_r[:i1], sr, i0)["bands4Bps"]
+
+    ref_full4 = slice_win(ref_l, ref_r, ref_sr, on_r, 0, 600)
+    cnd_full4 = slice_win(cand_l, cand_r, cand_sr, on_c, 0, 600)
+    ref_w_contact = slice_win(ref_l, ref_r, ref_sr, on_r, 0, 8)
+    cnd_w_contact = slice_win(cand_l, cand_r, cand_sr, on_c, 0, 8)
+    ref_w_attack = slice_win(ref_l, ref_r, ref_sr, on_r, 8, 68)
+    cnd_w_attack = slice_win(cand_l, cand_r, cand_sr, on_c, 8, 68)
+    ref_w_sustain = slice_win(ref_l, ref_r, ref_sr, on_r, 68, 520)
+    cnd_w_sustain = slice_win(cand_l, cand_r, cand_sr, on_c, 68, 520)
+
+    s_full = score_4band_null_sim_bps(ref_full4, cnd_full4)
+    s_contact = score_4band_null_sim_bps(ref_w_contact, cnd_w_contact)
+    s_attack = score_4band_null_sim_bps(ref_w_attack, cnd_w_attack)
+    s_sustain = score_4band_null_sim_bps(ref_w_sustain, cnd_w_sustain)
+
+    win3_err_bps = (
+        s_contact["l1HalfBps"] * 1005
+        + s_attack["l1HalfBps"] * 2426
+        + s_sustain["l1HalfBps"] * 6569
+    ) // 10000
+
+    ref_harm16 = _quad_harmonic_profile_bps(ref_l, ref_r, ref_sr, on_r, f0_tenths, 16)
+    cnd_harm16 = _quad_harmonic_profile_bps(cand_l, cand_r, cand_sr, on_c, f0_tenths, 16)
+    quad_harm_err_bps = sum(abs(ref_harm16[h] - cnd_harm16[h]) for h in range(16)) >> 1
+
+    dyn_r = _window_dynamics_int24(ref_l, ref_r, ref_sr, on_r)
+    dyn_c = _window_dynamics_int24(cand_l, cand_r, cand_sr, on_c)
+    crest_err_bps = min(10000, abs(dyn_r["crestPermil"] - dyn_c["crestPermil"]))
+    asym_err_bps = abs(dyn_r["asymBps"] - dyn_c["asymBps"])
+    hold_err_bps = min(10000, abs(dyn_r["sustainHoldBps"] - dyn_c["sustainHoldBps"]) >> 1)
+
+    # [L01] [5858, 2426, 1005, 711] composite phase-invariant null distance (0 bps == identical corridor)
+    composite_null_bps = (
+        win3_err_bps * 5858
+        + quad_harm_err_bps * 2426
+        + crest_err_bps * 1005
+        + (asym_err_bps + hold_err_bps) * 711
+    ) // 10000
+
+    return {
+        "compositeNullBps": composite_null_bps,
+        "corridorBand": s_full["corridorBand"],
+        "fullSimBps": s_full["simBps"],
+        "fullL1HalfBps": s_full["l1HalfBps"],
+        "win3ErrBps": win3_err_bps,
+        "quadHarmErrBps": quad_harm_err_bps,
+        "crestErrPermil": crest_err_bps,
+        "asymErrBps": asym_err_bps,
+        "holdErrBps": hold_err_bps,
+        "windows": {
+            "contact_0_8ms": {"refBps4": ref_w_contact, "candBps4": cnd_w_contact, "errBps": s_contact["l1HalfBps"]},
+            "attack_8_68ms": {"refBps4": ref_w_attack, "candBps4": cnd_w_attack, "errBps": s_attack["l1HalfBps"]},
+            "sustain_68_520ms": {"refBps4": ref_w_sustain, "candBps4": cnd_w_sustain, "errBps": s_sustain["l1HalfBps"]},
+        },
+        "harmonics16Bps": {"ref": ref_harm16, "cand": cnd_harm16},
+        "dynamics": {"ref": dyn_r, "cand": dyn_c},
+    }
+
+
+# ============================================================================
 # SECTION 5: OFFLINE DETERMINISTIC SELF-TEST SUITE (--self-test)
 # ============================================================================
 
@@ -1666,10 +1938,43 @@ def run_self_test() -> int:
         print(f"[REVERSE PEEL SELF-TEST FAIL] Stereo odd-length 0-LSB null failed: {t3_null}", file=sys.stderr)
         return 1
 
+    # 6. Verify Phase-Invariant 3-Window Quadrature Null & [S64] Adaptive-Stride Annihilator
+    n_qn = 8192
+    w_d4, x0_d4 = tune_rotor_q24(2937, sr * 10)
+    w_d5, x0_d5 = tune_rotor_q24(5874, sr * 10)
+    qn_ref = [0] * n_qn
+    qn_shift = [0] * n_qn
+    rx1, ry1 = x0_d4, 0
+    rx2, ry2 = x0_d5, 0
+    # Shift twin by 37 samples (~770 us phase offset: naive sample subtraction fails completely!)
+    s_rx1, s_ry1 = x0_d4, 0
+    for _ in range(37):
+        s_rx1, s_ry1 = step_rotor_fwd(s_rx1, s_ry1, w_d4)
+    env_q = Q20_ONE
+    for i in range(n_qn):
+        rx1, ry1 = step_rotor_fwd(rx1, ry1, w_d4)
+        rx2, ry2 = step_rotor_fwd(rx2, ry2, w_d5)
+        s_rx1, s_ry1 = step_rotor_fwd(s_rx1, s_ry1, w_d4)
+        qn_ref[i] = trunc_div(((ry1 >> 2) + (ry2 >> 3)) * env_q, Q20_ONE)
+        qn_shift[i] = trunc_div(((s_ry1 >> 2) + (ry2 >> 3)) * env_q, Q20_ONE)
+        env_q = step_decay_q20(env_q, 9600)
+    qn_res = eval_phase_invariant_quad_null_int24(qn_ref, qn_ref, sr, qn_shift, qn_shift, sr, 2937)
+    ann_d4 = estimate_damped_rotor_annihilator_s64(
+        [trunc_div((synth_null_rotor_wave_int24(1024, 0, w_d4, x0_d4, 0, 12000)[k]), 1) for k in range(1024)],
+        0,
+    )
+    if (
+        qn_res["quadHarmErrBps"] > 150
+        or qn_res["corridorBand"] != 0
+        or abs(ann_d4["wQ24"] - w_d4) * 50 > w_d4
+    ):
+        print(f"[REVERSE PEEL SELF-TEST FAIL] Phase-invariant quad null / S64 annihilator failed: {qn_res['quadHarmErrBps']} ann={ann_d4} exp={w_d4}", file=sys.stderr)
+        return 1
+
     print(
         "[REVERSE PEEL SELF-TEST PASS] 0-LSB 4-layer conservation, stereo SVF anti-comb, "
         "string node-5 lock, bronze foldover/snare-body/beat-ripple anomaly gates, "
-        "3-tier Lyapunov #@(0,0) null cascade & closed-loop Node fit verified."
+        "3-tier Lyapunov #@(0,0) null cascade, 3-window quadrature null & S64 annihilator verified."
     )
     return 0
 
@@ -1679,6 +1984,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("wav_path", nargs="?", default="", help="Input 16/24/32-bit RIFF .wav path")
     parser.add_argument("--topo", type=int, default=-1, help="Optional forced seedTopology (0:String, 1:Membrane, 2:Plate, 3:Glottis)")
     parser.add_argument("--null-cascade", action="store_true", help="Run 3-Tier Lyapunov Null-to-#@(0,0) Cascade & verify 0-LSB stereo inverse")
+    parser.add_argument("--quad-null", type=str, default="", help="Optional candidate .wav path to score via Phase-Invariant 3-Window Quadrature Null")
     parser.add_argument("--export-stems-dir", type=str, default="", help="Optional folder to write 01_sustain..07_tier1_null_residual .wav stems")
     parser.add_argument("--no-closed-loop", action="store_true", help="Skip headless Node dqf.orbital_wave_transducer render check")
     parser.add_argument("--json-out", type=str, default="", help="Optional output path for JSON extraction report")
@@ -1700,6 +2006,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         null_stems_t1 = nc.pop("_tier1Stereo", None)
         null_stems_res = nc.pop("_tier1ResStereo", None)
         report["nullCascadeAudit"] = nc
+
+    if args.quad_null:
+        cand_fp = pathlib.Path(args.quad_null).resolve()
+        cand_sr, cand_l, cand_r = read_wav_stereo_int24(cand_fp, max_seconds=4)
+        f0_est = int(report["solvedOrbitalWaveSpec"].get("freqTenths", 1468))
+        report["phaseInvariantQuadNull"] = eval_phase_invariant_quad_null_int24(
+            pcm_l, pcm_r, sr, cand_l, cand_r, cand_sr, f0_est
+        )
 
     closed_loop: Dict[str, Any] = {"available": 0, "reason": "skipped (--no-closed-loop)"}
     if not args.no_closed_loop:

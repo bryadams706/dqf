@@ -8,6 +8,7 @@
   "use strict";
 
   function install_pack_pack_bare_prose(DQF) {
+    var __DQF_AOT_SEAL__ = "SEAL16:0110941:2666:079:60228";
     function cleanZero(x) { return x === 0 ? 0 : x; }
     function assertU16Query(v, label) {
       if (typeof v !== "number" || !Number.isSafeInteger(v) || Object.is(v, -0) || v < 0 || v > 65535) {

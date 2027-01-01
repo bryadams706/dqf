@@ -10,7 +10,7 @@ Follow this checklist whenever creating or extracting a new `src/dqf/<domain>.ca
 
 ## 0. Mandatory Pre-Design `docs/DQF - Rosetta.txt`-First Native Synthesis (`ROSETTA-FIRST` / `Gate 1R / 3R`)
 
-1. Before designing any new `0°` brick, DSP voice, filter, solver, or codec, slice its governing `Rosetta.txt` rungs and theorems:
+1. Before designing any new `0°` brick, QSP voice, filter, solver, or codec, slice its governing `Rosetta.txt` rungs and theorems:
    `node tools/preflight_context.js --rosetta KERNEL L01 L02 S20 S27 S38` (or `--rosetta <keyword>`).
 2. Synthesize the algorithm directly from native `docs/DQF - Rosetta.txt` primitives (`[KERNEL]` `L01` `[5858, 2426, 1005, 711] bps` unity splits, `L02` `Phi_s` remainder-conserving shifts, `[S20]` reversible dampers, `[S27]+[S38]` `det == 1` symplectic rotors & Chebyshev standing-wave harmonics, `[S17]` `Word_239` quasicrystal scatter, `[L12_EXT_4BAND]` 4-band cushion routers, Line 12 Galois `(a, +-b)` duals). Never wrap historical textbook continuous methods in fixed-point casts, and keep internal docs free of legacy method labels (`AGENTS.md` Rule 12).
 3. Declare `doc.rosettaRef: ["KERNEL", ...]` (citing valid `[KERNEL | L01..L12 | L04_EXT_PROTH_Z2 | L10_EXT_QUAD4 | L12_EXT_4BAND | S08..S39]` tags) inside the brick's `doc` header. **Gate 3R** in `tools/dqf_build_gate.js` and `tests/verify_siso_bricks.js` verify that every registered SISO brick cites existing `docs/DQF - Rosetta.txt` sections and obeys `[KERNEL]` conservation (`[5858, 2426, 1005, 711] == 10000 bps`), `L02`/`S38` reversibility, and `S23` `Chiral16` framing.
@@ -70,6 +70,7 @@ Place the new `<name>.js` in topological order (immediately after its upstream `
 10. Target app template(s) in `../dqf-research/web_vault/templates/<app>.template.html` + `ui_playground.template.html`
 11. `../dqf-research/apps/ui_playground/controller.js` (`SOCKET_SAMPLES["<brick.id>"]` deterministic JSON fixture)
 12. `tools/dqf_golden_lock.js` + `node tools/dqf_golden_lock.js --write` (when locking a new `XX1` patch prefix or canonical PCM/wire rail)
+13. `tests/run_bench.py` (`SISO_IMPACT_MAP["<name>.js"]` downstream incremental test-impact tuple)
 
 ## 3. UI & `PG1` Page Zone Guards (`CLASS-05`, `CLASS-06`, `CLASS-20`, `UI-03`)
 

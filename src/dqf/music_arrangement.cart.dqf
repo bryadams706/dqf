@@ -465,18 +465,18 @@ CARTRIDGE dqf.guitar_arranger (layer: 2, kind: "codec", inPin: "xx1_spec", outPi
       IF ((sU32 > 0)) {
         LET h = prngPort.ops.mixU32(TO_U32((sU32 ^ 19349663)));
         IF ((gid == "punk_skate")) {
-          LET punkPool = [4, 4, 1, 2];
+          LET punkPool = [1, 4, 2, 5];
           RETURN punkPool[(h % punkPool.length)];
         }
         IF (((gid == "alt_indie90s") || (gid == "modal_funk_jazz"))) {
-          LET altPool = [4, 5, 1, 2, 3];
+          LET altPool = [5, 1, 2, 3, 1];
           RETURN altPool[(h % altPool.length)];
         }
         IF (((gid == "staind_baritone") || (gid == "grunge_sludge"))) {
-          LET barPool = [2, 1, 4, 3, 5];
+          LET barPool = [2, 1, 5, 3, 2];
           RETURN barPool[(h % barPool.length)];
         }
-        LET rockPool = [1, 4, 2, 3, 5, 4];
+        LET rockPool = [1, 2, 5, 3, 1, 5];
         RETURN rockPool[(h % rockPool.length)];
       }
       IF ((gid == "alt_indie90s")) {
@@ -609,7 +609,7 @@ CARTRIDGE dqf.guitar_arranger (layer: 2, kind: "codec", inPin: "xx1_spec", outPi
       }
       LET PAT_CROSS_8 = [0, 1, 2, 3, 1, 3, 2, 1];
       LET PAT_DRONE_8 = [0, 2, 3, 2, 1, 3, 2, 3];
-      LET PAT_PELL_8 = [0, 1, 2, 3, -1, 2, 1, -1];
+      LET PAT_PELL_8 = [0, 1, 2, 3, 1, 2, 3, 1];
       LET PAT_STRUM_A_8 = [0, -1, 1, 2, -1, 2, 0, 1];
       LET PAT_STRUM_B_8 = [0, -1, 1, -1, 0, 2, -1, 3];
       LET PAT_TRAVIS_8 = [0, 2, 1, 3, 0, 2, 1, 2];
@@ -666,11 +666,257 @@ CARTRIDGE dqf.guitar_arranger (layer: 2, kind: "codec", inPin: "xx1_spec", outPi
         LET velQ10 = (isDownbeat ? 950 : ((off12 > 0) ? 785 : (isGroupAccent ? 850 : 755)));
         LET pan = (isStrumChordMode ? (((p & 1) == 1) ? 1 : -1) : ((sIdx == 0) ? 0 : (((sIdx & 1) == 1) ? -1 : 1)));
         LET isBellChime = BOOL_VAL((((((!isStrumChordMode) && ((barIn8 == 3) || (barIn8 == 7))) && (p == (durPulses - 1))) && (sIdx >= 2)) && ((((effMode == 1) || (effMode == 2)) || (effMode == 3)) || (effMode == 5))));
-        LET outFreqT = (isBellChime ? MIN_INT(14080, (strings4[sIdx] * 2)) : strings4[sIdx]);
+        LET outFreqT = (isBellChime ? ((strings4[sIdx] <= 2940) ? (strings4[sIdx] * 2) : strings4[sIdx]) : strings4[sIdx]);
         LET chordVoices = (isStrumChordMode ? ((sIdx == 0) ? [strings4[0], strings4[1], strings4[2], strings4[3]] : [strings4[1], strings4[2], strings4[3]]) : [outFreqT]);
         CALL events.push({ relPulse: p, off12: off12, hold12: hold12, stringIdx: sIdx, freqTenths: outFreqT, voicesTenths: chordVoices, holdPulses: holdPulses, durMs: durMs, velQ10: (isBellChime ? 680 : velQ10), gainPct: (isStrumChordMode ? (isDownbeat ? 39 : ((sIdx == 0) ? 35 : 26)) : (isBellChime ? 23 : (isDownbeat ? 38 : (isGroupAccent ? 33 : 28)))), pan: pan, damped: false, strumChord: isStrumChordMode, bellHarmonic: isBellChime, isUpstroke: ((off12 > 0) ? true : ((p & 1) == 1)) });
       }
       RETURN events;
+    }
+  }
+  > gradient buildUpperNeckChordTones4 (params: ["chIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET ch = (chIn || { rootNum: 1, rootDen: 1, minor: true });
+      LET rNum = MAX_INT(1, TRUNC_INT((ch.rootNum || 1)));
+      LET rDen = MAX_INT(1, TRUNC_INT((ch.rootDen || 1)));
+      LET rootR = foldOctaveRatio(rNum, rDen);
+      LET isPow = (ch.quality == "pow5");
+      LET thIv = (ch.minor ? [6, 5] : (isPow ? [3, 2] : [5, 4]));
+      LET thirdR = foldOctaveRatio((rNum * thIv[0]), (rDen * thIv[1]));
+      LET fifthR = foldOctaveRatio((rNum * 3), (rDen * 2));
+      LET refHz = [
+        TRUNC_DIV((1000 * rootR[0]), rootR[1]),
+        TRUNC_DIV((1000 * thirdR[0]), thirdR[1]),
+        TRUNC_DIV((1000 * fifthR[0]), fifthR[1])
+      ];
+      IF (IS_ARRAY(ch.intervals)) {
+        FOR ci IN 0 ..< ch.intervals.length {
+          LET ivF = foldOctaveRatio((rNum * ch.intervals[ci][0]), (rDen * ch.intervals[ci][1]));
+          CALL refHz.push(TRUNC_DIV((1000 * ivF[0]), ivF[1]));
+        }
+      }
+      IF (hasHarshSemitoneRub(TRUNC_DIV((1000 * thirdR[0]), thirdR[1]), refHz)) {
+        SET thirdR = fifthR;
+      }
+      LET cand9 = foldOctaveRatio((rNum * 9), (rDen * 8));
+      LET cand4 = foldOctaveRatio((rNum * 4), (rDen * 3));
+      LET colorR = rootR;
+      LET colorOctBonus = 1;
+      IF ((!hasHarshSemitoneRub(TRUNC_DIV((1000 * cand9[0]), cand9[1]), refHz))) {
+        SET colorR = cand9;
+        SET colorOctBonus = 1;
+      } ELIF ((!hasHarshSemitoneRub(TRUNC_DIV((1000 * cand4[0]), cand4[1]), refHz))) {
+        SET colorR = cand4;
+        SET colorOctBonus = 0;
+      }
+      LET chordTriad = (isPow || ((thirdR[0] == fifthR[0]) && (thirdR[1] == fifthR[1])))
+        ? [rootR, fifthR]
+        : [rootR, thirdR, fifthR];
+      RETURN {
+        tones4: [rootR, fifthR, thirdR, colorR],
+        oct4: [1, 1, 2, 2],
+        chordRatios: chordTriad
+      };
+    }
+  }
+  > gradient buildUpperNeckLeadFillNotes (params: ["optsIn"], role: "diverge_view") {
+    = MESH {
+      LET o = (optsIn || {});
+      LET availP = MAX_INT(1, TRUNC_INT((o.availPulses || 8)));
+      LET halfSplitP = MAX_INT(0, TRUNC_INT((o.halfSplitP || 0)));
+      LET coveredMask = TRUNC_INT((o.coveredMask || 0));
+      LET barIdx = MAX_INT(0, TRUNC_INT((o.barIdx || 0)));
+      LET isLoud = BOOL_VAL(o.isLoud);
+      LET forceFullBar = BOOL_VAL(o.forceFullBar);
+      LET seedU32 = TO_U32(TRUNC_INT((o.seedU32 || 2654435769)));
+      LET hBar = prngPort.ops.mixU32(TO_U32((seedU32 ^ IMUL32((barIdx + 1), 2246822519))));
+      LET chA = (o.chordStage || { rootNum: 1, rootDen: 1, minor: true });
+      LET chB = (o.splitChordStage || chA);
+      LET packA = buildUpperNeckChordTones4(chA);
+      LET packB = ((halfSplitP > 0) ? buildUpperNeckChordTones4(chB) : packA);
+      LET PAT_UP_A = [0, 1, 2, 3, 2, 1, 3, 2];
+      LET PAT_UP_B = [0, 2, 1, 3, 1, 2, 3, 1];
+      LET PAT_UP_C = [1, 2, 3, 1, 0, 2, 3, 2];
+      LET patPick = (((hBar & 3) == 0) ? PAT_UP_A : (((hBar & 1) == 1) ? PAT_UP_B : PAT_UP_C));
+      LET out = [];
+
+      IF (forceFullBar) {
+        IF (isLoud) {
+          LET halfLoudP = MAX_INT(2, TRUNC_DIV(availP, 2));
+          CALL out.push({
+            relPulse: 0,
+            durPulses: MIN_INT(availP, halfLoudP),
+            ratio: packA.tones4[0],
+            octaveMul: 1,
+            upperChordRatios: packA.chordRatios,
+            role: "upper_neck_chord",
+            gate: 2,
+            palm: false,
+            ch1TuckGainPct: 30
+          });
+          IF ((halfLoudP < availP)) {
+            LET pkLoud2 = ((halfSplitP > 0 && halfLoudP >= halfSplitP) ? packB : packA);
+            CALL out.push({
+              relPulse: halfLoudP,
+              durPulses: (availP - halfLoudP),
+              ratio: pkLoud2.tones4[0],
+              octaveMul: 1,
+              upperChordRatios: pkLoud2.chordRatios,
+              role: "upper_neck_chord",
+              gate: 2,
+              palm: false,
+              ch1TuckGainPct: 30
+            });
+          }
+          RETURN out;
+        }
+        LET useChordAndArpMix = BOOL_VAL(((availP >= 4) && ((barIdx & 3) == 3)));
+        IF (useChordAndArpMix) {
+          LET halfP = MAX_INT(2, TRUNC_DIV(availP, 2));
+          CALL out.push({
+            relPulse: 0,
+            durPulses: MIN_INT(2, halfP),
+            ratio: packA.tones4[0],
+            octaveMul: 1,
+            upperChordRatios: packA.chordRatios,
+            role: "upper_neck_chord",
+            gate: 2,
+            palm: false,
+            ch1TuckGainPct: (isLoud ? 40 : 32)
+          });
+          FOR p1 IN 2 ..< halfP {
+            LET s1 = patPick[(p1 % patPick.length)];
+            CALL out.push({
+              relPulse: p1,
+              durPulses: 1,
+              ratio: packA.tones4[s1],
+              octaveMul: packA.oct4[s1],
+              upperChordRatios: null,
+              role: "upper_neck_arp",
+              gate: 0,
+              palm: false,
+              ch1TuckGainPct: (isLoud ? 38 : 30)
+            });
+          }
+          IF ((halfP < availP)) {
+            LET remHalf = (availP - halfP);
+            LET pk2 = ((halfSplitP > 0 && halfP >= halfSplitP) ? packB : packA);
+            IF ((remHalf >= 3)) {
+              CALL out.push({
+                relPulse: halfP,
+                durPulses: 2,
+                ratio: pk2.tones4[0],
+                octaveMul: 1,
+                upperChordRatios: pk2.chordRatios,
+                role: "upper_neck_chord",
+                gate: 2,
+                palm: false,
+                ch1TuckGainPct: (isLoud ? 40 : 32)
+              });
+              FOR p2 IN (halfP + 2) ..< availP {
+                LET s2 = patPick[(p2 % patPick.length)];
+                CALL out.push({
+                  relPulse: p2,
+                  durPulses: 1,
+                  ratio: pk2.tones4[s2],
+                  octaveMul: pk2.oct4[s2],
+                  upperChordRatios: null,
+                  role: "upper_neck_arp",
+                  gate: 0,
+                  palm: false,
+                  ch1TuckGainPct: (isLoud ? 38 : 30)
+                });
+              }
+            } ELSE {
+              FOR p2b IN halfP ..< availP {
+                LET s2b = patPick[(p2b % patPick.length)];
+                CALL out.push({
+                  relPulse: p2b,
+                  durPulses: 1,
+                  ratio: pk2.tones4[s2b],
+                  octaveMul: pk2.oct4[s2b],
+                  upperChordRatios: null,
+                  role: "upper_neck_arp",
+                  gate: 0,
+                  palm: false,
+                  ch1TuckGainPct: (isLoud ? 38 : 30)
+                });
+              }
+            }
+          }
+          RETURN out;
+        }
+        FOR p IN 0 ..< availP {
+          LET pk = ((halfSplitP > 0 && p >= halfSplitP) ? packB : packA);
+          LET sIdx = patPick[(p % patPick.length)];
+          CALL out.push({
+            relPulse: p,
+            durPulses: 1,
+            ratio: pk.tones4[sIdx],
+            octaveMul: pk.oct4[sIdx],
+            upperChordRatios: null,
+            role: "upper_neck_arp",
+            gate: 0,
+            palm: false,
+            ch1TuckGainPct: (isLoud ? 38 : 30)
+          });
+        }
+        RETURN out;
+      }
+
+      LET coveredCnt = 0;
+      FOR cp IN 0 ..< MIN_INT(16, availP) {
+        IF (((SHR_U32(coveredMask, cp) & 1) == 1)) {
+          SET coveredCnt += 1;
+        }
+      }
+      LET minGapReq = ((coveredCnt <= 2) ? 1 : 2);
+      LET curP = 0;
+      WHILE_BOUNDED ((curP < availP), 64) {
+        IF (((curP < 16) && ((SHR_U32(coveredMask, curP) & 1) == 1))) {
+          SET curP += 1;
+        } ELSE {
+          LET gEnd = (curP + 1);
+          WHILE_BOUNDED (((gEnd < availP) && ((gEnd >= 16) || ((SHR_U32(coveredMask, gEnd) & 1) == 0))), 64) {
+            SET gEnd += 1;
+          }
+          LET gLen = (gEnd - curP);
+          IF ((gLen >= minGapReq)) {
+            LET pkG = ((halfSplitP > 0 && curP >= halfSplitP) ? packB : packA);
+            LET preferArpHere = BOOL_VAL((!isLoud));
+            IF (preferArpHere) {
+              FOR gp IN curP ..< gEnd {
+                LET pkStep = ((halfSplitP > 0 && gp >= halfSplitP) ? packB : packA);
+                LET gs = patPick[(gp % patPick.length)];
+                CALL out.push({
+                  relPulse: gp,
+                  durPulses: 1,
+                  ratio: pkStep.tones4[gs],
+                  octaveMul: pkStep.oct4[gs],
+                  upperChordRatios: null,
+                  role: "upper_neck_arp",
+                  gate: 0,
+                  palm: false,
+                  ch1TuckGainPct: (isLoud ? 38 : 30)
+                });
+              }
+            } ELSE {
+              CALL out.push({
+                relPulse: curP,
+                durPulses: gLen,
+                ratio: pkG.tones4[0],
+                octaveMul: 1,
+                upperChordRatios: pkG.chordRatios,
+                role: "upper_neck_chord",
+                gate: 2,
+                palm: false,
+                ch1TuckGainPct: (isLoud ? 27 : 23)
+              });
+            }
+          }
+          SET curP = gEnd;
+        }
+      }
+      RETURN out;
     }
   }
   > gradient apply8BarGuitarPhraseArc (params: ["optsIn"], role: "diverge_view") {
@@ -1313,5 +1559,5 @@ CARTRIDGE dqf.guitar_arranger (layer: 2, kind: "codec", inPin: "xx1_spec", outPi
       ASSERT(!(((dcRelax[0] != 0) || (dcRelax[1] != 0))));
     }
   }
-  SEAL LEN:59035 | BLK:256 | CRC16:0xC9ED | F257:190 | F65537:45709 | ECC62:CGM8mxBktCMXGJx8CA00V5Zy7iJCO677h7HUACw3pLFAqDV53M1B40DQl4sf99w1gC2Vv03SFxGBiX8fx1VhCyk9WBGJ837D91o1FJDfd0SY1Of5Qh5BhEoPAJdH06BpxAV35ozCWG6X12uS8UPDWhESC1ccEhd46XG1mGrFDwv2xv2ge7Vb5BQ4cz8rH9QvAmh3Kt8tP2OoDkOAMe41gFNzCm76Cd3wc3DE2403bhGq9E9YFAp7zrEwUBf0C2E29I3L88grA4F4M2CGFElPG2TCldFPV4K86Ls3d698x0l1EybDLb2y63498fd44B8ocCKf0EX48O1gS5Zt6iMAZK5J8936Dn62DmGA33BF6YVD1T04i1A6GUi6SUBZR53G7r92HpEWjEBK79g5zb6AM5V873oENn5axA4P5sC9cVAoCFCB0xR3A6D0P9FD33S6yaGzE6PLCpIH0w5O1FqzExcEDM2lDC8B8dU7vwFCl4tzCWTAb62CO8arGT42ec71e27k1tL6YrDUJGra7G36H8GscCmoCAb1qy3Zy0cZ1uYCs66hHF5q4VhDZgDQr6IGBZ16gmFPV5vD0okCfH7rEDX17Ka7a92Af7zUFlA9r8DVi6g72KbB8P2ZBCnfFmXFCG9F0BoSCwk1AFA6M6ck27j5y10Gb0x4BZTF0Y1LuFpE5cL0EMBs6
+  SEAL LEN:68187 | BLK:256 | CRC16:0x6F60 | F257:78 | F65537:33338 | ECC62:CGM8mxBktCMXGJx8CA00V5Zy7iJCO677h7HUACw3pLFAqDV53M1B40DQl4sf99w1gC2Vv03SFxGBiX8fx1VhCyk9WBGJ837D91o1FJDfd0SY1Of5Qh5BhEoPAJdH06BpxAV35ozCWG6X12uS8UPDWhESC1ccEhd46XG1mGrFDwv2xv2ge7Vb5BQ4cz8rH9QvAmhFQa3PlClQDkOAMe41gFNzCm76Cd3wc3DE2403bhGq9E9YFAp7zrEwUBf0C2E29I3L8EMu2yN7aV3fQ6IC9ZjGv25ROF7r80r00V77m5w99WiCoB8L0CxC6224R67xr8EQAhxDU67lH0UYEwM74rCTx1WQ6ThAtW7xH2E28ni5jt54B1IO67p9pTAd6DwPGIq1eZC6W2CHD3n5WgCSw2743TL7IK5uO5qD6eG0g9ALa8O2CyeA4p9534PTAg016o5wW7Ex2iUDNxARQ6ElAGHBrRANGDgV4rR1plCTN72f7bx7r2Fsq7Ks6jo52i9b14h17ClAxNCY66MZ54IEKIEEA7kAFNb3vT4ne5Tj6ftA0QGRfBVFGNt2NZBvZ0peGGq1KsDBi7cBAnnFsw1JHFbV4yn6Hk9skEbtDCRFIVDQBB4i0eQAgY1Vs6u5CYzElIGCc2z48pi4qrAxN8W68bX1vQ5aO16n6Ya3I23o7CyC3nK4nLEif5wi43s9Ub8Kw5fQFUX8N44So8XCEfgF10D8T2oF65OE9IAZkFc32OM3g7GYiEorDn62uz78x1nSE3dGumCmI6hn9DP4Db6w79O3EJB6O59If
 }

@@ -123,7 +123,7 @@ def build_readme_md(brick_count: int, app_count: int) -> str:
             "",
             "| Target Layer / Deliverable Type | AUTHORITATIVE FORMAT TO EMIT (`EDIT / DELIVER THIS`) | READ-ONLY COMPILER OUTPUTS (`NEVER EMIT OR EDIT`) |",
             "| :--- | :--- | :--- |",
-            "| **1. `0 deg` Core SISO Bricks, DSP, Solvers & Codecs** (`dqf-private`) | **`dqfc v3` `.dqf` units:** `src/dqf/<name>.cart.dqf` (+ `src/dqf/bases/<name>.base.dqf` & `src/dqf/orbits/<name>.orbit.dqf` when adding a new rail atom; see `03` & `08` + `*.dqf.txt`, `RAW_BLOCK == 0`) | `src/<name>.js`, `web/dqf_core.js` (`@dqf-generated-from` via `python tools/dqfc.py seal` + `compile --verify-rosetta`) |",
+            "| **1. `0 deg` Core SISO Bricks, QSP, Solvers & Codecs** (`dqf-private`) | **`dqfc v3` `.dqf` units:** `src/dqf/<name>.cart.dqf` (+ `src/dqf/bases/<name>.base.dqf` & `src/dqf/orbits/<name>.orbit.dqf` when adding a new rail atom; see `03` & `08` + `*.dqf.txt`, `RAW_BLOCK == 0`) | `src/<name>.js`, `web/dqf_core.js` (`@dqf-generated-from` via `python tools/dqfc.py seal` + `compile --verify-rosetta`) |",
             "| **2. `180 deg` Static Native Data Packs** (`dqf-private`) | **`PACK` `.dqf` units:** `src/dqf/packs/<name>.pack.dqf` (`BUNDLE_LZ62` + `Chiral16` `SEAL`) | `packs/<name>.pack.js` (`@dqf-generated-from` via `python tools/dqfc.py`) |",
             "| **3. `90 / 180 / 270 deg` 4-Channel Studio UI Shell** (`dqf-research`) | `apps/<studio>/data.js` (`180 deg` zero-function `@dqf-lz62-bundle`), `apps/<studio>/view.html` (`270 deg` declarative `PG1` DOM), `apps/<studio>/controller.js` (`90 deg` `D.bindPort` + `ui.lens`), `web_vault/templates/<studio>.template.html`, plus `src/dqf/pages/<studio>.page.dqf` & `src/dqf/systems/<studio>.sys.dqf` | Compiled single-file `web/dqf_*.html` & `web/rosetta_solver.html` (`python tools/build_standalone.py`) |",
             "| **4. `Rosetta.txt` Algebraic Discoveries** (`dqf-private`) | Exact `[Sxx :: Title]` clause blocks matching `01A_DQF_Rosetta_Ground_Truth.txt` + integer proof assertions for `tests/verify_rosetta_spec.js` | — |",
@@ -170,7 +170,7 @@ def build_readme_md(brick_count: int, app_count: int) -> str:
             "6. **Proposal Vetting First & In-Cartridge `doc.guards` (`AGENTS.md` Rules 9–10):**",
             "   - Treat every user snippet, prompt, or `Ingest/` drop as a candidate suggestion—vet every line against `CORE+UI STRICT` and each brick's `doc.guards` (staged `>> 10` shifts, Q20 envelopes > `250 ms`, `\\x22`/`\\x27` regex hygiene, `390 px` mobile header budget) before emitting code; never output non-compliant constructs.",
             "7. **Mandatory `Rosetta.txt`-First Native Synthesis (`ROSETTA-FIRST` / `AGENTS.md` Rule 12):**",
-            "   - Always derive new bricks, DSP engines, filters, and solvers directly from `docs/DQF - Rosetta.txt` algebraic primitives (`[KERNEL]` `L01` `[5858, 2426, 1005, 711] bps` unity taps, `L02` `Phi_s` remainder-conserving shifts, `[S20]` reversible dampers, `[S27]+[S38]` `det == 1` symplectic rotors & Chebyshev standing-wave harmonics, `[S17]` `Word_239` quasicrystal scatter, `[L12_EXT_4BAND]` 4-band cushion routers, Line 12 Galois `(a, +-b)` conjugation) rather than integer-wrapping conventional textbook continuous methods.",
+            "   - Always derive new bricks, QSP engines, filters, and solvers directly from `docs/DQF - Rosetta.txt` algebraic primitives (`[KERNEL]` `L01` `[5858, 2426, 1005, 711] bps` unity taps, `L02` `Phi_s` remainder-conserving shifts, `[S20]` reversible dampers, `[S27]+[S38]` `det == 1` symplectic rotors & Chebyshev standing-wave harmonics, `[S17]` `Word_239` quasicrystal scatter, `[L12_EXT_4BAND]` 4-band cushion routers, Line 12 Galois `(a, +-b)` conjugation) rather than integer-wrapping conventional textbook continuous methods.",
             "8. **Closed Bidirectional Orbital Architecture, `DQF.duplexOrbit`, Strict `DQF.assertOrbitalPort` Gates & Domain-Blind Layer-0 Atoms (`ORBITAL-DUPLEX` / `AGENTS.md` Rule 13 / `CLASS-39..41`):**",
             "   - Model waves, control loops, sieves, and state machines as bidirectional orbital transducers (`#@(0,0) <-> Orbit <-> #@(0,0)`: `dqf.orbital_wave_transducer`, `dqf.orbit_couple`, `DQF.duplexLoop`, `DQF.duplexOrbit` where `CLK_beta` `(3,-2)%` `1716 bps` `S20` pilot feedback steers `plantState` and rewinds via `state.dc` with `0` snapshots, and `SB1` `dqf.sieve_kitter` zero-bitmask `dcA % 2` parity sieves).",
             "   - Keep Layer-0 atoms (`src/rosetta_atoms.js`) 100% domain-blind (`ratioNum : ratioDen`, `0` domain nouns, `0` `dqf.music_*` deps, `CLASS-40`) and validate all external port inputs via `DQF.assertOrbitalPort` (`RangeError` on out-of-range integers, floats, `NaN`, or `-0`; `0` silent `clampInt` coercion).",
@@ -193,9 +193,10 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/synchro_transmission.js');"
         "require('./src/rosetta_seeds.js');"
         "require('./src/rosetta_bodies.js');"
-        "require('./src/wasm_dsp_int24.js');"
+        "require('./src/wasm_qsp_int24.js');"
         "require('./src/music_fourier_synth.js');"
         "require('./src/rosetta_synth.js');"
+        "require('./src/orbital_stacked_voice.js');"
         "require('./src/music_arrangement.js');"
         "require('./src/music_generators.js');"
         "require('./src/music_interest.js');"
@@ -208,7 +209,7 @@ def query_live_l02_music_cheatsheet() -> Dict[str, Any]:
         "require('./src/music_lead_vocal.js');"
         "require('./src/music_guitar_waveguide.js');"
         "require('./src/music_ref_amp.js');"
-        "require('./src/music_dsp_filter.js');"
+        "require('./src/music_qsp_filter.js');"
         "require('./src/music_distortion.js');"
         "require('./src/music_fx_rack.js');"
         "require('./src/music_cymbal.js');"
@@ -436,13 +437,13 @@ def build_one_page_guardrail_card_md(ui_whitelists: List[Tuple[str, List[str]]])
         "",
         "Read this 1-page card before writing or proposing any `.dqf` unit, 4-channel UI file, or `Rosetta.txt` theorem:",
         "",
-        "## 0A. Deliverable Format Fence (`100%` `.dqf` AOT Source-of-Truth — NEVER Propose Edits to `src/*.js`)",
-        "- **`0 deg` Bricks & `180 deg` Packs MUST Be Delivered as `.dqf` (`RAW_BLOCK == 0`):** Every `src/*.js` (`59/59`) and `packs/*.pack.js` (`4/4`) file is a **read-only `@dqf-generated-from` AOT output** of `python tools/dqfc.py`. Always author new or updated `0 deg` bricks in `src/dqf/<name>.cart.dqf` (`CARTRIDGE` + optional `*.base.dqf` / `*.orbit.dqf`; see `03` & `08` + `*.dqf.txt`) using `dqfc v3` typed statements (`LET`, `SET`, `IF/ELIF/ELSE`, `FOR ... IN`, `WHILE_BOUNDED`, `FLOOR_DIV_POW2`, `TRUNC_DIV`, `STEP_CHAMBER_FWD/REV`, `ASSERT_PORT`, `! breaker`) — **never emit raw `src/*.js` replacements**. (If explicitly asked for an in-chat JS prototype, stamp line 1: `/* CONCEPTUAL JS SPEC ONLY — TRANSLATE TO src/dqf/<name>.cart.dqf */`.)",
+        "## 0A. Deliverable Format Fence (`100%` `.dqf` AOT Source-of-Truth & Runtime `SEAL16` Lock — NEVER Propose Edits to `src/*.js`)",
+        "- **`0 deg` Bricks & `180 deg` Packs MUST Be Delivered as `.dqf` (`RAW_BLOCK == 0`, Runtime `SEAL16` Enforced):** Every `src/*.js` and `packs/*.pack.js` file is a **read-only `@dqf-generated-from` AOT output** of `python tools/dqfc.py` carrying a runtime `SEAL16` (`LEN + CRC16-CCITT + F257 + F65537`) function-source lock + cross-registry `DQF.registerAotSealManifest` pin — **any 1-byte hand-edit to compiled JS throws `[! DQF RUNTIME TAMPER BREAKER]` at boot**. Always author new or updated `0 deg` bricks in `src/dqf/<name>.cart.dqf` (or clean-room `src/dqf/orbital/<name>.cart.dqf` with `strictOrbital: true`, `<= 350` gradient lines, `0` `.ops.*` DSP side-doors) using `dqfc v3` typed statements (`LET`, `SET`, `IF/ELIF/ELSE`, `FOR ... IN`, `WHILE_BOUNDED`, `FLOOR_DIV_POW2`, `TRUNC_DIV`, `STEP_CHAMBER_FWD/REV`, `ASSERT_PORT`, `! breaker`) — **never emit raw `src/*.js` replacements**.",
         "- **`90/180/270 deg` Studio UI Shell:** Edit `apps/<studio>/{data.js, view.html, controller.js}` + `web_vault/templates/<studio>.template.html` (+ `*.page.dqf` / `*.sys.dqf`), never compiled `web/*.html`.",
         "",
         "## 0B. `Rosetta.txt`-First & Closed Bidirectional Orbital Architecture (`AGENTS.md` Rules 12-13 / `CLASS-39..41`)",
         "- **Closed Bidirectional Loop (`#@(0, 0) <-> Orbit <-> #@(0, 0)`):** DQF is an orbital loop architecture, never a 1-way linear pipeline. Every state transducer (`dqf.orbital_wave_transducer`, `dqf.orbit_couple`, `DQF.duplexLoop`, `DQF.duplexOrbit` where `CLK_beta` `(3,-2)%` `1716 bps` `S20` feedback steers `plantState`, and `SB1` `dqf.sieve_kitter` zero-bitmask `dcA % 2` parity sieves) runs forward (`stepFwd`/`encode`) AND backward (`stepRev`/`decode`) to `0 LSB` with compact delta receipts (`0` state snapshots, `0` lossy `decode()` stub resets) and strict `DQF.assertOrbitalPort` `RangeError` domain bounds (`0` silent `clampInt` input swallowing).",
-        "- **`ROSETTA-FIRST` Native Synthesis:** Derive every brick, DSP voice, filter, and solver directly from `docs/DQF - Rosetta.txt` (`[KERNEL]` `L01` `[5858, 2426, 1005, 711] bps` unity splits, `L02` `Phi_s` remainder-conserving shifts, `[S20]` reversible dampers, `[S27]+[S38]` `det == 1` symplectic rotors & Chebyshev standing-wave harmonics, `[S17]` `Word_239` quasicrystal scatter, `[L12_EXT_4BAND]` 4-band cushion folding, Line 12 Galois `(a, +-b)` conjugation) — never wrap legacy textbook continuous methods in integer casts.",
+        "- **`ROSETTA-FIRST` Native Synthesis:** Derive every brick, QSP voice, filter, and solver directly from `docs/DQF - Rosetta.txt` (`[KERNEL]` `L01` `[5858, 2426, 1005, 711] bps` unity splits, `L02` `Phi_s` remainder-conserving shifts, `[S20]` reversible dampers, `[S27]+[S38]` `det == 1` symplectic rotors & Chebyshev standing-wave harmonics, `[S17]` `Word_239` quasicrystal scatter, `[L12_EXT_4BAND]` 4-band cushion folding, Line 12 Galois `(a, +-b)` conjugation) — never wrap legacy textbook continuous methods in integer casts.",
         "",
         "## 1. Hard `CORE+UI STRICT` Invariants (`0` Tolerance)",
         "- **`FloatLiteral == 0` & `ContinuousMath == 0`:** Zero decimals anywhere in JS, CSS, or SVG (use integer `px`, `%`, `ms`, `fr`, `bps`, `tenths`, and 8-digit `#RRGGBBAA` hex alpha; zero `Math.sin/cos/sqrt/log/pow/PI/SQRT2/random`, `parseFloat`, `.toFixed`).",
@@ -483,6 +484,7 @@ def build_one_page_guardrail_card_md(ui_whitelists: List[Tuple[str, List[str]]])
         "- **`CLASS-48` (Rolling-Window `createVoiceBank()` Prefetch & Linear `[S26]` `L01` Multi-Tap B20 Plate):** Share `createVoiceBank()` across `renderLiveBarWindowDeck` (`_skipMasterMix`, `2..6`-bar windows `< 1,600 ms` WebAudio cushion) so `>= 180 s` songs stream with `0` pauses, and tap `[S26]` `{226, 416, 626, 761}` cavities across 4 `[KERNEL]` `L01` `[5858, 2426, 1005, 711] bps` sub-Haas radial zones (`nonlinearCount == 0`, `0` cyclic slapback echo).",
         "- **`CLASS-49` & `CLASS-50` (Zero Percussive Amp Bleed, Reverse-Peel Null Audit & Fant Lip-Baffle Vocal Radiation):** Keep B20 plate fundamentals `>= 1.45 kHz` (`< 750 Hz` energy `< 450 bps`, bypassing guitar EL34/4x12 coloration on percussive families `{5, 6}`), verify synthesized voices by direct `.wav` listening + `tools/peel_wav_reverse.py`, and radiate 4-pole all-pole vocal tracts through spherical-baffle `(1 - z^-1)` lip pressure + palatal skirt restoration (`340 < earlyHfBps < 900`, `lateHfBps >= earlyHfBps + 180` on `OO -> EE`).",
         "- **`CLASS-51` (`[L01]` `5858:4142` Hybrid Multi-Stage `DX1` Amp, `83%` Stereo Wall, Acoustic Chorus Bypass & 5-Limit Chord Consonance):** Forward full `DX1` topologies `1..5` into `RA1` (`5858:4142` `FS1` + dispersive physical waveguide, `crossPan10 = 204`, `effDist`-keyed cache), bypass `FX1` LFO chorus on quiet `YX1` Sitka intros and driven leads (`allowVibrato`-gated `FS1` vibrato, default `busCompMode: 2` `4:1 SSL`), and voice 5-limit `V7` with `[16, 9]` (`4:3`) and `vMode == 2` minor tonic `i` as `[1, 1]-[3, 2]-[2, 1]` (`0` `#IV°`/`bII` clashes).",
+        "- **`CLASS-60..62` (`53`-Bit `FLOOR_DIV_POW2` on `int24 * Q10`, Rhythm-Matched `Ch 1` + 4-Stage 12AX7 Preamp, Runtime `SEAL16` & `ORB-01..09` Execution Laws):** Never use 32-bit `SAR_I32(..., 10)` on `int24 * Q10` products (`CLASS-60`); never hijack `Ch 1` Lead with secret `verseLeadDistCode`, `+1` octave escalations, or sibling `decode + encode` `XX1` patch rewrites (`CLASS-61` / `ORB-09`); and enforce `ORB-01..09` on all new/`strictOrbital: true` bricks (`0` `NEW_I32` in `diverge_view`, `0` 1-pole integer IIRs, `0` cosmetic `CHAMBER_BLOCK_FWD+REV` no-ops, `0` inline AGC, `< 25%` receipt bit-width, `0` `^ incline` mutations, `4,096`-step `[50%..200%]` True Orbit Persistence + `0-LSB` LIFO rewind, and pin-only `ops: {}` facades, `CLASS-62`).",
         "",
         "## 3. `UI-02` 5-Role WCAG-AA Semantic Control Tokens (`workbench.css`)",
         "- **GO / CONFIRM:** `--act-go` / `.btn-go` • **STOP / RESET:** `--act-stop` / `.btn-stop` • **EDITABLE INPUT:** `--act-edit` focus ring • **LATCH / ACTIVE:** `--act-latch` / `.btn-latch` • **SECONDARY:** `--act-neutral` / `.btn-neutral`.",
@@ -1173,7 +1175,7 @@ def build_and_sync_mobile_sdk(
             "DQF Music Lab 3.8 (app.music_lab + src/music_core.js + src/music_tone_forge.js + src/music_lattice.js)",
             "web_vault/templates/music_lab.template.html",
             "apps/music_lab",
-            ["src/music_core.js", "src/music_arrangement.js", "src/music_generators.js", "src/music_interest.js", "src/music_band_field.js", "src/music_harmony_solo.js", "src/music_lead_vocal.js", "src/music_guitar_waveguide.js", "src/music_dsp_filter.js", "src/music_distortion.js", "src/music_fx_rack.js", "src/music_cymbal.js", "src/music_lattice.js", "src/music_gravity.js", "src/music_chord_progression.js", "src/music_genre.js", "src/music_song_producer.js", "src/music_orbital_song.js", "src/music_guitar_tab.js", "src/music_vocal_coach.js", "src/music_tone_forge.js", "src/music_writers_room.js", "src/music_style_harvester.js"],
+            ["src/music_core.js", "src/music_arrangement.js", "src/music_generators.js", "src/music_interest.js", "src/music_band_field.js", "src/music_harmony_solo.js", "src/music_lead_vocal.js", "src/music_guitar_waveguide.js", "src/music_qsp_filter.js", "src/music_distortion.js", "src/music_fx_rack.js", "src/music_cymbal.js", "src/music_lattice.js", "src/music_gravity.js", "src/music_chord_progression.js", "src/music_genre.js", "src/music_song_producer.js", "src/music_orbital_song.js", "src/music_guitar_tab.js", "src/music_vocal_coach.js", "src/music_tone_forge.js", "src/music_writers_room.js", "src/music_style_harvester.js"],
         ),
         (
             "06_Source_UI_Playground.txt",
@@ -1187,7 +1189,7 @@ def build_and_sync_mobile_sdk(
             "DQF Reference Rock Studio v4 (app.studio_v4 + L0..L3 Rosetta Wave Stack + RS1 src/rosetta_synth.js + SB1 src/sieve_kitter.js)",
             "web_vault/templates/studio_v4.template.html",
             "apps/studio_v4",
-            ["src/rosetta_atoms.js", "src/synchro_transmission.js", "src/rosetta_seeds.js", "src/rosetta_bodies.js", "src/rosetta_modifiers.js", "src/rosetta_synth.js", "src/sieve_kitter.js"],
+            ["src/rosetta_atoms.js", "src/synchro_transmission.js", "src/rosetta_seeds.js", "src/rosetta_bodies.js", "src/rosetta_modifiers.js", "src/rosetta_synth.js", "src/orbital_stacked_voice.js", "src/sieve_kitter.js"],
         ),
     ]
     for out_name, title, tpl_rel, app_rel, extras in studio_specs:

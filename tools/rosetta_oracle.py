@@ -19,7 +19,7 @@ SISO bricks, `XX1` cartridges, 4-channel studio apps (`studio_v4`, `music_lab`, 
       to verify `[L12_EXT_4BAND]` Bands 0..3 reachability (catching SB1 `preloadBps == 0`)
     - Analyzes finite modular state rings (`[S17]` mod 2378 CRT period-82 & parity lock) and
       verifies multi-topology branch liveness (`orbit_couple` topo 2, `RS1` seedKind 1 sub-rotor)
-    - Audits DSP & Wasm invariants (`RA1` 2x decimator lag, 765 Q10 wound dispersion, P0 stride-8
+    - Audits QSP & Wasm invariants (`RA1` 2x decimator lag, 765 Q10 wound dispersion, P0 stride-8
       telemetry hash, and Wasm `i64` vs JS 53-bit full-scale `int24` AMDF parity)
 
   Pass 3 (Multi-Op `#@(0, 0)` Loop Closure, Non-Unity Bijection & Port Firewalls):
@@ -540,7 +540,7 @@ def run_pass2_reachability(symbols: Dict[str, Any], probe: Dict[str, Any]) -> Li
                 "PASS2_REACHABILITY",
                 "MEDIUM",
                 "WASM_I32_WRAP_PARITY_DRIFT",
-                "dqf.wasm_dsp_int24.amdfPitchPeriod",
+                "dqf.wasm_qsp_int24.amdfPitchPeriod",
                 f"Full-scale int24 AMDF drifted: Wasm=(period={wasm_amdf['wasmPeriod']}, minDiff={wasm_amdf['wasmMinDiff']}) vs JS=(period={wasm_amdf['jsPeriod']}, minDiff={wasm_amdf['jsMinDiff']}).",
                 False,
                 "Raise i64 sentinel to 2^60 and export 53-bit [lo32, hi21] minDiff instead of i32.wrap_i64 (CLASS-01/10).",

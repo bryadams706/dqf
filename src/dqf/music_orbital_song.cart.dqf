@@ -94,9 +94,9 @@ CARTRIDGE dqf.orbital_song (
           forbidRoles: ["lfo_chorus"],
           stages: [
             { id: "karplus_wg256", role: "waveguide_exciter", port: "dqf.guitar_waveguide", notes: "3-tap symmetric linear-phase wooden bridge + Thiran pitch-locked steel string (CLASS-33 <=2.5c)" },
-            { id: "wood_thunk_258", role: "narrow_bp", port: "dqf.dsp_filter", attenuated: 1, notes: "258 Hz body resonance attenuated pre-clipper" },
-            { id: "pickup_lc_peak", role: "narrow_bp", port: "dqf.dsp_filter", attenuated: 1, notes: "Alnico LC coil peak (<= 11/100) attenuated before high-gain clip" },
-            { id: "preamp_mid_svf", role: "narrow_bp", port: "dqf.distortion_cartridge", attenuated: 1, notes: "Mid-focus SVF damped before triode clipper (CLASS-31)" },
+            { id: "wood_thunk_258", role: "narrow_bp", port: "dqf.qsp_filter", attenuated: 1, notes: "258 Hz body resonance attenuated pre-clipper" },
+            { id: "pickup_lc_peak", role: "narrow_bp", port: "dqf.qsp_filter", attenuated: 1, notes: "Alnico LC coil peak (<= 11/100) attenuated before high-gain clip" },
+            { id: "preamp_mid_svf", role: "narrow_bp", port: "dqf.distortion_cartridge", attenuated: 1, notes: "Mid-focus QSP split damped before triode clipper (CLASS-31)" },
             { id: "cold_clipper_39k", role: "high_gain_clip", port: "dqf.distortion_cartridge", exclusive: 1, notes: "C1-matched 8:5 triode clipper + EL34 B+ rail sag" },
             { id: "cab_fir128", role: "cabinet_ir", port: "dqf.distortion_cartridge", exclusive: 1, notes: "Single-owner 128-tap Q14 Celestion V30/Greenback FIR (ribbonLp bypassed when cabBody>=1)" },
             { id: "tf1_tone_match128", role: "tone_match_eq", port: "dqf.tone_forge", optionalPort: 1, notes: "Optional 128-tap Q14 zero-echo Tone-Match EQ tilt (bypassed when matchBlend===0)" },
@@ -121,7 +121,7 @@ CARTRIDGE dqf.orbital_song (
           forbidRoles: ["high_gain_clip"],
           stages: [
             { id: "rosenberg_glottal", role: "glottal_source", port: "dqf.lead_vocal", optionalPort: 1, notes: "Weyl consonant burst + Rosenberg glottal pulse + 2-bar breath intake" },
-            { id: "svf_formants_f1_f3", role: "formant_bank", port: "dqf.dsp_filter", notes: "3-pole Chamberlin SVF vowel tract + 2950 Hz singer presence" },
+            { id: "svf_formants_f1_f3", role: "formant_bank", port: "dqf.qsp_filter", notes: "3-pole Symplectic [S78]+[S20] QSP vowel tract + 2950 Hz singer presence" },
             { id: "choir_haas_spread", role: "stereo_spread", port: "dqf.vocal_harmonics", optionalPort: 1, notes: "4:5:6 / 10:12:15 JI choir cushion gated by S20 BarOccupancyGrid" }
           ]
         },
@@ -133,9 +133,9 @@ CARTRIDGE dqf.orbital_song (
           stages: [
             { id: "stem_sum_8bus", role: "bus_summing", port: "dqf.orbital_song", notes: "4 continuous core stems + 4 sparse overdub slabs + LV1 midrange pocket carve" },
             { id: "room_er_network", role: "early_reflections", port: "dqf.fx_rack", exclusive: 1, notes: "Early-reflection studio room air" },
-            { id: "rock_console_eq5", role: "console_eq", port: "dqf.dsp_filter", exclusive: 1, notes: "5-zone rock console EQ + 2-inch tape head-gap Nyquist null" },
+            { id: "rock_console_eq5", role: "console_eq", port: "dqf.qsp_filter", exclusive: 1, notes: "5-zone rock console EQ + 2-inch tape head-gap Nyquist null" },
             { id: "ssl_bus_comp", role: "bus_comp", port: "dqf.fx_rack", exclusive: 1, notes: "Kick-ducked stereo bus glue compressor" },
-            { id: "dc_block_out", role: "dc_output_block", port: "dqf.dsp_filter", exclusive: 1, notes: "Zero-DC integer highpass output guard" },
+            { id: "dc_block_out", role: "dc_output_block", port: "dqf.qsp_filter", exclusive: 1, notes: "Zero-DC integer highpass output guard" },
             { id: "lookahead_lim_256", role: "master_limiter", port: "dqf.fx_rack", exclusive: 1, notes: "256-sample lookahead + 32x16 block-slope + 680-sample sub-bass hold (CLASS-04)" }
           ]
         }
@@ -157,7 +157,7 @@ CARTRIDGE dqf.orbital_song (
   / wedge l02Port      = bind("dqf.l02_tape");
   / wedge prngPort     = bind("dqf.prng_weyl");
   / wedge s20Port      = bind("dqf.s20_damper");
-  / wedge dspPort      = bind("dqf.dsp_filter");
+  / wedge dspPort      = bind("dqf.qsp_filter");
   / wedge distPort     = bind("dqf.distortion_cartridge");
   / wedge fxPort       = bind("dqf.fx_rack");
   / wedge cymPort      = bind("dqf.cymbal_cartridge");
@@ -3595,7 +3595,7 @@ CARTRIDGE dqf.orbital_song (
               SET riffBar.isFillBar = false;
             }
             LET barTransMode = (fillAutoArc ? arrPort.ops.resolveSectionFillMode8(-1, sc, cycSecs.length, (isLastBarBeforeLoud || (ixProfile.fillLevel >= 3)), gxTransMode) : planTransMode);
-            LET stopTimeDrop = ((((ixProfile.arrangementLevel >= 1) && isLastBarBeforeChorus) && (((barTransMode == 0) || (barTransMode == 5)) || (ixProfile.arrangementLevel >= 3))) ? ((barTransMode == 5) ? 1 : ((availP >= 4) ? 2 : 1)) : 0);
+            LET stopTimeDrop = 0;
             LET isQuietIntroSec = ((sec.kind == "intro") && (!sec.loud));
             LET effChugBuild = ((ixProfile.fillLevel == 0) ? 0 : MIN_INT(3, MAX_INT(0, (arrCfg.chugBuildLevel + ((ixProfile.fillLevel == 3) ? 1 : 0)))));
             LET arcPlan = (((!lyricTokens) && (!isQuietIntroSec)) ? arrPort.ops.apply8BarGuitarPhraseArc({ barNotes: riffBar.notes, barIn8: barIn8, barLen: availP, phraseArc8Mode: ((ixProfile.melodyHookLevel == 0) ? 3 : arrCfg.phraseArc8Mode), chugBuildLevel: effChugBuild, flareStyle: arrCfg.flareStyle, isSectionEndBar: isLastBarOfSec, leadsIntoLoud: isLastBarBeforeLoud, chordStage: chObj, nextChordStage: nxtChObj }) : { barRole: "basic_a", notes: riffBar.notes, chugRiserSteps: [] });
@@ -3639,19 +3639,15 @@ CARTRIDGE dqf.orbital_song (
               SET barDottedMask = (barDottedMask) | (4);
             }
             LET isVerseSecHere = ((!sec.loud) && ((sec.kind == "verse1") || (sec.kind == "verse2")));
+            LET isChorusBreathHere = BOOL_VAL((((sec.loud && (!riffBar.isFillBar)) && (pulseMs >= 150)) && (((((sec.kind == "chorus1") || (sec.kind == "chorus2")) || (sec.kind == "chorus3")) || (sec.kind == "postchorus")) || (sec.kind == "climax"))));
             LET verseBar4 = (localBarIdx & 3);
             LET verseMicroGainPct = ((isVerseSecHere && (ixProfile.arrangementLevel >= 1)) ? ((verseBar4 == 0) ? 96 : ((verseBar4 == 1) ? 103 : ((verseBar4 == 2) ? 92 : 109))) : 100);
             LET barVerseArpMode = arrCfg.verseArpMode;
-            IF ((((isVerseSecHere && (barVerseArpMode == 0)) && (ixProfile.chordToneLevel >= 2)) && (effTimeSig == "4_4"))) {
-              IF (((verseBar4 == 1) || ((ixProfile.chordToneLevel == 3) && (verseBar4 == 3)))) {
-                SET barVerseArpMode = 4;
-              }
-            }
             LET verse2Evolved = BOOL_VAL((((sec.kind == "verse2") && seenVerse1Section) && (ixProfile.arrangementLevel >= 2)));
             IF ((sec.kind == "verse1")) {
               SET seenVerse1Section = true;
             }
-            IF (((isVerseSecHere && (!lyricTokens)) && (activeBarNotes.length >= 5))) {
+            IF ((((isVerseSecHere || isChorusBreathHere) && (!lyricTokens)) && (activeBarNotes.length >= 4))) {
               LET breathedVerseNotes = [];
               LET vni = 0;
               WHILE_BOUNDED ((vni < activeBarNotes.length), 1048576) {
@@ -3675,65 +3671,118 @@ CARTRIDGE dqf.orbital_song (
               }
               SET activeBarNotes = breathedVerseNotes;
             }
-            FOR ni IN 0 ..< activeBarNotes.length {
-              LET rn = activeBarNotes[ni];
-              IF ((rn.relPulse >= (availP - stopTimeDrop))) {
-                BREAK;
-              }
-              LET maxNoteDur = ((availP - stopTimeDrop) - rn.relPulse);
-              IF ((((halfSplitP > 0) && (rn.relPulse < halfSplitP)) && ((rn.relPulse + rn.durPulses) > halfSplitP))) {
-                SET maxNoteDur = (halfSplitP - rn.relPulse);
-              }
-              LET noteDurP = MAX_INT(1, MIN_INT(rn.durPulses, maxNoteDur));
-              LET activeBarCh = (((halfSplitP > 0) && (rn.relPulse >= halfSplitP)) ? splitChObj : chObj);
-              LET rawAnticCand = BOOL_VAL(((((rn.anticipateNext && (!stopTimeDrop)) && chordChangesNextBar) && (availP >= 4)) && (rn.relPulse == (availP - 1))));
-              LET anticSafe = rawAnticCand;
-              IF (rawAnticCand) {
-                LET anticResR = mPort.ops.resolveMelodicRatioWithGravity(rn.ratio, nxtChObj, rn.relPulse, noteDurP, BOOL_VAL(rn.palm));
-                LET anticCents = mPort.ops.centsTenthsFromRatio(anticResR[0], anticResR[1]);
-                LET barIvsChk = ((IS_ARRAY(activeBarCh.intervals) && (activeBarCh.intervals.length > 0)) ? activeBarCh.intervals : [[1, 1], [3, 2]]);
-                FOR aic IN 0 ..< barIvsChk.length {
-                  LET bToneF = mPort.ops.foldOctaveRatio(((activeBarCh.rootNum || 1) * barIvsChk[aic][0]), ((activeBarCh.rootDen || 1) * barIvsChk[aic][1]));
-                  LET bToneC = mPort.ops.centsTenthsFromRatio(bToneF[0], bToneF[1]);
-                  LET dBarRaw = ABS_INT((anticCents - bToneC));
-                  LET dBar = MIN_INT(dBarRaw, (12000 - dBarRaw));
-                  IF (((dBar >= 150) && (dBar <= 1380))) {
-                    SET anticSafe = false;
-                    BREAK;
+            LET wantContinuousUpperCh1 = BOOL_VAL(((!lyricTokens) && ((spec.rigMode == undefined) || (spec.rigMode == "genre_native"))));
+            LET leadSecMutedInForm = ((secMask4 & 1) == 0);
+            LET leadCoveredMask = 0;
+            IF ((!leadSecMutedInForm) || (!wantContinuousUpperCh1)) {
+              FOR ni IN 0 ..< activeBarNotes.length {
+                LET rn = activeBarNotes[ni];
+                IF ((rn.relPulse >= (availP - stopTimeDrop))) {
+                  BREAK;
+                }
+                LET maxNoteDur = ((availP - stopTimeDrop) - rn.relPulse);
+                IF ((((halfSplitP > 0) && (rn.relPulse < halfSplitP)) && ((rn.relPulse + rn.durPulses) > halfSplitP))) {
+                  SET maxNoteDur = (halfSplitP - rn.relPulse);
+                }
+                LET noteDurP = MAX_INT(1, MIN_INT(rn.durPulses, maxNoteDur));
+                FOR covP IN rn.relPulse ..< MIN_INT(16, (rn.relPulse + noteDurP)) {
+                  SET leadCoveredMask = (leadCoveredMask) | (SHL_I32(1, covP));
+                }
+                LET activeBarCh = (((halfSplitP > 0) && (rn.relPulse >= halfSplitP)) ? splitChObj : chObj);
+                LET rawAnticCand = BOOL_VAL(((((rn.anticipateNext && (!stopTimeDrop)) && chordChangesNextBar) && (availP >= 4)) && (rn.relPulse == (availP - 1))));
+                LET anticSafe = rawAnticCand;
+                IF (rawAnticCand) {
+                  LET anticResR = mPort.ops.resolveMelodicRatioWithGravity(rn.ratio, nxtChObj, rn.relPulse, noteDurP, BOOL_VAL(rn.palm));
+                  LET anticCents = mPort.ops.centsTenthsFromRatio(anticResR[0], anticResR[1]);
+                  LET barIvsChk = ((IS_ARRAY(activeBarCh.intervals) && (activeBarCh.intervals.length > 0)) ? activeBarCh.intervals : [[1, 1], [3, 2]]);
+                  FOR aic IN 0 ..< barIvsChk.length {
+                    LET bToneF = mPort.ops.foldOctaveRatio(((activeBarCh.rootNum || 1) * barIvsChk[aic][0]), ((activeBarCh.rootDen || 1) * barIvsChk[aic][1]));
+                    LET bToneC = mPort.ops.centsTenthsFromRatio(bToneF[0], bToneF[1]);
+                    LET dBarRaw = ABS_INT((anticCents - bToneC));
+                    LET dBar = MIN_INT(dBarRaw, (12000 - dBarRaw));
+                    IF (((dBar >= 150) && (dBar <= 1380))) {
+                      SET anticSafe = false;
+                      BREAK;
+                    }
+                  }
+                  IF ((anticSafe && (ni > 0))) {
+                    LET prevRn = activeBarNotes[(ni - 1)];
+                    LET prevChHere = (((halfSplitP > 0) && (prevRn.relPulse >= halfSplitP)) ? splitChObj : chObj);
+                    LET prevResR = mPort.ops.resolveMelodicRatioWithGravity(prevRn.ratio, prevChHere, prevRn.relPulse, (prevRn.durPulses || 1), BOOL_VAL(prevRn.palm));
+                    LET prevCents = mPort.ops.centsTenthsFromRatio(prevResR[0], prevResR[1]);
+                    LET dPrevRaw = ABS_INT((anticCents - prevCents));
+                    LET dPrev = MIN_INT(dPrevRaw, (12000 - dPrevRaw));
+                    IF (((dPrev >= 550) && (dPrev <= 1380))) {
+                      SET anticSafe = false;
+                    }
                   }
                 }
-                IF ((anticSafe && (ni > 0))) {
-                  LET prevRn = activeBarNotes[(ni - 1)];
-                  LET prevChHere = (((halfSplitP > 0) && (prevRn.relPulse >= halfSplitP)) ? splitChObj : chObj);
-                  LET prevResR = mPort.ops.resolveMelodicRatioWithGravity(prevRn.ratio, prevChHere, prevRn.relPulse, (prevRn.durPulses || 1), BOOL_VAL(prevRn.palm));
-                  LET prevCents = mPort.ops.centsTenthsFromRatio(prevResR[0], prevResR[1]);
-                  LET dPrevRaw = ABS_INT((anticCents - prevCents));
-                  LET dPrev = MIN_INT(dPrevRaw, (12000 - dPrevRaw));
-                  IF (((dPrev >= 550) && (dPrev <= 1380))) {
-                    SET anticSafe = false;
-                  }
+                LET isAnticHere = anticSafe;
+                IF (isAnticHere) {
+                  SET hasBarAnticipation = true;
                 }
+                LET rawOff12 = (((!isAnticHere) && (rn.off12 != undefined)) ? MAX_INT(0, MIN_INT(9, TRUNC_INT(rn.off12))) : (((!isAnticHere) && rn.subHalf) ? 6 : 0));
+                LET maxAvail12 = ((maxNoteDur * 12) - rawOff12);
+                IF ((maxAvail12 < 3)) {
+                  SET rawOff12 = 0;
+                  SET maxAvail12 = (maxNoteDur * 12);
+                }
+                LET rawDur12 = (((!isAnticHere) && (rn.dur12 != undefined)) ? MAX_INT(3, MIN_INT(maxAvail12, TRUNC_INT(rn.dur12))) : MAX_INT(3, ((noteDurP * 12) - rawOff12)));
+                IF ((rawDur12 == 18)) {
+                  SET barDottedMask = (barDottedMask) | (SHL_I32(1, rn.relPulse));
+                }
+                LET noteChStage = (isAnticHere ? nxtChObj : activeBarCh);
+                LET noteHarmRatio = rn.harmonyRatio;
+                IF ((ixProfile.melodyHookLevel == 0)) {
+                  SET noteHarmRatio = null;
+                }
+                CALL events.push({ kind: "riff_note", mvt: sec.mvt, secKind: sec.kind, loud: sec.loud, stemMask4: secMask4, stemMask8: secMask8, phraseIdx: phIdxC, pulse: (pStartC + rn.relPulse), relPulse: rn.relPulse, durPulses: noteDurP, off12: ((ixProfile.rhythmLevel == 0) ? 0 : rawOff12), dur12: ((ixProfile.rhythmLevel == 0) ? (noteDurP * 12) : rawDur12), subHalf: (((ixProfile.rhythmLevel > 0) && (rawOff12 >= 6)) ? 1 : 0), ratio: rn.ratio, octaveMul: (rn.octaveMul || 1), role: rn.role, gate: rn.gate, palm: BOOL_VAL(rn.palm), lyricProsody: BOOL_VAL(rn.lyricProsody), transitionSlide: BOOL_VAL(rn.transitionSlide), obliquePedalBend: BOOL_VAL(rn.obliquePedalBend), pinchHarmonic: BOOL_VAL(rn.pinchHarmonic), graceFromRatio: rn.graceFromRatio, harmonyRatio: noteHarmRatio, pair: barSeed, chordStage: noteChStage, nextChordStage: nxtChObj, terminal: (activeSongSec.terminal || "T1") });
               }
-              LET isAnticHere = anticSafe;
-              IF (isAnticHere) {
-                SET hasBarAnticipation = true;
+            }
+            IF ((wantContinuousUpperCh1 && ((availP - stopTimeDrop) >= 1) && (sec.kind != "bridge"))) {
+              LET upperFillNotes = arrPort.ops.buildUpperNeckLeadFillNotes({
+                chordStage: chObj,
+                splitChordStage: splitChObj,
+                halfSplitP: halfSplitP,
+                availPulses: MAX_INT(1, (availP - stopTimeDrop)),
+                coveredMask: leadCoveredMask,
+                barIdx: phIdxC,
+                secKind: sec.kind,
+                isLoud: BOOL_VAL(sec.loud),
+                forceFullBar: leadSecMutedInForm,
+                seedU32: (genSeedU32 || 2654435769)
+              });
+              FOR ufi IN 0 ..< upperFillNotes.length {
+                LET uf = upperFillNotes[ufi];
+                LET ufCh = (((halfSplitP > 0) && (uf.relPulse >= halfSplitP)) ? splitChObj : chObj);
+                CALL events.push({
+                  kind: "riff_note",
+                  mvt: sec.mvt,
+                  secKind: sec.kind,
+                  loud: sec.loud,
+                  stemMask4: (secMask4 | 1),
+                  stemMask8: (secMask8 | 1),
+                  phraseIdx: phIdxC,
+                  pulse: (pStartC + uf.relPulse),
+                  relPulse: uf.relPulse,
+                  durPulses: uf.durPulses,
+                  off12: 0,
+                  dur12: (uf.durPulses * 12),
+                  subHalf: 0,
+                  ratio: uf.ratio,
+                  octaveMul: (uf.octaveMul || 2),
+                  upperChordRatios: uf.upperChordRatios,
+                  ch1TuckGainPct: uf.ch1TuckGainPct,
+                  role: uf.role,
+                  gate: (uf.gate || 0),
+                  palm: false,
+                  lyricProsody: false,
+                  pair: barSeed,
+                  chordStage: ufCh,
+                  nextChordStage: nxtChObj,
+                  terminal: (activeSongSec.terminal || "T1")
+                });
               }
-              LET rawOff12 = (((!isAnticHere) && (rn.off12 != undefined)) ? MAX_INT(0, MIN_INT(9, TRUNC_INT(rn.off12))) : (((!isAnticHere) && rn.subHalf) ? 6 : 0));
-              LET maxAvail12 = ((maxNoteDur * 12) - rawOff12);
-              IF ((maxAvail12 < 3)) {
-                SET rawOff12 = 0;
-                SET maxAvail12 = (maxNoteDur * 12);
-              }
-              LET rawDur12 = (((!isAnticHere) && (rn.dur12 != undefined)) ? MAX_INT(3, MIN_INT(maxAvail12, TRUNC_INT(rn.dur12))) : MAX_INT(3, ((noteDurP * 12) - rawOff12)));
-              IF ((rawDur12 == 18)) {
-                SET barDottedMask = (barDottedMask) | (SHL_I32(1, rn.relPulse));
-              }
-              LET noteChStage = (isAnticHere ? nxtChObj : activeBarCh);
-              LET noteHarmRatio = rn.harmonyRatio;
-              IF ((ixProfile.melodyHookLevel == 0)) {
-                SET noteHarmRatio = null;
-              }
-              CALL events.push({ kind: "riff_note", mvt: sec.mvt, secKind: sec.kind, loud: sec.loud, stemMask4: secMask4, stemMask8: secMask8, phraseIdx: phIdxC, pulse: (pStartC + rn.relPulse), relPulse: rn.relPulse, durPulses: noteDurP, off12: ((ixProfile.rhythmLevel == 0) ? 0 : rawOff12), dur12: ((ixProfile.rhythmLevel == 0) ? (noteDurP * 12) : rawDur12), subHalf: (((ixProfile.rhythmLevel > 0) && (rawOff12 >= 6)) ? 1 : 0), ratio: rn.ratio, octaveMul: (rn.octaveMul || 1), role: rn.role, gate: rn.gate, palm: BOOL_VAL(rn.palm), lyricProsody: BOOL_VAL(rn.lyricProsody), transitionSlide: BOOL_VAL(rn.transitionSlide), obliquePedalBend: BOOL_VAL(rn.obliquePedalBend), pinchHarmonic: BOOL_VAL(rn.pinchHarmonic), graceFromRatio: rn.graceFromRatio, harmonyRatio: noteHarmRatio, pair: barSeed, chordStage: noteChStage, nextChordStage: nxtChObj, terminal: (activeSongSec.terminal || "T1") });
             }
             IF ((((((((((!lyricTokens) && (sec.kind == "verse1")) && (!sec.loud)) && ((secMask4 & 1) == 0)) && ((secMask4 & 2) != 0)) && (ixProfile.arrangementLevel >= 2)) && (ixProfile.chordToneLevel >= 2)) && (verseBar4 == 1)) && ((availP - stopTimeDrop) >= 6))) {
               LET g2AnsPulse = (availP - 2);
@@ -3959,8 +4008,11 @@ CARTRIDGE dqf.orbital_song (
             LET phSync = stabilizedPlan.phrases[evP.phraseIdx];
             LET boEv = bandOrbit[evP.phraseIdx];
             IF ((!evP.g2VerseAnswer)) {
-              SET evP.stemMask4 = phSync.stemMask4;
-              SET evP.stemMask8 = ((phSync.stemMask8 != undefined) ? phSync.stemMask8 : ((phSync.stemMask4 & 15) | 240));
+              LET isUpperFillSync = BOOL_VAL(((evP.role == "upper_neck_arp") || (evP.role == "upper_neck_chord")));
+              LET syncMask4 = (isUpperFillSync ? (phSync.stemMask4 | 1) : phSync.stemMask4);
+              LET syncBase8 = ((phSync.stemMask8 != undefined) ? phSync.stemMask8 : ((phSync.stemMask4 & 15) | 240));
+              SET evP.stemMask4 = syncMask4;
+              SET evP.stemMask8 = (isUpperFillSync ? (syncBase8 | 1) : syncBase8);
             }
             SET evP.loud = phSync.loud;
             IF ((evP.kind == "chord_pad")) {
@@ -4162,6 +4214,86 @@ CARTRIDGE dqf.orbital_song (
     }
   }
 
+  > gradient stampMonophonicQueueChokes (params: ["itemsIn", "chokeFadeSamples"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (((!IS_ARRAY(itemsIn)) || (itemsIn.length <= 1))) {
+        RETURN (IS_ARRAY(itemsIn) ? itemsIn : []);
+      }
+      CALL SORT_BY(itemsIn, a, b, (a.startSample - b.startSample));
+      LET out = [];
+      LET lastChokeIdx = -1;
+      FOR i IN 0 ..< itemsIn.length {
+        LET cur = itemsIn[i];
+        IF ((cur.chokeGroup == 1)) {
+          IF (((lastChokeIdx >= 0) && (ABS_INT((cur.startSample - out[lastChokeIdx].startSample)) < 64))) {
+            LET prevW = (out[lastChokeIdx].effG != undefined ? out[lastChokeIdx].effG : out[lastChokeIdx].basePct);
+            LET curW = (cur.effG != undefined ? cur.effG : cur.basePct);
+            IF ((curW >= prevW)) {
+              SET out[lastChokeIdx] = cur;
+            }
+            CONTINUE;
+          }
+          CALL out.push(cur);
+          SET lastChokeIdx = (out.length - 1);
+        } ELSE {
+          CALL out.push(cur);
+        }
+      }
+      LET halfFade = SAR_I32(chokeFadeSamples, 1);
+      LET nextChokeStart = -1;
+      FOR j DOWN (out.length - 1) ..= 0 {
+        LET it = out[j];
+        IF ((it.chokeGroup == 1)) {
+          IF (((nextChokeStart > it.startSample) && it.seg) && it.seg.pcmL) {
+            LET availS = ((nextChokeStart - it.startSample) + halfFade);
+            IF ((it.seg.pcmL.length > availS)) {
+              SET it.maxPlaySamples = MAX_INT(96, availS);
+              SET it.chokeFadeSamples = MIN_INT(chokeFadeSamples, it.maxPlaySamples);
+            }
+          }
+          SET nextChokeStart = it.startSample;
+        }
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient flushMonophonicStrumQueue (params: ["dstL", "dstR", "totalS", "queueIn", "chokeFadeSamples"], role: "diverge_view", export: false) {
+    = MESH {
+      IF ((((!dstL) || (!dstR)) || (!IS_ARRAY(queueIn))) || (queueIn.length == 0)) {
+        RETURN;
+      }
+      LET q = stampMonophonicQueueChokes(queueIn, chokeFadeSamples);
+      FOR i IN 0 ..< q.length {
+        LET it = q[i];
+        LET seg = it.seg;
+        IF ((((!seg) || (!seg.pcmL)) || (!seg.pcmR))) {
+          CONTINUE;
+        }
+        LET s0 = it.startSample;
+        IF (((s0 < 0) || (s0 >= totalS))) {
+          CONTINUE;
+        }
+        LET effG = it.effG;
+        LET rawLen = ((it.maxPlaySamples > 0) ? MIN_INT(seg.pcmL.length, it.maxPlaySamples) : seg.pcmL.length);
+        LET maxK = MIN_INT(rawLen, (totalS - s0));
+        LET fadeS = ((it.chokeFadeSamples > 0) ? MIN_INT(it.chokeFadeSamples, maxK) : 0);
+        LET fadeStart = (maxK - fadeS);
+        FOR k IN 0 ..< maxK {
+          LET vL = TRUNC_DIV((seg.pcmL[k] * effG), 100);
+          LET vR = TRUNC_DIV((seg.pcmR[k] * effG), 100);
+          IF (((fadeS > 0) && (k >= fadeStart))) {
+            LET remF = MAX_INT(0, ((maxK - 1) - k));
+            SET vL = TRUNC_DIV((vL * remF), fadeS);
+            SET vR = TRUNC_DIV((vR * remF), fadeS);
+          }
+          SET dstL[(s0 + k)] += vL;
+          SET dstR[(s0 + k)] += vR;
+        }
+      }
+    }
+  }
+
   > gradient mixOverdubSlabsInto (params: ["dstL", "dstR", "totalS", "slabs", "chanMixPct"], role: "diverge_view", export: false) {
     = MESH {
       IF ((((((!dstL) || (!dstR)) || (!IS_ARRAY(slabs))) || (!slabs.length)) || (chanMixPct <= 0))) {
@@ -4178,20 +4310,20 @@ CARTRIDGE dqf.orbital_song (
           CONTINUE;
         }
         LET effPct = MAX_INT(sl.minPct, MIN_INT(sl.maxPct, TRUNC_DIV(((sl.basePct * chanMixPct) * sl.scale), 10000)));
-        LET maxK = MIN_INT(seg.pcmL.length, (totalS - s0));
-        IF (sl.haas18) {
-          FOR hk IN 0 ..< maxK {
-            SET dstL[(s0 + hk)] += TRUNC_DIV((seg.pcmL[hk] * effPct), 100);
-            LET rIdx = ((s0 + hk) + 18);
-            IF ((rIdx < totalS)) {
-              SET dstR[rIdx] += TRUNC_DIV((seg.pcmR[hk] * effPct), 100);
-            }
+        LET rawLen = ((sl.maxPlaySamples > 0) ? MIN_INT(seg.pcmL.length, sl.maxPlaySamples) : seg.pcmL.length);
+        LET maxK = MIN_INT(rawLen, (totalS - s0));
+        LET fadeS = ((sl.chokeFadeSamples > 0) ? MIN_INT(sl.chokeFadeSamples, maxK) : 0);
+        LET fadeStart = (maxK - fadeS);
+        FOR k IN 0 ..< maxK {
+          LET vL = TRUNC_DIV((seg.pcmL[k] * effPct), 100);
+          LET vR = TRUNC_DIV((seg.pcmR[k] * effPct), 100);
+          IF (((fadeS > 0) && (k >= fadeStart))) {
+            LET remF = MAX_INT(0, ((maxK - 1) - k));
+            SET vL = TRUNC_DIV((vL * remF), fadeS);
+            SET vR = TRUNC_DIV((vR * remF), fadeS);
           }
-        } ELSE {
-          FOR k IN 0 ..< maxK {
-            SET dstL[(s0 + k)] += TRUNC_DIV((seg.pcmL[k] * effPct), 100);
-            SET dstR[(s0 + k)] += TRUNC_DIV((seg.pcmR[k] * effPct), 100);
-          }
+          SET dstL[(s0 + k)] += vL;
+          SET dstR[(s0 + k)] += vR;
         }
       }
     }
@@ -4220,13 +4352,13 @@ CARTRIDGE dqf.orbital_song (
       LET effDist = TRUNC_INT((optDistCode || _ctx_renderSongPlanInt24.distCode));
       LET isQuietVerseDist = BOOL_VAL(((!_ctx_renderSongPlanInt24.alwaysDistLead) && ((effDist == _ctx_renderSongPlanInt24.verseDistCode) || (effDist == _ctx_renderSongPlanInt24.verseLeadDistCode))));
       LET effAmpV = ((optAmpVoicing != undefined) ? CLAMP_INT(TRUNC_INT(optAmpVoicing), 0, 2) : (isQuietVerseDist ? 0 : ((effDist == _ctx_renderSongPlanInt24.rightWallDistCode) ? _ctx_renderSongPlanInt24.rightAmpVoicing : _ctx_renderSongPlanInt24.ampVoicing)));
-      LET hasSrcCustom = BOOL_VAL(((((((_ctx_renderSongPlanInt24.fsCode12 || _ctx_renderSongPlanInt24.vfCode12) || _ctx_renderSongPlanInt24.bassVfCode12) || _ctx_renderSongPlanInt24.rsCode12) || _ctx_renderSongPlanInt24.txCode12) || _ctx_renderSongPlanInt24.gtrSourceMode) || (effAmpV > 0)));
-      LET vfTag = (hasSrcCustom ? ((((((((((((("|" + _ctx_renderSongPlanInt24.fsCode12) + "|") + _ctx_renderSongPlanInt24.vfCode12) + "|") + _ctx_renderSongPlanInt24.bassVfCode12) + "|") + _ctx_renderSongPlanInt24.rsCode12) + "|") + _ctx_renderSongPlanInt24.txCode12) + "|") + _ctx_renderSongPlanInt24.gtrSourceMode) + "|") + effAmpV) : "");
-      LET isDrivenGtrMode = ((((((mode == "dqf_dist") || (mode == "fuzz")) || (mode == "wall_fuzz")) || (mode == "tube")) || (mode == "palm")) || (mode == "wah"));
+      LET hasSrcCustom = BOOL_VAL((((((((_ctx_renderSongPlanInt24.fsCode12 || _ctx_renderSongPlanInt24.vfCode12) || _ctx_renderSongPlanInt24.bassVfCode12) || _ctx_renderSongPlanInt24.rsCode12) || _ctx_renderSongPlanInt24.ovCode12) || _ctx_renderSongPlanInt24.txCode12) || _ctx_renderSongPlanInt24.gtrSourceMode) || (effAmpV > 0)));
+      LET vfTag = (hasSrcCustom ? ((((((((((((((("|" + _ctx_renderSongPlanInt24.fsCode12) + "|") + _ctx_renderSongPlanInt24.vfCode12) + "|") + _ctx_renderSongPlanInt24.bassVfCode12) + "|") + _ctx_renderSongPlanInt24.rsCode12) + "|") + _ctx_renderSongPlanInt24.ovCode12) + "|") + _ctx_renderSongPlanInt24.txCode12) + "|") + _ctx_renderSongPlanInt24.gtrSourceMode) + "|") + effAmpV) : "");
+      LET isDrivenGtrMode = (((((((mode == "dqf_dist") || (mode == "fuzz")) || (mode == "wall_fuzz")) || (mode == "tube")) || (mode == "palm")) || (mode == "wah")) || (mode == "chorus"));
       LET dTag = (isDrivenGtrMode ? (((((effDist + "|") + _ctx_renderSongPlanInt24.gwCode12) + "|") + _ctx_renderSongPlanInt24.tfCode12) + vfTag) : ("0" + vfTag));
       LET key = ((((((((((((((((((((((((((((((((freqs.join(",") + "|") + durMs) + "|") + mode) + "|") + pan) + "|") + slideT) + "|") + velQ) + "|") + dTag) + "|") + _ctx_renderSongPlanInt24.pickupModeOpt) + "|") + vibBit) + "|") + pAng) + "|") + fMuteBit) + "|") + obqBit) + "|") + pnhBit) + "|") + pComb) + "|") + resBit) + "|") + palmBit) + "|") + slurBit);
       IF ((!_ctx_renderSongPlanInt24.cache[key])) {
-        SET _ctx_renderSongPlanInt24.cache[key] = mPort.ops.renderVoicesInt24(freqs, durMs, mode, 8500, pan, { slideFromTenths: slideT, velQ10: velQ, distCode: effDist, ampVoicing: effAmpV, gwCode12: ((_ctx_renderSongPlanInt24.gwCode12 > 0) ? _ctx_renderSongPlanInt24.gwCode12 : undefined), tfCode12: ((_ctx_renderSongPlanInt24.tfCode12 > 0) ? _ctx_renderSongPlanInt24.tfCode12 : undefined), fsCode12: ((_ctx_renderSongPlanInt24.fsCode12 > 0) ? _ctx_renderSongPlanInt24.fsCode12 : undefined), vfCode12: ((_ctx_renderSongPlanInt24.vfCode12 > 0) ? _ctx_renderSongPlanInt24.vfCode12 : undefined), bassVfCode12: ((_ctx_renderSongPlanInt24.bassVfCode12 > 0) ? _ctx_renderSongPlanInt24.bassVfCode12 : undefined), rsCode12: ((_ctx_renderSongPlanInt24.rsCode12 > 0) ? _ctx_renderSongPlanInt24.rsCode12 : undefined), txCode12: ((_ctx_renderSongPlanInt24.txCode12 > 0) ? _ctx_renderSongPlanInt24.txCode12 : undefined), gtrSourceMode: _ctx_renderSongPlanInt24.gtrSourceMode, pickupMode: _ctx_renderSongPlanInt24.pickupModeOpt, allowVibrato: BOOL_VAL(optAllowVib), pickAngle: pAng, fretMute: BOOL_VAL(optFretMute), obliqueBend: BOOL_VAL(optObliqueBend), pinchHarmonic: BOOL_VAL(optPinchHarmonic), pickCombShift: pComb, residualCarry: BOOL_VAL(optResidualCarry), palmMute: BOOL_VAL(optPalmMute), legatoSlur: BOOL_VAL(optLegatoSlur) });
+        SET _ctx_renderSongPlanInt24.cache[key] = mPort.ops.renderVoicesInt24(freqs, durMs, mode, 8500, pan, { slideFromTenths: slideT, velQ10: velQ, distCode: effDist, ampVoicing: effAmpV, gwCode12: ((_ctx_renderSongPlanInt24.gwCode12 > 0) ? _ctx_renderSongPlanInt24.gwCode12 : undefined), tfCode12: ((_ctx_renderSongPlanInt24.tfCode12 > 0) ? _ctx_renderSongPlanInt24.tfCode12 : undefined), fsCode12: ((_ctx_renderSongPlanInt24.fsCode12 > 0) ? _ctx_renderSongPlanInt24.fsCode12 : undefined), vfCode12: ((_ctx_renderSongPlanInt24.vfCode12 > 0) ? _ctx_renderSongPlanInt24.vfCode12 : undefined), bassVfCode12: ((_ctx_renderSongPlanInt24.bassVfCode12 > 0) ? _ctx_renderSongPlanInt24.bassVfCode12 : undefined), rsCode12: ((_ctx_renderSongPlanInt24.rsCode12 > 0) ? _ctx_renderSongPlanInt24.rsCode12 : undefined), ovCode12: ((_ctx_renderSongPlanInt24.ovCode12 > 0) ? _ctx_renderSongPlanInt24.ovCode12 : undefined), txCode12: ((_ctx_renderSongPlanInt24.txCode12 > 0) ? _ctx_renderSongPlanInt24.txCode12 : undefined), gtrSourceMode: _ctx_renderSongPlanInt24.gtrSourceMode, pickupMode: _ctx_renderSongPlanInt24.pickupModeOpt, allowVibrato: BOOL_VAL(optAllowVib), pickAngle: pAng, fretMute: BOOL_VAL(optFretMute), obliqueBend: BOOL_VAL(optObliqueBend), pinchHarmonic: BOOL_VAL(optPinchHarmonic), pickCombShift: pComb, residualCarry: BOOL_VAL(optResidualCarry), palmMute: BOOL_VAL(optPalmMute), legatoSlur: BOOL_VAL(optLegatoSlur) });
         LET vbNote = _ctx_renderSongPlanInt24.voiceBank;
         IF ((vbNote && IS_ARRAY(vbNote.noteKeys))) {
           IF ((vbNote.noteKeys.length >= vbNote.maxNotes)) {
@@ -4290,7 +4422,7 @@ CARTRIDGE dqf.orbital_song (
       IF ((((!_ctx_renderSongPlanInt24.hasActiveDistCart) && _ctx_renderSongPlanInt24.wMode) && (_ctx_renderSongPlanInt24.wMode != "s20"))) {
         RETURN _ctx_renderSongPlanInt24.wMode;
       }
-      IF ((!_ctx_renderSongPlanInt24.useGenreDsp)) {
+      IF ((!_ctx_renderSongPlanInt24.useGenreQsp)) {
         RETURN _ctx_renderSongPlanInt24.wMode;
       }
       LET ap = _ctx_renderSongPlanInt24.genreCfg.ampProfile;
@@ -4349,8 +4481,8 @@ CARTRIDGE dqf.orbital_song (
           LET rem = MAX_INT(0, ((n - 1) - k));
           LET env10 = TRUNC_DIV((rem * 1024), fadeSpan);
           LET quad10 = SAR_I32((env10 * env10), 10);
-          SET sL = SAR_I32((sL * quad10), 10);
-          SET sR = SAR_I32((sR * quad10), 10);
+          SET sL = FLOOR_DIV_POW2((sL * quad10), 1024);
+          SET sR = FLOOR_DIV_POW2((sR * quad10), 1024);
         }
         SET outL[k] = sL;
         SET outR[k] = sR;
@@ -4384,20 +4516,23 @@ CARTRIDGE dqf.orbital_song (
 
   > gradient renderSongPlanInt24__mixBassSegment (params: ["_ctx_renderSongPlanInt24", "seg", "startSample", "gainPct"], role: "diverge_view", export: false) {
     = MESH {
-      CALL _ctx_renderSongPlanInt24.bassQueue.push({ seg: seg, startSample: startSample, effPct: MAX_INT(4, MIN_INT(145, TRUNC_DIV(((gainPct * _ctx_renderSongPlanInt24.bassMixPct) * 112), 10000))) });
+      CALL _ctx_renderSongPlanInt24.bassQueue.push({ seg: seg, startSample: startSample, effPct: MAX_INT(4, MIN_INT(145, TRUNC_DIV(((gainPct * _ctx_renderSongPlanInt24.bassMixPct) * 86), 10000))) });
     }
   }
 
   > gradient renderSongPlanInt24__mixGuitarDirectSegment (params: ["_ctx_renderSongPlanInt24", "seg", "startSample", "gainPct"], role: "diverge_view", export: false) {
     = MESH {
+      IF (((!_ctx_renderSongPlanInt24.keysDstL) || (!_ctx_renderSongPlanInt24.keysDstR))) {
+        RETURN;
+      }
       LET effG = MAX_INT(4, MIN_INT(115, TRUNC_DIV(((gainPct * _ctx_renderSongPlanInt24.keysMixPct) * 88), 10000)));
-      CALL renderSongPlanInt24__mixIntoBus(_ctx_renderSongPlanInt24, _ctx_renderSongPlanInt24.keysDstL, _ctx_renderSongPlanInt24.keysDstR, seg, startSample, effG);
+      CALL _ctx_renderSongPlanInt24.ch2StrumQueue.push({ seg: seg, startSample: startSample, effG: effG, chokeGroup: 1 });
     }
   }
 
-  > gradient renderSongPlanInt24__pushGtr2Slab (params: ["_ctx_renderSongPlanInt24", "seg", "startSample", "basePct", "optLeadScale90"], role: "diverge_view", export: false) {
+  > gradient renderSongPlanInt24__pushGtr2Slab (params: ["_ctx_renderSongPlanInt24", "seg", "startSample", "basePct", "optLeadScale90", "optNoChoke"], role: "diverge_view", export: false) {
     = MESH {
-      CALL _ctx_renderSongPlanInt24.gtr2Slabs.push({ seg: seg, startSample: startSample, basePct: basePct, scale: (optLeadScale90 ? 90 : 104), minPct: (optLeadScale90 ? 6 : 4), maxPct: (optLeadScale90 ? 94 : 132), haas18: false });
+      CALL _ctx_renderSongPlanInt24.gtr2Slabs.push({ seg: seg, startSample: startSample, basePct: basePct, scale: (optLeadScale90 ? 90 : 104), minPct: (optLeadScale90 ? 6 : 4), maxPct: (optLeadScale90 ? 94 : 132), haas18: false, chokeGroup: (optNoChoke ? 0 : 1) });
     }
   }
 
@@ -4429,17 +4564,16 @@ CARTRIDGE dqf.orbital_song (
       LET maxKL = MIN_INT(seg.pcmL.length, (_ctx_renderSongPlanInt24.totalSamples - startSample));
       FOR k IN 0 ..< maxKL {
         SET _ctx_renderSongPlanInt24.keysDstL[(startSample + k)] += TRUNC_DIV((seg.pcmL[k] * effK), 100);
-        LET rIdx = ((startSample + k) + 18);
-        IF ((rIdx < _ctx_renderSongPlanInt24.totalSamples)) {
-          SET _ctx_renderSongPlanInt24.keysDstR[rIdx] += TRUNC_DIV((seg.pcmR[k] * effK), 100);
-        }
+        SET _ctx_renderSongPlanInt24.keysDstR[(startSample + k)] += TRUNC_DIV((seg.pcmR[k] * effK), 100);
       }
     }
   }
 
   > gradient renderSongPlanInt24__mixLeadSegment (params: ["_ctx_renderSongPlanInt24", "seg", "startSample", "gainPct"], role: "diverge_view", export: false) {
     = MESH {
-      CALL renderSongPlanInt24__mixIntoBus(_ctx_renderSongPlanInt24, _ctx_renderSongPlanInt24.leadDstL, _ctx_renderSongPlanInt24.leadDstR, seg, startSample, gainPct);
+      IF ((_ctx_renderSongPlanInt24.leadDstL && _ctx_renderSongPlanInt24.leadDstR)) {
+        CALL _ctx_renderSongPlanInt24.leadNoteQueue.push({ seg: seg, startSample: startSample, effG: gainPct, chokeGroup: 1 });
+      }
       IF (_ctx_renderSongPlanInt24.pingPongEvents) {
         CALL _ctx_renderSongPlanInt24.pingPongEvents.push({ seg: seg, startSample: startSample, gainPct: gainPct });
       }
@@ -4553,7 +4687,7 @@ CARTRIDGE dqf.orbital_song (
       IF ((((!allowLeftCh2) && (!allowRightCh5)) && (!ch2ActiveInMix))) {
         RETURN false;
       }
-      IF (((((!_ctx_renderSongPlanInt24.useGenreDsp) || _ctx_renderSongPlanInt24.isNativeSynthGenre) || (_ctx_renderSongPlanInt24.rigMode == "dual_piano")) || (_ctx_renderSongPlanInt24.powerWallMode == "keys_only"))) {
+      IF (((((!_ctx_renderSongPlanInt24.useGenreQsp) || _ctx_renderSongPlanInt24.isNativeSynthGenre) || (_ctx_renderSongPlanInt24.rigMode == "dual_piano")) || (_ctx_renderSongPlanInt24.powerWallMode == "keys_only"))) {
         RETURN false;
       }
       LET isLoudSec = BOOL_VAL(ev.loud);
@@ -4570,7 +4704,7 @@ CARTRIDGE dqf.orbital_song (
       } ELIF ((_ctx_renderSongPlanInt24.powerWallMode == "chug_wall")) {
         SET subStyle = ((isLoudSec || _ctx_renderSongPlanInt24.alwaysDistLead) ? "comp_chug" : "chug_only");
       } ELIF (isLoudSec) {
-        SET subStyle = ((((((secK == "chorus2") || (secK == "chorus3")) || (secK == "climax")) || (secK == "outro")) || (_ctx_renderSongPlanInt24.genreCfg.ampProfile == 6)) ? "wall_sustain" : "comp_chug");
+        SET subStyle = (((((((((secK == "chorus1") || (secK == "chorus2")) || (secK == "chorus3")) || (secK == "postchorus")) || ((secK == "bridge") && (!ev.isFillBar))) || (secK == "climax")) || (secK == "outro")) || (_ctx_renderSongPlanInt24.genreCfg.ampProfile == 6)) ? "wall_sustain" : "comp_chug");
       } ELIF (((isRockHeavy && (secK == "prechorus")) && (!_ctx_renderSongPlanInt24.useKeyboardRhythm))) {
         SET subStyle = "comp_chug";
       } ELIF ((!_ctx_renderSongPlanInt24.useKeyboardRhythm)) {
@@ -4584,7 +4718,7 @@ CARTRIDGE dqf.orbital_song (
       } ELIF (((ev.rhythmCompRole == "upstroke_off") && (subStyle != "clean_bed"))) {
         SET subStyle = "power_comp";
       }
-      LET hasKxRightWall = BOOL_VAL((((((allowRightCh5 && _ctx_renderSongPlanInt24.kxActive) && (_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 1)) && (((subStyle == "wall_sustain") || (subStyle == "power_comp")) || (subStyle == "comp_chug"))) && (((!ev.outroStage) || (ev.outroStage == "none")) || (ev.outroStage == "halftime_crash_tag"))) && (!((ev.isFillBar && (!ev.stopTimeDrop)) && (((ev.transitionMode != undefined) ? ev.transitionMode : _ctx_renderSongPlanInt24.activeTransModeRender) == 2)))));
+      LET hasKxRightWall = BOOL_VAL(((((allowRightCh5 && _ctx_renderSongPlanInt24.kxActive) && (_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 1)) && (((subStyle == "wall_sustain") || (subStyle == "power_comp")) || (subStyle == "comp_chug"))) && (((!ev.outroStage) || (ev.outroStage == "none")) || (ev.outroStage == "halftime_crash_tag"))));
       IF (((!allowLeftCh2) && (!hasKxRightWall))) {
         RETURN BOOL_VAL(ch2ActiveInMix);
       }
@@ -4595,7 +4729,9 @@ CARTRIDGE dqf.orbital_song (
       WHILE_BOUNDED ((gtrRootT > 2600), 1048576) {
         SET gtrRootT = TRUNC_DIV(gtrRootT, 2);
       }
-      LET openWave = ((((_ctx_renderSongPlanInt24.genreCfg.ampProfile == 6) || (_ctx_renderSongPlanInt24.genreCfg.ampProfile == 7)) || (_ctx_renderSongPlanInt24.mainDistCfg && (_ctx_renderSongPlanInt24.mainDistCfg.topology == 4))) ? "wall_fuzz" : ((_ctx_renderSongPlanInt24.genreCfg.ampProfile == 3) ? "tube" : "fuzz"));
+      LET openWave = ((_ctx_renderSongPlanInt24.hasActiveDistCart && (_ctx_renderSongPlanInt24.rigMode == "genre_native"))
+        ? "dqf_dist"
+        : (((((_ctx_renderSongPlanInt24.genreCfg.ampProfile == 6) || (_ctx_renderSongPlanInt24.genreCfg.ampProfile == 7)) || (_ctx_renderSongPlanInt24.mainDistCfg && (_ctx_renderSongPlanInt24.mainDistCfg.topology == 4))) ? "wall_fuzz" : ((_ctx_renderSongPlanInt24.genreCfg.ampProfile == 3) ? "tube" : "fuzz"))));
       LET powVoices = [gtrRootT, TRUNC_DIV((gtrRootT * 3), 2), (gtrRootT * 2)];
       IF ((_ctx_renderSongPlanInt24.usePedalDrone && ev.chordStage)) {
         LET drCh = ev.chordStage;
@@ -4649,7 +4785,7 @@ CARTRIDGE dqf.orbital_song (
         RETURN true;
       } ELIF (((evOutroSt == "riff_breakdown_choke") || (evOutroSt == "syncopated_chug_tag"))) {
         LET chkBar = bandPort.ops.getOutroChugChokePulses(ev.durPulses);
-        LET bChugDur = MAX_INT(46, MIN_INT(138, TRUNC_DIV((_ctx_renderSongPlanInt24.plan.pulseMs * 76), 100)));
+        LET bChugDur = MAX_INT(56, (_ctx_renderSongPlanInt24.plan.pulseMs + 16));
         FOR bci IN 0 ..< chkBar.chugs.length {
           LET bcP = chkBar.chugs[bci];
           IF ((bcP >= ev.durPulses)) {
@@ -4706,7 +4842,7 @@ CARTRIDGE dqf.orbital_song (
         CALL _ctx_renderSongPlanInt24.keysDelayNotes.push({ startSample: startS, endSample: (startS + (ev.durPulses * _ctx_renderSongPlanInt24.pulseSamples)), centsTenths: 0, chugLock: false });
         RETURN true;
       } ELIF (((evOutroSt == "double_time_drum_flurry") || (evOutroSt == "double_time_blitz"))) {
-        LET flChugDur = MAX_INT(46, MIN_INT(144, TRUNC_DIV((_ctx_renderSongPlanInt24.plan.pulseMs * 84), 100)));
+        LET flChugDur = MAX_INT(56, (_ctx_renderSongPlanInt24.plan.pulseMs + 16));
         FOR flp IN 0 ..< ev.durPulses {
           LET flOff = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), ((startS + (flp * _ctx_renderSongPlanInt24.pulseSamples)) + 23));
           IF ((flOff >= _ctx_renderSongPlanInt24.totalSamples)) {
@@ -4768,9 +4904,9 @@ CARTRIDGE dqf.orbital_song (
         LET blmOff = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (startS + (blmStartP * _ctx_renderSongPlanInt24.pulseSamples)));
         CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, _ctx_renderSongPlanInt24.cache[blmKey], blmOff, TRUNC_DIV((44 * keyTrim), 100));
       }
-      IF ((((IS_ARRAY(ev.chugRiserSteps) && (ev.chugRiserSteps.length > 0)) && (_ctx_renderSongPlanInt24.plan.bpm <= 260)) && (!ev.stopTimeDrop))) {
-        LET riserChugDur = MAX_INT(48, MIN_INT(154, TRUNC_DIV((_ctx_renderSongPlanInt24.plan.pulseMs * 80), 100)));
-        LET riserHalfOpenDur = MAX_INT(60, MIN_INT(196, TRUNC_DIV((_ctx_renderSongPlanInt24.plan.pulseMs * 92), 100)));
+      IF (((((!isLoudSec) && IS_ARRAY(ev.chugRiserSteps)) && (ev.chugRiserSteps.length > 0)) && (_ctx_renderSongPlanInt24.plan.bpm <= 260)) && (!ev.stopTimeDrop)) {
+        LET riserChugDur = MAX_INT(56, (_ctx_renderSongPlanInt24.plan.pulseMs + 18));
+        LET riserHalfOpenDur = MAX_INT(68, (_ctx_renderSongPlanInt24.plan.pulseMs + 24));
         LET highDyad = [(gtrRootT * 2), TRUNC_DIV((gtrRootT * 3), 2)];
         LET octDyad = [(gtrRootT * 2), (gtrRootT * 3)];
         LET rci = 0;
@@ -4781,7 +4917,7 @@ CARTRIDGE dqf.orbital_song (
             BREAK;
           }
           LET rVoices = ((rStep.stageIdx == 0) ? chugRoot : ((rStep.stageIdx <= 3) ? chugDyad : ((rStep.stageIdx <= 5) ? highDyad : ((rStep.stageIdx == 6) ? octDyad : powVoices))));
-          LET rWave = ((rStep.waveStage == "open_launch") ? openWave : ((rStep.waveStage == "half_open") ? "fuzz" : "palm"));
+          LET rWave = ((rStep.waveStage == "open_launch") ? openWave : ((rStep.waveStage == "half_open") ? openWave : "palm"));
           LET rDur = ((rStep.waveStage == "open_launch") ? (_ctx_renderSongPlanInt24.plan.pulseMs + 32) : ((rStep.waveStage == "half_open") ? riserHalfOpenDur : riserChugDur));
           LET rVel = MIN_INT(1024, (825 + (rStep.stageIdx * 28)));
           LET rBaseG = ((rStep.waveStage == "open_launch") ? 48 : ((rStep.waveStage == "half_open") ? 44 : 38));
@@ -4794,7 +4930,7 @@ CARTRIDGE dqf.orbital_song (
               CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, rVoices, rDur, rWave, -1, 0, rVel, false, _ctx_renderSongPlanInt24.distCode, -1, false, false, false, 0, false, rPalmFlag), rOff, rPairL);
             }
             IF ((hasKxRightWall && (isLoudSec || (rStep.stageIdx >= 2)))) {
-              CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, rVoices, rDur, rWave, 1, 0, MAX_INT(760, (rVel - 20)), false, _ctx_renderSongPlanInt24.rightWallDistCode, 1, false, false, false, 0, false, rPalmFlag), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (rOff + 384)), rPairR);
+              CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, rVoices, rDur, rWave, 1, 0, MAX_INT(760, (rVel - 20)), false, _ctx_renderSongPlanInt24.rightWallDistCode, 1, false, false, false, 0, false, rPalmFlag), rOff, rPairR);
             }
           } ELIF (allowLeftCh2) {
             CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, rVoices, rDur, rWave, (((rci & 1) == 0) ? -1 : 1), 0, rVel), rOff, rGain);
@@ -4814,42 +4950,55 @@ CARTRIDGE dqf.orbital_song (
           IF ((hOff >= _ctx_renderSongPlanInt24.totalSamples)) {
             BREAK;
           }
-          LET hHold = ((((hp + 1) < ev.durPulses) && (!hemMaskG[(hp + 1)])) ? 2 : 1);
-          LET hDur = ((MIN_INT((ev.durPulses - hp), hHold) * _ctx_renderSongPlanInt24.plan.pulseMs) + 18);
-          CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, hDur, openWave, (((hp & 1) == 0) ? -1 : 1)), hOff, TRUNC_DIV((49 * keyTrim), 100));
+          LET hHold = 1;
+          WHILE_BOUNDED ((((hp + hHold) < ev.durPulses) && (!hemMaskG[(hp + hHold)])), 1048576) {
+            SET hHold += 1;
+          }
+          LET hDur = ((MIN_INT((ev.durPulses - hp), hHold) * _ctx_renderSongPlanInt24.plan.pulseMs) + 22);
+          IF ((_ctx_renderSongPlanInt24.kxActive && (_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 1))) {
+            IF (allowLeftCh2) {
+              CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, hDur, openWave, -1, 0, 960, false, _ctx_renderSongPlanInt24.distCode, -1), hOff, TRUNC_DIV((52 * keyTrim), 100));
+            }
+            IF (hasKxRightWall) {
+              CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, hDur, openWave, 1, 0, 935, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), hOff, TRUNC_DIV((50 * keyTrim), 100));
+            }
+          } ELIF (allowLeftCh2) {
+            CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, hDur, openWave, (((hp & 1) == 0) ? -1 : 1)), hOff, TRUNC_DIV((54 * keyTrim), 100));
+          }
         }
         CALL _ctx_renderSongPlanInt24.keysDelayNotes.push({ startSample: startS, endSample: (startS + (ev.durPulses * _ctx_renderSongPlanInt24.pulseSamples)), centsTenths: 0, chugLock: true });
         RETURN true;
       }
       IF ((subStyle == "wall_sustain")) {
-        LET wallDur = ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + effWallTail);
+        LET splitHalfWall = BOOL_VAL((ev.durPulses >= 10) || ((ev.durPulses >= 8) && (_ctx_renderSongPlanInt24.plan.pulseMs >= 310)));
+        LET halfWallP = (splitHalfWall ? TRUNC_DIV(ev.durPulses, 2) : ev.durPulses);
+        LET wallDur1 = ((halfWallP * _ctx_renderSongPlanInt24.plan.pulseMs) + (splitHalfWall ? 36 : MAX_INT(36, effWallTail)));
+        LET wallDur2 = (((ev.durPulses - halfWallP) * _ctx_renderSongPlanInt24.plan.pulseMs) + MAX_INT(36, effWallTail));
+        LET wallOff1 = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (startS + 19));
+        LET wallOff2 = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), ((startS + (halfWallP * _ctx_renderSongPlanInt24.pulseSamples)) + 19));
+        LET wallOff1R = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (wallOff1 + 144));
+        LET wallOff2R = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (wallOff2 + 144));
         LET wallGain = TRUNC_DIV((64 * keyTrim), 100);
         IF ((_ctx_renderSongPlanInt24.kxActive && (_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 1))) {
           LET pairGainL = TRUNC_DIV((54 * keyTrim), 100);
-          LET pairGainR = TRUNC_DIV((52 * keyTrim), 100);
-          IF ((((_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 2) && (((ev.barIn8 || 0) == 0) || ((ev.barIn8 || 0) == 4))) && (powVoices.length >= 3))) {
-            LET rakeSt = 720;
-            FOR rvi IN 0 ..< powVoices.length {
-              LET strDur = MAX_INT(120, (wallDur - (rvi * 15)));
-              LET offL = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), ((startS + 19) + (rvi * rakeSt)));
-              LET offR = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), ((startS + 547) + (rvi * (rakeSt + 64))));
-              IF (allowLeftCh2) {
-                CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [powVoices[rvi]], strDur, openWave, -1, 0, 960, false, _ctx_renderSongPlanInt24.distCode, -1), offL, TRUNC_DIV((pairGainL * 84), 100));
-              }
-              IF (hasKxRightWall) {
-                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [powVoices[rvi]], strDur, openWave, 1, 0, 935, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), offR, TRUNC_DIV((pairGainR * 84), 100));
-              }
+          LET pairGainR = TRUNC_DIV((53 * keyTrim), 100);
+          IF (allowLeftCh2) {
+            CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, wallDur1, openWave, -1, 0, 965, false, _ctx_renderSongPlanInt24.distCode, -1), wallOff1, pairGainL);
+            IF ((splitHalfWall && (wallOff2 < _ctx_renderSongPlanInt24.totalSamples))) {
+              CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, wallDur2, openWave, -1, 0, 955, false, _ctx_renderSongPlanInt24.distCode, 1), wallOff2, pairGainL);
             }
-          } ELSE {
-            IF (allowLeftCh2) {
-              CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, wallDur, openWave, -1, 0, 965, false, _ctx_renderSongPlanInt24.distCode, -1), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (startS + 19)), pairGainL);
-            }
-            IF (hasKxRightWall) {
-              CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, wallDur, openWave, 1, 0, 940, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (startS + 547)), pairGainR);
+          }
+          IF (hasKxRightWall) {
+            CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, wallDur1, openWave, 1, 0, 945, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), wallOff1R, pairGainR);
+            IF ((splitHalfWall && (wallOff2R < _ctx_renderSongPlanInt24.totalSamples))) {
+              CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, wallDur2, openWave, 1, 0, 935, false, _ctx_renderSongPlanInt24.rightWallDistCode, -1), wallOff2R, pairGainR);
             }
           }
         } ELIF (allowLeftCh2) {
-          CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, wallDur, openWave, -1), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (startS + 29)), wallGain);
+          CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, wallDur1, openWave, -1), wallOff1, wallGain);
+          IF ((splitHalfWall && (wallOff2 < _ctx_renderSongPlanInt24.totalSamples))) {
+            CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, wallDur2, openWave, -1), wallOff2, wallGain);
+          }
         }
         IF (allowLeftCh2) {
           CALL _ctx_renderSongPlanInt24.keysDelayNotes.push({ startSample: startS, endSample: (startS + (ev.durPulses * _ctx_renderSongPlanInt24.pulseSamples)), centsTenths: 0, chugLock: true });
@@ -4857,7 +5006,7 @@ CARTRIDGE dqf.orbital_song (
         RETURN true;
       }
       LET fastChugBpm = (_ctx_renderSongPlanInt24.plan.bpm > 260);
-      LET chugDur = MAX_INT(44, MIN_INT(142, TRUNC_DIV((_ctx_renderSongPlanInt24.plan.pulseMs * 76), 100)));
+      LET chugDur = MAX_INT(56, (_ctx_renderSongPlanInt24.plan.pulseMs + 18));
       LET isBuildChugBar = BOOL_VAL(((ev.leadsIntoLoud || (secK == "prechorus")) || ev.isSectionEndBar));
       LET l02AccM = TRUNC_INT((ev.l02AccentMask || 0));
       LET l02ChgM = TRUNC_INT((ev.l02ChugMask || 0));
@@ -4883,7 +5032,7 @@ CARTRIDGE dqf.orbital_song (
                 CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, snapDur, openWave, -1, 0, snapVelL, false, _ctx_renderSongPlanInt24.distCode, -1), lOff, TRUNC_DIV((50 * keyTrim), 100));
               }
               IF (hasKxRightWall) {
-                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, snapDur, openWave, 1, 0, snapVelR, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (lOff + 432)), TRUNC_DIV((48 * keyTrim), 100));
+                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, snapDur, openWave, 1, 0, snapVelR, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), lOff, TRUNC_DIV((48 * keyTrim), 100));
               }
             } ELIF (allowLeftCh2) {
               CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, snapDur, openWave, (((lp & 2) == 0) ? -1 : 1), 0, MAX_INT(940, lBuildVel)), lOff, TRUNC_DIV((58 * keyTrim), 100));
@@ -4893,21 +5042,21 @@ CARTRIDGE dqf.orbital_song (
             }
           } ELIF ((isChugHere || (isSnapHere && (subStyle == "chug_only")))) {
             LET launchTail = BOOL_VAL((((!ev.stopTimeDrop) && ev.leadsIntoLoud) && (lp >= (ev.durPulses - 2))));
-            LET gChugV = ((isSnapHere || isBuildChugBar) ? chugDyad : chugRoot);
-            LET gChugWave = (launchTail ? "fuzz" : "palm");
-            LET gChugDur = (launchTail ? MAX_INT(60, TRUNC_DIV((_ctx_renderSongPlanInt24.plan.pulseMs * 92), 100)) : chugDur);
+            LET gChugV = chugDyad;
+            LET gChugWave = (launchTail ? openWave : "palm");
+            LET gChugDur = (launchTail ? MAX_INT(68, (_ctx_renderSongPlanInt24.plan.pulseMs + 32)) : (chugDur + 16));
             IF ((_ctx_renderSongPlanInt24.kxActive && (_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 1))) {
               LET chugPalmFlag = (!launchTail);
-              LET chugGainL = TRUNC_DIV(((launchTail ? 45 : (isSnapHere ? 42 : 35)) * keyTrim), 100);
-              LET chugGainR = TRUNC_DIV(((launchTail ? 43 : (isSnapHere ? 40 : 33)) * keyTrim), 100);
+              LET chugGainL = TRUNC_DIV(((launchTail ? 50 : (isSnapHere ? 49 : 48)) * keyTrim), 100);
+              LET chugGainR = TRUNC_DIV(((launchTail ? 48 : (isSnapHere ? 47 : 46)) * keyTrim), 100);
               IF (allowLeftCh2) {
                 CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, gChugV, gChugDur, gChugWave, -1, 0, lBuildVel, false, _ctx_renderSongPlanInt24.distCode, -1, false, false, false, 0, false, chugPalmFlag), lOff, chugGainL);
               }
               IF (hasKxRightWall) {
-                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, gChugV, gChugDur, gChugWave, 1, 0, MAX_INT(760, (lBuildVel - 20)), false, _ctx_renderSongPlanInt24.rightWallDistCode, 1, false, false, false, 0, false, chugPalmFlag), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (lOff + 384)), chugGainR);
+                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, gChugV, gChugDur, gChugWave, 1, 0, MAX_INT(760, (lBuildVel - 20)), false, _ctx_renderSongPlanInt24.rightWallDistCode, 1, false, false, false, 0, false, chugPalmFlag), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (lOff + 144)), chugGainR);
               }
             } ELIF (allowLeftCh2) {
-              CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, gChugV, gChugDur, gChugWave, (((lp & 1) == 0) ? -1 : 1), 0, lBuildVel), lOff, TRUNC_DIV(((launchTail ? 52 : (isSnapHere ? 48 : 40)) * keyTrim), 100));
+              CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, gChugV, gChugDur, gChugWave, (((lp & 1) == 0) ? -1 : 1), 0, lBuildVel), lOff, TRUNC_DIV(((launchTail ? 52 : (isSnapHere ? 50 : 47)) * keyTrim), 100));
             }
           }
           SET lp += 1;
@@ -4941,7 +5090,7 @@ CARTRIDGE dqf.orbital_song (
                 CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, stabDur, openWave, -1, 0, 945, false, _ctx_renderSongPlanInt24.distCode, -1), cOff, dtStabL);
               }
               IF (hasKxRightWall) {
-                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, stabDur, openWave, 1, 0, 920, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (cOff + 432)), dtStabR);
+                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, stabDur, openWave, 1, 0, 920, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), cOff, dtStabR);
               }
             } ELIF (allowLeftCh2) {
               CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, stabDur, openWave, (((cp & 2) == 0) ? -1 : 1), 0, 935, false, _ctx_renderSongPlanInt24.distCode, (((cp & 1) == 1) ? -1 : 1)), cOff, stabGain);
@@ -4962,7 +5111,7 @@ CARTRIDGE dqf.orbital_song (
                 CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, -1, 0, 965, false, _ctx_renderSongPlanInt24.distCode, -1), cOff, TRUNC_DIV((52 * keyTrim), 100));
               }
               IF (hasKxRightWall) {
-                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, 1, 0, 940, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (cOff + 432)), TRUNC_DIV((50 * keyTrim), 100));
+                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, 1, 0, 940, false, _ctx_renderSongPlanInt24.rightWallDistCode, 1), cOff, TRUNC_DIV((50 * keyTrim), 100));
               }
             } ELIF (allowLeftCh2) {
               CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, powVoices, openDur, openWave, -1, 0, 960), cOff, TRUNC_DIV((62 * keyTrim), 100));
@@ -4971,22 +5120,22 @@ CARTRIDGE dqf.orbital_song (
               SET cp += 1;
             }
           } ELIF ((_ctx_renderSongPlanInt24.kxActive && (_ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 1))) {
-            LET cVoices = ((((cp & 1) == 0) || isBuildChugBar) ? chugDyad : chugRoot);
+            LET cVoices = chugDyad;
             IF (allowLeftCh2) {
-              CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, cVoices, chugDur, "palm", -1, 0, cBuildVel, false, _ctx_renderSongPlanInt24.distCode, -1, false, false, false, 0, false, true), cOff, TRUNC_DIV((42 * keyTrim), 100));
+              CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, cVoices, (chugDur + 16), "palm", -1, 0, cBuildVel, false, _ctx_renderSongPlanInt24.distCode, -1, false, false, false, 0, false, true), cOff, TRUNC_DIV((49 * keyTrim), 100));
             }
             IF (hasKxRightWall) {
-              CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, cVoices, chugDur, "palm", 1, 0, MAX_INT(760, (cBuildVel - 20)), false, _ctx_renderSongPlanInt24.rightWallDistCode, 1, false, false, false, 0, false, true), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (cOff + 384)), TRUNC_DIV((40 * keyTrim), 100));
+              CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, cVoices, (chugDur + 16), "palm", 1, 0, MAX_INT(760, (cBuildVel - 20)), false, _ctx_renderSongPlanInt24.rightWallDistCode, 1, false, false, false, 0, false, true), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (cOff + 144)), TRUNC_DIV((47 * keyTrim), 100));
             }
           } ELIF (allowLeftCh2) {
-            LET cVoices = ((((cp & 1) == 0) || isBuildChugBar) ? chugDyad : chugRoot);
-            CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, cVoices, chugDur, "palm", (((cp & 1) == 0) ? -1 : 1), 0, cBuildVel), cOff, TRUNC_DIV((50 * keyTrim), 100));
+            LET cVoices = chugDyad;
+            CALL renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, cVoices, (chugDur + 16), "palm", (((cp & 1) == 0) ? -1 : 1), 0, cBuildVel), cOff, TRUNC_DIV((54 * keyTrim), 100));
           }
         } ELIF (allowLeftCh2) {
           LET isPreLoudLaunch = BOOL_VAL((((!ev.stopTimeDrop) && ev.leadsIntoLoud) && (cp >= (ev.durPulses - 2))));
           LET mVoices = ((isAccHit || (isBuildChugBar && (cp >= TRUNC_DIV(ev.durPulses, 2)))) ? chugDyad : chugRoot);
-          LET mWave = (isPreLoudLaunch ? "fuzz" : "palm");
-          LET mDur = (isPreLoudLaunch ? MAX_INT(60, TRUNC_DIV((_ctx_renderSongPlanInt24.plan.pulseMs * 92), 100)) : chugDur);
+          LET mWave = (isPreLoudLaunch ? openWave : "palm");
+          LET mDur = (isPreLoudLaunch ? MAX_INT(68, (_ctx_renderSongPlanInt24.plan.pulseMs + 24)) : chugDur);
           LET mBaseG = (isPreLoudLaunch ? 44 : (isAccHit ? 38 : (isBuildChugBar ? (31 + TRUNC_DIV((cp * 8), MAX_INT(1, ev.durPulses))) : 30)));
           LET mGain = TRUNC_DIV((mBaseG * keyTrim), 100);
           CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, mVoices, mDur, mWave, (isAccHit ? -1 : (((cp & 1) == 0) ? -1 : 1)), 0, cBuildVel), cOff, mGain);
@@ -5091,22 +5240,25 @@ CARTRIDGE dqf.orbital_song (
         LET activeLeadDist = (isGentleOutroBell ? _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.verseDistCode : ((isLoudRiff || ev.palm) ? _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.distCode : ((isPreChorusLead && _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.mainDistCfg) ? distPort.ops.encodeDist13({ topology: MAX_INT(2, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.mainDistCfg.topology), driveIdx: MAX_INT(3, (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.mainDistCfg.driveIdx - 1)), midFocus: _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.mainDistCfg.midFocus, cabBody: _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.mainDistCfg.cabBody, sustainComp: MAX_INT(1, (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.mainDistCfg.sustainComp - 1)) }) : _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.verseLeadDistCode)));
         LET noteWave = ((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.rigMode == "dual_piano") ? "piano_grand" : (useCartLead ? "dqf_dist" : renderSongPlanInt24__resolveSectionAmpWave(_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24, (BOOL_VAL(ev.loud) || (!isGentleOutroBell)), BOOL_VAL(ev.palm))));
         LET alreadyOctLifted = ((ev.octaveMul || 1) >= 2);
-        IF (((((noteWave == "dqf_dist") && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent.isHarmNote)) && (!isGentleOutroBell)) && (!ev.palm))) {
-          SET riffF = TRUNC_DIV(riffF, 2);
-          IF (((_ctx_renderSongPlanInt24__renderLeadTrackEvent.isSoloRiffSec && (!alreadyOctLifted)) && (riffF < TRUNC_DIV((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT * 9), 10)))) {
-            SET riffF = (riffF) * (2);
+        LET isUpperNeckArp = (ev.role == "upper_neck_arp");
+        LET isUpperNeckChord = (ev.role == "upper_neck_chord");
+        LET isUpperNeckRole = BOOL_VAL((isUpperNeckArp || isUpperNeckChord));
+        LET baseTonicHere = _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT;
+        IF (((!ev.palm) && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent.isLeadVoxNote))) {
+          LET leadFloorT = baseTonicHere;
+          LET maxLeadCeilT = (_ctx_renderSongPlanInt24__renderLeadTrackEvent.isSoloRiffSec
+            ? MIN_INT(5400, (baseTonicHere * 3))
+            : (_ctx_renderSongPlanInt24__renderLeadTrackEvent.isHarmNote
+                ? MIN_INT(5400, (baseTonicHere * 3))
+                : MIN_INT(3680, TRUNC_DIV((baseTonicHere * 5), 2))));
+          WHILE_BOUNDED (((riffF < leadFloorT) && ((riffF * 2) <= maxLeadCeilT)), 16) {
+            SET riffF = (riffF * 2);
           }
-          IF ((riffF < TRUNC_DIV(_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT, 2))) {
-            SET riffF = (riffF) * (2);
+          WHILE_BOUNDED (((!isGentleOutroBell) && (riffF > maxLeadCeilT) && (riffF > baseTonicHere)), 16) {
+            SET riffF = TRUNC_DIV(riffF, 2);
           }
-        } ELIF (((((noteWave == "piano_grand") && (!ev.palm)) && (!alreadyOctLifted)) && (riffF < TRUNC_DIV((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT * 3), 2)))) {
-          SET riffF = (riffF) * (2);
         }
-        LET maxLeadCeilT = (_ctx_renderSongPlanInt24__renderLeadTrackEvent.isSoloRiffSec ? MIN_INT(4550, TRUNC_DIV((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT * 9), 5)) : ((alreadyOctLifted || _ctx_renderSongPlanInt24__renderLeadTrackEvent.isHarmNote) ? MIN_INT(3650, TRUNC_DIV((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT * 7), 5)) : MIN_INT(3100, TRUNC_DIV((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT * 6), 5))));
-        WHILE_BOUNDED (((((!ev.palm) && (!isGentleOutroBell)) && (riffF > maxLeadCeilT)) && (riffF > TRUNC_DIV(_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT, 2))), 1048576) {
-          SET riffF = TRUNC_DIV(riffF, 2);
-        }
-        WHILE_BOUNDED ((riffF > (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT * 4)), 1048576) {
+        WHILE_BOUNDED ((riffF > (baseTonicHere * 4)), 16) {
           SET riffF = TRUNC_DIV(riffF, 2);
         }
         LET relPulseHere = TRUNC_INT((ev.relPulse || 0));
@@ -5125,8 +5277,8 @@ CARTRIDGE dqf.orbital_song (
         LET humanArticActive = (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.bpm <= 260);
         LET pickWeylHash = prngPort.ops.mixU32(TO_U32((TO_U32((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.generatorSeedU32 || 2654435769)) ^ IMUL32(((relPulseHere + ((ev.phraseIdx & 1) * 16)) + 1), 2246822519))));
         LET pickPosVar = (humanArticActive ? ((pickWeylHash % 3) - 1) : 0);
-        LET isConnectedFollow = BOOL_VAL(((((humanArticActive && (evIdx != undefined)) && (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.prevConnectedLead[evIdx] == 1)) && (!ev.palm)) && (noteWave == "dqf_dist")));
-        LET useLegatoSlur = BOOL_VAL((isConnectedFollow && ((isUpstrokePick == 1) || ((evDur12Here <= 12) && ((SHR_U32(pickWeylHash, 3) & 1) == 1)))));
+        LET isConnectedFollow = BOOL_VAL((((((humanArticActive && (evIdx != undefined)) && (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.prevConnectedLead[evIdx] == 1)) && (!ev.palm)) && (!isUpperNeckRole)) && (noteWave == "dqf_dist")));
+        LET useLegatoSlur = BOOL_VAL((((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.leadArtic == "legato_slide") && isConnectedFollow) && ((evDur12Here <= 12) && ((SHR_U32(pickWeylHash, 3) & 3) == 3))));
         LET effGraceRatio = (ev.graceFromRatio || null);
         IF ((((((((((humanArticActive && (!effGraceRatio)) && ((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.leadArtic == "legato_slide") || ((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.leadArtic == "rare_bend") && _ctx_renderSongPlanInt24__renderLeadTrackEvent.isSoloRiffSec))) && (noteWave == "dqf_dist")) && (!ev.palm)) && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent.isG2Note)) && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent.isHarmNote)) && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent.isLeadVoxNote)) && ((ev.durPulses || 1) >= 3)) && ((SHR_U32(pickWeylHash, 5) % 4) == 0))) {
           SET effGraceRatio = [(foldedR[0] * 8), (foldedR[1] * 9)];
@@ -5139,12 +5291,13 @@ CARTRIDGE dqf.orbital_song (
         LET isSparseOutroLead = BOOL_VAL((((ev.secKind == "outro") && (!ev.palm)) && (!hasImmediateNextLead)));
         LET isOutroUnisonStab = (ev.role == "outro_unison_stab");
         LET isBridgeSoloVoice = (ev.role == "hx_bridge_solo");
-        LET useFretMute = BOOL_VAL((((((noteWave == "dqf_dist") && hasImmediateNextLead) && (!allowSlideHere)) && (!isOutroUnisonStab)) && (!isBridgeSoloVoice)));
-        LET outroLetRingBonus = ((isSparseOutroLead && (!endsAtChordChange)) ? MIN_INT(340, MAX_INT(170, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.pulseMs)) : ((isBridgeSoloVoice && (!endsAtChordChange)) ? MIN_INT(240, MAX_INT(65, TRUNC_DIV((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.pulseMs * 88), 100))) : 0));
-        LET noteDurMs = MAX_INT(42, (ev.palm ? (spanMsQ12 + (endsAtChordChange ? 8 : MIN_INT(36, MAX_INT(16, TRUNC_DIV(_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.pulseMs, 3))))) : (useFretMute ? (endsAtChordChange ? MAX_INT(44, (spanMsQ12 + 4)) : (spanMsQ12 + 22)) : (endsAtChordChange ? MAX_INT(48, (spanMsQ12 + 6)) : ((spanMsQ12 + outroLetRingBonus) + (hasImmediateNextLead ? 24 : MIN_INT(135, MAX_INT(36, TRUNC_DIV((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.pulseMs * 64), 100)))))))));
+        LET useFretMute = false;
+        LET upperArpRingBonus = ((isUpperNeckArp && (!endsAtChordChange)) ? MIN_INT(340, MAX_INT(120, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.pulseMs)) : ((isUpperNeckChord && (!endsAtChordChange)) ? MIN_INT(260, MAX_INT(90, TRUNC_DIV((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.pulseMs * 80), 100))) : 0));
+        LET outroLetRingBonus = ((isSparseOutroLead && (!endsAtChordChange)) ? MIN_INT(380, MAX_INT(180, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.pulseMs)) : ((isBridgeSoloVoice && (!endsAtChordChange)) ? MIN_INT(280, MAX_INT(95, _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.pulseMs)) : upperArpRingBonus));
+        LET noteDurMs = MAX_INT(56, (ev.palm ? (spanMsQ12 + (endsAtChordChange ? 12 : MIN_INT(48, MAX_INT(20, TRUNC_DIV(_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.pulseMs, 3))))) : (endsAtChordChange ? MAX_INT(64, (spanMsQ12 + 16)) : ((spanMsQ12 + outroLetRingBonus) + (hasImmediateNextLead ? MIN_INT(140, MAX_INT(48, TRUNC_DIV(_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.pulseMs, 2))) : MIN_INT(240, MAX_INT(80, TRUNC_DIV((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.pulseMs * 85), 100))))))));
         LET useResidualCarry = BOOL_VAL((isSparseOutroLead || useLegatoSlur));
-        LET panRiff = (_ctx_renderSongPlanInt24__renderLeadTrackEvent.isHarmNote ? ((ev.hxPanSign != undefined) ? TRUNC_INT(ev.hxPanSign) : -1) : (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.useKeyboardRhythm ? 1 : ((ev.role == "wc_octave") ? 1 : ((ev.role == "gate2_octave") ? -1 : 1))));
-        SET _ctx_renderSongPlanInt24__renderLeadTrackEvent.baseRiffGain = ((_ctx_renderSongPlanInt24__renderLeadTrackEvent.isHarmNote && (ev.hxGainPct != undefined)) ? TRUNC_INT(ev.hxGainPct) : ((ev.ch1TuckGainPct != undefined) ? TRUNC_INT(ev.ch1TuckGainPct) : (ev.palm ? (((ev.chugRiserStep != undefined) && (ev.chugRiserStep >= 0)) ? (30 + MIN_INT(7, ev.chugRiserStep)) : (((ev.secKind == "prechorus") || isLoudRiff) ? 32 : 30)) : (isVerseG2Answer ? 23 : (((ev.role == "outro_clean_bell") || (ev.role == "outro_drone_bloom")) ? 24 : (isLoudRiff ? 33 : 29))))));
+        LET panRiff = (_ctx_renderSongPlanInt24__renderLeadTrackEvent.isHarmNote ? ((ev.hxPanSign != undefined) ? TRUNC_INT(ev.hxPanSign) : -1) : (_ctx_renderSongPlanInt24__renderLeadTrackEvent.isG2Note ? 1 : (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.useKeyboardRhythm ? 1 : ((ev.role == "gate2_octave") ? -1 : 0))));
+        SET _ctx_renderSongPlanInt24__renderLeadTrackEvent.baseRiffGain = ((_ctx_renderSongPlanInt24__renderLeadTrackEvent.isHarmNote && (ev.hxGainPct != undefined)) ? TRUNC_INT(ev.hxGainPct) : ((ev.ch1TuckGainPct != undefined) ? TRUNC_INT(ev.ch1TuckGainPct) : (ev.palm ? (((ev.chugRiserStep != undefined) && (ev.chugRiserStep >= 0)) ? (38 + MIN_INT(8, ev.chugRiserStep)) : (((ev.secKind == "prechorus") || isLoudRiff) ? 38 : 34)) : (isVerseG2Answer ? 28 : (((ev.role == "outro_clean_bell") || (ev.role == "outro_drone_bloom")) ? 30 : (isLoudRiff ? 38 : 35))))));
         SET _ctx_renderSongPlanInt24__renderLeadTrackEvent.liftedBaseGain = ((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.soloLiftOn && _ctx_renderSongPlanInt24__renderLeadTrackEvent.isSoloRiffSec) ? TRUNC_DIV((_ctx_renderSongPlanInt24__renderLeadTrackEvent.baseRiffGain * 115), 100) : _ctx_renderSongPlanInt24__renderLeadTrackEvent.baseRiffGain);
         SET _ctx_renderSongPlanInt24__renderLeadTrackEvent.leadGainHere = renderSongPlanInt24__scaleLeadGain(_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24, _ctx_renderSongPlanInt24__renderLeadTrackEvent.baseRiffGain, _ctx_renderSongPlanInt24__renderLeadTrackEvent.isSoloRiffSec);
         LET effNoteVib = BOOL_VAL((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.allowLeadVib || ev.hxVibrato));
@@ -5170,24 +5323,10 @@ CARTRIDGE dqf.orbital_song (
           }
           IF ((!gfClashes)) {
             SET graceF = (TRUNC_DIV((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT * gfFold[0]), gfFold[1]) * (ev.octaveMul || 1));
-            IF (((!ev.palm) && (graceF < _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT))) {
-              SET graceF = (graceF) * (2);
+            WHILE_BOUNDED (((graceF < TRUNC_DIV((riffF * 3), 4)) && ((graceF * 2) <= 9200)), 16) {
+              SET graceF = (graceF * 2);
             }
-            IF (((((noteWave == "dqf_dist") && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent.isHarmNote)) && (!isGentleOutroBell)) && (!ev.palm))) {
-              SET graceF = TRUNC_DIV(graceF, 2);
-              IF (((_ctx_renderSongPlanInt24__renderLeadTrackEvent.isSoloRiffSec && (!alreadyOctLifted)) && (graceF < TRUNC_DIV((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT * 9), 10)))) {
-                SET graceF = (graceF) * (2);
-              }
-              IF ((graceF < TRUNC_DIV(_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT, 2))) {
-                SET graceF = (graceF) * (2);
-              }
-            } ELIF ((((noteWave == "piano_grand") && (!ev.palm)) && (graceF < TRUNC_DIV((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT * 3), 2)))) {
-              SET graceF = (graceF) * (2);
-            }
-            WHILE_BOUNDED (((((!ev.palm) && (!isGentleOutroBell)) && (graceF > maxLeadCeilT)) && (graceF > TRUNC_DIV(_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT, 2))), 1048576) {
-              SET graceF = TRUNC_DIV(graceF, 2);
-            }
-            WHILE_BOUNDED ((graceF > (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT * 4)), 1048576) {
+            WHILE_BOUNDED (((graceF > TRUNC_DIV((riffF * 4), 3)) && (graceF > baseTonicHere)), 16) {
               SET graceF = TRUNC_DIV(graceF, 2);
             }
             SET graceF = MAX_INT(TRUNC_DIV((riffF * 7), 8), MIN_INT(TRUNC_DIV((riffF * 9), 8), graceF));
@@ -5208,7 +5347,29 @@ CARTRIDGE dqf.orbital_song (
           LET rVoices = [riffF];
           LET phHere = ((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.phrases && (ev.phraseIdx != undefined)) ? _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.plan.phrases[ev.phraseIdx] : null);
           LET isOctaveIntroHook = BOOL_VAL(((phHere && (phHere.introStage == "octave_dyad_halftime_drop")) && (!ev.palm)));
-          IF ((isOutroUnisonStab && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.useKeyboardRhythm))) {
+          IF ((isUpperNeckChord && IS_ARRAY(ev.upperChordRatios) && (ev.upperChordRatios.length >= 2) && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.useKeyboardRhythm))) {
+            LET upVoices = [];
+            LET upFloor = baseTonicHere;
+            LET upPrev = 0;
+            FOR uci IN 0 ..< ev.upperChordRatios.length {
+              LET ucR = ev.upperChordRatios[uci];
+              LET ucF = TRUNC_DIV((baseTonicHere * ucR[0]), ucR[1]);
+              WHILE_BOUNDED (((ucF < upFloor) && ((ucF * 2) <= 5600)), 16) {
+                SET ucF = (ucF * 2);
+              }
+              WHILE_BOUNDED (((ucF <= upPrev) && ((ucF * 2) <= 6200)), 16) {
+                SET ucF = (ucF * 2);
+              }
+              WHILE_BOUNDED (((ucF > 5600) && (TRUNC_DIV(ucF, 2) > upPrev)), 16) {
+                SET ucF = TRUNC_DIV(ucF, 2);
+              }
+              CALL upVoices.push(ucF);
+              IF ((ucF > upPrev)) {
+                SET upPrev = ucF;
+              }
+            }
+            SET rVoices = upVoices;
+          } ELIF ((isOutroUnisonStab && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.useKeyboardRhythm))) {
             LET stabRootF = riffF;
             WHILE_BOUNDED (((stabRootF > (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.tonicT * 2)) && (stabRootF > 1400)), 1048576) {
               SET stabRootF = TRUNC_DIV(stabRootF, 2);
@@ -5221,9 +5382,10 @@ CARTRIDGE dqf.orbital_song (
             SET rVoices = [riffF, MIN_INT(14080, TRUNC_DIV((riffF * 3), 2))];
           } ELIF (((noteWave == "piano_grand") && (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.rigMode == "dual_piano"))) {
             SET rVoices = [TRUNC_DIV(riffF, 2), riffF];
-          } ELIF ((((((!_ctx_renderSongPlanInt24__renderLeadTrackEvent.isHarmNote) && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.useKeyboardRhythm)) && _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.useGenreDsp) && (!hasHarmTwinInSong)) && (isOctaveIntroHook || ((ev.role == "gate2_octave") && (((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.genreCfg.voicingMode == 1) || (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.genreCfg.voicingMode == 2)) || (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.genreCfg.voicingMode == 5)))))) {
-            SET rVoices = [riffF, (riffF * 2)];
-          } ELIF (((((((((((((!_ctx_renderSongPlanInt24__renderLeadTrackEvent.isHarmNote) && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent.isG2Note)) && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent.isLeadVoxNote)) && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent.isSoloRiffSec)) && isLoudRiff) && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.useKeyboardRhythm)) && _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.useGenreDsp) && (!hasHarmTwinInSong)) && (noteWave == "dqf_dist")) && (ev.gate == 2)) && (relPulseHere == 0)) && ((ev.durPulses || 1) >= 2))) {
+          } ELIF ((((((((!_ctx_renderSongPlanInt24__renderLeadTrackEvent.isHarmNote) && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent.isG2Note)) && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent.isLeadVoxNote)) && (!isBridgeSoloVoice)) && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.useKeyboardRhythm)) && _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.useGenreQsp) && (isLoudRiff && (noteWave == "dqf_dist")))) {
+            LET rRootMid = ((riffF > (baseTonicHere * 2)) ? TRUNC_DIV(riffF, 2) : riffF);
+            SET rVoices = (ev.palm ? [rRootMid, TRUNC_DIV((rRootMid * 3), 2)] : [rRootMid, (rRootMid * 2)]);
+          } ELIF ((((((!_ctx_renderSongPlanInt24__renderLeadTrackEvent.isHarmNote) && (!_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.useKeyboardRhythm)) && _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.useGenreQsp) && (!hasHarmTwinInSong)) && (isOctaveIntroHook || ((ev.role == "gate2_octave") && (((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.genreCfg.voicingMode == 1) || (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.genreCfg.voicingMode == 2)) || (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.genreCfg.voicingMode == 5)))))) {
             SET rVoices = [riffF, TRUNC_DIV((riffF * 3), 2)];
           }
           SET activeVoiceCount = rVoices.length;
@@ -5255,7 +5417,7 @@ CARTRIDGE dqf.orbital_song (
           }
           LET harmPan = ((ev.hxPanSign != undefined) ? TRUNC_INT(ev.hxPanSign) : ((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.kxActive && (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 2)) ? -1 : -1));
           LET harmGainBase = ((ev.hxGainPct != undefined) ? TRUNC_INT(ev.hxGainPct) : ((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.kxActive && (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.kxCfg.guitarWallMode >= 2)) ? 16 : 15));
-          LET harmStartS = MIN_INT((_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.totalSamples - 1), (_ctx_renderSongPlanInt24__renderLeadTrackEvent.effStartS + 528));
+          LET harmStartS = _ctx_renderSongPlanInt24__renderLeadTrackEvent.effStartS;
           LET harmDistUse = (((noteWave == "dqf_dist") && isLoudRiff) ? _ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.rightWallDistCode : activeLeadDist);
           LET harmCombVar = ((pickPosVar == 0) ? 1 : (-pickPosVar));
           CALL renderSongPlanInt24__pushHarmSlab(_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24, [harmF], MAX_INT(36, (noteDurMs - 11)), noteWave, harmPan, 0, 825, effNoteVib, harmDistUse, (isUpstrokePick ^ 1), useFretMute, false, false, harmCombVar, false), harmStartS, harmGainBase, _ctx_renderSongPlanInt24__renderLeadTrackEvent.isSoloRiffSec, _ctx_renderSongPlanInt24__renderLeadTrackEvent.effHarmHaas);
@@ -5309,7 +5471,7 @@ CARTRIDGE dqf.orbital_song (
 
   > gradient renderSongPlanInt24 (params: ["plan", "opts"], role: "diverge_view") {
     = MESH {
-      LET _ctx_renderSongPlanInt24 = { plan: plan, activeSnareStyle: undefined, activeTransModeRender: undefined, allowLeadVib: undefined, alwaysDistLead: undefined, ampVoicing: undefined, backupVoxSlabs: undefined, bassMixPct: undefined, bassQueue: undefined, bassVfCode12: undefined, cache: undefined, cymbalCode: undefined, cymbalTrimPct: undefined, distCode: undefined, drumCache: undefined, drumMixPct: undefined, emitGtr2: undefined, emitHarm: undefined, emitLead: undefined, emitLeadVox: undefined, fsCode12: undefined, gBps: undefined, genreCfg: undefined, gtr2Slabs: undefined, gwCode12: undefined, harmSlabs: undefined, hasActiveDistCart: undefined, humanPocketSeed: undefined, isElecKit: undefined, isNativeSynthGenre: undefined, keysDelayNotes: undefined, keysDstL: undefined, keysDstR: undefined, keysMixPct: undefined, kickStarts: undefined, kxActive: undefined, kxCfg: undefined, kxDrumElec: undefined, kxDrumPh: undefined, kxDrumRelB: undefined, lastOpenHatGainPct: undefined, lastOpenHatKind: undefined, lastOpenHatStart: undefined, leadArtic: undefined, leadDelayNotes: undefined, leadDstL: undefined, leadDstR: undefined, leadMixPct: undefined, leadVoxSlabs: undefined, listenFullStudio: undefined, lvActive: undefined, lvCode12: undefined, lvOps: undefined, lvSegCache: undefined, mainDistCfg: undefined, mixL: undefined, mixR: undefined, nextLeadQ12At: undefined, o: undefined, openHatEndSample: undefined, padTailMs: undefined, pickupModeOpt: undefined, pingPongEvents: undefined, planTimeSig: undefined, playBass: undefined, playChords: undefined, playHarm: undefined, playLead: undefined, pocketMask8Opt: undefined, powerWallMode: undefined, prevConnectedLead: undefined, pulseSamples: undefined, rigMode: undefined, rightAmpVoicing: undefined, rightWallDistCode: undefined, soloActive: undefined, soloLiftOn: undefined, tfCode12: undefined, tonicHz: undefined, tonicT: undefined, totalSamples: undefined, useApcNativeDelay: undefined, useCrashRideHere: undefined, useGenreDsp: undefined, useKeyboardRhythm: undefined, usePedalDrone: undefined, verseDistCode: undefined, verseLeadDistCode: undefined, vfCode12: undefined, voiceBank: undefined, wMode: undefined };
+      LET _ctx_renderSongPlanInt24 = { plan: plan, activeSnareStyle: undefined, activeTransModeRender: undefined, allowLeadVib: undefined, alwaysDistLead: undefined, ampVoicing: undefined, backupVoxSlabs: undefined, bassMixPct: undefined, bassQueue: undefined, bassVfCode12: undefined, cache: undefined, ch2StrumQueue: undefined, cymbalCode: undefined, cymbalTrimPct: undefined, distCode: undefined, drumCache: undefined, drumMixPct: undefined, emitGtr2: undefined, emitHarm: undefined, emitLead: undefined, emitLeadVox: undefined, fsCode12: undefined, gBps: undefined, genreCfg: undefined, gtr2Slabs: undefined, gwCode12: undefined, harmSlabs: undefined, hasActiveDistCart: undefined, humanPocketSeed: undefined, isElecKit: undefined, isNativeSynthGenre: undefined, keysDelayNotes: undefined, keysDstL: undefined, keysDstR: undefined, keysMixPct: undefined, kickStarts: undefined, kxActive: undefined, kxCfg: undefined, kxDrumElec: undefined, kxDrumPh: undefined, kxDrumRelB: undefined, lastOpenHatGainPct: undefined, lastOpenHatKind: undefined, lastOpenHatStart: undefined, leadArtic: undefined, leadDelayNotes: undefined, leadDstL: undefined, leadDstR: undefined, leadMixPct: undefined, leadNoteQueue: undefined, leadVoxSlabs: undefined, listenFullStudio: undefined, lvActive: undefined, lvCode12: undefined, lvOps: undefined, lvSegCache: undefined, mainDistCfg: undefined, mixL: undefined, mixR: undefined, nextLeadQ12At: undefined, o: undefined, openHatEndSample: undefined, padTailMs: undefined, pickupModeOpt: undefined, pingPongEvents: undefined, planTimeSig: undefined, playBass: undefined, playChords: undefined, playHarm: undefined, playLead: undefined, pocketMask8Opt: undefined, powerWallMode: undefined, prevConnectedLead: undefined, pulseSamples: undefined, rigMode: undefined, rightAmpVoicing: undefined, rightWallDistCode: undefined, soloActive: undefined, soloLiftOn: undefined, tfCode12: undefined, tonicHz: undefined, tonicT: undefined, totalSamples: undefined, useApcNativeDelay: undefined, useCrashRideHere: undefined, useGenreQsp: undefined, useKeyboardRhythm: undefined, usePedalDrone: undefined, verseDistCode: undefined, verseLeadDistCode: undefined, vfCode12: undefined, voiceBank: undefined, wMode: undefined };
       LET t0 = 0;
       SET _ctx_renderSongPlanInt24.o = (opts || {});
       SET _ctx_renderSongPlanInt24.listenFullStudio = BOOL_VAL(_ctx_renderSongPlanInt24.o.listenFullStudio);
@@ -5328,7 +5490,7 @@ CARTRIDGE dqf.orbital_song (
       SET _ctx_renderSongPlanInt24.wMode = (_ctx_renderSongPlanInt24.o.waveMode || "s20");
       SET _ctx_renderSongPlanInt24.gBps = TRUNC_INT((_ctx_renderSongPlanInt24.o.gainBps || 7800));
       SET _ctx_renderSongPlanInt24.genreCfg = ((_ctx_renderSongPlanInt24.plan.genreCode29 > 0) ? genrePort.ops.decodeCartridge29(_ctx_renderSongPlanInt24.plan.genreCode29) : null);
-      SET _ctx_renderSongPlanInt24.useGenreDsp = BOOL_VAL((_ctx_renderSongPlanInt24.plan.useCyclicRiff && _ctx_renderSongPlanInt24.genreCfg));
+      SET _ctx_renderSongPlanInt24.useGenreQsp = BOOL_VAL((_ctx_renderSongPlanInt24.plan.useCyclicRiff && _ctx_renderSongPlanInt24.genreCfg));
       SET _ctx_renderSongPlanInt24.rigMode = (_ctx_renderSongPlanInt24.o.rigMode || "genre_native");
       LET pianoComp = (_ctx_renderSongPlanInt24.o.pianoComp || "auto");
       SET _ctx_renderSongPlanInt24.pickupModeOpt = (((_ctx_renderSongPlanInt24.o.pickupMode != undefined) && (_ctx_renderSongPlanInt24.o.pickupMode >= 0)) ? TRUNC_INT(_ctx_renderSongPlanInt24.o.pickupMode) : -1);
@@ -5395,10 +5557,11 @@ CARTRIDGE dqf.orbital_song (
       SET _ctx_renderSongPlanInt24.vfCode12 = ((((TYPEOF(_ctx_renderSongPlanInt24.o.vfCode12) == "number") && (_ctx_renderSongPlanInt24.o.vfCode12 >= 98304)) && (_ctx_renderSongPlanInt24.o.vfCode12 < 102400)) ? TRUNC_INT(_ctx_renderSongPlanInt24.o.vfCode12) : 0);
       SET _ctx_renderSongPlanInt24.bassVfCode12 = ((((TYPEOF(_ctx_renderSongPlanInt24.o.bassVfCode12) == "number") && (_ctx_renderSongPlanInt24.o.bassVfCode12 >= 98304)) && (_ctx_renderSongPlanInt24.o.bassVfCode12 < 102400)) ? TRUNC_INT(_ctx_renderSongPlanInt24.o.bassVfCode12) : 0);
       SET _ctx_renderSongPlanInt24.rsCode12 = ((((TYPEOF(_ctx_renderSongPlanInt24.o.rsCode12) == "number") && (_ctx_renderSongPlanInt24.o.rsCode12 >= 102400)) && (_ctx_renderSongPlanInt24.o.rsCode12 < 106496)) ? TRUNC_INT(_ctx_renderSongPlanInt24.o.rsCode12) : 0);
+      SET _ctx_renderSongPlanInt24.ovCode12 = ((((TYPEOF(_ctx_renderSongPlanInt24.o.ovCode12) == "number") && (_ctx_renderSongPlanInt24.o.ovCode12 >= 118784)) && (_ctx_renderSongPlanInt24.o.ovCode12 < 122880)) ? TRUNC_INT(_ctx_renderSongPlanInt24.o.ovCode12) : 0);
       SET _ctx_renderSongPlanInt24.txCode12 = ((((TYPEOF(_ctx_renderSongPlanInt24.o.txCode12) == "number") && (_ctx_renderSongPlanInt24.o.txCode12 >= 110592)) && (_ctx_renderSongPlanInt24.o.txCode12 < 114688)) ? TRUNC_INT(_ctx_renderSongPlanInt24.o.txCode12) : 0);
-      SET _ctx_renderSongPlanInt24.gtrSourceMode = ((_ctx_renderSongPlanInt24.o.gtrSourceMode == undefined) ? 0 : CLAMP_INT(TRUNC_INT(_ctx_renderSongPlanInt24.o.gtrSourceMode), 0, 3));
+      SET _ctx_renderSongPlanInt24.gtrSourceMode = ((_ctx_renderSongPlanInt24.o.gtrSourceMode == undefined) ? 0 : CLAMP_INT(TRUNC_INT(_ctx_renderSongPlanInt24.o.gtrSourceMode), 0, 4));
       SET _ctx_renderSongPlanInt24.distCode = TRUNC_INT((_ctx_renderSongPlanInt24.o.distCode || 7082));
-      LET fxCode = TRUNC_INT((_ctx_renderSongPlanInt24.o.fxCode || 9013));
+      LET fxCode = TRUNC_INT((_ctx_renderSongPlanInt24.o.fxCode || 8320));
       SET _ctx_renderSongPlanInt24.cymbalCode = ((((TYPEOF(_ctx_renderSongPlanInt24.o.cymbalCode) == "number") && (_ctx_renderSongPlanInt24.o.cymbalCode >= 12288)) && (_ctx_renderSongPlanInt24.o.cymbalCode < 16384)) ? TRUNC_INT(_ctx_renderSongPlanInt24.o.cymbalCode) : 12969);
       SET _ctx_renderSongPlanInt24.activeSnareStyle = ((((TYPEOF(_ctx_renderSongPlanInt24.o.snareStyle) == "number") && (_ctx_renderSongPlanInt24.o.snareStyle >= 0)) && (_ctx_renderSongPlanInt24.o.snareStyle <= 4)) ? TRUNC_INT(_ctx_renderSongPlanInt24.o.snareStyle) : mPort.ops.resolveGenreSnareStyle(_ctx_renderSongPlanInt24.plan.genreId, _ctx_renderSongPlanInt24.genreCfg, _ctx_renderSongPlanInt24.plan.bpm));
       LET kxOps = getFullBandKitOps();
@@ -5434,9 +5597,9 @@ CARTRIDGE dqf.orbital_song (
       LET wantVocalGuitarCarve = BOOL_VAL((((_ctx_renderSongPlanInt24.lvActive && playLeadVox) && _ctx_renderSongPlanInt24.plan.leadVocalPlan) && _ctx_renderSongPlanInt24.plan.leadVocalPlan.active));
       LET effGravityCode16 = ((((TYPEOF(_ctx_renderSongPlanInt24.o.gravityCode16) == "number") && (_ctx_renderSongPlanInt24.o.gravityCode16 >= 131072)) && (_ctx_renderSongPlanInt24.o.gravityCode16 < 196608)) ? TRUNC_INT(_ctx_renderSongPlanInt24.o.gravityCode16) : ((((TYPEOF(_ctx_renderSongPlanInt24.plan.gravityCode16) == "number") && (_ctx_renderSongPlanInt24.plan.gravityCode16 >= 131072)) && (_ctx_renderSongPlanInt24.plan.gravityCode16 < 196608)) ? TRUNC_INT(_ctx_renderSongPlanInt24.plan.gravityCode16) : 131072));
       SET _ctx_renderSongPlanInt24.activeTransModeRender = gravPort.ops.decodeGravity16(effGravityCode16).transitionMode;
-      LET fxCfg = fxPort.ops.decodeFx12((((fxCode >= 8192) && (fxCode < 10240)) ? fxCode : 9013));
+      LET fxCfg = fxPort.ops.decodeFx12((((fxCode >= 8192) && (fxCode < 10240)) ? fxCode : 8320));
       LET phaserMode = MAX_INT(0, MIN_INT(3, TRUNC_INT((_ctx_renderSongPlanInt24.o.phaserMode || 0))));
-      LET busCompMode = MAX_INT(0, MIN_INT(3, TRUNC_INT(((_ctx_renderSongPlanInt24.o.busCompMode != undefined) ? _ctx_renderSongPlanInt24.o.busCompMode : ((fxCfg.limiterMode > 0) ? 2 : 0)))));
+      LET busCompMode = MAX_INT(0, MIN_INT(3, TRUNC_INT(((_ctx_renderSongPlanInt24.o.busCompMode != undefined) ? _ctx_renderSongPlanInt24.o.busCompMode : 0))));
       SET _ctx_renderSongPlanInt24.powerWallMode = STR_VAL((_ctx_renderSongPlanInt24.o.powerWallMode || "auto"));
       SET _ctx_renderSongPlanInt24.planTimeSig = STR_VAL((_ctx_renderSongPlanInt24.plan.timeSig || "4_4"));
       SET _ctx_renderSongPlanInt24.alwaysDistLead = BOOL_VAL(_ctx_renderSongPlanInt24.o.alwaysDistLead);
@@ -5446,10 +5609,10 @@ CARTRIDGE dqf.orbital_song (
       SET _ctx_renderSongPlanInt24.hasActiveDistCart = (((_ctx_renderSongPlanInt24.distCode >= 4096) && (_ctx_renderSongPlanInt24.distCode < 8192)) && ((_ctx_renderSongPlanInt24.distCode & 7) > 0));
       SET _ctx_renderSongPlanInt24.mainDistCfg = (_ctx_renderSongPlanInt24.hasActiveDistCart ? distPort.ops.decodeDist13(_ctx_renderSongPlanInt24.distCode) : null);
       SET _ctx_renderSongPlanInt24.verseDistCode = (_ctx_renderSongPlanInt24.mainDistCfg ? distPort.ops.encodeDist13({ topology: 1, driveIdx: MAX_INT(1, MIN_INT(2, _ctx_renderSongPlanInt24.mainDistCfg.driveIdx)), midFocus: _ctx_renderSongPlanInt24.mainDistCfg.midFocus, cabBody: _ctx_renderSongPlanInt24.mainDistCfg.cabBody, sustainComp: MAX_INT(2, _ctx_renderSongPlanInt24.mainDistCfg.sustainComp) }) : _ctx_renderSongPlanInt24.distCode);
-      SET _ctx_renderSongPlanInt24.verseLeadDistCode = (_ctx_renderSongPlanInt24.mainDistCfg ? distPort.ops.encodeDist13({ topology: 1, driveIdx: MAX_INT(1, MIN_INT(2, (_ctx_renderSongPlanInt24.mainDistCfg.driveIdx - 3))), midFocus: MIN_INT(2, _ctx_renderSongPlanInt24.mainDistCfg.midFocus), cabBody: _ctx_renderSongPlanInt24.mainDistCfg.cabBody, sustainComp: 1 }) : _ctx_renderSongPlanInt24.distCode);
+      SET _ctx_renderSongPlanInt24.verseLeadDistCode = _ctx_renderSongPlanInt24.verseDistCode;
       SET _ctx_renderSongPlanInt24.isNativeSynthGenre = false;
       SET _ctx_renderSongPlanInt24.usePedalDrone = BOOL_VAL((_ctx_renderSongPlanInt24.o.pedalDrone || (_ctx_renderSongPlanInt24.genreCfg && (_ctx_renderSongPlanInt24.genreCfg.voicingMode == 6))));
-      SET _ctx_renderSongPlanInt24.useApcNativeDelay = BOOL_VAL((((fxCfg.delaySubdiv == 0) && _ctx_renderSongPlanInt24.useGenreDsp) && (_ctx_renderSongPlanInt24.genreCfg.ampProfile == 7)));
+      SET _ctx_renderSongPlanInt24.useApcNativeDelay = false;
       LET effLeadDelaySubdiv = ((fxCfg.delaySubdiv > 0) ? fxCfg.delaySubdiv : (_ctx_renderSongPlanInt24.useApcNativeDelay ? 5 : 0));
       LET effLeadDelayMix = ((fxCfg.delaySubdiv > 0) ? fxCfg.delayMix : 1);
       SET _ctx_renderSongPlanInt24.pulseSamples = TRUNC_DIV((SAMPLE_RATE * _ctx_renderSongPlanInt24.plan.pulseMs), 1000);
@@ -5481,6 +5644,8 @@ CARTRIDGE dqf.orbital_song (
       SET _ctx_renderSongPlanInt24.rightWallDistCode = (_ctx_renderSongPlanInt24.mainDistCfg ? distPort.ops.encodeDist13({ topology: _ctx_renderSongPlanInt24.mainDistCfg.topology, driveIdx: _ctx_renderSongPlanInt24.mainDistCfg.driveIdx, midFocus: rightMidFocus, cabBody: rightCabBody, sustainComp: _ctx_renderSongPlanInt24.mainDistCfg.sustainComp }) : _ctx_renderSongPlanInt24.distCode);
       SET _ctx_renderSongPlanInt24.cymbalTrimPct = MAX_INT(40, MIN_INT(180, TRUNC_INT((_ctx_renderSongPlanInt24.o.cymbalTrimPct || 100))));
       SET _ctx_renderSongPlanInt24.pingPongEvents = null;
+      SET _ctx_renderSongPlanInt24.ch2StrumQueue = [];
+      SET _ctx_renderSongPlanInt24.leadNoteQueue = [];
       SET _ctx_renderSongPlanInt24.bassQueue = [];
       SET _ctx_renderSongPlanInt24.kickStarts = [];
       SET _ctx_renderSongPlanInt24.openHatEndSample = -1;
@@ -5576,7 +5741,7 @@ CARTRIDGE dqf.orbital_song (
                   SET fpSeg = yxOps.renderFeltNoirPianoInt24(vlPad.voiceTenths, padDurMs, yxCode12, _ctx_renderSongPlanInt24.gBps, (yxSeedHere ^ 135792468));
                   SET yxSegCache[fpKey] = fpSeg;
                 }
-                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, fpSeg, MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (startS + 27)), yxCue.pianoGainPct);
+                CALL renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, fpSeg, MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (startS + 27)), yxCue.pianoGainPct, false, true);
               }
               IF ((yxCue.useMoshpitChug && (yxCue.moshGainPct > 0))) {
                 IF (secChordsOn) {
@@ -5704,13 +5869,13 @@ CARTRIDGE dqf.orbital_song (
                   }
                 }
               }
-            } ELIF (((secChordsOn && _ctx_renderSongPlanInt24.useGenreDsp) && _ctx_renderSongPlanInt24.isNativeSynthGenre)) {
+            } ELIF (((secChordsOn && _ctx_renderSongPlanInt24.useGenreQsp) && _ctx_renderSongPlanInt24.isNativeSynthGenre)) {
               LET isLoudSyn = BOOL_VAL(ev.loud);
               IF (((ev.secKind != "intro") && (ev.secKind != "breakdown"))) {
                 LET synWave = (isLoudSyn ? ((_ctx_renderSongPlanInt24.genreCfg.ampProfile == 5) ? "detune_saw" : "pulse25") : "pulse25");
                 CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, vlPad.voiceTenths.slice(), padDurMs, synWave, -1), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (startS + 29)), (isLoudSyn ? 42 : 30));
               }
-            } ELIF ((secChordsOn && (!_ctx_renderSongPlanInt24.useGenreDsp))) {
+            } ELIF ((secChordsOn && (!_ctx_renderSongPlanInt24.useGenreQsp))) {
               LET padGain = (((ev.mvt == 1) || (ev.mvt == 2)) ? 40 : 32);
               LET padSeg = renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, vlPad.voiceTenths, padDurMs, "chorus", -1);
               CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, padSeg, MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (startS + 29)), padGain);
@@ -5727,7 +5892,7 @@ CARTRIDGE dqf.orbital_song (
             }
           }
           IF (secBassOn) {
-            IF (_ctx_renderSongPlanInt24.useGenreDsp) {
+            IF (_ctx_renderSongPlanInt24.useGenreQsp) {
               LET bassMode = ((_ctx_renderSongPlanInt24.genreCfg.ampProfile == 5) ? "saw" : "bass_svt");
               LET bOutroSt = STR_VAL((ev.outroStage || "none"));
               IF (((bOutroSt == "unison_ritard_stabs") || (bOutroSt == "descending_cadence_walk"))) {
@@ -5740,7 +5905,7 @@ CARTRIDGE dqf.orbital_song (
                   }
                   LET bsNext = (((bsi + 1) < bStabs.length) ? bStabs[(bsi + 1)] : ev.durPulses);
                   LET bsHold = MAX_INT(1, MIN_INT(2, (bsNext - bsP)));
-                  LET bsOff = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), ((startS + (bsP * _ctx_renderSongPlanInt24.pulseSamples)) + 17));
+                  LET bsOff = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (startS + (bsP * _ctx_renderSongPlanInt24.pulseSamples)));
                   IF ((bsOff >= _ctx_renderSongPlanInt24.totalSamples)) {
                     BREAK;
                   }
@@ -5749,22 +5914,22 @@ CARTRIDGE dqf.orbital_song (
                     LET bwPair = bWalkR[MIN_INT((bWalkR.length - 1), bsi)];
                     SET bsRaw = TRUNC_DIV((_ctx_renderSongPlanInt24.tonicT * bwPair[0]), (2 * bwPair[1]));
                   }
-                  WHILE_BOUNDED ((bsRaw > 1180), 1048576) {
+                  WHILE_BOUNDED ((bsRaw > 980), 1048576) {
                     SET bsRaw = TRUNC_DIV(bsRaw, 2);
                   }
-                  WHILE_BOUNDED ((bsRaw < 360), 1048576) {
+                  WHILE_BOUNDED ((bsRaw < 450), 1048576) {
                     SET bsRaw = (bsRaw) * (2);
                   }
                   LET bsVoices = ((bassMode == "bass_svt") ? [bsRaw] : [bsRaw, (bsRaw * 2)]);
-                  CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, bsVoices, ((bsHold * _ctx_renderSongPlanInt24.plan.pulseMs) + 12), bassMode, 0), bsOff, ((bassMode == "bass_svt") ? 52 : 44));
+                  CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, bsVoices, ((bsHold * _ctx_renderSongPlanInt24.plan.pulseMs) + 12), bassMode, 0), bsOff, ((bassMode == "bass_svt") ? 50 : 44));
                 }
               } ELIF (((bOutroSt == "riff_breakdown_choke") || (bOutroSt == "syncopated_chug_tag"))) {
                 LET bChk = bandPort.ops.getOutroChugChokePulses(ev.durPulses);
                 LET bRootC = vlPad.bassTenths;
-                WHILE_BOUNDED ((bRootC > 1180), 1048576) {
+                WHILE_BOUNDED ((bRootC > 980), 1048576) {
                   SET bRootC = TRUNC_DIV(bRootC, 2);
                 }
-                WHILE_BOUNDED ((bRootC < 360), 1048576) {
+                WHILE_BOUNDED ((bRootC < 450), 1048576) {
                   SET bRootC = (bRootC) * (2);
                 }
                 LET bVoicesC = ((bassMode == "bass_svt") ? [bRootC] : [bRootC, (bRootC * 2)]);
@@ -5773,35 +5938,35 @@ CARTRIDGE dqf.orbital_song (
                   IF ((bcp >= ev.durPulses)) {
                     CONTINUE;
                   }
-                  LET bckOff = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), ((startS + (bcp * _ctx_renderSongPlanInt24.pulseSamples)) + 17));
+                  LET bckOff = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (startS + (bcp * _ctx_renderSongPlanInt24.pulseSamples)));
                   IF ((bckOff >= _ctx_renderSongPlanInt24.totalSamples)) {
                     BREAK;
                   }
-                  CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, bVoicesC, MAX_INT(44, (_ctx_renderSongPlanInt24.plan.pulseMs - 10)), bassMode, 0), bckOff, ((bassMode == "bass_svt") ? 50 : 42));
+                  CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, bVoicesC, MAX_INT(56, (_ctx_renderSongPlanInt24.plan.pulseMs + 12)), bassMode, 0), bckOff, ((bassMode == "bass_svt") ? 48 : 42));
                 }
                 IF ((bChk.chokePulse < ev.durPulses)) {
-                  LET fckOff = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), ((startS + (bChk.chokePulse * _ctx_renderSongPlanInt24.pulseSamples)) + 17));
+                  LET fckOff = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (startS + (bChk.chokePulse * _ctx_renderSongPlanInt24.pulseSamples)));
                   IF ((fckOff < _ctx_renderSongPlanInt24.totalSamples)) {
-                    LET fckDur = ((bOutroSt == "riff_breakdown_choke") ? MAX_INT(48, TRUNC_DIV((_ctx_renderSongPlanInt24.plan.pulseMs * 80), 100)) : _ctx_renderSongPlanInt24.plan.pulseMs);
-                    CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, bVoicesC, fckDur, bassMode, 0), fckOff, ((bassMode == "bass_svt") ? 54 : 45));
+                    LET fckDur = ((bOutroSt == "riff_breakdown_choke") ? MAX_INT(56, TRUNC_DIV((_ctx_renderSongPlanInt24.plan.pulseMs * 88), 100)) : _ctx_renderSongPlanInt24.plan.pulseMs);
+                    CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, bVoicesC, fckDur, bassMode, 0), fckOff, ((bassMode == "bass_svt") ? 52 : 45));
                   }
                 }
               } ELIF (((((bOutroSt == "quiet_clean_deconstruct") || (bOutroSt == "chamber_cello_fade")) || (bOutroSt == "organ_tube_letring")) || (bOutroSt == "pedal_drone_fade"))) {
                 LET bPedal = vlPad.bassTenths;
-                WHILE_BOUNDED ((bPedal > 1180), 1048576) {
+                WHILE_BOUNDED ((bPedal > 980), 1048576) {
                   SET bPedal = TRUNC_DIV(bPedal, 2);
                 }
-                WHILE_BOUNDED ((bPedal < 360), 1048576) {
+                WHILE_BOUNDED ((bPedal < 450), 1048576) {
                   SET bPedal = (bPedal) * (2);
                 }
                 LET bPedVoices = ((bassMode == "bass_svt") ? [bPedal] : [bPedal, (bPedal * 2)]);
                 IF (((bOutroSt == "pedal_drone_fade") || (bOutroSt == "organ_tube_letring"))) {
-                  CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, bPedVoices, ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + 90), bassMode, 0), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (startS + 17)), 38);
+                  CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, bPedVoices, ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + 90), bassMode, 0), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), startS), 42);
                 } ELIF ((bOutroSt != "chamber_cello_fade")) {
                   LET halfBP = MAX_INT(2, TRUNC_DIV(ev.durPulses, 2));
-                  CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, bPedVoices, (halfBP * _ctx_renderSongPlanInt24.plan.pulseMs), bassMode, 0), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (startS + 17)), 36);
-                  IF (((halfBP < ev.durPulses) && (((startS + (halfBP * _ctx_renderSongPlanInt24.pulseSamples)) + 17) < _ctx_renderSongPlanInt24.totalSamples))) {
-                    CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, bPedVoices, ((ev.durPulses - halfBP) * _ctx_renderSongPlanInt24.plan.pulseMs), bassMode, 0), ((startS + (halfBP * _ctx_renderSongPlanInt24.pulseSamples)) + 17), 34);
+                  CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, bPedVoices, (halfBP * _ctx_renderSongPlanInt24.plan.pulseMs), bassMode, 0), MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), startS), 40);
+                  IF (((halfBP < ev.durPulses) && ((startS + (halfBP * _ctx_renderSongPlanInt24.pulseSamples)) < _ctx_renderSongPlanInt24.totalSamples))) {
+                    CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, bPedVoices, ((ev.durPulses - halfBP) * _ctx_renderSongPlanInt24.plan.pulseMs), bassMode, 0), (startS + (halfBP * _ctx_renderSongPlanInt24.pulseSamples)), 38);
                   }
                 }
               } ELSE {
@@ -5816,11 +5981,11 @@ CARTRIDGE dqf.orbital_song (
                   }
                   LET isDotLeadB = BOOL_VAL((((SHR_U32(bDotMask, bp) & 1) == 1) && ((bp + 1) < ev.durPulses)));
                   LET isDotPickupB = BOOL_VAL(((bp > 0) && ((SHR_U32(bDotMask, (bp - 1)) & 1) == 1)));
-                  IF ((((((!isDotLeadB) && (!isDotPickupB)) && (bL02Acc > 0)) && ((SHR_U32((bL02Acc | bL02Chg), bp) & 1) == 0)) && (bp != (ev.durPulses - 1)))) {
+                  IF (((((((bp > 0) && (!isDotLeadB)) && (!isDotPickupB)) && (bL02Acc > 0)) && ((SHR_U32((bL02Acc | bL02Chg), bp) & 1) == 0)) && (bp != (ev.durPulses - 1)))) {
                     CONTINUE;
                   }
                   LET bSubOffS = (isDotPickupB ? SAR_I32(_ctx_renderSongPlanInt24.pulseSamples, 1) : 0);
-                  LET bOff = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (((startS + (bp * _ctx_renderSongPlanInt24.pulseSamples)) + bSubOffS) + 17));
+                  LET bOff = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), ((startS + (bp * _ctx_renderSongPlanInt24.pulseSamples)) + bSubOffS));
                   IF ((bOff >= _ctx_renderSongPlanInt24.totalSamples)) {
                     BREAK;
                   }
@@ -5877,30 +6042,31 @@ CARTRIDGE dqf.orbital_song (
                   LET bassVoices = [bFreq, (bFreq * 2)];
                   IF ((bassMode == "bass_svt")) {
                     LET bassRootT = bFreq;
-                    WHILE_BOUNDED ((bassRootT > 1180), 1048576) {
+                    WHILE_BOUNDED ((bassRootT > 980), 1048576) {
                       SET bassRootT = TRUNC_DIV(bassRootT, 2);
                     }
-                    WHILE_BOUNDED ((bassRootT < 360), 1048576) {
+                    WHILE_BOUNDED ((bassRootT < 450), 1048576) {
                       SET bassRootT = (bassRootT) * (2);
                     }
                     SET bassVoices = [bassRootT];
                   }
-                  LET bHold12 = 12;
-                  IF (isDotLeadB) {
-                    SET bHold12 = 18;
-                  } ELIF (isDotPickupB) {
-                    SET bHold12 = 6;
-                  } ELIF (hemMaskB) {
-                    SET bHold12 = ((((bp + 1) < ev.durPulses) && (!hemMaskB[(bp + 1)])) ? 24 : 12);
-                  } ELIF (((bL02Acc > 0) && ((SHR_U32(bL02Acc, bp) & 1) == 1))) {
-                    LET bGap = 1;
-                    WHILE_BOUNDED ((((bGap < 3) && ((bp + bGap) < (ev.durPulses - 1))) && ((SHR_U32((bL02Acc | bL02Chg), (bp + bGap)) & 1) == 0)), 1048576) {
-                      SET bGap += 1;
+                  LET bStart12 = ((bp * 12) + (isDotPickupB ? 6 : 0));
+                  LET bEnd12 = (ev.durPulses * 12);
+                  FOR nxtBp IN (bp + 1) ..< ev.durPulses {
+                    IF ((hemMaskB && (!hemMaskB[nxtBp]))) {
+                      CONTINUE;
                     }
-                    SET bHold12 = (bGap * 12);
+                    LET nxtDotLeadB = BOOL_VAL((((SHR_U32(bDotMask, nxtBp) & 1) == 1) && ((nxtBp + 1) < ev.durPulses)));
+                    LET nxtDotPickB = BOOL_VAL(((nxtBp > 0) && ((SHR_U32(bDotMask, (nxtBp - 1)) & 1) == 1)));
+                    IF ((((((!nxtDotLeadB) && (!nxtDotPickB)) && (bL02Acc > 0)) && ((SHR_U32((bL02Acc | bL02Chg), nxtBp) & 1) == 0)) && (nxtBp != (ev.durPulses - 1)))) {
+                      CONTINUE;
+                    }
+                    SET bEnd12 = ((nxtBp * 12) + (nxtDotPickB ? 6 : 0));
+                    BREAK;
                   }
+                  LET bHold12 = MAX_INT(6, (bEnd12 - bStart12));
                   LET bSpanMs = TRUNC_DIV((bHold12 * _ctx_renderSongPlanInt24.plan.pulseMs), 12);
-                  LET effBassDur = ((ev.stopTimeDrop && (bp == (ev.durPulses - 1))) ? MAX_INT(36, (bSpanMs - 8)) : (bSpanMs + ((hemMaskB || isDotPickupB) ? 8 : bassTailMs)));
+                  LET effBassDur = ((ev.stopTimeDrop && (bp == (ev.durPulses - 1))) ? MAX_INT(36, (bSpanMs - 8)) : (bSpanMs + ((hemMaskB || isDotPickupB) ? 12 : bassTailMs)));
                   LET zxBassArtic = ((((zxActive && zxCfg) && (zxCfg.bassArticMode > 0)) && (bassMode == "bass_svt")) ? ((zxCfg.bassArticMode == 1) ? (ev.loud ? 2 : 1) : zxCfg.bassArticMode) : 0);
                   LET bSegG = undefined;
                   IF ((zxBassArtic > 0)) {
@@ -5913,26 +6079,26 @@ CARTRIDGE dqf.orbital_song (
                   } ELSE {
                     SET bSegG = renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, bassVoices, effBassDur, bassMode, 0);
                   }
-                  CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, bSegG, bOff, (ev.loud ? ((bassMode == "bass_svt") ? 50 : 42) : ((bassMode == "bass_svt") ? 42 : 36)));
+                  CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, bSegG, bOff, (ev.loud ? ((bassMode == "bass_svt") ? 50 : 42) : ((bassMode == "bass_svt") ? 46 : 38)));
                 }
               }
             } ELSE {
               FOR obp IN 0 ..< ev.durPulses STEP 2 {
-                LET obOff = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), ((startS + (obp * _ctx_renderSongPlanInt24.pulseSamples)) + 17));
+                LET obOff = MIN_INT((_ctx_renderSongPlanInt24.totalSamples - 1), (startS + (obp * _ctx_renderSongPlanInt24.pulseSamples)));
                 IF ((obOff >= _ctx_renderSongPlanInt24.totalSamples)) {
                   BREAK;
                 }
                 LET isWalkStep = (((ev.durPulses >= 4) && (obp >= (ev.durPulses - 2))) && ev.nextChordStage);
                 LET obFreq = (isWalkStep ? guardBassPitchTenths(TRUNC_DIV((vlPad.bassTenths * 3), 2), vlPad.bassTenths, chSt) : vlPad.bassTenths);
-                WHILE_BOUNDED ((obFreq > 1180), 1048576) {
+                WHILE_BOUNDED ((obFreq > 980), 1048576) {
                   SET obFreq = TRUNC_DIV(obFreq, 2);
                 }
-                WHILE_BOUNDED ((obFreq < 360), 1048576) {
+                WHILE_BOUNDED ((obFreq < 450), 1048576) {
                   SET obFreq = (obFreq) * (2);
                 }
                 LET obDur = ((MIN_INT(2, (ev.durPulses - obp)) * _ctx_renderSongPlanInt24.plan.pulseMs) + bassTailMs);
                 LET obSeg = renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [obFreq], obDur, "bass_svt", 0);
-                CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, obSeg, obOff, (isWalkStep ? 40 : (((ev.mvt == 1) || (ev.mvt == 2)) ? 48 : 42)));
+                CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, obSeg, obOff, (isWalkStep ? 45 : (((ev.mvt == 1) || (ev.mvt == 2)) ? 49 : 46)));
               }
             }
           }
@@ -5958,13 +6124,13 @@ CARTRIDGE dqf.orbital_song (
             }
             IF (emitBass) {
               LET bFinChk = vlFin.bassTenths;
-              WHILE_BOUNDED ((bFinChk > 1180), 1048576) {
+              WHILE_BOUNDED ((bFinChk > 980), 1048576) {
                 SET bFinChk = TRUNC_DIV(bFinChk, 2);
               }
-              WHILE_BOUNDED ((bFinChk < 360), 1048576) {
+              WHILE_BOUNDED ((bFinChk < 450), 1048576) {
                 SET bFinChk = (bFinChk) * (2);
               }
-              CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [bFinChk], MIN_INT(170, MAX_INT(76, _ctx_renderSongPlanInt24.plan.pulseMs)), "bass_svt", 0), (startS + 17), 54);
+              CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [bFinChk], MIN_INT(170, MAX_INT(76, _ctx_renderSongPlanInt24.plan.pulseMs)), "bass_svt", 0), startS, 50);
             }
             IF (emitDrum) {
               CALL renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, "kick", startS, 70);
@@ -6006,7 +6172,7 @@ CARTRIDGE dqf.orbital_song (
                 SET bFinCln = (bFinCln) * (2);
               }
               LET bFinClnSeg = buildFinaleLetRingSegInt24(renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [bFinCln], finBassMs, "bass_svt", 0), 240);
-              CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, bFinClnSeg, (startS + 17), ((finArch == "bass_groove_stripdown") ? 40 : 34));
+              CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, bFinClnSeg, startS, ((finArch == "bass_groove_stripdown") ? 44 : 38));
             }
             IF ((emitDrum && (finArch != "chamber_cello_fade"))) {
               CALL renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, "hat_15_warm", startS, 32);
@@ -6047,7 +6213,7 @@ CARTRIDGE dqf.orbital_song (
                 SET bFinDrn = (bFinDrn) * (2);
               }
               LET bFinDrnSeg = buildFinaleLetRingSegInt24(renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [bFinDrn], drnBassMs, "bass_svt", 0), 240);
-              CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, bFinDrnSeg, (startS + 17), 36);
+              CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, bFinDrnSeg, startS, 40);
             }
             IF (emitDrum) {
               CALL renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, "hat_open_close", startS, 34);
@@ -6057,11 +6223,18 @@ CARTRIDGE dqf.orbital_song (
             LET fullRingMs = MIN_INT(availFullMs, ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + MIN_INT(2150, (_ctx_renderSongPlanInt24.plan.pulseMs * 9))));
             LET fullBassMs = MIN_INT(fullRingMs, ((ev.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + MIN_INT(1900, (_ctx_renderSongPlanInt24.plan.pulseMs * 8))));
             IF (emitFinChord) {
-              LET finWave = (_ctx_renderSongPlanInt24.useKeyboardRhythm ? rhythmKeyWave : (_ctx_renderSongPlanInt24.useGenreDsp ? renderSongPlanInt24__resolveSectionAmpWave(_ctx_renderSongPlanInt24, true, false) : "s20"));
+              LET finWave = (_ctx_renderSongPlanInt24.useKeyboardRhythm ? rhythmKeyWave : (_ctx_renderSongPlanInt24.useGenreQsp ? renderSongPlanInt24__resolveSectionAmpWave(_ctx_renderSongPlanInt24, true, false) : "s20"));
               LET finSeg = buildFinaleLetRingSegInt24(renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, finVoices, fullRingMs, finWave, 0, 0, 960), 280);
               CALL renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, finSeg, startS, 64);
             }
-            IF ((emitBass && _ctx_renderSongPlanInt24.useGenreDsp)) {
+            IF (((((!needTwoStemPasses) && _ctx_renderSongPlanInt24.emitLead) && _ctx_renderSongPlanInt24.useGenreQsp) && (!_ctx_renderSongPlanInt24.useKeyboardRhythm))) {
+              LET finUpRoot = ((_ctx_renderSongPlanInt24.tonicT < 1950) ? (_ctx_renderSongPlanInt24.tonicT * 2) : _ctx_renderSongPlanInt24.tonicT);
+              LET finUpVoices = [finUpRoot, TRUNC_DIV((finUpRoot * 3), 2), (finUpRoot * 2)];
+              LET finLeadWave = (_ctx_renderSongPlanInt24.hasActiveDistCart ? "dqf_dist" : renderSongPlanInt24__resolveSectionAmpWave(_ctx_renderSongPlanInt24, true, false));
+              LET finLeadSeg = buildFinaleLetRingSegInt24(renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, finUpVoices, fullRingMs, finLeadWave, 1, 0, 920, false, _ctx_renderSongPlanInt24.distCode), 280);
+              CALL renderSongPlanInt24__mixLeadSegment(_ctx_renderSongPlanInt24, finLeadSeg, startS, renderSongPlanInt24__scaleLeadGain(_ctx_renderSongPlanInt24, 28, false));
+            }
+            IF ((emitBass && _ctx_renderSongPlanInt24.useGenreQsp)) {
               LET bFinFull = vlFin.bassTenths;
               WHILE_BOUNDED ((bFinFull > 1180), 1048576) {
                 SET bFinFull = TRUNC_DIV(bFinFull, 2);
@@ -6070,14 +6243,11 @@ CARTRIDGE dqf.orbital_song (
                 SET bFinFull = (bFinFull) * (2);
               }
               LET bFinFullSeg = buildFinaleLetRingSegInt24(renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, [bFinFull], fullBassMs, "bass_svt", 0), 260);
-              CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, bFinFullSeg, (startS + 17), 50);
+              CALL renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, bFinFullSeg, startS, 50);
             }
             IF (emitDrum) {
               CALL renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, "crash_accent", startS, 68);
               CALL renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, "kick", startS, 62);
-              IF (((finArch == "double_time_drum_flurry") && ((startS + 1104) < _ctx_renderSongPlanInt24.totalSamples))) {
-                CALL renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, "crash", (startS + 1104), 48);
-              }
             }
           }
           CONTINUE;
@@ -6086,6 +6256,10 @@ CARTRIDGE dqf.orbital_song (
           CONTINUE;
         }
         CALL renderSongPlanInt24__renderLeadTrackEvent(_ctx_renderSongPlanInt24, ev, startS, i);
+      }
+      CALL flushMonophonicStrumQueue(_ctx_renderSongPlanInt24.keysDstL, _ctx_renderSongPlanInt24.keysDstR, _ctx_renderSongPlanInt24.totalSamples, _ctx_renderSongPlanInt24.ch2StrumQueue, 384);
+      IF ((!needTwoStemPasses)) {
+        CALL flushMonophonicStrumQueue(_ctx_renderSongPlanInt24.leadDstL, _ctx_renderSongPlanInt24.leadDstR, _ctx_renderSongPlanInt24.totalSamples, _ctx_renderSongPlanInt24.leadNoteQueue, 384);
       }
       LET chordChangeSamples = [];
       LET chordDelaySpans = [];
@@ -6163,15 +6337,30 @@ CARTRIDGE dqf.orbital_song (
       IF (needTwoStemPasses) {
         FOR liEv IN 0 ..< _ctx_renderSongPlanInt24.plan.events.length {
           LET evL = _ctx_renderSongPlanInt24.plan.events[liEv];
-          IF (((evL.kind == "chord_pad") || (evL.kind == "finale"))) {
+          IF ((evL.kind == "chord_pad")) {
             CONTINUE;
           }
           LET startSL = (evL.pulse * _ctx_renderSongPlanInt24.pulseSamples);
           IF ((startSL >= _ctx_renderSongPlanInt24.totalSamples)) {
             CONTINUE;
           }
+          IF ((evL.kind == "finale")) {
+            LET finArchL = STR_VAL(((evL.outroArchetype || _ctx_renderSongPlanInt24.plan.outroArchetype) || "unison_ritard_stabs"));
+            LET isQuietOrChokeFinL = ((((((finArchL == "riff_breakdown_choke") || (finArchL == "quiet_clean_deconstruct")) || (finArchL == "chamber_cello_fade")) || (finArchL == "bass_groove_stripdown")) || (finArchL == "pedal_drone_fade")) || (finArchL == "organ_tube_letring"));
+            IF (((((!isQuietOrChokeFinL) && _ctx_renderSongPlanInt24.emitLead) && _ctx_renderSongPlanInt24.useGenreQsp) && (!_ctx_renderSongPlanInt24.useKeyboardRhythm))) {
+              LET availFullMsL = MAX_INT(680, (TRUNC_DIV(((_ctx_renderSongPlanInt24.totalSamples - startSL) * 1000), SAMPLE_RATE) - 160));
+              LET fullRingMsL = MIN_INT(availFullMsL, ((evL.durPulses * _ctx_renderSongPlanInt24.plan.pulseMs) + MIN_INT(2150, (_ctx_renderSongPlanInt24.plan.pulseMs * 9))));
+              LET finUpRootL = ((_ctx_renderSongPlanInt24.tonicT < 1950) ? (_ctx_renderSongPlanInt24.tonicT * 2) : _ctx_renderSongPlanInt24.tonicT);
+              LET finUpVoicesL = [finUpRootL, TRUNC_DIV((finUpRootL * 3), 2), (finUpRootL * 2)];
+              LET finLeadWaveL = (_ctx_renderSongPlanInt24.hasActiveDistCart ? "dqf_dist" : renderSongPlanInt24__resolveSectionAmpWave(_ctx_renderSongPlanInt24, true, false));
+              LET finLeadSegL = buildFinaleLetRingSegInt24(renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, finUpVoicesL, fullRingMsL, finLeadWaveL, 1, 0, 920, false, _ctx_renderSongPlanInt24.distCode), 280);
+              CALL renderSongPlanInt24__mixLeadSegment(_ctx_renderSongPlanInt24, finLeadSegL, startSL, renderSongPlanInt24__scaleLeadGain(_ctx_renderSongPlanInt24, 28, false));
+            }
+            CONTINUE;
+          }
           CALL renderSongPlanInt24__renderLeadTrackEvent(_ctx_renderSongPlanInt24, evL, startSL, liEv);
         }
+        CALL flushMonophonicStrumQueue(_ctx_renderSongPlanInt24.leadDstL, _ctx_renderSongPlanInt24.leadDstR, _ctx_renderSongPlanInt24.totalSamples, _ctx_renderSongPlanInt24.leadNoteQueue, 384);
       }
       IF (((useSplitLeadBus && stemL) && stemR)) {
         IF ((phaserMode > 0)) {
@@ -6185,9 +6374,6 @@ CARTRIDGE dqf.orbital_song (
         IF ((effLeadDelaySubdiv > 0)) {
           LET leadHarmMap = fxPort.ops.buildDelayHarmonicMap(_ctx_renderSongPlanInt24.totalSamples, _ctx_renderSongPlanInt24.leadDelayNotes, chordDelaySpans);
           CALL fxPort.ops.processDelayStereoInt24(stemL, stemR, effLeadDelaySubdiv, effLeadDelayMix, _ctx_renderSongPlanInt24.pulseSamples, chordChangeSamples, leadHarmMap);
-        }
-        IF ((fxCfg.limiterMode > 0)) {
-          CALL fxPort.ops.processRoomStereoInt24(stemL, stemR, 680);
         }
         FOR li IN 0 ..< _ctx_renderSongPlanInt24.totalSamples {
           SET _ctx_renderSongPlanInt24.mixL[li] += stemL[li];
@@ -6246,7 +6432,7 @@ CARTRIDGE dqf.orbital_song (
               }
             }
           }
-        } ELIF (_ctx_renderSongPlanInt24.useGenreDsp) {
+        } ELIF (_ctx_renderSongPlanInt24.useGenreQsp) {
           LET grv = _ctx_renderSongPlanInt24.genreCfg.drumGroove;
           SET _ctx_renderSongPlanInt24.isElecKit = BOOL_VAL((((grv == 5) || (_ctx_renderSongPlanInt24.genreCfg.ampProfile == 4)) || (_ctx_renderSongPlanInt24.genreCfg.ampProfile == 5)));
           LET rideVoice = (_ctx_renderSongPlanInt24.isElecKit ? "ride_elec" : "hat_15_warm");
@@ -6279,9 +6465,6 @@ CARTRIDGE dqf.orbital_song (
               LET useAccentCrash = ((((actPh.secKind == "chorus2") || (actPh.secKind == "chorus3")) || (actPh.secKind == "bridge")) || (actPh.secKind == "climax"));
               LET entryCrashKind = (_ctx_renderSongPlanInt24.isElecKit ? "crash_elec" : (useAccentCrash ? "crash_accent" : "crash"));
               CALL renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, entryCrashKind, dSample, (isLoudD ? 58 : 44));
-              IF ((((!_ctx_renderSongPlanInt24.isElecKit) && actPh.dualEntryCrash) && ((dSample + 1104) < _ctx_renderSongPlanInt24.totalSamples))) {
-                CALL renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, (useAccentCrash ? "crash" : "crash_accent"), (dSample + 1104), 42);
-              }
             }
             IF (IS_ARRAY(actPh.extraCymbalHits)) {
               FOR eci IN 0 ..< actPh.extraCymbalHits.length {
@@ -6935,6 +7118,7 @@ CARTRIDGE dqf.orbital_song (
           }
         }
       }
+      SET _ctx_renderSongPlanInt24.gtr2Slabs = stampMonophonicQueueChokes(_ctx_renderSongPlanInt24.gtr2Slabs, 384);
       IF (collectOverdubSlabsOnly) {
         RETURN { gtr2Slabs: _ctx_renderSongPlanInt24.gtr2Slabs, harmSlabs: _ctx_renderSongPlanInt24.harmSlabs, leadVoxSlabs: _ctx_renderSongPlanInt24.leadVoxSlabs, backupVoxSlabs: _ctx_renderSongPlanInt24.backupVoxSlabs, totalSamples: _ctx_renderSongPlanInt24.totalSamples };
       }
@@ -6966,9 +7150,9 @@ CARTRIDGE dqf.orbital_song (
           CALL fxPort.ops.processDelayStereoInt24(_ctx_renderSongPlanInt24.mixL, _ctx_renderSongPlanInt24.mixR, fxCfg.delaySubdiv, MAX_INT(0, (fxCfg.delayMix - 1)), _ctx_renderSongPlanInt24.pulseSamples, chordChangeSamples, masterHarmMap);
         }
       }
-      LET defaultRoomWet = ((_ctx_renderSongPlanInt24.kxActive && (fxCfg.limiterMode > 0)) ? ((fxCfg.routing == 0) ? MIN_INT(1450, _ctx_renderSongPlanInt24.kxCfg.roomWetBps) : _ctx_renderSongPlanInt24.kxCfg.roomWetBps) : ((fxCfg.limiterMode > 0) ? ((fxCfg.routing == 0) ? 950 : 1450) : 0));
-      LET roomWet = ((_ctx_renderSongPlanInt24.o.roomWetBps != undefined) ? TRUNC_INT(_ctx_renderSongPlanInt24.o.roomWetBps) : (_ctx_renderSongPlanInt24.listenFullStudio ? MAX_INT(1680, defaultRoomWet) : defaultRoomWet));
-      LET roomPlate = ((_ctx_renderSongPlanInt24.o.roomPlateMode != undefined) ? CLAMP_INT(TRUNC_INT(_ctx_renderSongPlanInt24.o.roomPlateMode), 0, 2) : (_ctx_renderSongPlanInt24.listenFullStudio ? 1 : 0));
+      LET defaultRoomWet = 0;
+      LET roomWet = ((_ctx_renderSongPlanInt24.o.roomWetBps != undefined) ? TRUNC_INT(_ctx_renderSongPlanInt24.o.roomWetBps) : defaultRoomWet);
+      LET roomPlate = ((_ctx_renderSongPlanInt24.o.roomPlateMode != undefined) ? CLAMP_INT(TRUNC_INT(_ctx_renderSongPlanInt24.o.roomPlateMode), 0, 2) : 0);
       IF (((!rawPreBus) && (roomWet > 0))) {
         CALL fxPort.ops.processRoomStereoInt24(_ctx_renderSongPlanInt24.mixL, _ctx_renderSongPlanInt24.mixR, roomWet, roomPlate);
       }
@@ -6988,13 +7172,14 @@ CARTRIDGE dqf.orbital_song (
           }
           CALL monoBassQueue.push(candB);
         }
-        LET useKickDuck = ((_ctx_renderSongPlanInt24.o.kickDuck != false) && (_ctx_renderSongPlanInt24.kickStarts.length > 0));
+        LET useKickDuck = (BOOL_VAL(_ctx_renderSongPlanInt24.o.kickDuck == true) && (_ctx_renderSongPlanInt24.kickStarts.length > 0));
         IF (useKickDuck) {
           CALL SORT_BY(_ctx_renderSongPlanInt24.kickStarts, a, b, (a - b));
         }
-        LET DUCK_ATK = 96;
+        LET DUCK_ATK = 240;
         LET DUCK_REL = 2304;
-        LET BASS_CHOKE_FADE = 96;
+        LET BASS_CHOKE_FADE = 288;
+        LET winCoreLimit = ((_ctx_renderSongPlanInt24.o && (_ctx_renderSongPlanInt24.o._windowCoreFrames > 0) && _ctx_renderSongPlanInt24.o._nextBarRetriggersBass) ? TRUNC_INT(_ctx_renderSongPlanInt24.o._windowCoreFrames) : 0);
         LET kPtr = 0;
         LET nKicks = _ctx_renderSongPlanInt24.kickStarts.length;
         FOR bqi IN 0 ..< monoBassQueue.length {
@@ -7003,6 +7188,9 @@ CARTRIDGE dqf.orbital_song (
           LET bS0 = bItem.startSample;
           LET bPct = bItem.effPct;
           LET nextBassStart = (((bqi + 1) < monoBassQueue.length) ? monoBassQueue[(bqi + 1)].startSample : _ctx_renderSongPlanInt24.totalSamples);
+          IF (((winCoreLimit > 0) && (bS0 < winCoreLimit) && (nextBassStart > winCoreLimit))) {
+            SET nextBassStart = winCoreLimit;
+          }
           LET availSamples = MAX_INT(0, MIN_INT((_ctx_renderSongPlanInt24.totalSamples - bS0), (nextBassStart - bS0)));
           LET isChokedByNext = (bSegQ.pcmL.length > availSamples);
           LET maxBK = MIN_INT(bSegQ.pcmL.length, availSamples);
@@ -7019,13 +7207,13 @@ CARTRIDGE dqf.orbital_song (
               }
               LET age = (absS - _ctx_renderSongPlanInt24.kickStarts[localK]);
               IF (((age >= 0) && (age < DUCK_REL))) {
-                SET duck10 = (576 + TRUNC_DIV((age * 448), DUCK_REL));
+                SET duck10 = (800 + TRUNC_DIV((age * 224), DUCK_REL));
               }
               LET nextKickS = ((age < 0) ? _ctx_renderSongPlanInt24.kickStarts[localK] : (((localK + 1) < nKicks) ? _ctx_renderSongPlanInt24.kickStarts[(localK + 1)] : -1));
               IF ((nextKickS >= 0)) {
                 LET pre = (nextKickS - absS);
                 IF (((pre > 0) && (pre <= DUCK_ATK))) {
-                  LET preDuck10 = (576 + TRUNC_DIV((pre * 448), DUCK_ATK));
+                  LET preDuck10 = (800 + TRUNC_DIV((pre * 224), DUCK_ATK));
                   IF ((preDuck10 < duck10)) {
                     SET duck10 = preDuck10;
                   }
@@ -7035,13 +7223,13 @@ CARTRIDGE dqf.orbital_song (
             LET bValL = TRUNC_DIV((bSegQ.pcmL[bk] * bPct), 100);
             LET bValR = TRUNC_DIV((bSegQ.pcmR[bk] * bPct), 100);
             IF ((isChokedByNext && ((maxBK - bk) <= BASS_CHOKE_FADE))) {
-              LET chokeRem = (maxBK - bk);
+              LET chokeRem = MAX_INT(0, ((maxBK - 1) - bk));
               SET bValL = TRUNC_DIV((bValL * chokeRem), BASS_CHOKE_FADE);
               SET bValR = TRUNC_DIV((bValR * chokeRem), BASS_CHOKE_FADE);
             }
             IF ((duck10 < 1024)) {
-              SET bValL = SAR_I32((bValL * duck10), 10);
-              SET bValR = SAR_I32((bValR * duck10), 10);
+              SET bValL = FLOOR_DIV_POW2((bValL * duck10), 1024);
+              SET bValR = FLOOR_DIV_POW2((bValR * duck10), 1024);
             }
             SET _ctx_renderSongPlanInt24.mixL[absS] += bValL;
             SET _ctx_renderSongPlanInt24.mixR[absS] += bValR;
@@ -7144,11 +7332,11 @@ CARTRIDGE dqf.orbital_song (
       IF ((((!cacheObj) || (TYPEOF(cacheObj) != "object")) || (!plan))) {
         RETURN renderSongPlanInt24(plan, _ctx_renderSongPlanWithStemCacheInt24.o);
       }
-      LET fxCode = TRUNC_INT((_ctx_renderSongPlanWithStemCacheInt24.o.fxCode || 9013));
-      LET fxCfg = fxPort.ops.decodeFx12((((fxCode >= 8192) && (fxCode < 10240)) ? fxCode : 9013));
+      LET fxCode = TRUNC_INT((_ctx_renderSongPlanWithStemCacheInt24.o.fxCode || 8320));
+      LET fxCfg = fxPort.ops.decodeFx12((((fxCode >= 8192) && (fxCode < 10240)) ? fxCode : 8320));
       LET genreCfg = ((plan.genreCode29 > 0) ? genrePort.ops.decodeCartridge29(plan.genreCode29) : null);
-      LET useGenreDsp = BOOL_VAL((plan.useCyclicRiff && genreCfg));
-      LET useApcNativeDelay = BOOL_VAL((((fxCfg.delaySubdiv == 0) && useGenreDsp) && (genreCfg.ampProfile == 7)));
+      LET useGenreQsp = BOOL_VAL((plan.useCyclicRiff && genreCfg));
+      LET useApcNativeDelay = false;
       LET effLeadDelaySubdiv = ((fxCfg.delaySubdiv > 0) ? fxCfg.delaySubdiv : (useApcNativeDelay ? 5 : 0));
       LET pulseSamples = TRUNC_DIV((SAMPLE_RATE * plan.pulseMs), 1000);
       LET extraDelayTail = ((effLeadDelaySubdiv > 0) ? MIN_INT((SAMPLE_RATE * 2), MAX_INT(24000, (pulseSamples * 3))) : 0);
@@ -7229,16 +7417,17 @@ CARTRIDGE dqf.orbital_song (
       LET vfCodeCache = TRUNC_INT((_ctx_renderSongPlanWithStemCacheInt24.o.vfCode12 || 0));
       LET bassVfCache = TRUNC_INT((_ctx_renderSongPlanWithStemCacheInt24.o.bassVfCode12 || 0));
       LET rsCodeCache = TRUNC_INT((_ctx_renderSongPlanWithStemCacheInt24.o.rsCode12 || 0));
+      LET ovCodeCache = TRUNC_INT((_ctx_renderSongPlanWithStemCacheInt24.o.ovCode12 || 0));
       LET txCodeCache = TRUNC_INT((_ctx_renderSongPlanWithStemCacheInt24.o.txCode12 || 0));
       LET gtrSrcCache = TRUNC_INT((_ctx_renderSongPlanWithStemCacheInt24.o.gtrSourceMode || 0));
       LET ampVoiceCache = TRUNC_INT((_ctx_renderSongPlanWithStemCacheInt24.o.ampVoicing || 0));
-      LET chordsKey = (playChords ? [keysMixPct, rigMode, (rigLocked ? 1 : 0), pianoComp, wMode, distCode, ampVoiceCache, gwCodeCache, tfCodeCache, fsCodeCache, vfCodeCache, rsCodeCache, txCodeCache, gtrSrcCache, pickupModeOpt, powerWallMode, (usePedalDrone ? 1 : 0), ((_ctx_renderSongPlanWithStemCacheInt24.o.verseArpMode == undefined) ? "p" : TRUNC_INT(_ctx_renderSongPlanWithStemCacheInt24.o.verseArpMode)), pocketMask8Opt, (alwaysDistLead ? 1 : 0), fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.routing, phaserMode, kxCodeCache, lxCodeCache, yxCodeCache, zxCodeCache, (lvCarveActiveCache ? lvCodeCache : 0)].join("|") : "OFF");
-      LET leadKey = (playLead ? [leadMixPct, (soloLiftOn ? 1 : 0), rigMode, (rigLocked ? 1 : 0), wMode, distCode, ampVoiceCache, gwCodeCache, tfCodeCache, fsCodeCache, vfCodeCache, rsCodeCache, txCodeCache, gtrSrcCache, pickupModeOpt, leadArtic, (alwaysDistLead ? 1 : 0), fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.limiterMode, fxCfg.routing, phaserMode, kxCodeCache].join("|") : "OFF");
+      LET chordsKey = (playChords ? [keysMixPct, rigMode, (rigLocked ? 1 : 0), pianoComp, wMode, distCode, ampVoiceCache, gwCodeCache, tfCodeCache, fsCodeCache, vfCodeCache, rsCodeCache, ovCodeCache, txCodeCache, gtrSrcCache, pickupModeOpt, powerWallMode, (usePedalDrone ? 1 : 0), ((_ctx_renderSongPlanWithStemCacheInt24.o.verseArpMode == undefined) ? "p" : TRUNC_INT(_ctx_renderSongPlanWithStemCacheInt24.o.verseArpMode)), pocketMask8Opt, (alwaysDistLead ? 1 : 0), fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.routing, phaserMode, kxCodeCache, lxCodeCache, yxCodeCache, zxCodeCache, (lvCarveActiveCache ? lvCodeCache : 0)].join("|") : "OFF");
+      LET leadKey = (playLead ? [leadMixPct, (soloLiftOn ? 1 : 0), rigMode, (rigLocked ? 1 : 0), wMode, distCode, ampVoiceCache, gwCodeCache, tfCodeCache, fsCodeCache, vfCodeCache, rsCodeCache, ovCodeCache, txCodeCache, gtrSrcCache, pickupModeOpt, leadArtic, (alwaysDistLead ? 1 : 0), fxCfg.chorusMode, fxCfg.delaySubdiv, fxCfg.delayMix, fxCfg.limiterMode, fxCfg.routing, phaserMode, kxCodeCache].join("|") : "OFF");
       LET drumsKey = (playDrum ? [drumMixPct, cymbalCode, activeSnareStyle, cymbalTrimPct, customGridSig, kxCodeCache].join("|") : "OFF");
-      LET bassKey = (playBass ? [bassMixPct, wMode, pocketMask8Opt, ((_ctx_renderSongPlanWithStemCacheInt24.o.kickDuck != false) ? 1 : 0), zxCodeCache, bassVfCache].join("|") : "OFF");
+      LET bassKey = (playBass ? [bassMixPct, wMode, pocketMask8Opt, (BOOL_VAL(_ctx_renderSongPlanWithStemCacheInt24.o.kickDuck == true) ? 1 : 0), zxCodeCache, bassVfCache].join("|") : "OFF");
       LET gBpsCache = TRUNC_INT((_ctx_renderSongPlanWithStemCacheInt24.o.gainBps || 7800));
       LET wantAnyOverdub = BOOL_VAL((((playGtr2 || playHarm) || playLeadVox) || playBackupVox));
-      LET overdubsKey = (wantAnyOverdub ? [rigMode, (rigLocked ? 1 : 0), wMode, distCode, ampVoiceCache, gwCodeCache, tfCodeCache, fsCodeCache, vfCodeCache, rsCodeCache, txCodeCache, gtrSrcCache, pickupModeOpt, leadArtic, (soloLiftOn ? 1 : 0), powerWallMode, (usePedalDrone ? 1 : 0), pocketMask8Opt, (alwaysDistLead ? 1 : 0), kxCodeCache, lxCodeCache, yxCodeCache, zxCodeCache, hxCodeCache, lvCodeCache, gBpsCache, (playBass ? 1 : 0), (soloActive ? 1 : 0)].join("|") : "OFF");
+      LET overdubsKey = (wantAnyOverdub ? [rigMode, (rigLocked ? 1 : 0), wMode, distCode, ampVoiceCache, gwCodeCache, tfCodeCache, fsCodeCache, vfCodeCache, rsCodeCache, ovCodeCache, txCodeCache, gtrSrcCache, pickupModeOpt, leadArtic, (soloLiftOn ? 1 : 0), powerWallMode, (usePedalDrone ? 1 : 0), pocketMask8Opt, (alwaysDistLead ? 1 : 0), kxCodeCache, lxCodeCache, yxCodeCache, zxCodeCache, hxCodeCache, lvCodeCache, gBpsCache, (playBass ? 1 : 0), (soloActive ? 1 : 0)].join("|") : "OFF");
       LET rebuiltStems = 0;
       LET rebuiltOverdubSlabs = 0;
       LET warmPlan = ((((cacheObj.planKey == planKey) && (cacheObj.totalSamples == totalSamples)) && cacheObj.preRoomL) && (cacheObj.preRoomL.length == totalSamples));
@@ -7362,7 +7551,7 @@ CARTRIDGE dqf.orbital_song (
       IF (((playBackupVox && cacheObj.backupVoxSlabs) && (cacheObj.backupVoxSlabs.length > 0))) {
         CALL mixOverdubSlabsInto(outL, outR, totalSamples, cacheObj.backupVoxSlabs, backupVoxMixPct);
       }
-      LET defaultCacheRoom = ((kxCfgCache && (fxCfg.limiterMode > 0)) ? ((fxCfg.routing == 0) ? MIN_INT(1450, kxCfgCache.roomWetBps) : kxCfgCache.roomWetBps) : ((fxCfg.limiterMode > 0) ? ((fxCfg.routing == 0) ? 950 : 1450) : 0));
+      LET defaultCacheRoom = 0;
       LET roomWet = ((_ctx_renderSongPlanWithStemCacheInt24.o.roomWetBps != undefined) ? TRUNC_INT(_ctx_renderSongPlanWithStemCacheInt24.o.roomWetBps) : defaultCacheRoom);
       LET roomPlateCache = ((_ctx_renderSongPlanWithStemCacheInt24.o.roomPlateMode != undefined) ? CLAMP_INT(TRUNC_INT(_ctx_renderSongPlanWithStemCacheInt24.o.roomPlateMode), 0, 2) : 0);
       IF ((roomWet > 0)) {
@@ -7374,7 +7563,7 @@ CARTRIDGE dqf.orbital_song (
         SET outL[bi] += bL[bi];
         SET outR[bi] += bR[bi];
       }
-      LET busCompMode = MAX_INT(0, MIN_INT(3, TRUNC_INT(((_ctx_renderSongPlanWithStemCacheInt24.o.busCompMode != undefined) ? _ctx_renderSongPlanWithStemCacheInt24.o.busCompMode : ((fxCfg.limiterMode > 0) ? 2 : 0)))));
+      LET busCompMode = MAX_INT(0, MIN_INT(3, TRUNC_INT(((_ctx_renderSongPlanWithStemCacheInt24.o.busCompMode != undefined) ? _ctx_renderSongPlanWithStemCacheInt24.o.busCompMode : 0))));
       LET gBps = TRUNC_INT((_ctx_renderSongPlanWithStemCacheInt24.o.gainBps || 7800));
       IF ((busCompMode > 0)) {
         CALL fxPort.ops.processStudioConsoleEqAndTapeInt24(outL, outR, busCompMode);
@@ -7393,19 +7582,23 @@ CARTRIDGE dqf.orbital_song (
       LET winEnd = (winStart + winFrames);
       FOR si IN 0 ..< slabsArr.length {
         LET sl = slabsArr[si];
-        IF (((!sl) || (!sl.pcmL))) {
+        LET seg = ((sl && sl.seg) ? sl.seg : sl);
+        IF (((!seg) || (!seg.pcmL))) {
           CONTINUE;
         }
         LET s0 = TRUNC_INT((sl.startSample || 0));
-        LET n = sl.pcmL.length;
+        LET n = ((sl.maxPlaySamples > 0) ? MIN_INT(seg.pcmL.length, sl.maxPlaySamples) : seg.pcmL.length);
+        LET fadeS = ((sl.chokeFadeSamples > 0) ? MIN_INT(sl.chokeFadeSamples, n) : 0);
+        LET fadeStart = (n - fadeS);
+        LET hasScale = BOOL_VAL((sl.basePct != undefined));
         LET s1 = (s0 + n);
         IF (((s1 <= winStart) || (s0 >= winEnd))) {
           CONTINUE;
         }
         LET ov0 = ((s0 > winStart) ? s0 : winStart);
         LET ov1 = ((s1 < winEnd) ? s1 : winEnd);
-        LET sL = sl.pcmL;
-        LET sR = (sl.pcmR || sl.pcmL);
+        LET sL = seg.pcmL;
+        LET sR = (seg.pcmR || seg.pcmL);
         FOR pos IN ov0 ..< ov1 {
           LET wIdx = (pos - winStart);
           LET g14 = (((wIdx < rampLen) && (prevGain14 != targGain14)) ? (prevGain14 + TRUNC_DIV(((targGain14 - prevGain14) * wIdx), rampLen)) : targGain14);
@@ -7413,8 +7606,24 @@ CARTRIDGE dqf.orbital_song (
             CONTINUE;
           }
           LET rIdx = (pos - s0);
-          SET dstL[wIdx] += TRUNC_DIV((sL[rIdx] * g14), 16384);
-          SET dstR[wIdx] += TRUNC_DIV((sR[rIdx] * g14), 16384);
+          LET vL = sL[rIdx];
+          LET vR = sR[rIdx];
+          IF (hasScale) {
+            LET chPct = TRUNC_DIV((g14 * 100), 16384);
+            LET effPct = MAX_INT(sl.minPct, MIN_INT(sl.maxPct, TRUNC_DIV(((sl.basePct * chPct) * sl.scale), 10000)));
+            SET vL = TRUNC_DIV((vL * effPct), 100);
+            SET vR = TRUNC_DIV((vR * effPct), 100);
+          } ELSE {
+            SET vL = TRUNC_DIV((vL * g14), 16384);
+            SET vR = TRUNC_DIV((vR * g14), 16384);
+          }
+          IF (((fadeS > 0) && (rIdx >= fadeStart))) {
+            LET remF = MAX_INT(0, ((n - 1) - rIdx));
+            SET vL = TRUNC_DIV((vL * remF), fadeS);
+            SET vR = TRUNC_DIV((vR * remF), fadeS);
+          }
+          SET dstL[wIdx] += vL;
+          SET dstR[wIdx] += vR;
         }
       }
     }
@@ -7506,6 +7715,7 @@ CARTRIDGE dqf.orbital_song (
         }
       }
       LET subEvents = [];
+      LET hasNextBarBass = false;
       LET evs = (IS_ARRAY(p.events) ? p.events : []);
       FOR ei IN 0 ..< evs.length {
         LET ev = evs[ei];
@@ -7513,6 +7723,12 @@ CARTRIDGE dqf.orbital_song (
           CONTINUE;
         }
         LET evP = TRUNC_INT((ev.pulse || 0));
+        IF (((b1 < nBars) && (evP == endPulse))) {
+          LET evBassOn = ((ev.stemMask8 != undefined) ? ((ev.stemMask8 & 4) != 0) : ((((ev.stemMask4 == undefined) ? 15 : ev.stemMask4) & 4) != 0));
+          IF (((ev.kind == "finale") || ((ev.kind == "chord_pad") && evBassOn))) {
+            SET hasNextBarBass = true;
+          }
+        }
         IF (((evP < startPulse) || (evP >= endPulse))) {
           CONTINUE;
         }
@@ -7547,6 +7763,8 @@ CARTRIDGE dqf.orbital_song (
         SET baseO[oks[m]] = srcOpts[oks[m]];
       }
       SET baseO._voiceBank = sharedVb;
+      SET baseO._windowCoreFrames = ((b1 < nBars) ? windowCoreFrames : 0);
+      SET baseO._nextBarRetriggersBass = hasNextBarBass;
       IF (skipThumb) {
         SET baseO._skipMasterMix = true;
       }
@@ -7617,6 +7835,7 @@ CARTRIDGE dqf.orbital_song (
         }
       }
       LET subEvents = [];
+      LET hasNextBarBassL = false;
       LET evs = (IS_ARRAY(p.events) ? p.events : []);
       FOR ei IN 0 ..< evs.length {
         LET ev = evs[ei];
@@ -7624,6 +7843,12 @@ CARTRIDGE dqf.orbital_song (
           CONTINUE;
         }
         LET evP = TRUNC_INT((ev.pulse || 0));
+        IF (((b1 < nBars) && (evP == endPulse))) {
+          LET evBassOnL = ((ev.stemMask8 != undefined) ? ((ev.stemMask8 & 4) != 0) : ((((ev.stemMask4 == undefined) ? 15 : ev.stemMask4) & 4) != 0));
+          IF (((ev.kind == "finale") || ((ev.kind == "chord_pad") && evBassOnL))) {
+            SET hasNextBarBassL = true;
+          }
+        }
         IF (((evP < startPulse) || (evP >= endPulse))) {
           CONTINUE;
         }
@@ -7657,6 +7882,8 @@ CARTRIDGE dqf.orbital_song (
         SET preOpts[oks[m]] = srcOpts[oks[m]];
       }
       SET preOpts._voiceBank = sharedVb;
+      SET preOpts._windowCoreFrames = ((b1 < nBars) ? windowCoreFrames : 0);
+      SET preOpts._nextBarRetriggersBass = hasNextBarBassL;
       SET preOpts.listenFullStudio = true;
       SET preOpts._rawPreBus = true;
       SET preOpts._onlyStem = "";
@@ -7734,10 +7961,10 @@ CARTRIDGE dqf.orbital_song (
         SET basR[i] = srcBasR[idx];
       }
       LET o = (liveBusOpts || {});
-      LET fxCfgLive = fxPort.ops.decodeFx12((o.fxCode || 9013));
-      LET wantWet = MAX_INT(1680, ((o.roomWetBps != undefined) ? TRUNC_INT(o.roomWetBps) : 1680));
-      LET wantPlate = ((o.roomPlateMode != undefined && TRUNC_INT(o.roomPlateMode) > 0) ? TRUNC_INT(o.roomPlateMode) : 1);
-      LET stepped = fxPort.ops.stepBusSlabInt24(busSt, preL, preR, basL, basR, { roomWetBps: wantWet, roomPlateMode: wantPlate, busCompMode: ((o.busCompMode != undefined) ? o.busCompMode : 2), limiterMode: fxCfgLive.limiterMode, gainBps: (o.gainBps || 7800) });
+      LET fxCfgLive = fxPort.ops.decodeFx12((o.fxCode || 8320));
+      LET wantWet = ((o.roomWetBps != undefined) ? TRUNC_INT(o.roomWetBps) : 0);
+      LET wantPlate = ((o.roomPlateMode != undefined) ? CLAMP_INT(TRUNC_INT(o.roomPlateMode), 0, 2) : 0);
+      LET stepped = fxPort.ops.stepBusSlabInt24(busSt, preL, preR, basL, basR, { roomWetBps: wantWet, roomPlateMode: wantPlate, busCompMode: ((o.busCompMode != undefined) ? o.busCompMode : 0), limiterMode: fxCfgLive.limiterMode, gainBps: (o.gainBps || 7800) });
       RETURN { pcmL: stepped.pcmL, pcmR: stepped.pcmR, peak: stepped.peak, grTenthsDb: stepped.grTenthsDb, frames: nFrames };
     }
   }
@@ -7855,8 +8082,8 @@ CARTRIDGE dqf.orbital_song (
       FOR c IN 0 ..< 8 {
         SET busSt.stemGain14[c] = targ14[c];
       }
-      LET fxCfgLive = fxPort.ops.decodeFx12(((liveMixOpts && liveMixOpts.fxCode) || 9013));
-      LET stepped = fxPort.ops.stepBusSlabInt24(busSt, preL, preR, basL, basR, { roomWetBps: ((liveMixOpts && (liveMixOpts.roomWetBps != undefined)) ? liveMixOpts.roomWetBps : 1450), roomPlateMode: ((liveMixOpts && (liveMixOpts.roomPlateMode != undefined)) ? liveMixOpts.roomPlateMode : 0), busCompMode: ((liveMixOpts && (liveMixOpts.busCompMode != undefined)) ? liveMixOpts.busCompMode : 2), limiterMode: fxCfgLive.limiterMode, gainBps: ((liveMixOpts && liveMixOpts.gainBps) || 7800) });
+      LET fxCfgLive = fxPort.ops.decodeFx12(((liveMixOpts && liveMixOpts.fxCode) || 8320));
+      LET stepped = fxPort.ops.stepBusSlabInt24(busSt, preL, preR, basL, basR, { roomWetBps: ((liveMixOpts && (liveMixOpts.roomWetBps != undefined)) ? liveMixOpts.roomWetBps : 0), roomPlateMode: ((liveMixOpts && (liveMixOpts.roomPlateMode != undefined)) ? liveMixOpts.roomPlateMode : 0), busCompMode: ((liveMixOpts && (liveMixOpts.busCompMode != undefined)) ? liveMixOpts.busCompMode : 0), limiterMode: fxCfgLive.limiterMode, gainBps: ((liveMixOpts && liveMixOpts.gainBps) || 7800) });
       RETURN { pcmL: stepped.pcmL, pcmR: stepped.pcmR, peak: stepped.peak, grTenthsDb: stepped.grTenthsDb, frames: nFrames };
     }
   }
@@ -8143,7 +8370,7 @@ CARTRIDGE dqf.orbital_song (
       ASSERT(!((((earlyAbsSum <= 0) || (midAbsSum <= 0)) || ((lateAbsSum * 100) >= (earlyAbsSum * 55)))));
       LET earlyBrightnessBps = TRUNC_DIV((earlyDiffSum * 10000), earlyAbsSum);
       LET midBrightnessBps = TRUNC_DIV((midDiffSum * 10000), midAbsSum);
-      ASSERT(!(((midBrightnessBps >= earlyBrightnessBps) || (leadDecayProbe.pcmL[3600] == leadDecayProbe.pcmR[3600]))));
+      ASSERT(!(((midBrightnessBps >= earlyBrightnessBps) || (leadDecayProbe.pcmL[3600] != leadDecayProbe.pcmR[3600]))));
       LET introGridPlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreCode29: gCode, wxCode12: 36864, durationSec: 45, generatorSeedU32: 1513922103 });
       FOR igi IN 0 ..< introGridPlan.events.length {
         LET igEv = introGridPlan.events[igi];
@@ -8152,8 +8379,50 @@ CARTRIDGE dqf.orbital_song (
           ASSERT(!(((((igEv.secKind == "verse1") || (igEv.secKind == "verse2")) && (!igEv.loud)) && ((((igEv.stemMask4 == undefined) ? 15 : igEv.stemMask4) & 2) == 0))));
         }
       }
+      FOR igp IN 0 ..< introGridPlan.phrases.length {
+        LET igPh = introGridPlan.phrases[igp];
+        IF ((igPh && (!igPh.stopTimeDrop))) {
+          LET hasCh1Bar = false;
+          FOR ige IN 0 ..< introGridPlan.events.length {
+            LET cev1 = introGridPlan.events[ige];
+            IF (((((cev1.kind == "riff_note") || (cev1.kind == "lead")) && (!cev1.overdubChannel)) && (cev1.role != "verse_g2_dyad_answer"))) {
+              IF (((cev1.pulse >= igPh.startPulse) && (cev1.pulse < (igPh.startPulse + igPh.pulses)))) {
+                SET hasCh1Bar = true;
+                BREAK;
+              }
+            }
+          }
+          ASSERT(hasCh1Bar);
+        }
+      }
       LET verifySharedVb = createVoiceBank();
       LET v2RingPlan = compileOrbitalSongPlan({ songIds: ["grunge_seattle_anthem"], genreId: "grunge_seattle", genreCode29: gCode, wxCode12: 36864, songForm: "quiet_loud", durationSec: 4, bpmOverride: 800 });
+      LET v1LeadOnly = renderSongPlanInt24(v2RingPlan, { tonicHz: 147, distCode: 7162, ampVoicing: 1, fxCode: 8320, lead: true, chords: false, bass: false, drum: false, _rawPreBus: true, _onlyStem: "lead", _voiceBank: verifySharedVb });
+      LET v2PSmp = TRUNC_DIV((SAMPLE_RATE * v2RingPlan.pulseMs), 1000);
+      LET checkedV1LeadBar = false;
+      LET checkedChorusLeadBody = false;
+      FOR v1i IN 0 ..< v2RingPlan.phrases.length {
+        LET v1Ph = v2RingPlan.phrases[v1i];
+        IF (((v1Ph && (v1Ph.secKind == "verse1")) && (!v1Ph.stopTimeDrop)) && (!checkedV1LeadBar)) {
+          LET ls0 = (v1Ph.startPulse * v2PSmp);
+          LET ls1 = MIN_INT(v1LeadOnly.pcmL.length, ((v1Ph.startPulse + v1Ph.pulses) * v2PSmp));
+          LET v1LeadPeak = 0;
+          FOR ls IN ls0 ..< ls1 {
+            LET lMag = MAX_INT(ABS_INT(v1LeadOnly.pcmL[ls]), ABS_INT(v1LeadOnly.pcmR[ls]));
+            IF ((lMag > v1LeadPeak)) { SET v1LeadPeak = lMag; }
+          }
+          ASSERT(v1LeadPeak >= 250000);
+          SET checkedV1LeadBar = true;
+        }
+        IF (((v1Ph && v1Ph.loud) && (v1Ph.secKind == "chorus1")) && (!checkedChorusLeadBody)) {
+          LET cs0 = (v1Ph.startPulse * v2PSmp);
+          LET cs1 = MIN_INT(v1LeadOnly.pcmR.length, ((v1Ph.startPulse + v1Ph.pulses) * v2PSmp));
+          LET chLeadTel = raPort.ops.measureTapTelemetryInt24(v1LeadOnly.pcmR.subarray(cs0, cs1));
+          ASSERT(((chLeadTel.bandBps4[0] + chLeadTel.bandBps4[1]) >= 3800 && chLeadTel.bandBps4[3] >= 500));
+          SET checkedChorusLeadBody = true;
+        }
+      }
+      ASSERT((checkedV1LeadBar && checkedChorusLeadBody));
       LET v2ChOnly = renderSongPlanInt24(v2RingPlan, { tonicHz: 147, distCode: 6762, fxCode: 9013, lead: false, chords: true, bass: false, drum: false, _rawPreBus: true, _onlyStem: "chords", _voiceBank: verifySharedVb });
       LET v2PSmp = TRUNC_DIV((SAMPLE_RATE * v2RingPlan.pulseMs), 1000);
       LET checkedV2Bar = false;
@@ -8177,6 +8446,26 @@ CARTRIDGE dqf.orbital_song (
         }
       }
       ASSERT(!((!checkedV2Bar)));
+      LET dotAccBassPlan = {
+        bpm: 118,
+        pulseMs: 254,
+        totalPulses: 8,
+        timeSig: "4_4",
+        useCyclicRiff: true,
+        phrases: [{ idx: 1, secKind: "verse2", loud: false, pulses: 8, startPulse: 0, stemMask4: 15, stemMask8: 255, l02AccentMask: 21, l02ChugMask: 0, chordStage: { rootNum: 1, rootDen: 1, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] } }],
+        events: [{ kind: "chord_pad", secKind: "verse2", loud: false, stemMask4: 15, stemMask8: 255, phraseIdx: 0, pulse: 0, durPulses: 8, l02AccentMask: 21, l02ChugMask: 0, dottedBounceMask: 2, chordStage: { rootNum: 1, rootDen: 1, minor: true, intervals: [[1, 1], [6, 5], [3, 2]] } }]
+      };
+      LET dotAccBassOut = renderSongPlanInt24(dotAccBassPlan, { tonicHz: 147, genreId: "grunge_seattle", lead: false, chords: false, bass: true, drum: false, _rawPreBus: true, _onlyStem: "bass", _voiceBank: verifySharedVb });
+      FOR dbWin IN 0 ..< 19 {
+        LET dbW0 = (dbWin * 4800);
+        LET dbW1 = MIN_INT(dotAccBassOut.pcmL.length, (dbW0 + 4800));
+        LET dbPeak = 0;
+        FOR dbs IN dbW0 ..< dbW1 {
+          LET bAbs = ABS_INT(dotAccBassOut.pcmL[dbs]);
+          IF ((bAbs > dbPeak)) { SET dbPeak = bAbs; }
+        }
+        ASSERT((dbPeak >= 180000));
+      }
       IF (((getVocalHarmonicsOps() && getFullBandKitOps()) && getAcousticUnpluggedOps())) {
         LET hxVerifyOps = getHarmonySoloOps();
         LET hxVerifyCode = (hxVerifyOps ? hxVerifyOps.encodeHx12(hxVerifyOps.HX_PRESETS_6[0].spec) : 0);
@@ -8214,13 +8503,21 @@ CARTRIDGE dqf.orbital_song (
         ASSERT(winA && winB && winA.waveThumb != null && winB.waveThumb == null);
         ASSERT(winA.cache.voiceBank == sharedWinVb && winB.cache.voiceBank == sharedWinVb);
         ASSERT(drumsAfterWinA >= 2 && MAP_KEYS(sharedWinVb.yxSegCache).length >= 1 && winB.startBar == 2 && winB.windowStartSample == (winA.windowStartSample + winA.windowCoreFrames));
+        ASSERT(ABS_INT(winA.cache.bassL[(winA.windowCoreFrames - 1)]) <= 64 && ABS_INT(winA.cache.bassR[(winA.windowCoreFrames - 1)]) <= 64);
       }
       LET fadeProbeIn = NEW_I32(1200);
       FOR fpI IN 0 ..< 1200 {
-        SET fadeProbeIn[fpI] = 1000000;
+        SET fadeProbeIn[fpI] = 4800000;
       }
-      LET fadeProbeOut = buildFinaleLetRingSegInt24({ pcmL: fadeProbeIn, pcmR: fadeProbeIn, peak: 1000000 }, 250);
-      ASSERT((((fadeProbeOut.pcmL[0] == 1000000) && (fadeProbeOut.pcmL[700] > 100000)) && (fadeProbeOut.pcmL[1199] == 0)));
+      LET fadeProbeOut = buildFinaleLetRingSegInt24({ pcmL: fadeProbeIn, pcmR: fadeProbeIn, peak: 4800000 }, 250);
+      ASSERT((((fadeProbeOut.pcmL[0] == 4800000) && (fadeProbeOut.pcmL[310] > 3000000)) && (fadeProbeOut.pcmL[1199] == 0)));
+      LET hotBassDuck = renderSongPlanInt24(v2RingPlan, { tonicHz: 110, bassMixPct: 165, kickDuck: true, lead: false, chords: false, bass: true, drum: false, _rawPreBus: true, _onlyStem: "bass", _kickStartsOverride: [800, 2600, 4400], _voiceBank: verifySharedVb });
+      LET maxBassStep = 0;
+      FOR bdi IN 1 ..< hotBassDuck.pcmL.length {
+        LET bdStep = ABS_INT((hotBassDuck.pcmL[bdi] - hotBassDuck.pcmL[(bdi - 1)]));
+        IF ((bdStep > maxBassStep)) { SET maxBassStep = bdStep; }
+      }
+      ASSERT(((maxBassStep > 0) && (maxBassStep < 950000)));
       LET badDur = false;
       TRY { CALL compileOrbitalSongPlan({ durationSec: -5 }); } CATCH (e1) { SET badDur = e1 INSTANCEOF RangeError; }
       ASSERT(badDur);
@@ -9134,5 +9431,5 @@ CARTRIDGE dqf.midi_ji (
       ASSERT(badMidiBpm);
     }
   }
-  SEAL LEN:533414 | BLK:256 | CRC16:0x5DC4 | F257:112 | F65537:8665 | ECC62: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
+  SEAL LEN:548958 | BLK:256 | CRC16:0x4383 | F257:35 | F65537:15348 | ECC62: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
 }

@@ -1,130 +1,19 @@
-/* @dqf-generated-from src/dqf/edges/wasm_dsp_int24.edge.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/edges/wasm_dsp_int24.edge.dqf) */
+/* @dqf-generated-from src/dqf/edges/wasm_qsp_int24.edge.dqf — DO NOT EDIT DIRECTLY (re-compile via: python tools/dqfc.py compile src/dqf/edges/wasm_qsp_int24.edge.dqf) */
 /* ============================================================================
- * Auto-compiled by tools/dqfc.py (v3 Compiled Bedrock EDGE) from src/dqf/edges/wasm_dsp_int24.edge.dqf
- * Bricks (1): dqf.wasm_dsp_int24
+ * Auto-compiled by tools/dqfc.py (v3 Compiled Bedrock EDGE) from src/dqf/edges/wasm_qsp_int24.edge.dqf
+ * Bricks (1): dqf.wasm_qsp_int24
  * Invariants: BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, RAW_BLOCK == 0.
  * ============================================================================ */
 (function initCompiledDqfModule(root) {
   "use strict";
 
-  function install_wasm_dsp_int24(DQF) {
-    function cleanZero(x) {
-      return x === 0 ? 0 : x;
-    }
-    var assertOrbitalPort = DQF.assertOrbitalPort;
-
-    function floorShr1(x) {
-      return ((x - (x & 1)) / 2) || 0;
-    }
-
-    function floorDivPow2V3(num, scalePow2) {
-      var rem = scalePow2 <= 1073741824 ? (num & (scalePow2 - 1)) : (((num % scalePow2) + scalePow2) % scalePow2);
-      return ((num - rem) / scalePow2) || 0;
-    }
-
-    function floorDivPosV3(num, divPos) {
-      if (divPos <= 0) throw new RangeError('dqfc.v3 FLOOR_DIV requires positive divisor, got ' + divPos);
-      var rem = num % divPos;
-      if (rem < 0) rem += divPos;
-      return ((num - rem) / divPos) || 0;
-    }
-
-    function truncDivV3(a, b) {
-      if (b === 0) throw new RangeError('dqfc.v3 TRUNC_DIV division by zero');
-      return cleanZero(Math.trunc(a / b));
-    }
-
-    function euclidModV3(a, m) {
-      if (m <= 0) throw new RangeError('dqfc.v3 EUCLID_MOD requires positive modulus');
-      if (m <= 1073741824 && (m & (m - 1)) === 0) return a & (m - 1);
-      var r = a % m;
-      return (r < 0 ? (r + m) : r) || 0;
-    }
-
-    function clampIntV3(v, lo, hi) {
-      var n = Math.trunc(v || 0);
-      return cleanZero(n < lo ? lo : (n > hi ? hi : n));
-    }
-
-    function isSafeIntV3(val) {
-      return typeof val === "number" && Number.isSafeInteger(val) && !Object.is(val, -0);
-    }
-
-    function assertSafeNonNegZeroInt(val, label) {
-      if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {
-        throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");
-      }
-      return cleanZero(val);
-    }
-
-    function copyIntArray(vec) {
-      var out = [];
-      for (var i = 0; i < vec.length; i++) {
-        out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));
-      }
-      return out;
-    }
-
-    function utf8EncodeV3(s) {
-      var str = String(s === undefined || s === null ? "" : s);
-      if (typeof TextEncoder !== "undefined") { return new TextEncoder().encode(str); }
-      var bytes = [];
-      for (var i = 0; i < str.length; i++) {
-        var c = str.charCodeAt(i);
-        if (c < 128) { bytes.push(c); }
-        else if (c < 2048) { bytes.push(192 | (c >>> 6), 128 | (c & 63)); }
-        else if (c >= 55296 && c <= 56319 && i + 1 < str.length) {
-          var c2 = str.charCodeAt(i + 1);
-          if (c2 >= 56320 && c2 <= 57343) {
-            var cp = 65536 + ((c - 55296) << 10) + (c2 - 56320);
-            bytes.push(240 | (cp >>> 18), 128 | ((cp >>> 12) & 63), 128 | ((cp >>> 6) & 63), 128 | (cp & 63));
-            i++;
-          } else { bytes.push(239, 191, 189); }
-        } else if (c >= 56320 && c <= 57343) { bytes.push(239, 191, 189); }
-        else { bytes.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63)); }
-      }
-      return new Uint8Array(bytes);
-    }
-    function utf8DecodeV3(u8, strict) {
-      if (typeof TextDecoder !== "undefined") {
-        return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
-      }
-      var out = "";
-      var len = u8 ? u8.length : 0;
-      var i = 0;
-      while (i < len) {
-        var b0 = u8[i] & 255;
-        if (b0 < 128) { out += String.fromCharCode(b0); i++; }
-        else if (b0 >= 194 && b0 <= 223) {
-          if (i + 1 >= len || (u8[i + 1] & 192) !== 128) {
-            if (strict) throw new TypeError("Invalid 2-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 31) << 6) | (u8[i + 1] & 63)); i += 2; }
-        } else if (b0 >= 224 && b0 <= 239) {
-          var b1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var b2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          if (i + 2 >= len || (b1 & 192) !== 128 || (b2 & 192) !== 128 || (b0 === 224 && b1 < 160) || (b0 === 237 && b1 >= 160)) {
-            if (strict) throw new TypeError("Invalid 3-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)); i += 3; }
-        } else if (b0 >= 240 && b0 <= 244) {
-          var q1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var q2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          var q3 = i + 3 < len ? (u8[i + 3] & 255) : 0;
-          if (i + 3 >= len || (q1 & 192) !== 128 || (q2 & 192) !== 128 || (q3 & 192) !== 128 || (b0 === 240 && q1 < 144) || (b0 === 244 && q1 >= 144)) {
-            if (strict) throw new TypeError("Invalid 4-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else {
-            var cp4 = (((b0 & 7) << 18) | ((q1 & 63) << 12) | ((q2 & 63) << 6) | (q3 & 63)) - 65536;
-            out += String.fromCharCode(55296 + (cp4 >>> 10), 56320 + (cp4 & 1023)); i += 4;
-          }
-        } else {
-          if (strict) throw new TypeError("Invalid UTF-8 lead byte.");
-          out += "\uFFFD"; i++;
-        }
-      }
-      return out;
-    }
+  function install_wasm_qsp_int24(DQF) {
+    var __DQF_AOT_SEAL__ = "SEAL16:0025088:083B:120:27095";
+    var _v3 = DQF._v3;
+    var cleanZero = _v3.cleanZero;
+    var floorDivPosV3 = _v3.floorDivPosV3;
+    var truncDivV3 = _v3.truncDivV3;
+    var clampIntV3 = _v3.clampIntV3;
 
     /* @dqf-extern-host L20 ALLOW [WebAssembly] */
     function hasHostWebAssembly() {
@@ -132,7 +21,7 @@
     }
 
     /* @dqf-extern-host L24 ALLOW [WebAssembly] */
-    function instantiateWasmDspBytes(binBytes) {
+    function instantiateWasmQspBytes(binBytes) {
       if (typeof WebAssembly === "undefined") return null;
       try {
       var mod = new WebAssembly.Module(binBytes);
@@ -146,12 +35,12 @@
     (function registerCartridgeScope_0() {
       var _compiledOpsRef = null;
       var _registeredBrick = DQF.defineBrick({
-        id: "dqf.wasm_dsp_int24",
+        id: "dqf.wasm_qsp_int24",
         kind: "codec",
         requires: [],
         pins: { in: "fir128_spec", out: "pcm_int24_48k" },
         doc: {
-          summary: "Zero-dependency byte-assembled inline i64 WebAssembly 48 kHz int24 DSP accelerator (128-tap Q14 FIR, integer AMDF pitch period, 4x4 Hadamard FDN) with bit-exact pure-JS fallback.",
+          summary: "Zero-dependency byte-assembled inline i64 WebAssembly 48 kHz int24 QSP accelerator (128-tap Q14 FIR, integer AMDF pitch period, 4x4 Hadamard FDN) with bit-exact pure-JS fallback.",
           in: "{ samples: Int32Array, taps128: Int16Array|Int32Array, normDiv } or AMDF / Hadamard block",
           out: "Int32Array signed int24 [-8388607..+8388607] convolved PCM buffer (0-LSB identical between Wasm i64 and pure JS)",
           rosettaRef: ["KERNEL", "L01", "S20"],
@@ -166,7 +55,7 @@
             var more = 1;
             var _wbCap_1 = 16, _wbCnt_1 = 0;
             while ((more === 1)) {
-              if (++_wbCnt_1 > _wbCap_1) { throw new RangeError("dqf.wasm_dsp_int24: WHILE_BOUNDED exceeded cap " + _wbCap_1); }
+              if (++_wbCnt_1 > _wbCap_1) { throw new RangeError("dqf.wasm_qsp_int24: WHILE_BOUNDED exceeded cap " + _wbCap_1); }
               var b = (x & 127);
               x = (((x) >>> 0) >>> (7));
               if ((x !== 0)) {
@@ -185,7 +74,7 @@
             var more = 1;
             var _wbCap_2 = 16, _wbCnt_2 = 0;
             while ((more === 1)) {
-              if (++_wbCnt_2 > _wbCap_2) { throw new RangeError("dqf.wasm_dsp_int24: WHILE_BOUNDED exceeded cap " + _wbCap_2); }
+              if (++_wbCnt_2 > _wbCap_2) { throw new RangeError("dqf.wasm_qsp_int24: WHILE_BOUNDED exceeded cap " + _wbCap_2); }
               var b = (v & 127);
               v = (((v) | 0) >> (7));
               if ((((v === 0) && ((b & 64) === 0)) || ((v === (-1)) && ((b & 64) !== 0)))) {
@@ -219,7 +108,7 @@
             b = b.concat(codeArr, [11]);
             return ulebWasm(b.length).concat(b);
           }
-          function buildWasmDspKernel(frameIn) {
+          function buildWasmQspKernel(frameIn) {
             /* @dqf:L121 [= MESH] */
             if ((!hasHostWebAssembly())) {
               return null;
@@ -265,7 +154,7 @@
             var f2 = [OP_i32_const, 0, OP_set, 6, OP_get, 5, OP_i64_extend_i32_s, OP_set, 16, OP_i64_const].concat(slebWasm(2048), [OP_set, 17, OP_block, VOID_BLK, OP_loop, VOID_BLK, OP_get, 6, OP_get, 4, OP_i32_ge_s, OP_br_if, 1, OP_get, 6, OP_i32_const, 2, OP_i32_shl, OP_set, 15, OP_get, 0, OP_get, 15, OP_i32_add, OP_i32_load, 2, 0, OP_set, 7, OP_get, 1, OP_get, 15, OP_i32_add, OP_i32_load, 2, 0, OP_set, 8, OP_get, 2, OP_get, 15, OP_i32_add, OP_i32_load, 2, 0, OP_set, 9, OP_get, 3, OP_get, 15, OP_i32_add, OP_i32_load, 2, 0, OP_set, 10, OP_get, 7, OP_get, 8, OP_i32_add, OP_set, 11, OP_get, 7, OP_get, 8, OP_i32_sub, OP_set, 12, OP_get, 9, OP_get, 10, OP_i32_add, OP_set, 13, OP_get, 9, OP_get, 10, OP_i32_sub, OP_set, 14, OP_get, 0, OP_get, 15, OP_i32_add, OP_get, 11, OP_get, 13, OP_i32_add, OP_i64_extend_i32_s, OP_get, 16, OP_i64_mul, OP_get, 17, OP_i64_div_s, OP_i32_wrap_i64, OP_i32_store, 2, 0, OP_get, 1, OP_get, 15, OP_i32_add, OP_get, 12, OP_get, 14, OP_i32_add, OP_i64_extend_i32_s, OP_get, 16, OP_i64_mul, OP_get, 17, OP_i64_div_s, OP_i32_wrap_i64, OP_i32_store, 2, 0, OP_get, 2, OP_get, 15, OP_i32_add, OP_get, 11, OP_get, 13, OP_i32_sub, OP_i64_extend_i32_s, OP_get, 16, OP_i64_mul, OP_get, 17, OP_i64_div_s, OP_i32_wrap_i64, OP_i32_store, 2, 0, OP_get, 3, OP_get, 15, OP_i32_add, OP_get, 12, OP_get, 14, OP_i32_sub, OP_i64_extend_i32_s, OP_get, 16, OP_i64_mul, OP_get, 17, OP_i64_div_s, OP_i32_wrap_i64, OP_i32_store, 2, 0, OP_get, 6, OP_i32_const, 1, OP_i32_add, OP_set, 6, OP_br, 0, OP_end, OP_end]);
             var codeSec = secWasm(10, [3].concat(encFnWasm([[6, I32], [2, I64]], f0), encFnWasm([[4, I32], [2, I64]], f1), encFnWasm([[10, I32], [2, I64]], f2)));
             var bin = Uint8Array.from([0, 97, 115, 109, 1, 0, 0, 0].concat(types, funcs, mems, exps, codeSec));
-            return instantiateWasmDspBytes(bin);
+            return instantiateWasmQspBytes(bin);
           }
           function hasWasm(frameIn) {
             /* @dqf:L337 [= MESH] */
@@ -324,7 +213,7 @@
             var maxChunks = (floorDivPosV3(n, CHUNK) + 2);
             var _wbCap_3 = maxChunks, _wbCnt_3 = 0;
             while ((offset < n)) {
-              if (++_wbCnt_3 > _wbCap_3) { throw new RangeError("dqf.wasm_dsp_int24: WHILE_BOUNDED exceeded cap " + _wbCap_3); }
+              if (++_wbCnt_3 > _wbCap_3) { throw new RangeError("dqf.wasm_qsp_int24: WHILE_BOUNDED exceeded cap " + _wbCap_3); }
               var blk = Math.min(CHUNK, (n - offset));
               for (var i = 0; i < blk; i++) {
                 mem32[((256 + 127) + i)] = cleanZero(Math.trunc((inSamples[(offset + i)] || 0)));
@@ -364,7 +253,7 @@
               var i = 0;
               var _wbCap_4 = (winLen + 1), _wbCnt_4 = 0;
               while ((i < winLen)) {
-                if (++_wbCnt_4 > _wbCap_4) { throw new RangeError("dqf.wasm_dsp_int24: WHILE_BOUNDED exceeded cap " + _wbCap_4); }
+                if (++_wbCnt_4 > _wbCap_4) { throw new RangeError("dqf.wasm_qsp_int24: WHILE_BOUNDED exceeded cap " + _wbCap_4); }
                 diff = (diff + Math.abs((((samples[i]) | 0) - ((samples[(i + lag)]) | 0))));
                 i = (i + stride);
               }
@@ -490,7 +379,7 @@
             }
             return { "samples": arr, "peak": cleanZero(Math.trunc((r.peak || 0))) };
           }
-          var wasmState = buildWasmDspKernel();
+          var wasmState = buildWasmQspKernel();
           function verifyCompiledBrick() {
             if ((hasHostWebAssembly() && (!wasmState))) {
               return false;
@@ -577,20 +466,20 @@
           };
           return _built;
         }
-      }, install_wasm_dsp_int24);
+      }, install_wasm_qsp_int24);
     })();
 
     return DQF;
   }
 
-  install_wasm_dsp_int24._dqfInstallId = "install_wasm_dsp_int24";
+  install_wasm_qsp_int24._dqfInstallId = "install_wasm_qsp_int24";
   if (root && root.DQF && typeof root.DQF.use === "function") {
-    root.DQF.use(install_wasm_dsp_int24);
+    root.DQF.use(install_wasm_qsp_int24);
   }
   if (root && root.DQF) {
-    root.DQF.install_wasm_dsp_int24 = install_wasm_dsp_int24;
+    root.DQF.install_wasm_qsp_int24 = install_wasm_qsp_int24;
   }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { install_wasm_dsp_int24: install_wasm_dsp_int24 };
+    module.exports = { install_wasm_qsp_int24: install_wasm_qsp_int24 };
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : window));

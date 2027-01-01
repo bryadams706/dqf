@@ -7,7 +7,7 @@ Parses `docs/DQF - Rosetta.txt` (`_dqf 6.2`: 12 `[L01..L12]` core rungs, `[KERNE
 illustrative `[DOC_TELEM]` benchmark ratios away from pure-integer `[KERNEL_ISA]` laws,
 and verifies lockstep algebraic parity across 4 targets with zero runtime interpreter cost:
   1. JavaScript SISO Kernel (`src/z2_alu.js`, `src/l02_tape.js`, `src/pll_stencil.js`)
-  2. Byte-Assembled Inline `i64` WebAssembly (`src/zint_wasm.js`, `src/wasm_dsp_int24.js`)
+  2. Byte-Assembled Inline `i64` WebAssembly (`src/zint_wasm.js`, `src/wasm_qsp_int24.js`)
   3. Python Reference ALU (`compile_rosetta.py` exact integer `Z[sqrt(2)]` + `L02` state machine)
   4. Synthesizable IEEE 1364-2005 Verilog RTL (`rtl/z2_datapath_ip.v`)
 
@@ -243,7 +243,7 @@ def check_js_wasm_parity() -> Tuple[List[str], Dict[str, Any]]:
         "const l02=DQF.bricks['dqf.l02_tape'];"
         "const pll=DQF.bricks['dqf.s20_damper'].ops;"
         "const zint=DQF.bricks['zint.uleb128'].ops;"
-        "const wdsp=DQF.bricks['dqf.wasm_dsp_int24'].ops;"
+        "const wdsp=DQF.bricks['dqf.wasm_qsp_int24'].ops;"
         "const pyExp=" + json.dumps(py_expected) + ";"
         "const faults=[];"
         "if(z2.CEIL_SQ53!==94906265||z2.CEIL_B_NORM53!==67108863||z2.CEIL_MUL53!==54794158)faults.push('CLASS-10 ceiling mismatch');"

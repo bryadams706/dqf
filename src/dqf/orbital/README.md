@@ -1,0 +1,8 @@
+# Clean-Room Orbital Cartridges (`src/dqf/orbital/*.cart.dqf`)
+
+Every `.cart.dqf` unit inside `src/dqf/orbital/` compiles automatically with `strictOrbital: true` (`allowed_debt == 0` in [tools/dqfc.py](../../../tools/dqfc.py) and live behavioral verification in [tools/probe_brick.js](../../../tools/probe_brick.js)):
+
+1. **Pin-Only Closed Orbits (`ORB-01`, `ORB-08`):** Expose paired `primary: "stepFwd"` and `primary: "stepRev"` (or `# lattice` `encode`/`decode`) with resting ground datum `#@(0, 0)` as a fixed point. Mark all internal helper gradients `export: false`; external `DQF.bindPort` callers receive a frozen pin-only facade (`ops: {}` plus `# lattice` `PRESETS`/hex helpers only).
+2. **Zero Disguised Procedural DSP (`ORB-02`, `ORB-03`, `ORB-04`):** Zero `NEW_I32` batch allocations in `diverge_view`, zero 1-pole / weighted-average integer IIRs, zero cosmetic `CHAMBER_BLOCK_FWD + CHAMBER_BLOCK_REV` no-ops, and zero inline peak-normalizer AGC (`targetCeil / srcPeak`); stage gain passively with `[KERNEL]` `L01` `[5858, 2426, 1005, 711] bps` unity taps.
+3. **Referential Transparency & `< 25%` Delta Receipts (`ORB-05`, `ORB-06`):** Carry all state on the orbital frame (`0` mutations to `^ incline` constant tables) and keep reversible transition receipts strictly `< 25%` of full state bit-width (`0` bits for pure `det == 1` `[S27]+[S38]` orbits).
+4. **4,096-Step True Orbit Persistence & `<= 350`-Line Budget (`ORB-07`, `ORB-09`):** Undamped / `0`-receipt orbits must sustain within `[50%..200%]` of initial window energy across `>= 4,096` forward steps, rewind to `0 LSB` across `4,096` LIFO reverse steps, treat sibling `XX1` patch codes as opaque tokens, and stay `<= 350` compiled gradient lines per brick.

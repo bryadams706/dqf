@@ -30,7 +30,7 @@
 | [`web/an02_z2_rollback_physics.html`](web/an02_z2_rollback_physics.html) | **Application Note AN-02:** Symplectic 11-body `Z[sqrt(2)]` collider, zero-snapshot peer-to-peer rollback netcode simulator (`48/48` `FermatECC16` UDP repair), and `1,536`-node isotropic double-slit waveguide. |
 | [`web/an03_z2_special_form_primes.html`](web/an03_z2_special_form_primes.html) | **Application Note AN-03:** Sparse signed base-`2^32` Word-NAF `O(K*L)` vs. dense `O(L^2)` `WasmALU` (`i64`) Montgomery shootout, deterministic Proth / Pocklington (`N-1`) / Morrison–Lucas (`N+1`) certificates at `512..2048` bits, and `RadixSqrt2NAF` + `Chiral16` stateless wire healing. |
 | [`rtl/z2_datapath_ip.v`](rtl/z2_datapath_ip.v) | Synthesizable IEEE 1364-2005 Verilog RTL (`z2_op_codec_stage`, `z2_pell_unit_step`, `bounded_fir8_z2`, `fermat_ecc16_48b`) + self-checking testbench [`rtl/z2_datapath_ip_tb.v`](rtl/z2_datapath_ip_tb.v). |
-| [`src/`](src/) & [`packs/`](packs/) | `65` `@dqf-generated-from` zero-float SISO JavaScript & inline WebAssembly `i64` / `Uint32Array` modules + `4` `Chiral16`-sealed `packs/*.pack.js` Native Data Packs compiled from **`112` `BLK:256` `Chiral16`-sealed `.dqf` units** ([`src/dqf/`](src/dqf/), `RAW_BLOCK == 0`): **`104` self-verifying SISO bricks**, **`32` disjoint `Chiral16` cartridge codecs**, **`46` golden wire/patch/PCM locks**, `Closures == 0`, `SISO-Seams == 0`. |
+| [`src/`](src/) & [`packs/`](packs/) | `70` `@dqf-generated-from` zero-float SISO JavaScript & inline WebAssembly `i64` / `Uint32Array` modules + `4` `Chiral16`-sealed `packs/*.pack.js` Native Data Packs compiled from **`117` `BLK:256` `Chiral16`-sealed `.dqf` units** ([`src/dqf/`](src/dqf/), `RAW_BLOCK == 0`, runtime `SEAL16` tamper-locked): **`114` self-verifying SISO bricks**, **`36` disjoint `Chiral16` cartridge codecs**, **`50` golden wire/patch/PCM locks**, `Closures == 0`, `SISO-Seams == 0`. |
 | [`tools/`](tools/) | 9-tier `.dqf` AOT compiler ([`dqfc.py`](tools/dqfc.py)), `Rosetta.txt` & 4-channel AOT oracle ([`rosetta_oracle.py`](tools/rosetta_oracle.py)), single-file bundler ([`build_standalone.py`](tools/build_standalone.py)), static gatekeeper ([`dqf_static_audit.py`](tools/dqf_static_audit.py)), 5-Gate headless runtime/stepper-bijection verifier ([`dqf_build_gate.js`](tools/dqf_build_gate.js)), and deterministic wire/PCM hash lock ([`dqf_golden_lock.js`](tools/dqf_golden_lock.js)). |
 | [`tests/`](tests/) | 3-tier verification harness ([`run_bench.py`](tests/run_bench.py) `--changed` / `--fast` / `--full`), 13-suite SISO brick & `6,024/6,024` 1-bit wire-repair runner ([`verify_siso_bricks.js`](tests/verify_siso_bricks.js)), canonical golden hash manifest ([`golden_hashes.json`](tests/golden_hashes.json)), and zero-dependency CDP viewport verifier ([`verify_ui_cdp.js`](tests/verify_ui_cdp.js)). |
 | [`benchmarks/`](benchmarks/) & [`python/`](python/) | Standalone Python CLI reference verifiers for reversible physics, DSP rotor vs. CORDIC drift, and deterministic multi-limb special-form primality proving. |
@@ -40,7 +40,7 @@
 ## Build & Verification Commands
 
 ```bash
-# 1. Verify 112/112 BLK:256 Chiral16-sealed .dqf AOT units, compile standalone HTMLs & run CORE+UI STRICT audit
+# 1. Verify 117/117 BLK:256 Chiral16-sealed .dqf AOT units, compile standalone HTMLs & run CORE+UI STRICT audit
 python tools/dqfc.py check
 python tools/build_standalone.py --no-drive-sync
 python tools/dqf_static_audit.py --check-css-dom --check-siso-seams src packs tools tests web

@@ -221,6 +221,14 @@
         "base": 110592,
         "span": 4096,
         "bits": 12
+      },
+      {
+        "prefix": "OV1",
+        "brickId": "dqf.orbital_stacked_voice",
+        "socketKind": "pcm_source_int24",
+        "base": 118784,
+        "span": 4096,
+        "bits": 12
       }
     ],
     "layout": [

@@ -49,7 +49,7 @@ CARTRIDGE dqf.distortion_cartridge (
     ]
   }
 
-  / wedge dspPort = bind("dqf.dsp_filter");
+  / wedge dspPort = bind("dqf.qsp_filter");
 
   @ anchor datum #@(0, 0) {
     topology: 2,
@@ -73,8 +73,8 @@ CARTRIDGE dqf.distortion_cartridge (
     { id: "bypass_native",       title: "Bypass (Genre / Synth Native)",           topology: 0, driveIdx: 2, midFocus: 0, cabBody: 1, sustainComp: 0 },
     { id: "s38_mirror_wavefold", title: "[S38] Zone-II' Mirror-Wedge Wavefolder",  topology: 6, driveIdx: 5, midFocus: 2, cabBody: 2, sustainComp: 2 },
     { id: "s49_syracuse_crush",  title: "[S49] v_rho Radix-sqrt(2) 3 dB Crush",    topology: 7, driveIdx: 5, midFocus: 3, cabBody: 1, sustainComp: 1 },
-    { id: "ultra_lead_400w",     title: "British Ultra-Lead Warm Stack + Oversized 400W 4x12", topology: 2, driveIdx: 6, midFocus: 1, cabBody: 3, sustainComp: 2, ampVoicing: 1 },
-    { id: "triple_vac_sag",      title: "Triple-Stage Vacuum-Sag Stack + Oversized Heavy 4x12", topology: 3, driveIdx: 6, midFocus: 1, cabBody: 3, sustainComp: 3, ampVoicing: 2 }
+    { id: "ultra_lead_400w",     title: "British Ultra-Lead Warm Stack + Oversized 400W 4x12", topology: 2, driveIdx: 7, midFocus: 3, cabBody: 3, sustainComp: 2, ampVoicing: 1 },
+    { id: "triple_vac_sag",      title: "Triple-Stage Vacuum-Sag Stack + Oversized Heavy 4x12", topology: 3, driveIdx: 7, midFocus: 3, cabBody: 3, sustainComp: 3, ampVoicing: 2 }
   ];
 
   ^ incline CAB_FIR128_TIGHT_MODERN_Q14 : i16Table (export: true) = [
@@ -841,5 +841,5 @@ CARTRIDGE dqf.distortion_cartridge (
       ASSERT(badHex);
     }
   }
-  SEAL LEN:37378 | BLK:256 | CRC16:0x9C84 | F257:208 | F65537:19037 | ECC62:GjF02q9AiAji7oX9Po1ng8PK6QZ9L8ENQEFGCPS3hL72Y96lFrvCnU6nfEIU2DmFFeFD6Cg65UmCHiGinAdZ8ST2Ew2dx9vQBY3A3fCOt2Rg7yODiQEQcEcPAbP5xlGtF1wA3v7EvK7WR4KWB3xBErEwjBFm6XH8ec6Df17h1O2AXkEibF7xFjw9Y27TEC7i7w0FOQ1au6E43NB92yAaPAYLGQeGvQ0Eu4na0EA6hCEa79hf5ASEPXA8X2gO7r57dV2siFzr56t3hK0Ie2LnBwa8Kr7YH0a977vDhE4Q55cz0RC0kn5tsDHhCjLEFx3zr8OVG944Ma94K40i28p8vB4ct23I0f88L5D4s3kz4s27jl7GoCCQ2TaEzyEJpDm91eP8oFBvK9Z40WuFlb94p5pD9X77gNDdeEWQGvqB0cBiIDKU3sk43DB86
+  SEAL LEN:37378 | BLK:256 | CRC16:0x09CE | F257:16 | F65537:139 | ECC62:GjF02q9AiAji7oX9Po1ng8PK6QZ9L8ENQ5mECPS3hL72Y96lFrvCnU34C5ez2DmFFeFD6Cg65UmCHiGinAdZ8ST2Ew2dx9vQBY3A3fCOt2Rg7yODiQEQcEcPAbP5xlGtF1wA3v7EvK7WR4KWB3xBErEwjBFm6XH8ec6Df17h1O2AXkEibF7xFjw9Y27TEC7i7w0FOQ1au6E43NB92yAaPAYLGQeGvQ0Eu4na0EA6hCEa79hf5ASEPXA8X2gO7r57dV2siFzr56t3hK0Ie2LnBwa8Kr7YH0a977vDhE4Q55cz0RC0kn5tsDHhCjLEFx3zr8OVG944Ma94K40i28p8vB4ct23I0f88L5D4s3kz4s27jl7GoCCQ2TaEzyEJpDm91eP8oFBvK9Z40WuFlb94p5pD9X77gNDdeEWQGvqB0cBiIDKU3sk43DB86
 }

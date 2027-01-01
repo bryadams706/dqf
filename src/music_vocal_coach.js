@@ -8,123 +8,14 @@
   "use strict";
 
   function install_music_vocal_coach(DQF) {
-    function cleanZero(x) {
-      return x === 0 ? 0 : x;
-    }
-    var assertOrbitalPort = DQF.assertOrbitalPort;
-
-    function floorShr1(x) {
-      return ((x - (x & 1)) / 2) || 0;
-    }
-
-    function floorDivPow2V3(num, scalePow2) {
-      var rem = scalePow2 <= 1073741824 ? (num & (scalePow2 - 1)) : (((num % scalePow2) + scalePow2) % scalePow2);
-      return ((num - rem) / scalePow2) || 0;
-    }
-
-    function floorDivPosV3(num, divPos) {
-      if (divPos <= 0) throw new RangeError('dqfc.v3 FLOOR_DIV requires positive divisor, got ' + divPos);
-      var rem = num % divPos;
-      if (rem < 0) rem += divPos;
-      return ((num - rem) / divPos) || 0;
-    }
-
-    function truncDivV3(a, b) {
-      if (b === 0) throw new RangeError('dqfc.v3 TRUNC_DIV division by zero');
-      return cleanZero(Math.trunc(a / b));
-    }
-
-    function euclidModV3(a, m) {
-      if (m <= 0) throw new RangeError('dqfc.v3 EUCLID_MOD requires positive modulus');
-      if (m <= 1073741824 && (m & (m - 1)) === 0) return a & (m - 1);
-      var r = a % m;
-      return (r < 0 ? (r + m) : r) || 0;
-    }
-
-    function clampIntV3(v, lo, hi) {
-      var n = Math.trunc(v || 0);
-      return cleanZero(n < lo ? lo : (n > hi ? hi : n));
-    }
-
-    function isSafeIntV3(val) {
-      return typeof val === "number" && Number.isSafeInteger(val) && !Object.is(val, -0);
-    }
-
-    function assertSafeNonNegZeroInt(val, label) {
-      if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {
-        throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");
-      }
-      return cleanZero(val);
-    }
-
-    function copyIntArray(vec) {
-      var out = [];
-      for (var i = 0; i < vec.length; i++) {
-        out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));
-      }
-      return out;
-    }
-
-    function utf8EncodeV3(s) {
-      var str = String(s === undefined || s === null ? "" : s);
-      if (typeof TextEncoder !== "undefined") { return new TextEncoder().encode(str); }
-      var bytes = [];
-      for (var i = 0; i < str.length; i++) {
-        var c = str.charCodeAt(i);
-        if (c < 128) { bytes.push(c); }
-        else if (c < 2048) { bytes.push(192 | (c >>> 6), 128 | (c & 63)); }
-        else if (c >= 55296 && c <= 56319 && i + 1 < str.length) {
-          var c2 = str.charCodeAt(i + 1);
-          if (c2 >= 56320 && c2 <= 57343) {
-            var cp = 65536 + ((c - 55296) << 10) + (c2 - 56320);
-            bytes.push(240 | (cp >>> 18), 128 | ((cp >>> 12) & 63), 128 | ((cp >>> 6) & 63), 128 | (cp & 63));
-            i++;
-          } else { bytes.push(239, 191, 189); }
-        } else if (c >= 56320 && c <= 57343) { bytes.push(239, 191, 189); }
-        else { bytes.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63)); }
-      }
-      return new Uint8Array(bytes);
-    }
-    function utf8DecodeV3(u8, strict) {
-      if (typeof TextDecoder !== "undefined") {
-        return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
-      }
-      var out = "";
-      var len = u8 ? u8.length : 0;
-      var i = 0;
-      while (i < len) {
-        var b0 = u8[i] & 255;
-        if (b0 < 128) { out += String.fromCharCode(b0); i++; }
-        else if (b0 >= 194 && b0 <= 223) {
-          if (i + 1 >= len || (u8[i + 1] & 192) !== 128) {
-            if (strict) throw new TypeError("Invalid 2-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 31) << 6) | (u8[i + 1] & 63)); i += 2; }
-        } else if (b0 >= 224 && b0 <= 239) {
-          var b1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var b2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          if (i + 2 >= len || (b1 & 192) !== 128 || (b2 & 192) !== 128 || (b0 === 224 && b1 < 160) || (b0 === 237 && b1 >= 160)) {
-            if (strict) throw new TypeError("Invalid 3-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)); i += 3; }
-        } else if (b0 >= 240 && b0 <= 244) {
-          var q1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var q2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          var q3 = i + 3 < len ? (u8[i + 3] & 255) : 0;
-          if (i + 3 >= len || (q1 & 192) !== 128 || (q2 & 192) !== 128 || (q3 & 192) !== 128 || (b0 === 240 && q1 < 144) || (b0 === 244 && q1 >= 144)) {
-            if (strict) throw new TypeError("Invalid 4-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else {
-            var cp4 = (((b0 & 7) << 18) | ((q1 & 63) << 12) | ((q2 & 63) << 6) | (q3 & 63)) - 65536;
-            out += String.fromCharCode(55296 + (cp4 >>> 10), 56320 + (cp4 & 1023)); i += 4;
-          }
-        } else {
-          if (strict) throw new TypeError("Invalid UTF-8 lead byte.");
-          out += "\uFFFD"; i++;
-        }
-      }
-      return out;
-    }
+    var __DQF_AOT_SEAL__ = "SEAL16:0065668:762B:154:25660";
+    var _v3 = DQF._v3;
+    var cleanZero = _v3.cleanZero;
+    var floorShr1 = _v3.floorShr1;
+    var floorDivPow2V3 = _v3.floorDivPow2V3;
+    var truncDivV3 = _v3.truncDivV3;
+    var clampIntV3 = _v3.clampIntV3;
+    var assertSafeNonNegZeroInt = _v3.assertSafeNonNegZeroInt;
 
     (function registerCartridgeScope_0() {
       var _compiledOpsRef = null;
@@ -139,7 +30,7 @@
           out: "12-bit VC1 code (73728..77823), 4-bar Show/Echo mix schedule, zero-float AMDF pitch/cent receipts, [5858, 2426, 1005, 711] == 10000 bps phrase score & A/B delta coaching cue",
           rosettaRef: ["KERNEL", "L01", "L02", "S20", "S23"],
           patch: {"prefix": "VC1", "base": 73728, "span": 4096, "fields": [["dojoMode", 2], ["octaveForgive", 1], ["coachStrictness", 2], ["confidenceGate", 2], ["guideVoice", 2], ["latencyCompIdx", 3]]},
-          guards: ["Keep all pitch detection (coarse-to-fine AMDF) and SVF posture probes 100% zero-float (0 FFT floats, 0 continuous logs) using dqf.music_lattice.ops.centsTenthsFromRatio.", "Scale Q15 Int16 mic samples down by 16 (-2048..2047) before 2-pole Chamberlin SVF energy sums so multi-slab accumulators stay strictly within 53-bit integer limits.", "Enforce the 4-bit observabilityMask4 abstain gate: never emit jaw/mouth posture cues unless SNR, >= 350 ms voiced sustain, personal 'Ahhh' baseline calibration, and target vowel are all observed."]
+          guards: ["Keep all pitch detection (coarse-to-fine AMDF) and SVF posture probes 100% zero-float (0 FFT floats, 0 continuous logs) using dqf.music_lattice.ops.centsTenthsFromRatio.", "Scale Q15 Int16 mic samples down by 16 (-2048..2047) before 2-pole Symplectic [S78]+[S20] QSP split energy sums so multi-slab accumulators stay strictly within 53-bit integer limits.", "Enforce the 4-bit observabilityMask4 abstain gate: never emit jaw/mouth posture cues unless SNR, >= 350 ms voiced sustain, personal 'Ahhh' baseline calibration, and target vowel are all observed."]
         },
         uiSpec: {"socketKind": "music_shaper", "title": "VC1 Call-and-Response Vocal Dojo", "patchPrefix": "VC1", "controls": [{"key": "dojoMode", "label": "Vocal Dojo Mode", "kind": "select", "bits": 2, "min": 0, "max": 3, "def": 0, "options": [[0, "0: Off (Normal Playback)"], [1, "1: 4-Bar Show & Echo (2b Guide -> 2b You)"], [2, "2: Ghost-Guide Sing-Along (16% Ooh)"], [3, "3: Controlled Vowel Drill (Ooh -> Ahh)"]]}, {"key": "octaveForgive", "label": "Octave Folding", "kind": "select", "bits": 1, "min": 0, "max": 1, "def": 1, "options": [[0, "0: Strict Target Octave"], [1, "1: Auto-Fold Singer Octave (2:1)"]]}, {"key": "coachStrictness", "label": "JI Lock Window", "kind": "select", "bits": 2, "min": 0, "max": 3, "def": 1, "options": [[0, "0: Relaxed (+/-35c)"], [1, "1: Studio JI (+/-18c)"], [2, "2: Tight Choir (+/-12c)"], [3, "3: Strobe (+/-8c)"]]}, {"key": "confidenceGate", "label": "Coaching Gate", "kind": "select", "bits": 2, "min": 0, "max": 3, "def": 1, "options": [[0, "0: Pitch & Timing Only"], [1, "1: High-Confidence Support/Air"], [2, "2: Calibrated Baseline + Vowel"], [3, "3: Full Studio Telemetry"]]}, {"key": "guideVoice", "label": "Guide Teacher", "kind": "select", "bits": 2, "min": 0, "max": 3, "def": 0, "options": [[0, "0: LV1 Singer + LX1 Cushion"], [1, "1: Pure LX1 Vowel Pad"], [2, "2: Clean Class-A Guitar"], [3, "3: Dual Singer + Guitar"]]}, {"key": "latencyCompIdx", "label": "Mic Latency Offset", "kind": "select", "bits": 3, "min": 0, "max": 7, "def": 1, "options": [[0, "0: 0 ms (Direct)"], [1, "1: 20 ms (Wired Jack)"], [2, "2: 40 ms (USB Interface)"], [3, "3: 60 ms (Desktop OS)"], [4, "4: 85 ms (Mobile Mic)"], [5, "5: 115 ms"], [6, "6: 150 ms"], [7, "7: 200 ms"]]}]},
         datum: function () { return {"dojoMode": 0, "octaveForgive": 1, "coachStrictness": 1, "confidenceGate": 1, "guideVoice": 0, "latencyCompIdx": 1}; },
@@ -191,20 +82,22 @@
           function stepSvfQ10Vc(sigIn, stObj, fQ10In, qQ10In) {
             /* @dqf:L162 [= MESH] */
             var sig = cleanZero(Math.trunc((sigIn || 0)));
-            var fQ10 = clampIntV3((fQ10In || 128), 8, 420);
-            var qQ10 = clampIntV3((qQ10In || 360), 240, 900);
+            var g = clampIntV3((fQ10In || 128), 8, 420);
+            var k = clampIntV3((qQ10In || 360), 240, 900);
             var bp0 = cleanZero(Math.trunc((stObj.bp || 0)));
             var lp0 = cleanZero(Math.trunc((stObj.lp || 0)));
-            var hp = ((sig - lp0) - floorDivPow2V3((qQ10 * bp0), 1024));
-            var bp1 = clampIntV3((bp0 + floorDivPow2V3((fQ10 * hp), 1024)), (-8192), 8192);
-            var lp1 = clampIntV3((lp0 + floorDivPow2V3((fQ10 * bp1), 1024)), (-8192), 8192);
+            var err = (sig - lp0);
+            var den20 = (1048576 + (g * k));
+            var bp1 = clampIntV3(truncDivV3(((bp0 * 1048576) + ((g * 1024) * err)), den20), (-8192), 8192);
+            var lp1 = clampIntV3((lp0 + cleanZero(Math.trunc(((g * bp1)) / 1024))), (-8192), 8192);
+            var hp = ((sig - lp1) - cleanZero(Math.trunc(((k * bp1)) / 1024)));
             stObj.hp = cleanZero(hp);
             stObj.bp = cleanZero(bp1);
             stObj.lp = cleanZero(lp1);
             return stObj;
           }
           function crc16Vc1(word16) {
-            /* @dqf:L179 [= MESH] */
+            /* @dqf:L181 [= MESH] */
             var crc = 65535;
             var w = (word16 & 65535);
             for (var b = 0; b < 16; b++) {
@@ -217,12 +110,12 @@
             return ((crc ^ 23715) & 65535);
           }
           function byteToHex2Vc(bv) {
-            /* @dqf:L194 [= MESH] */
+            /* @dqf:L196 [= MESH] */
             var h = (bv & 255).toString(16).toUpperCase();
             return ((h.length < 2) ? ("0" + h) : h);
           }
           function isHex8Vc(s) {
-            /* @dqf:L201 [= MESH] */
+            /* @dqf:L203 [= MESH] */
             if ((s.length !== 8)) {
               return false;
             }
@@ -236,12 +129,12 @@
             return true;
           }
           function normalizeSpecVc(specIn) {
-            /* @dqf:L213 [= MESH] */
+            /* @dqf:L215 [= MESH] */
             var s = ((specIn && ((typeof (specIn)) === "object")) ? specIn : {});
             return { "dojoMode": clampIntV3(((s.dojoMode === undefined) ? 0 : cleanZero(Math.trunc((s.dojoMode || 0)))), 0, 3), "octaveForgive": clampIntV3(((s.octaveForgive === undefined) ? 1 : cleanZero(Math.trunc((s.octaveForgive || 0)))), 0, 1), "coachStrictness": clampIntV3(((s.coachStrictness === undefined) ? 1 : cleanZero(Math.trunc((s.coachStrictness || 0)))), 0, 3), "confidenceGate": clampIntV3(((s.confidenceGate === undefined) ? 1 : cleanZero(Math.trunc((s.confidenceGate || 0)))), 0, 3), "guideVoice": clampIntV3(((s.guideVoice === undefined) ? 0 : cleanZero(Math.trunc((s.guideVoice || 0)))), 0, 3), "latencyCompIdx": clampIntV3(((s.latencyCompIdx === undefined) ? 1 : cleanZero(Math.trunc((s.latencyCompIdx || 0)))), 0, 7) };
           }
           function checkVcFieldInt(s, key, defVal, maxVal) {
-            /* @dqf:L227 [= MESH] */
+            /* @dqf:L229 [= MESH] */
             if (((!Object.prototype.hasOwnProperty.call(s, key)) || (s[key] === undefined))) {
               return defVal;
             }
@@ -252,7 +145,7 @@
             return n;
           }
           function encodeVc12(specIn) {
-            /* @dqf:L240 [= MESH] */
+            /* @dqf:L242 [= MESH] */
             if (((typeof (specIn)) === "number")) {
               var cNum = assertSafeNonNegZeroInt(specIn, "VC1.encode");
               if (((cNum < VC1_BASE) || (cNum >= VC1_LIMIT))) {
@@ -289,7 +182,7 @@
             return cleanZero((VC1_BASE + (idx12 & 4095)));
           }
           function decodeVc12(codeIn) {
-            /* @dqf:L279 [= MESH] */
+            /* @dqf:L281 [= MESH] */
             var raw = assertSafeNonNegZeroInt(codeIn, "VC1.decode");
             if (((raw < VC1_BASE) || (raw >= VC1_LIMIT))) {
               throw new RangeError((("dqf.vocal_coach: out-of-keyway VC1 code " + codeIn) + " (expected 73728..77823)"));
@@ -305,7 +198,7 @@
             return { "code": w, "dojoMode": dojoMode, "octaveForgive": octaveForgive, "coachStrictness": coachStrictness, "confidenceGate": confidenceGate, "guideVoice": guideVoice, "latencyCompIdx": latencyCompIdx, "latencyOffsetMs": LATENCY_MS_8[latencyCompIdx], "lockWindowCentsTenths": LOCK_WINDOW_CENTS_TENTHS_4[coachStrictness], "closeWindowCentsTenths": CLOSE_WINDOW_CENTS_TENTHS_4[coachStrictness] };
           }
           function packPatchHex(specOrCode) {
-            /* @dqf:L308 [= MESH] */
+            /* @dqf:L310 [= MESH] */
             var code = (((typeof (specOrCode)) === "number") ? encodeVc12(specOrCode) : encodeVc12((specOrCode || {})));
             var idx12 = ((code - VC1_BASE) & 4095);
             var word16 = (VC1_WIRE_TAG | idx12);
@@ -313,7 +206,7 @@
             return (((("VC1" + byteToHex2Vc(((((word16) >>> 0) >>> (8)) & 255))) + byteToHex2Vc((word16 & 255))) + byteToHex2Vc(((((tag16) >>> 0) >>> (8)) & 255))) + byteToHex2Vc((tag16 & 255)));
           }
           function unpackPatchHex(patchStr) {
-            /* @dqf:L322 [= MESH] */
+            /* @dqf:L324 [= MESH] */
             var s = String((patchStr || "")).trim().toUpperCase();
             if ((((s.length !== 11) || (s.slice(0, 3) !== "VC1")) || (!isHex8Vc(s.slice(3))))) {
               var fb = encodeVc12({});
@@ -345,7 +238,7 @@
             return { "ok": 0, "valid": 0, "healed": 0, "flippedBit": (-1), "distance": (-1), "code": defC, "spec": normalizeSpecVc({}) };
           }
           function unpackAndHealPatchHex(rawStr) {
-            /* @dqf:L356 [= MESH] */
+            /* @dqf:L358 [= MESH] */
             if (((typeof (rawStr)) !== "string")) {
               throw new TypeError("VC1.unpackAndHealPatchHex: expected string wire (CLASS-39)");
             }
@@ -357,14 +250,14 @@
             return { "ok": true, "valid": 1, "healed": Boolean(r.healed), "healedBit": hb, "flippedBit": hb, "code": r.code, "spec": r.spec, "decoded": r.spec, "hex": packPatchHex(r.code) };
           }
           function decodeVcPrimary(codeOrHex) {
-            /* @dqf:L380 [= MESH] */
+            /* @dqf:L382 [= MESH] */
             if (((typeof (codeOrHex)) === "string")) {
               return unpackAndHealPatchHex(codeOrHex).spec;
             }
             return decodeVc12(codeOrHex);
           }
           function getPresetById(presetId) {
-            /* @dqf:L389 [= MESH] */
+            /* @dqf:L391 [= MESH] */
             var want = String((presetId || "")).trim().toLowerCase();
             for (var i = 0; i < VC_PRESETS_6.length; i++) {
               if ((VC_PRESETS_6[i].id === want)) {
@@ -374,7 +267,7 @@
             return VC_PRESETS_6[0];
           }
           function resolveDojoBarMixSchedule(vcCodeIn, barIdxIn) {
-            /* @dqf:L401 [= MESH] */
+            /* @dqf:L403 [= MESH] */
             var effCode = ((vcCodeIn === undefined) ? (VC1_BASE + 549) : vcCodeIn);
             var cfg = decodeVc12(effCode);
             var barIn4 = (Math.abs(cleanZero(Math.trunc((barIdxIn || 0)))) & 3);
@@ -395,7 +288,7 @@
             return { "active": 1, "phase": "echo", "barIn4": barIn4, "micListenOpen": 1, "targetVowel": targetVowel, "leadMixPct": echoLeadPct, "leadVoxMixPct": ghostPct, "backupVoxMixPct": ((cfg.dojoMode === 2) ? 18 : 0), "bannerText": ((("YOU SHOW IT (Bar " + (barIn4 - 1)) + "/2) -- Sing Echo Over Band Wall ") + ((cfg.dojoMode === 3) ? vowelTag : "")) };
           }
           function computeSignedCentOffsetTenths(detectedHzTenthsIn, targetHzTenthsIn, octaveForgiveIn) {
-            /* @dqf:L456 [= MESH] */
+            /* @dqf:L458 [= MESH] */
             var det = Math.max(1, cleanZero(Math.trunc((detectedHzTenthsIn || 1))));
             var trg = Math.max(1, cleanZero(Math.trunc((targetHzTenthsIn || 1))));
             var forgive = Boolean(octaveForgiveIn);
@@ -442,7 +335,7 @@
             return { "centsTenths": cleanZero((sign * totalMag)), "foldedDetectedTenths": det, "octaveShift": octaveShift };
           }
           function amdfAtLagVc(slab16, winLen, tau, stride) {
-            /* @dqf:L503 [= MESH] */
+            /* @dqf:L505 [= MESH] */
             var diffSum = 0;
             var cnt = 0;
             for (var j = 0; j < winLen; j += stride) {
@@ -453,7 +346,7 @@
             return ((cnt > 0) ? truncDivV3(diffSum, cnt) : 65535);
           }
           function detectPitchAmdfInt16(slab16, sampleRateIn, optNoiseFloor16) {
-            /* @dqf:L516 [= MESH] */
+            /* @dqf:L518 [= MESH] */
             var sr = Math.max(8000, cleanZero(Math.trunc((sampleRateIn || SAMPLE_RATE))));
             var n = (slab16 ? slab16.length : 0);
             if ((n < 512)) {
@@ -552,11 +445,11 @@
             return { "voiced": voiced, "freqTenths": freqTenths, "tauSamples": bestTau, "tau16": tau16, "dipBps": dipBps, "peak16": peak16, "meanAbs16": meanAbs16, "snrDb": snrDb, "clipped": clipped };
           }
           function createPostureSvfState(frameIn) {
-            /* @dqf:L632 [= MESH] */
+            /* @dqf:L634 [= MESH] */
             return { "fund": { "bp": 0, "lp": 0, "hp": 0 }, "open": { "bp": 0, "lp": 0, "hp": 0 }, "ring": { "bp": 0, "lp": 0, "hp": 0 } };
           }
           function probeVocalPostureInt16(slab16, tauSamplesIn, optSvfState, sampleRateIn) {
-            /* @dqf:L642 [= MESH] */
+            /* @dqf:L644 [= MESH] */
             var sr = Math.max(8000, cleanZero(Math.trunc((sampleRateIn || SAMPLE_RATE))));
             var nFrames = (slab16 ? slab16.length : 0);
             var svf = (optSvfState || createPostureSvfState());
@@ -612,7 +505,7 @@
             return { "fundBps": truncDivV3((eFund * 10000), tot), "openBps": truncDivV3((eOpen * 10000), tot), "ringBps": truncDivV3((eRing * 10000), tot), "airBps": truncDivV3((eAir * 10000), tot), "attackRatioBps": truncDivV3((peakOnset * 10000), meanBody), "posPeak": posPeak, "negPeak": negPeak };
           }
           function calibrateVoiceBaseline(slabsIn, sampleRateIn) {
-            /* @dqf:L704 [= MESH] */
+            /* @dqf:L706 [= MESH] */
             var slabs = (Array.isArray(slabsIn) ? slabsIn : (slabsIn ? [slabsIn] : []));
             var sr = Math.max(8000, cleanZero(Math.trunc((sampleRateIn || SAMPLE_RATE))));
             var svf = createPostureSvfState();
@@ -657,7 +550,7 @@
             return { "calibrated": 1, "voicedFrames": voicedCnt, "homeFreqTenths": avgF, "lowFreqTenths": minFreqT, "highFreqTenths": maxFreqT, "noiseFloor16": clampIntV3(maxSilenceAbs, 48, 900), "fundBps": truncDivV3(sumFund, voicedCnt), "openBps": truncDivV3(sumOpen, voicedCnt), "ringBps": truncDivV3(sumRing, voicedCnt), "airBps": truncDivV3(sumAir, voicedCnt), "dipBps": truncDivV3(sumDip, voicedCnt) };
           }
           function recommendTonicForVocalRange(lowHzTenthsIn, highHzTenthsIn, currentTonicHzIn) {
-            /* @dqf:L773 [= MESH] */
+            /* @dqf:L775 [= MESH] */
             var loT = clampIntV3((lowHzTenthsIn || 1100), 650, 6000);
             var hiT = clampIntV3((highHzTenthsIn || Math.max((loT * 2), 2600)), (loT + 200), 12000);
             var curHz = clampIntV3((currentTonicHzIn || 147), 110, 294);
@@ -691,7 +584,7 @@
             return { "recommendedTonicHz": bestHz, "currentTonicHz": curHz, "semitoneShift": cleanZero(semitoneShift), "voiceClass": voiceClass, "comfortableLowHz": cleanZero(Math.trunc((loT) / 10)), "comfortableHighHz": cleanZero(Math.trunc((hiT) / 10)) };
           }
           function evaluatePhraseTake(takeInput) {
-            /* @dqf:L810 [= MESH] */
+            /* @dqf:L812 [= MESH] */
             var inp = ((takeInput && ((typeof (takeInput)) === "object")) ? takeInput : {});
             var effVcCode = ((inp.vcCode12 === undefined) ? (VC1_BASE + 549) : inp.vcCode12);
             var cfg = decodeVc12(effVcCode);
@@ -935,7 +828,7 @@
             return { "voiced": 1, "scoreBps": scoreBps, "pitchLockBps": pitchLockBps, "onsetTimingBps": onsetTimingBps, "sustainSteadinessBps": sustainSteadinessBps, "cleanCutoffBps": cleanCutoffBps, "lockedFrames": lockedCount, "voicedFrames": voicedCount, "minFreqTenths": minSungFreqT, "maxFreqTenths": maxSungFreqT, "meanAbsCentsTenths": cleanZero(meanAbsCentsT), "meanSignedCentsTenths": cleanZero(meanSignedCentsT), "sagCentsTenths": sagCentsTenths, "envDropBps": envDropBps, "fundBps": avgFundBps, "openBps": avgOpenBps, "ringBps": avgRingBps, "airBps": avgAirBps, "observabilityMask4": observabilityMask4, "postureAbstained": postureAbstained, "advanceReady": ((scoreBps >= 7500) ? 1 : 0), "cueId": cueId, "coachingCue": coachingCue, "delta": delta, "trail": trail };
           }
           function synthesizeDemoVoiceSlabsInt16(specIn) {
-            /* @dqf:L1130 [= MESH] */
+            /* @dqf:L1132 [= MESH] */
             var s = ((specIn && ((typeof (specIn)) === "object")) ? specIn : {});
             var sr = Math.max(8000, cleanZero(Math.trunc((s.sampleRate || SAMPLE_RATE))));
             var nSlabs = clampIntV3(((s.slabCount === undefined) ? 10 : cleanZero(Math.trunc((s.slabCount || 0)))), 1, 64);

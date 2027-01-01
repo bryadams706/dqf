@@ -27,7 +27,7 @@ Every reusable domain subsystem decomposes into a standalone stateless SISO bric
 
 Run a fast 30-second extraction scan during onboarding (`ONB-4`) and offboarding (`OFF-4`):
 
-1. **Multi-App Reuse Candidate:** Extract any helper, DSP filter, PRNG stream, UX widget, or wire codec needed by two or more studios (`Music Lab`, `Chess`, `Nourish & Move`, `UI Playground`, `Rosetta Solver`) into its own `src/*.js` SISO brick.
+1. **Multi-App Reuse Candidate:** Extract any helper, QSP filter, PRNG stream, UX widget, or wire codec needed by two or more studios (`Music Lab`, `Chess`, `Nourish & Move`, `UI Playground`, `Rosetta Solver`) into its own `src/*.js` SISO brick.
 2. **File Complexity Threshold:** When an existing brick or `controller.js` grows past `~400` lines of cohesive new domain logic (such as guitar arrangement `AX1`, modular generators `BX1`, or continuous engagement scanning `dqf.interest_scanner`), house that domain in a dedicated `src/<domain>.js` SISO brick wired via `DQF.bindPort`.
 3. **Isolated Bench Speed:** Confirm every newly extracted brick passes `node tools/probe_brick.js <brickId>` in `< 50 ms` and registers a deterministic fixture in `apps/ui_playground/controller.js` (`SOCKET_SAMPLES`) for 1-click browser bench testing.
 

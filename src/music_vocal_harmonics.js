@@ -8,123 +8,11 @@
   "use strict";
 
   function install_music_vocal_harmonics(DQF) {
-    function cleanZero(x) {
-      return x === 0 ? 0 : x;
-    }
-    var assertOrbitalPort = DQF.assertOrbitalPort;
-
-    function floorShr1(x) {
-      return ((x - (x & 1)) / 2) || 0;
-    }
-
-    function floorDivPow2V3(num, scalePow2) {
-      var rem = scalePow2 <= 1073741824 ? (num & (scalePow2 - 1)) : (((num % scalePow2) + scalePow2) % scalePow2);
-      return ((num - rem) / scalePow2) || 0;
-    }
-
-    function floorDivPosV3(num, divPos) {
-      if (divPos <= 0) throw new RangeError('dqfc.v3 FLOOR_DIV requires positive divisor, got ' + divPos);
-      var rem = num % divPos;
-      if (rem < 0) rem += divPos;
-      return ((num - rem) / divPos) || 0;
-    }
-
-    function truncDivV3(a, b) {
-      if (b === 0) throw new RangeError('dqfc.v3 TRUNC_DIV division by zero');
-      return cleanZero(Math.trunc(a / b));
-    }
-
-    function euclidModV3(a, m) {
-      if (m <= 0) throw new RangeError('dqfc.v3 EUCLID_MOD requires positive modulus');
-      if (m <= 1073741824 && (m & (m - 1)) === 0) return a & (m - 1);
-      var r = a % m;
-      return (r < 0 ? (r + m) : r) || 0;
-    }
-
-    function clampIntV3(v, lo, hi) {
-      var n = Math.trunc(v || 0);
-      return cleanZero(n < lo ? lo : (n > hi ? hi : n));
-    }
-
-    function isSafeIntV3(val) {
-      return typeof val === "number" && Number.isSafeInteger(val) && !Object.is(val, -0);
-    }
-
-    function assertSafeNonNegZeroInt(val, label) {
-      if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {
-        throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");
-      }
-      return cleanZero(val);
-    }
-
-    function copyIntArray(vec) {
-      var out = [];
-      for (var i = 0; i < vec.length; i++) {
-        out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));
-      }
-      return out;
-    }
-
-    function utf8EncodeV3(s) {
-      var str = String(s === undefined || s === null ? "" : s);
-      if (typeof TextEncoder !== "undefined") { return new TextEncoder().encode(str); }
-      var bytes = [];
-      for (var i = 0; i < str.length; i++) {
-        var c = str.charCodeAt(i);
-        if (c < 128) { bytes.push(c); }
-        else if (c < 2048) { bytes.push(192 | (c >>> 6), 128 | (c & 63)); }
-        else if (c >= 55296 && c <= 56319 && i + 1 < str.length) {
-          var c2 = str.charCodeAt(i + 1);
-          if (c2 >= 56320 && c2 <= 57343) {
-            var cp = 65536 + ((c - 55296) << 10) + (c2 - 56320);
-            bytes.push(240 | (cp >>> 18), 128 | ((cp >>> 12) & 63), 128 | ((cp >>> 6) & 63), 128 | (cp & 63));
-            i++;
-          } else { bytes.push(239, 191, 189); }
-        } else if (c >= 56320 && c <= 57343) { bytes.push(239, 191, 189); }
-        else { bytes.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63)); }
-      }
-      return new Uint8Array(bytes);
-    }
-    function utf8DecodeV3(u8, strict) {
-      if (typeof TextDecoder !== "undefined") {
-        return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
-      }
-      var out = "";
-      var len = u8 ? u8.length : 0;
-      var i = 0;
-      while (i < len) {
-        var b0 = u8[i] & 255;
-        if (b0 < 128) { out += String.fromCharCode(b0); i++; }
-        else if (b0 >= 194 && b0 <= 223) {
-          if (i + 1 >= len || (u8[i + 1] & 192) !== 128) {
-            if (strict) throw new TypeError("Invalid 2-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 31) << 6) | (u8[i + 1] & 63)); i += 2; }
-        } else if (b0 >= 224 && b0 <= 239) {
-          var b1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var b2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          if (i + 2 >= len || (b1 & 192) !== 128 || (b2 & 192) !== 128 || (b0 === 224 && b1 < 160) || (b0 === 237 && b1 >= 160)) {
-            if (strict) throw new TypeError("Invalid 3-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)); i += 3; }
-        } else if (b0 >= 240 && b0 <= 244) {
-          var q1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var q2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          var q3 = i + 3 < len ? (u8[i + 3] & 255) : 0;
-          if (i + 3 >= len || (q1 & 192) !== 128 || (q2 & 192) !== 128 || (q3 & 192) !== 128 || (b0 === 240 && q1 < 144) || (b0 === 244 && q1 >= 144)) {
-            if (strict) throw new TypeError("Invalid 4-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else {
-            var cp4 = (((b0 & 7) << 18) | ((q1 & 63) << 12) | ((q2 & 63) << 6) | (q3 & 63)) - 65536;
-            out += String.fromCharCode(55296 + (cp4 >>> 10), 56320 + (cp4 & 1023)); i += 4;
-          }
-        } else {
-          if (strict) throw new TypeError("Invalid UTF-8 lead byte.");
-          out += "\uFFFD"; i++;
-        }
-      }
-      return out;
-    }
+    var __DQF_AOT_SEAL__ = "SEAL16:0047302:7D14:226:61388";
+    var _v3 = DQF._v3;
+    var cleanZero = _v3.cleanZero;
+    var truncDivV3 = _v3.truncDivV3;
+    var isSafeIntV3 = _v3.isSafeIntV3;
 
     (function registerCartridgeScope_0() {
       var _compiledOpsRef = null;
@@ -249,20 +137,22 @@
           function stepSvfQ10(sigIn, stObj, fQ10In, qQ10In) {
             /* @dqf:L297 [= MESH] */
             var sig = cleanZero(Math.trunc((sigIn || 0)));
-            var fQ10 = clampInt((fQ10In || 128), 8, 420);
-            var qQ10 = clampInt((qQ10In || 340), 256, 900);
+            var g = clampInt((fQ10In || 128), 8, 420);
+            var k = clampInt((qQ10In || 340), 256, 900);
             var bp0 = cleanZero(Math.trunc((stObj.bp || 0)));
             var lp0 = cleanZero(Math.trunc((stObj.lp || 0)));
-            var hp = ((sig - lp0) - ((((qQ10 * bp0)) | 0) >> (10)));
-            var bp1 = clampInt((bp0 + ((((fQ10 * hp)) | 0) >> (10))), (-4096), 4096);
-            var lp1 = clampInt((lp0 + ((((fQ10 * bp1)) | 0) >> (10))), (-4096), 4096);
+            var err = (sig - lp0);
+            var den20 = (1048576 + (g * k));
+            var bp1 = clampInt(truncDivV3(((bp0 * 1048576) + ((g * 1024) * err)), den20), (-4096), 4096);
+            var lp1 = clampInt((lp0 + cleanZero(Math.trunc(((g * bp1)) / 1024))), (-4096), 4096);
+            var hp = ((sig - lp1) - cleanZero(Math.trunc(((k * bp1)) / 1024)));
             stObj.hp = cleanZero(hp);
             stObj.bp = cleanZero(bp1);
             stObj.lp = cleanZero(lp1);
             return stObj;
           }
           function stepDcBlockQ18(sigIn, accIn) {
-            /* @dqf:L313 [= MESH] */
+            /* @dqf:L315 [= MESH] */
             var sig = cleanZero(Math.trunc((sigIn || 0)));
             var acc = cleanZero(Math.trunc((accIn || 0)));
             var qDc = cleanZero(Math.trunc((acc) / 256));
@@ -270,7 +160,7 @@
             return [cleanZero((sig - qDc)), cleanZero(nextAcc)];
           }
           function crc16Lx1(word16) {
-            /* @dqf:L322 [= MESH] */
+            /* @dqf:L324 [= MESH] */
             var crc = 65535;
             var w = (word16 & 65535);
             for (var b = 0; b < 16; b++) {
@@ -283,12 +173,12 @@
             return ((crc ^ 59733) & 65535);
           }
           function byteToHex2(bv) {
-            /* @dqf:L336 [= MESH] */
+            /* @dqf:L338 [= MESH] */
             var h = (bv & 255).toString(16).toUpperCase();
             return ((h.length < 2) ? ("0" + h) : h);
           }
           function createGlottalTable256(vowelTimbre) {
-            /* @dqf:L342 [= MESH] */
+            /* @dqf:L344 [= MESH] */
             var vt = clampInt(vowelTimbre, 0, 3);
             var tbl = new Int32Array(256);
             var raw = new Int32Array(256);
@@ -315,7 +205,7 @@
             return tbl;
           }
           function stepSvfInt24Choir(sigIn, stObj, fQ10In, qQ10In, remArr, remBase) {
-            /* @dqf:L370 [= MESH] */
+            /* @dqf:L372 [= MESH] */
             var sig = cleanZero(Math.trunc((sigIn || 0)));
             var fQ10 = clampInt((fQ10In || 128), 8, 420);
             var qQ10 = clampInt((qQ10In || 320), 220, 900);
@@ -331,7 +221,7 @@
             return stObj;
           }
           function encodeLx12(specIn) {
-            /* @dqf:L387 [= MESH] */
+            /* @dqf:L389 [= MESH] */
             if (((((typeof (specIn)) === "number") && (specIn >= LX1_BASE)) && (specIn < LX1_LIMIT))) {
               return cleanZero(Math.trunc(specIn));
             }
@@ -346,7 +236,7 @@
             return (LX1_BASE + off12);
           }
           function decodeLx12(codeIn) {
-            /* @dqf:L403 [= MESH] */
+            /* @dqf:L405 [= MESH] */
             if ((((typeof (codeIn)) !== "number") || (!isSafeIntV3(codeIn)))) {
               throw new RangeError(("LX1 descriptor out of [32768..36863] range: " + String(codeIn)));
             }
@@ -360,7 +250,7 @@
             return { "code": c, "vocalRole": (off & 3), "vowelTimbre": ((((off) >>> 0) >>> (2)) & 3), "ensembleWidth": ew, "breathAndScoop": ((((off) >>> 0) >>> (6)) & 3), "syllabicPulse": ((((off) >>> 0) >>> (8)) & 3), "bandBlend": bb, "blendPct": BLEND_PCT_4[bb], "sideTargetBps": SIDE_TARGET_BPS_4[ew] };
           }
           function packPatchHex(codeOrSpec) {
-            /* @dqf:L418 [= MESH] */
+            /* @dqf:L420 [= MESH] */
             var c = ((((typeof (codeOrSpec)) === "object") && (codeOrSpec !== null)) ? encodeLx12(codeOrSpec) : cleanZero(Math.trunc(codeOrSpec)));
             if (((c < LX1_BASE) || (c >= LX1_LIMIT))) {
               throw new RangeError("packPatchHex expects LX1 code in [32768..36863].");
@@ -369,13 +259,13 @@
             return (((("LX1" + byteToHex2(((((c) >>> 0) >>> (8)) & 255))) + byteToHex2((c & 255))) + byteToHex2(((((tag) >>> 0) >>> (8)) & 255))) + byteToHex2((tag & 255)));
           }
           function unpackAndHealPatchHex__checkBuf(_ctx_unpackAndHealPatchHex, b) {
-            /* @dqf:L428 [= MESH] */
+            /* @dqf:L430 [= MESH] */
             var w = (((((b[0]) | 0) << (8)) | b[1]) & 65535);
             var t = (((((b[2]) | 0) << (8)) | b[3]) & 65535);
             return (((w >= LX1_BASE) && (w < LX1_LIMIT)) && (crc16Lx1(w) === t));
           }
           function unpackAndHealPatchHex(patchStr) {
-            /* @dqf:L435 [= MESH] */
+            /* @dqf:L437 [= MESH] */
             var _ctx_unpackAndHealPatchHex = {};
             var clean = extractCleanPatchHex8(patchStr, "LX1");
             if ((clean.length !== 8)) {
@@ -410,7 +300,7 @@
             return { "ok": true, "valid": 1, "healed": (healedBit >= 0), "code": word, "spec": decW, "decoded": decW, "healedBit": healedBit, "flippedBit": healedBit, "hex": packPatchHex(word) };
           }
           function getPresetById(idIn) {
-            /* @dqf:L471 [= MESH] */
+            /* @dqf:L473 [= MESH] */
             var key = String((idIn || ""));
             for (var i = 0; i < LX_PRESETS_6.length; i++) {
               if ((LX_PRESETS_6[i].id === key)) {
@@ -420,7 +310,7 @@
             return LX_PRESETS_6[0];
           }
           function resolveAutoLx12ForGenre(genreIdIn) {
-            /* @dqf:L482 [= MESH] */
+            /* @dqf:L484 [= MESH] */
             var gid = String((genreIdIn || ""));
             if ((gid === "chip_arcade")) {
               return encodeLx12(LX_PRESETS_6[5].spec);
@@ -434,7 +324,7 @@
             return encodeLx12(LX_PRESETS_6[0].spec);
           }
           function peelSpecimenEssence(rawDescIn) {
-            /* @dqf:L497 [= MESH] */
+            /* @dqf:L499 [= MESH] */
             var s = String((rawDescIn || "")).toLowerCase();
             var isKinetic = hasAnyWordCiV3(s, ["arpeggio", "kinetic", "pluck", "chop", "trance", "future"]);
             var isGang = hasAnyWordCiV3(s, ["gang", "crowd", "chant", "power", "anthem", "nemesis"]);
@@ -450,7 +340,7 @@
             return { "lxCode12": code, "lxHex": packPatchHex(code), "unityPartitionBps": [5858, 2426, 1005, 711], "decoded": decodeLx12(code) };
           }
           function planBarVocalCue(lxCodeIn, barCtxIn, seedU32In) {
-            /* @dqf:L514 [= MESH] */
+            /* @dqf:L516 [= MESH] */
             var cfg = (((((typeof (lxCodeIn)) === "number") && (lxCodeIn >= LX1_BASE)) && (lxCodeIn < LX1_LIMIT)) ? decodeLx12(lxCodeIn) : decodeLx12(encodeLx12((lxCodeIn || LX_PRESETS_6[0].spec))));
             var ctx = (barCtxIn || {});
             var barIdx = Math.max(0, cleanZero(Math.trunc((ctx.barIdx || 0))));
@@ -518,7 +408,7 @@
             return { "active": true, "lxCode12": cfg.code, "effectiveTimbre": ((callResponseEcho && (cfg.syllabicPulse === 0)) ? 1 : effectiveTimbre), "ensembleWidth": (callResponseEcho ? Math.max(2, cfg.ensembleWidth) : cfg.ensembleWidth), "breathAndScoop": cfg.breathAndScoop, "syllabicPulse": ((callResponseEcho && (cfg.syllabicPulse === 0)) ? 2 : cfg.syllabicPulse), "gangShout": gangShout, "callResponseEcho": callResponseEcho, "panSign": echoPanSign, "pulseMask": ((callResponseEcho && (cfg.syllabicPulse === 0)) ? ((((1) | 0) << ((maxP - 2))) | (((1) | 0) << ((maxP - 1)))) : pulseMask), "pulses": maxP, "gainPct": gainPct, "onsetScatterIdx": ((((mix) >>> 0) >>> (8)) & 7) };
           }
           function renderVocalCueInt24(freqTenthsArr, durationMsIn, lxCodeIn, barCueIn, gainBpsIn, seedU32In) {
-            /* @dqf:L583 [= MESH] */
+            /* @dqf:L585 [= MESH] */
             var cfg = (((((typeof (lxCodeIn)) === "number") && (lxCodeIn >= LX1_BASE)) && (lxCodeIn < LX1_LIMIT)) ? decodeLx12(lxCodeIn) : decodeLx12(encodeLx12((lxCodeIn || LX_PRESETS_6[0].spec))));
             var durMs = clampInt((durationMsIn || 600), 60, 12000);
             var nSamples = Math.max(256, cleanZero(Math.trunc(((SAMPLE_RATE * durMs)) / 1000)));
@@ -773,7 +663,7 @@
             return { "pcmL": pcmL, "pcmR": pcmR, "peak": peak };
           }
           function decodeLx12OrHex(codeOrHex) {
-            /* @dqf:L835 [= MESH] */
+            /* @dqf:L837 [= MESH] */
             if (((typeof (codeOrHex)) === "string")) {
               return unpackAndHealPatchHex(codeOrHex).spec;
             }

@@ -5,7 +5,7 @@
  * Boots ONLY a target SISO brick (and its minimal transitive `requires` DAG) or
  * an unintegrated prototype `--sandbox <file.js>` in a headless VM, verifies
  * zero-float runtime trees (`assertPureIntegerTree`), tests round-trip codecs /
- * steppers, and renders isolated DSP/Audio stimuli with clipped-sample telemetry
+ * steppers, and renders isolated QSP/Audio stimuli with clipped-sample telemetry
  * and optional 24-bit stereo RIFF `.wav` export.
  *
  * Usage:
@@ -101,7 +101,7 @@ const BRICK_TO_FILE = {
   "dqf.l12_amp_cabinet": "rosetta_modifiers.js",
   "dqf.s26_timber_room": "rosetta_modifiers.js",
   "dqf.s31_band_turnaround": "rosetta_modifiers.js",
-  "dqf.wasm_dsp_int24": "wasm_dsp_int24.js",
+  "dqf.wasm_qsp_int24": "wasm_qsp_int24.js",
   "dqf.guitar_arranger": "music_arrangement.js",
   "dqf.gravity_baseline": "music_generators.js",
   "dqf.part_generators": "music_generators.js",
@@ -122,10 +122,11 @@ const BRICK_TO_FILE = {
   "dqf.fourier_synth": "music_fourier_synth.js",
   "dqf.voice_foundry": "music_fourier_synth.js",
   "dqf.rosetta_synth": "rosetta_synth.js",
+  "dqf.orbital_stacked_voice": "orbital_stacked_voice.js",
   "dqf.ref_amp": "music_ref_amp.js",
   "dqf.writers_room": "music_writers_room.js",
   "dqf.style_harvester": "music_style_harvester.js",
-  "dqf.dsp_filter": "music_dsp_filter.js",
+  "dqf.qsp_filter": "music_qsp_filter.js",
   "dqf.distortion_cartridge": "music_distortion.js",
   "dqf.fx_rack": "music_fx_rack.js",
   "dqf.cymbal_cartridge": "music_cymbal.js",
@@ -186,7 +187,7 @@ const FILE_DEPS = {
   "rosetta_seeds.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js", "rosetta_atoms.js"],
   "rosetta_bodies.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js"],
   "rosetta_modifiers.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js", "rosetta_bodies.js"],
-  "wasm_dsp_int24.js": ["siso_bus.js"],
+  "wasm_qsp_int24.js": ["siso_bus.js"],
   "music_arrangement.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "music_core.js"],
   "music_generators.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js"],
   "music_interest.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "music_generators.js"],
@@ -198,22 +199,23 @@ const FILE_DEPS = {
   "music_harmony_solo.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "music_core.js"],
   "music_lead_vocal.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "music_core.js", "music_fourier_synth.js", "music_harmony_solo.js"],
   "music_guitar_waveguide.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js"],
-  "music_dsp_filter.js": ["siso_bus.js"],
-  "music_distortion.js": ["siso_bus.js", "music_dsp_filter.js"],
-  "music_fx_rack.js": ["siso_bus.js", "music_dsp_filter.js"],
+  "music_qsp_filter.js": ["siso_bus.js"],
+  "music_distortion.js": ["siso_bus.js", "music_qsp_filter.js"],
+  "music_fx_rack.js": ["siso_bus.js", "music_qsp_filter.js"],
   "music_cymbal.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js", "rosetta_atoms.js", "rosetta_seeds.js", "rosetta_bodies.js"],
-  "music_lattice.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "rosetta_seeds.js", "rosetta_bodies.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_dsp_filter.js", "music_distortion.js", "music_fx_rack.js", "music_cymbal.js"],
+  "music_lattice.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "rosetta_seeds.js", "rosetta_bodies.js", "wasm_qsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "orbital_stacked_voice.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_qsp_filter.js", "music_distortion.js", "music_fx_rack.js", "music_cymbal.js"],
   "music_gravity.js": ["siso_bus.js", "prng_weyl.js", "music_lattice.js"],
-  "music_chord_progression.js": ["siso_bus.js", "l02_tape.js", "music_dsp_filter.js", "music_lattice.js"],
+  "music_chord_progression.js": ["siso_bus.js", "l02_tape.js", "music_qsp_filter.js", "music_lattice.js"],
   "music_genre.js": ["siso_bus.js", "wire_ecc.js", "music_lattice.js", "music_gravity.js"],
   "music_song_producer.js": ["siso_bus.js", "music_lattice.js", "music_gravity.js", "music_genre.js"],
-  "music_orbital_song.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "wire_ecc.js", "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "rosetta_seeds.js", "rosetta_bodies.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_dsp_filter.js", "music_distortion.js", "music_fx_rack.js", "music_cymbal.js", "music_lattice.js", "music_gravity.js", "music_chord_progression.js", "music_genre.js", "music_song_producer.js"],
+  "music_orbital_song.js": ["siso_bus.js", "host_bridge.js", "z2_alu.js", "prng_weyl.js", "l02_tape.js", "pll_stencil.js", "wire_ecc.js", "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "rosetta_seeds.js", "rosetta_bodies.js", "wasm_qsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "orbital_stacked_voice.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_qsp_filter.js", "music_distortion.js", "music_fx_rack.js", "music_cymbal.js", "music_lattice.js", "music_gravity.js", "music_chord_progression.js", "music_genre.js", "music_song_producer.js"],
   "music_guitar_tab.js": ["siso_bus.js", "music_orbital_song.js"],
   "music_vocal_coach.js": ["siso_bus.js", "music_orbital_song.js"],
   "music_tone_forge.js": ["siso_bus.js", "music_orbital_song.js", "music_vocal_coach.js"],
   "music_fourier_synth.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js"],
   "rosetta_synth.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js", "rosetta_atoms.js", "synchro_transmission.js"],
-  "music_ref_amp.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "wasm_dsp_int24.js", "music_guitar_waveguide.js", "music_fourier_synth.js", "rosetta_synth.js"],
+  "orbital_stacked_voice.js": ["siso_bus.js"],
+  "music_ref_amp.js": ["siso_bus.js", "z2_alu.js", "prng_weyl.js", "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "wasm_qsp_int24.js", "music_guitar_waveguide.js", "music_fourier_synth.js", "rosetta_synth.js", "orbital_stacked_voice.js"],
   "music_writers_room.js": ["siso_bus.js", "variation_gravity.js", "reckless_sculptor.js", "music_orbital_song.js"],
   "music_style_harvester.js": ["siso_bus.js", "lz62_bundle.js", "../packs/style_harvester_data.pack.js", "music_orbital_song.js"],
   "prime_kernel.js": ["siso_bus.js", "z2_alu.js", "zint_wasm.js", "nafrho.js"],
@@ -231,7 +233,7 @@ const ALL_CORE_FILES = [
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "../packs/domain_skin_data.pack.js", "../packs/kinematic_lexicon_data.pack.js", "../packs/bare_prose_data.pack.js", "../packs/style_harvester_data.pack.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
   "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js", "problem_solver.js", "agent_link.js", "dc_manifold.js", "env_persona.js", "pressure_timelapse.js", "reckless_sculptor.js",
-  "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_dsp_filter.js", "music_distortion.js", "music_fx_rack.js", "music_cymbal.js", "music_lattice.js", "music_gravity.js", "music_chord_progression.js", "music_genre.js", "music_song_producer.js", "music_orbital_song.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "prime_kernel.js", "feedback_seal.js", "ui_math_q64.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
+  "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_qsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "orbital_stacked_voice.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_qsp_filter.js", "music_distortion.js", "music_fx_rack.js", "music_cymbal.js", "music_lattice.js", "music_gravity.js", "music_chord_progression.js", "music_genre.js", "music_song_producer.js", "music_orbital_song.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "prime_kernel.js", "feedback_seal.js", "ui_math_q64.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
 ];
 
 function assertPureIntegerTree(val, label, seenOpt, depthOpt) {
@@ -339,6 +341,7 @@ function parseArgs(argv) {
     limiterMode: 2,
     cueId: "wire_heal",
     wavOut: "",
+    orbitalLaws: false,
     asJson: false,
     listOnly: false
   };
@@ -346,6 +349,7 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === "--list") out.listOnly = true;
     else if (a === "--json") out.asJson = true;
+    else if (a === "--orbital-laws") out.orbitalLaws = true;
     else if (a === "--sandbox" && argv[i + 1]) { out.sandboxPath = argv[++i]; }
     else if (a === "--encode" && argv[i + 1]) { out.encodeJson = argv[++i]; }
     else if (a === "--decode" && argv[i + 1]) { out.decodeJson = argv[++i]; }
@@ -363,6 +367,269 @@ function parseArgs(argv) {
     }
   }
   return out;
+}
+
+function cloneOrbitalValue(v) {
+  if (v === null || v === undefined || typeof v !== "object") return v;
+  if (Array.isArray(v)) {
+    const out = new Array(v.length);
+    for (let i = 0; i < v.length; i++) out[i] = cloneOrbitalValue(v[i]);
+    return out;
+  }
+  if (ArrayBuffer.isView(v)) {
+    return new v.constructor(v);
+  }
+  const copy = Object.create(null);
+  const keys = Object.keys(v);
+  for (let k = 0; k < keys.length; k++) {
+    copy[keys[k]] = cloneOrbitalValue(v[keys[k]]);
+  }
+  return copy;
+}
+
+function intBitWidth53(n) {
+  if (typeof n !== "number" || !Number.isSafeInteger(n) || n === 0) return 1;
+  let mag = n < 0 ? -n : n;
+  let bits = 1;
+  while (mag > 0) {
+    mag = Math.trunc(mag / 2);
+    bits += 1;
+  }
+  return bits;
+}
+
+function countOrbitalStateBits(v, depthOpt) {
+  const depth = depthOpt || 0;
+  if (depth > 16 || v === null || v === undefined) return 0;
+  if (typeof v === "number") return intBitWidth53(v);
+  if (typeof v === "boolean") return 1;
+  if (typeof v === "string") return v.length * 8;
+  if (ArrayBuffer.isView(v)) return v.byteLength * 8;
+  if (Array.isArray(v)) {
+    let sum = 0;
+    for (let i = 0; i < v.length; i++) sum += countOrbitalStateBits(v[i], depth + 1);
+    return sum;
+  }
+  if (typeof v === "object") {
+    let sum = 0;
+    const keys = Object.keys(v);
+    for (let k = 0; k < keys.length; k++) sum += countOrbitalStateBits(v[keys[k]], depth + 1);
+    return sum;
+  }
+  return 0;
+}
+
+function measureExcursionFromDatum(cur, datum, depthOpt) {
+  const depth = depthOpt || 0;
+  if (depth > 12 || cur === null || cur === undefined) return 0;
+  if (typeof cur === "number") {
+    const base = typeof datum === "number" ? datum : 0;
+    return Math.abs(cur - base);
+  }
+  if (Array.isArray(cur) || ArrayBuffer.isView(cur)) {
+    let acc = 0;
+    for (let i = 0; i < cur.length; i++) {
+      const bElem = (datum && (Array.isArray(datum) || ArrayBuffer.isView(datum)) && i < datum.length) ? datum[i] : 0;
+      acc += measureExcursionFromDatum(cur[i], bElem, depth + 1);
+    }
+    return acc;
+  }
+  if (typeof cur === "object") {
+    let acc = 0;
+    const keys = Object.keys(cur);
+    for (let k = 0; k < keys.length; k++) {
+      const key = keys[k];
+      const bSub = (datum && typeof datum === "object") ? datum[key] : 0;
+      acc += measureExcursionFromDatum(cur[key], bSub, depth + 1);
+    }
+    return acc;
+  }
+  return 0;
+}
+
+function buildActiveOrbitalSeeds(br, d0) {
+  if (br.orbitalSeeds && br.orbitalSeeds.seedA !== undefined && br.orbitalSeeds.seedB !== undefined) {
+    return {
+      seedA: cloneOrbitalValue(br.orbitalSeeds.seedA),
+      seedB: cloneOrbitalValue(br.orbitalSeeds.seedB)
+    };
+  }
+  if (Array.isArray(d0) && d0.length >= 2 && typeof d0[0] === "number" && typeof d0[1] === "number") {
+    const a = d0.slice();
+    const b = d0.slice();
+    a[0] = d0[0] + 4096;
+    b[0] = d0[0] - 2731;
+    b[1] = d0[1] + 1365;
+    return { seedA: a, seedB: b };
+  }
+  if (typeof d0 === "number") {
+    return { seedA: d0 + 4096, seedB: d0 - 2731 };
+  }
+  if (d0 && typeof d0 === "object") {
+    const a = cloneOrbitalValue(d0);
+    const b = cloneOrbitalValue(d0);
+    const prefKeys = ["a", "x", "pos", "amp", "load", "dc", "vec", "state"];
+    let mutated = false;
+    for (let p = 0; p < prefKeys.length; p++) {
+      const pk = prefKeys[p];
+      if (typeof a[pk] === "number") {
+        a[pk] = a[pk] + 4096;
+        b[pk] = b[pk] - 2731;
+        mutated = true;
+        break;
+      }
+      if (Array.isArray(a[pk]) && a[pk].length >= 1 && typeof a[pk][0] === "number") {
+        a[pk][0] = a[pk][0] + 4096;
+        b[pk][0] = b[pk][0] - 2731;
+        mutated = true;
+        break;
+      }
+    }
+    if (!mutated) {
+      const ks = Object.keys(a);
+      for (let i = 0; i < ks.length; i++) {
+        if (typeof a[ks[i]] === "number") {
+          a[ks[i]] = a[ks[i]] + 4096;
+          b[ks[i]] = b[ks[i]] - 2731;
+          break;
+        }
+      }
+    }
+    return { seedA: a, seedB: b };
+  }
+  throw new Error("[ORB-01] Cannot derive active orbital seeds for '" + br.id + "'; declare `orbitalSeeds` on CARTRIDGE.");
+}
+
+function verifyOrbitalExecutionLaws(D, brickId) {
+  const br = D.bricks[brickId];
+  if (!br) throw new Error("[ORB] Unknown brick '" + brickId + "'");
+
+  // Pin-only facade enforcement (ORB-08) when strictOrbital === true
+  if (br.strictOrbital === true) {
+    const extPort = D.bindPort("app.orbital_law_probe", brickId, false);
+    if (!extPort || extPort.strictOrbital !== true) {
+      throw new Error("[ORB-08 FAIL] '" + brickId + "' did not expose strictOrbital pin-only facade");
+    }
+    const allowedPatchKeys = ["DATUM_CODE", "PRESETS", "packPatchHex", "unpackAndHealPatchHex", "getPresetById"];
+    const opKeys = Object.keys(extPort.ops || {});
+    for (let k = 0; k < opKeys.length; k++) {
+      if (allowedPatchKeys.indexOf(opKeys[k]) < 0) {
+        throw new Error("[ORB-08 FAIL] '" + brickId + "' leaked non-pin side-door `.ops." + opKeys[k] + "`");
+      }
+    }
+  }
+
+  const hasStepper = typeof br.stepFwd === "function" || typeof br.stepRev === "function";
+  if (!hasStepper) {
+    if (typeof br.encode !== "function" || typeof br.decode !== "function") {
+      throw new Error("[ORB-01 FAIL] '" + brickId + "' exposes neither paired (stepFwd & stepRev) nor (encode & decode)");
+    }
+    const dCodec = typeof br.datum === "function" ? br.datum() : 0;
+    const dec0 = br.decode(dCodec);
+    const enc0 = br.encode(dec0);
+    if (!D.deepEq(enc0, dCodec)) {
+      throw new Error("[ORB-09 FAIL] '" + brickId + "' failed codec datum round-trip encode(decode(datum)) === datum");
+    }
+    return { mode: "codec_pin_only", stepsVerified: 0, rewindDeltaLsb: 0 };
+  }
+
+  // Law 1: Paired stepFwd/stepRev & resting #@(0, 0) fixed point (ORB-01)
+  if (typeof br.stepFwd !== "function" || typeof br.stepRev !== "function") {
+    throw new Error("[ORB-01 FAIL] '" + brickId + "' must expose BOTH stepFwd() and stepRev()");
+  }
+  const d0 = typeof br.datum === "function" ? br.datum() : [0, 0];
+  const d0Snap = cloneOrbitalValue(d0);
+  const fwdDatum = br.stepFwd(cloneOrbitalValue(d0));
+  const fwdDatumState = (fwdDatum && typeof fwdDatum === "object" && fwdDatum.state !== undefined && fwdDatum.receipt !== undefined)
+    ? fwdDatum.state
+    : fwdDatum;
+  if (!D.deepEq(fwdDatumState, d0Snap)) {
+    throw new Error("[ORB-01 FAIL] '" + brickId + "' ground datum #@(0, 0) is not a resting fixed point under stepFwd");
+  }
+  const revDatum = br.stepRev(cloneOrbitalValue(fwdDatum));
+  if (!D.deepEq(revDatum, d0Snap)) {
+    throw new Error("[ORB-01 FAIL] '" + brickId + "' ground datum #@(0, 0) drifted under stepRev(stepFwd(datum))");
+  }
+
+  // Law 2: Referential transparency / zero hidden module state (ORB-06)
+  const seeds = buildActiveOrbitalSeeds(br, d0Snap);
+  const runA1 = br.stepFwd(cloneOrbitalValue(seeds.seedA));
+  br.stepFwd(cloneOrbitalValue(seeds.seedB));
+  const runA2 = br.stepFwd(cloneOrbitalValue(seeds.seedA));
+  if (!D.deepEq(runA1, runA2)) {
+    throw new Error("[ORB-06 FAIL] '" + brickId + "' failed referential transparency (hidden mutable closure/module state detected)");
+  }
+
+  // Law 3: 0-LSB Left-Inverse + Surjective Right-Inverse & <25% Receipt Bit-Budget (ORB-03, ORB-05)
+  const backA = br.stepRev(cloneOrbitalValue(runA1));
+  if (!D.deepEq(backA, seeds.seedA)) {
+    throw new Error("[ORB-03 FAIL] '" + brickId + "' failed Left-Inverse stepRev(stepFwd(seedA)) === seedA");
+  }
+  const reFwdA = br.stepFwd(cloneOrbitalValue(backA));
+  if (!D.deepEq(reFwdA, runA1)) {
+    throw new Error("[ORB-03 FAIL] '" + brickId + "' failed Surjective Right-Inverse stepFwd(stepRev(y)) === y");
+  }
+  const isReceiptBundle = Boolean(runA1 && typeof runA1 === "object" && runA1.state !== undefined && runA1.receipt !== undefined);
+  let receiptBitsSample = 0;
+  let stateBitsSample = 0;
+  if (isReceiptBundle && runA1.receipt !== null) {
+    stateBitsSample = countOrbitalStateBits(runA1.state);
+    receiptBitsSample = countOrbitalStateBits(runA1.receipt);
+    if (receiptBitsSample * 4 >= stateBitsSample) {
+      throw new Error(
+        "[ORB-05 FAIL] '" + brickId + "' receipt bit-width (" + receiptBitsSample +
+        " b) >= 25% of state bit-width (" + stateBitsSample + " b) — full-state snapshot detected (CLASS-21)"
+      );
+    }
+  }
+
+  // Law 4: 4,096-Step True Orbit Persistence & 0-LSB LIFO Rewind (ORB-02, ORB-04, ORB-07)
+  const N_ORBIT_STEPS = 4096;
+  const WINDOW_STEPS = 256;
+  let cur = cloneOrbitalValue(seeds.seedA);
+  const receiptStack = [];
+  let hasReceiptHistory = false;
+  let eStart = 0;
+  let eEnd = 0;
+  for (let s = 0; s < N_ORBIT_STEPS; s++) {
+    const out = br.stepFwd(cur);
+    if (out && typeof out === "object" && out.state !== undefined && out.receipt !== undefined) {
+      cur = out.state;
+      receiptStack.push({ wrapped: 1, receipt: out.receipt });
+      if (out.receipt !== null && countOrbitalStateBits(out.receipt) > 0) hasReceiptHistory = true;
+    } else {
+      cur = out;
+      receiptStack.push({ wrapped: 0, receipt: null });
+    }
+    const exc = measureExcursionFromDatum(cur, d0Snap);
+    if (s < WINDOW_STEPS) eStart += exc;
+    if (s >= N_ORBIT_STEPS - WINDOW_STEPS) eEnd += exc;
+  }
+  if (!hasReceiptHistory) {
+    if (eStart <= 0 || eEnd * 2 < eStart || eEnd > eStart * 2) {
+      throw new Error(
+        "[ORB-07 FAIL] '" + brickId + "' 0-receipt closed orbit failed 4,096-step energy persistence " +
+        "(eStart=" + eStart + ", eEnd=" + eEnd + "; expected eEnd in [50%..200%] of eStart)"
+      );
+    }
+  }
+  for (let r = N_ORBIT_STEPS - 1; r >= 0; r--) {
+    const rec = receiptStack[r];
+    cur = rec.wrapped === 1 ? br.stepRev({ state: cur, receipt: rec.receipt }) : br.stepRev(cur);
+  }
+  if (!D.deepEq(cur, seeds.seedA)) {
+    throw new Error("[ORB-07 FAIL] '" + brickId + "' drifted during 4,096-step LIFO rewind (non-0-LSB reversibility)");
+  }
+
+  return {
+    mode: hasReceiptHistory ? "receipt_damped_orbit" : "pure_conservative_orbit",
+    stepsVerified: N_ORBIT_STEPS,
+    eStart: eStart,
+    eEnd: eEnd,
+    stateBits: stateBitsSample,
+    receiptBits: receiptBitsSample,
+    rewindDeltaLsb: 0
+  };
 }
 
 function measurePcmTelemetry(pcmL, pcmR, targetCeil) {
@@ -502,7 +769,15 @@ function main() {
   }
 
   const ctx = makeHeadlessVm();
-  let filesToLoad = ALL_CORE_FILES;
+  let filesToLoad = ALL_CORE_FILES.slice();
+  // Auto-discover any newly compiled src/*.js modules (e.g. clean-room src/dqf/orbital/*.cart.dqf outputs)
+  const diskSrcFiles = fs.readdirSync(path.join(REPO_ROOT, "src")).sort();
+  for (let di = 0; di < diskSrcFiles.length; di++) {
+    const df = diskSrcFiles[di];
+    if (df.slice(-3) === ".js" && filesToLoad.indexOf(df) < 0) {
+      filesToLoad.push(df);
+    }
+  }
   if (opts.brickIds.length > 0 && !opts.sandboxPath) {
     const seeds = [];
     let allMapped = true;
@@ -567,6 +842,9 @@ function main() {
     assertPureIntegerTree(td0, tid + ".datum()");
     const t0 = Date.now();
     const ok = Boolean(br.verify());
+    if (ok && (br.strictOrbital === true || opts.orbitalLaws)) {
+      verifyOrbitalExecutionLaws(D, tid);
+    }
     verMs += (Date.now() - t0);
     if (!ok) {
       console.error("[DQF PROBE FAIL] " + tid + ".verify() returned false!");
@@ -583,6 +861,7 @@ function main() {
   const report = {
     id: targetId,
     kind: desc.kind,
+    strictOrbital: Boolean(brick.strictOrbital),
     loadedFiles: filesToLoad.length,
     requires: desc.requires,
     optional: desc.optional,
@@ -592,6 +871,9 @@ function main() {
     verifyMs: verMs,
     doc: desc.doc
   };
+  if (brick.strictOrbital === true || opts.orbitalLaws) {
+    report.orbitalLaws = verifyOrbitalExecutionLaws(D, targetId);
+  }
 
   if (opts.encodeJson) {
     const inp = JSON.parse(opts.encodeJson);

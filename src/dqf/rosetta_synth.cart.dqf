@@ -18,7 +18,7 @@ CARTRIDGE dqf.rosetta_synth (
   requires: ["z2.p0_quadrature", "dqf.synchro_gear_frame"],
   inPin: "xx1_spec",
   outPin: "xx1_code",
-  rosetta: ["KERNEL", "L01", "L02", "L04", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S34", "S36", "S38"]
+  rosetta: ["KERNEL", "L01", "L02", "L04", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S34", "S36", "S38", "S44", "S50", "S51", "S66", "S73", "S77", "S78"]
 ) {
   doc {
     summary: "Zero-wavetable, zero-FIR native Rosetta 3-Seed hardware synthesizer (RS1 102400..106495, 0 KB LUT): [S27]+[S38] bijective symplectic rotors tuned via dqf.osc_rotor [S36] half-angle isqrt53, Chebyshev-U H1..H16 pick-to-bloom harmonics + 1:2 sub-rotor, [S20] enclosed u27_mul_rail damper, [S34]/[S26] exact rational modes, [L12_EXT_4BAND] 2426/3431/4142 bps cushion, and Line 12 Galois conjugate stereo.",
@@ -80,7 +80,13 @@ CARTRIDGE dqf.rosetta_synth (
   ^ incline SAMPLE_RATE : int[8000..192000] = 48000
   ^ incline FULL_SCALE_24 : int[1..8388607] = 8388607
   ^ incline ONE_Q20 : int[1..1048576] = 1048576
+  ^ incline TWO_30_BERNSTEIN : int[1..1073741824] = 1073741824
   ^ incline L01_UNITY_TAPS_BPS4 : intList (export: true) = [5858, 2426, 1005, 711]
+  -- Pitch-centered (mean == 0.00c around 3:4) prime-to-prime coprime gear pairs (all 32 values prime, distinct Q_s)
+  ^ incline P_TIGHT8_RS : intList = [1787, 1783, 1733, 1723, 1621, 1607, 1597, 1583]
+  ^ incline Q_TIGHT8_RS : intList = [2383, 2377, 2311, 2297, 2161, 2143, 2129, 2111]
+  ^ incline P_LUSH8_RS  : intList = [977, 967, 1321, 1289, 1031, 1069, 929, 1087]
+  ^ incline Q_LUSH8_RS  : intList = [1301, 1291, 1759, 1721, 1373, 1427, 1237, 1451]
 
   @ anchor rs1OrbitDatum #@(0, 0) {
     frameTag: "RS1_ORBIT_STATE",
@@ -254,10 +260,11 @@ CARTRIDGE dqf.rosetta_synth (
       LET postTrim10 = [1024, 1220, 1080, 990][dIdx];
       LET u = TRUNC_DIV(xIn * preGain10, 1024);
       LET neg = u < 0;
-      LET mag = neg ? TRUNC_DIV((-u) * 223, 200) : u;
+      LET absU = neg ? -u : u;
       LET k0 = TRUNC_DIV(4200000 * ROSETTA_L12_BAND0_BPS, 10000);
       LET k1 = TRUNC_DIV(4200000 * ROSETTA_L12_BAND1_BPS, 10000);
       LET k2 = TRUNC_DIV(4200000 * ROSETTA_L12_BAND2_BPS, 10000);
+      LET mag = (neg && absU > k0) ? (k0 + TRUNC_DIV((absU - k0) * 223, 200)) : absU;
       LET outMag = mag;
       IF (mag > k0) {
         LET s1 = MIN_INT(mag, k1) - k0;
@@ -271,8 +278,313 @@ CARTRIDGE dqf.rosetta_synth (
           }
         }
       }
-      LET signedOut = neg ? -TRUNC_DIV(outMag * 200, 217) : outMag;
+      LET signedOut = neg
+        ? (outMag > k0 ? -(k0 + TRUNC_DIV((outMag - k0) * 200, 217)) : -outMag)
+        : outMag;
       RETURN CLAMP_INT(TRUNC_DIV(signedOut * postTrim10, 1024), -FULL_SCALE_24, FULL_SCALE_24);
+    }
+  }
+
+  > gradient evalBernsteinCascade4Into (params: ["vQ10In", "out4"], role: "reversible_fwd", export: true) {
+    = MESH {
+      LET v = CLAMP_INT(TRUNC_INT(vQ10In), 0, 1024);
+      LET u = 1024 - v;
+      SET out4[0] = CLEAN_ZERO(u * u * u);
+      SET out4[1] = CLEAN_ZERO(3 * u * u * v);
+      SET out4[2] = CLEAN_ZERO(3 * u * v * v);
+      SET out4[3] = CLEAN_ZERO(v * v * v);
+      RETURN out4;
+    }
+  }
+
+  > gradient applyS77DeadbeatBrake2Tick (inParam: "dcPairIn", role: "reversible_fwd", export: true) {
+    ? DAMPER {
+      LET a = TRUNC_INT(dcPairIn[0] || 0);
+      LET b = TRUNC_INT(dcPairIn[1] || 0);
+      LET amp1 = -2 * b;
+      LET a1 = CLEAN_ZERO(4 * b - 2 * a + 3 * amp1);
+      LET b1 = CLEAN_ZERO(2 * a - 2 * b - 2 * amp1);
+      LET amp2 = -4 * (a + b);
+      LET a2 = CLEAN_ZERO(4 * b1 - 2 * a1 + 3 * amp2);
+      LET b2 = CLEAN_ZERO(2 * a1 - 2 * b1 - 2 * amp2);
+      RETURN [a2, b2];
+    }
+  }
+
+  > gradient stepS44SetGroupInto (params: ["arr", "baseSet", "orbitK", "tPhase"], role: "reversible_fwd", export: false) {
+    = MESH {
+      LET i0 = (baseSet + 0) * 4 + orbitK;
+      LET i1 = (baseSet + 1) * 4 + orbitK;
+      LET i2 = (baseSet + 2) * 4 + orbitK;
+      LET i3 = (baseSet + 3) * 4 + orbitK;
+      LET d0 = arr[i0];
+      LET d1 = arr[i1];
+      LET d2 = arr[i2];
+      LET d3 = arr[i3];
+      LET s = d0 + d1 + d2 + d3;
+      LET t = tPhase & 3;
+      SET arr[i0] = CLEAN_ZERO(FLOOR_DIV_POW2(s + ((t & 3) < 2 ? 1 : 0), 2) - d0);
+      SET arr[i1] = CLEAN_ZERO(FLOOR_DIV_POW2(s + (((t + 1) & 3) < 2 ? 1 : 0), 2) - d1);
+      SET arr[i2] = CLEAN_ZERO(FLOOR_DIV_POW2(s + (((t + 2) & 3) < 2 ? 1 : 0), 2) - d2);
+      SET arr[i3] = CLEAN_ZERO(FLOOR_DIV_POW2(s + (((t + 3) & 3) < 2 ? 1 : 0), 2) - d3);
+      RETURN arr;
+    }
+  }
+
+  > gradient createPrimeBernstein4x8State (params: ["freqTenthsIn", "numSetsIn", "tightDriveIn", "penSpeedQ20In"], role: "reversible_fwd", export: true) {
+    = MESH {
+      LET numSets = numSetsIn == 4 ? 4 : 8;
+      LET fBase = CLAMP_INT(TRUNC_INT(freqTenthsIn || 1468), 280, 36000);
+      -- Pre-compensate by 4:3 so 3:4 prime-toothed gears center at 0.00 cents pitch drift
+      LET fComp0 = TRUNC_DIV(fBase * 4 + 1, 3);
+      LET stiffB = fBase < 1200 ? 14 : (fBase < 2600 ? 9 : 6);
+      LET tierMuls4 = [1, 2, 4, 7];
+      LET wBase4 = NEW_I32(4);
+      LET x0Base4 = NEW_I32(4);
+      FOR m IN 0..<4 {
+        LET hm = tierMuls4[m];
+        LET fDisp = TRUNC_DIV(fComp0 * hm * (16384 + stiffB * hm * hm), 16384);
+        IF (fDisp < 198000) {
+          LET rp = computeRotorParamsQ20(fDisp);
+          SET wBase4[m] = rp.wQ20;
+          SET x0Base4[m] = rp.x0Q20;
+        } ELSE {
+          SET wBase4[m] = 0;
+          SET x0Base4[m] = ONE_Q20;
+        }
+      }
+      LET total = numSets * 4;
+      LET pArr = NEW_I32(total);
+      LET qArr = NEW_I32(total);
+      LET rArr = NEW_I32(total);
+      LET xArr = NEW_I32(total);
+      LET yArr = NEW_I32(total);
+      LET pTbl = tightDriveIn ? P_TIGHT8_RS : P_LUSH8_RS;
+      LET qTbl = tightDriveIn ? Q_TIGHT8_RS : Q_LUSH8_RS;
+      LET xyTmp = [0, 0];
+      FOR s IN 0..<numSets {
+        FOR k IN 0..<4 {
+          LET idx = s * 4 + k;
+          LET gSlot = (s + k * 2) & 7;
+          SET pArr[idx] = pTbl[gSlot];
+          SET qArr[idx] = qTbl[gSlot];
+          SET rArr[idx] = (s * 29 + k * 41) % qArr[idx];
+          IF (wBase4[k] > 0) {
+            SET xyTmp[0] = x0Base4[k];
+            SET xyTmp[1] = 0;
+            LET pSteps = s * (numSets == 8 ? 3 : 6) + k * 2;
+            FOR ps IN 0..<pSteps {
+              CALL stepSymplecticRotorFwdInto(xyTmp, wBase4[k]);
+            }
+            SET xArr[idx] = xyTmp[0];
+            SET yArr[idx] = xyTmp[1];
+          } ELSE {
+            SET xArr[idx] = 0;
+            SET yArr[idx] = 0;
+          }
+        }
+      }
+      LET penW1 = CLAMP_INT(TRUNC_INT(penSpeedQ20In || 22000), 512, 262144);
+      RETURN {
+        numSets: numSets,
+        wBase4: wBase4,
+        x0Base4: x0Base4,
+        p: pArr,
+        q: qArr,
+        r: rArr,
+        x: xArr,
+        y: yArr,
+        penP: 29,
+        penQ: 41,
+        penRem: 0,
+        penW1: penW1,
+        penX1: ONE_Q20,
+        penY1: 0,
+        seamPhase: 0
+      };
+    }
+  }
+
+  > gradient stepPrimeBernstein4x8Fwd (inParam: "st", role: "reversible_fwd", export: true) {
+    + TORQUE {
+      LET numSets = st.numSets;
+      LET r = st.r.slice();
+      LET x = st.x.slice();
+      LET y = st.y.slice();
+      LET xyTmp = [0, 0];
+      LET yPrev0 = y[0];
+      LET fired0 = false;
+
+      FOR s IN 0..<numSets {
+        FOR k IN 0..<4 {
+          LET w = st.wBase4[k];
+          IF (w <= 0) {
+            CONTINUE;
+          }
+          LET idx = s * 4 + k;
+          LET sumR = r[idx] + st.p[idx];
+          IF (sumR >= st.q[idx]) {
+            SET r[idx] = sumR - st.q[idx];
+            SET xyTmp[0] = x[idx];
+            SET xyTmp[1] = y[idx];
+            CALL stepSymplecticRotorFwdInto(xyTmp, w);
+            SET x[idx] = xyTmp[0];
+            SET y[idx] = xyTmp[1];
+            IF (idx == 0) {
+              SET fired0 = true;
+            }
+          } ELSE {
+            SET r[idx] = sumR;
+          }
+        }
+      }
+
+      LET penRem = st.penRem;
+      LET penX1 = st.penX1;
+      LET penY1 = st.penY1;
+      LET seamPhase = st.seamPhase;
+      -- [S51] Zero-click Seam_rise on untouched Master Flywheel (s=0, k=0) drives [S44] bridge & [S80] Penning arc
+      IF (fired0 && yPrev0 < 0 && y[0] >= 0) {
+        LET ph = seamPhase & 3;
+        FOR ok IN 1..<4 {
+          IF (st.wBase4[ok] > 0) {
+            CALL stepS44SetGroupInto(x, 0, ok, ph);
+            CALL stepS44SetGroupInto(y, 0, ok, ph);
+            IF (numSets == 8) {
+              CALL stepS44SetGroupInto(x, 4, ok, ph + 1);
+              CALL stepS44SetGroupInto(y, 4, ok, ph + 1);
+            }
+          }
+        }
+        SET seamPhase = (seamPhase + 1) & 1023;
+        LET sumPen = penRem + st.penP;
+        IF (sumPen >= st.penQ) {
+          SET penRem = sumPen - st.penQ;
+          SET xyTmp[0] = penX1;
+          SET xyTmp[1] = penY1;
+          CALL stepSymplecticRotorFwdInto(xyTmp, st.penW1);
+          SET penX1 = xyTmp[0];
+          SET penY1 = xyTmp[1];
+        } ELSE {
+          SET penRem = sumPen;
+        }
+      }
+
+      RETURN {
+        numSets: numSets,
+        wBase4: st.wBase4,
+        x0Base4: st.x0Base4,
+        p: st.p,
+        q: st.q,
+        r: r,
+        x: x,
+        y: y,
+        penP: st.penP,
+        penQ: st.penQ,
+        penRem: penRem,
+        penW1: st.penW1,
+        penX1: penX1,
+        penY1: penY1,
+        seamPhase: seamPhase
+      };
+    }
+  }
+
+  > gradient stepPrimeBernstein4x8Rev (inParam: "stNext", role: "reversible_rev", export: true) {
+    + TORQUE {
+      LET numSets = stNext.numSets;
+      LET r = stNext.r.slice();
+      LET x = stNext.x.slice();
+      LET y = stNext.y.slice();
+      LET xyTmp = [0, 0];
+
+      -- 1. Rewind untouched Master Flywheel (idx == 0) first to recover exact 0-bit Seam_rise condition
+      LET yNext0 = y[0];
+      LET wasFired0 = false;
+      IF (stNext.wBase4[0] > 0) {
+        IF (r[0] < stNext.p[0]) {
+          SET wasFired0 = true;
+          SET r[0] = r[0] + stNext.q[0] - stNext.p[0];
+          SET xyTmp[0] = x[0];
+          SET xyTmp[1] = y[0];
+          CALL stepSymplecticRotorRevInto(xyTmp, stNext.wBase4[0]);
+          SET x[0] = xyTmp[0];
+          SET y[0] = xyTmp[1];
+        } ELSE {
+          SET r[0] = r[0] - stNext.p[0];
+        }
+      }
+
+      LET penRem = stNext.penRem;
+      LET penX1 = stNext.penX1;
+      LET penY1 = stNext.penY1;
+      LET seamPhase = stNext.seamPhase;
+      IF (wasFired0 && y[0] < 0 && yNext0 >= 0) {
+        SET seamPhase = (seamPhase + 1023) & 1023;
+        LET ph = seamPhase & 3;
+        FOR ok IN 1..<4 {
+          IF (stNext.wBase4[ok] > 0) {
+            CALL stepS44SetGroupInto(x, 0, ok, ph);
+            CALL stepS44SetGroupInto(y, 0, ok, ph);
+            IF (numSets == 8) {
+              CALL stepS44SetGroupInto(x, 4, ok, ph + 1);
+              CALL stepS44SetGroupInto(y, 4, ok, ph + 1);
+            }
+          }
+        }
+        IF (penRem < stNext.penP) {
+          SET penRem = penRem + stNext.q[0] - stNext.q[0] + stNext.penQ - stNext.penP;
+          SET xyTmp[0] = penX1;
+          SET xyTmp[1] = penY1;
+          CALL stepSymplecticRotorRevInto(xyTmp, stNext.penW1);
+          SET penX1 = xyTmp[0];
+          SET penY1 = xyTmp[1];
+        } ELSE {
+          SET penRem = penRem - stNext.penP;
+        }
+      }
+
+      -- 2. Rewind remaining 15 or 31 prime-geared rails in 0 receipt bits
+      FOR s IN 0..<numSets {
+        FOR k IN 0..<4 {
+          LET idx = s * 4 + k;
+          IF (idx == 0) {
+            CONTINUE;
+          }
+          LET w = stNext.wBase4[k];
+          IF (w <= 0) {
+            CONTINUE;
+          }
+          IF (r[idx] < stNext.p[idx]) {
+            SET r[idx] = r[idx] + stNext.q[idx] - stNext.p[idx];
+            SET xyTmp[0] = x[idx];
+            SET xyTmp[1] = y[idx];
+            CALL stepSymplecticRotorRevInto(xyTmp, w);
+            SET x[idx] = xyTmp[0];
+            SET y[idx] = xyTmp[1];
+          } ELSE {
+            SET r[idx] = r[idx] - stNext.p[idx];
+          }
+        }
+      }
+
+      RETURN {
+        numSets: numSets,
+        wBase4: stNext.wBase4,
+        x0Base4: stNext.x0Base4,
+        p: stNext.p,
+        q: stNext.q,
+        r: r,
+        x: x,
+        y: y,
+        penP: stNext.penP,
+        penQ: stNext.penQ,
+        penRem: penRem,
+        penW1: stNext.penW1,
+        penX1: penX1,
+        penY1: penY1,
+        seamPhase: seamPhase
+      };
     }
   }
 
@@ -678,6 +990,13 @@ CARTRIDGE dqf.rosetta_synth (
       LET slideFromT = cfg.slideFromTenths > 0 ? TRUNC_INT(cfg.slideFromTenths) : 0;
       LET slideSamples = slideFromT > 0 ? MIN_INT(TRUNC_DIV(nSamples, 3), 2400) : 0;
       LET rStartW = slideSamples > 0 ? NEW_I32(nV) : null;
+      LET isFastHybrid = BOOL_VAL(cfg.fastHybrid4x4);
+      LET numPrimeSets = (isFastHybrid || nV >= 3) ? 4 : 8;
+      LET useTightPrimeGears = (rsSpec.l12DriveBand >= 1 || isPalm);
+      LET penArcSpeed = isPalm ? 148000 : [36000, 64000, 96000, 132000][snapMode];
+      LET pbStates = [];
+      LET pbApexLatched = NEW_I32(nV);
+      LET s77ChokePair = [0, 0];
 
       FOR v IN 0..<nV {
         LET fT = CLAMP_INT(TRUNC_INT(freqsArr[v] || 778), 280, 36000);
@@ -686,6 +1005,8 @@ CARTRIDGE dqf.rosetta_synth (
         SET rX0[v] = rpS.x0Q20;
         SET rX[v] = rpS.x0Q20;
         SET rY[v] = 0;
+        CALL pbStates.push(createPrimeBernstein4x8State(fT, numPrimeSets, useTightPrimeGears, penArcSpeed));
+        SET pbApexLatched[v] = 0;
         IF (rStartW) {
           LET sT = v == 0 ? slideFromT : MAX_INT(250, TRUNC_DIV(fT * slideFromT, MAX_INT(1, freqsArr[0])));
           SET rStartW[v] = computeRotorParamsQ20(sT).wQ20;
@@ -704,7 +1025,7 @@ CARTRIDGE dqf.rosetta_synth (
         SET ampEnv20[v] = ONE_Q20;
         SET bloomEnv20[v] = ONE_Q20;
         SET snapEnv20[v] = isLegato ? 220000 : [0, 520000, 1048576, 1420000][snapMode];
-        SET ampTauV[v] = isPalm ? (voicing == 2 ? 4600 : 5800) : 118000;
+        SET ampTauV[v] = cfg.ampTauOverride > 0 ? TRUNC_INT(cfg.ampTauOverride) : (isPalm ? (voicing == 2 ? 4600 : 5800) : 118000);
         SET bloomTauV[v] = isPalm ? 1350 : [140000, 42000, 24000, 16000][snapMode];
         SET snapTauV[v] = isPalm ? 680 : [2400, 1800, 1250, 880][snapMode];
       }
@@ -713,6 +1034,10 @@ CARTRIDGE dqf.rosetta_synth (
       LET relRamp = MIN_INT(240, MAX_INT(32, TRUNC_DIV(nSamples, 16)));
       LET rngPick = 19349663;
       LET pickLp = 0;
+      LET b4Shell = [0, 0, 0, 0];
+      LET tierGain4 = NEW_I32(4);
+      LET voiBoost4 = voicing == 0 ? [1024, 1180, 1260, 940] : (voicing == 1 ? [980, 1240, 1120, 820] : (voicing == 2 ? [1120, 920, 1380, 1140] : [920, 1120, 1240, 1360]));
+      LET ysOct8 = NEW_I32(8);
 
       FOR i IN 0..<nSamples {
         LET slideQ10 = 1024;
@@ -726,61 +1051,164 @@ CARTRIDGE dqf.rosetta_synth (
         LET sumB = 0;
         FOR k IN 0..<nV {
           LET locI = i - onsetV[k];
-          IF (locI < 0) {
+          IF (locI < 0 || ampEnv20[k] <= 2048) {
             CONTINUE;
           }
 
-          LET wUse = rW[k];
-          IF (rStartW && slideQ10 < 1024) {
-            SET wUse = rStartW[k] + TRUNC_DIV((rW[k] - rStartW[k]) * slideQ10, 1024);
+          -- Step 4x8 / 4x4 Prime-Geared [S80] Cubic Bernstein Phonon Cascade in-place (zero per-sample allocs!)
+          LET pbs = pbStates[k];
+          LET pbsR = pbs.r;
+          LET pbsX = pbs.x;
+          LET pbsY = pbs.y;
+          LET pbsW4 = pbs.wBase4;
+          LET yPrevM0 = pbsY[0];
+          LET firedM0 = false;
+          FOR psS IN 0..<numPrimeSets {
+            FOR psK IN 0..<4 {
+              LET wTier = pbsW4[psK];
+              IF (wTier <= 0) {
+                CONTINUE;
+              }
+              IF (rStartW && slideQ10 < 1024) {
+                LET wScale10 = TRUNC_DIV(rStartW[k] * 1024, MAX_INT(1, rW[k]));
+                SET wTier = TRUNC_DIV(wTier * (wScale10 + TRUNC_DIV((1024 - wScale10) * slideQ10, 1024)), 1024);
+              }
+              LET pIdx = psS * 4 + psK;
+              LET sumGear = pbsR[pIdx] + pbs.p[pIdx];
+              IF (sumGear >= pbs.q[pIdx]) {
+                SET pbsR[pIdx] = sumGear - pbs.q[pIdx];
+                LET xN0 = CLEAN_ZERO(pbsX[pIdx] - FLOOR_DIV_POW2(wTier * pbsY[pIdx], ONE_Q20));
+                LET yN0 = CLEAN_ZERO(pbsY[pIdx] + FLOOR_DIV_POW2(wTier * xN0, ONE_Q20));
+                SET pbsX[pIdx] = xN0;
+                SET pbsY[pIdx] = yN0;
+                IF (pIdx == 0) {
+                  SET firedM0 = true;
+                }
+              } ELSE {
+                SET pbsR[pIdx] = sumGear;
+              }
+            }
           }
+          IF (firedM0 && yPrevM0 < 0 && pbsY[0] >= 0) {
+            IF (octTarget > 1) {
+              SET octTapV[k] = octTarget;
+            }
+            IF (pbApexLatched[k] == 0) {
+              LET sumPenK = pbs.penRem + pbs.penP;
+              IF (sumPenK >= pbs.penQ) {
+                SET pbs.penRem = sumPenK - pbs.penQ;
+                LET pxN = CLEAN_ZERO(pbs.penX1 - FLOOR_DIV_POW2(pbs.penW1 * pbs.penY1, ONE_Q20));
+                LET pyN = CLEAN_ZERO(pbs.penY1 + FLOOR_DIV_POW2(pbs.penW1 * pxN, ONE_Q20));
+                SET pbs.penX1 = pxN;
+                SET pbs.penY1 = pyN;
+                IF (pxN <= 0 || pyN >= ONE_Q20) {
+                  SET pbApexLatched[k] = 1;
+                }
+              } ELSE {
+                SET pbs.penRem = sumPenK;
+              }
+            }
+          }
+          LET vArc10 = pbApexLatched[k] == 1 ? 1024 : CLAMP_INT(FLOOR_DIV_POW2(pbs.penY1, 1024), 0, 1024);
+          CALL evalBernsteinCascade4Into(vArc10, b4Shell);
+          -- Pure [S80] Bernstein cascade: B_0 (4x canopy) & B_1 (3x bite) extinguish cleanly to 0 at v == 1024
+          SET tierGain4[0] = 820 + FLOOR_DIV_POW2(b4Shell[3], 2097152);
+          SET tierGain4[1] = 320 + FLOOR_DIV_POW2(b4Shell[2], 1048576);
+          SET tierGain4[2] = FLOOR_DIV_POW2(b4Shell[1], 1048576);
+          SET tierGain4[3] = FLOOR_DIV_POW2(b4Shell[0], 1048576);
 
-          LET xPrevK = rX[k];
-          LET yCurK = rY[k];
-          LET xNextK = xPrevK - FLOOR_DIV_POW2(wUse * yCurK, ONE_Q20);
-          LET cCentered = CLAMP_INT(TRUNC_DIV((xPrevK + xNextK) * ONE_Q20, 2 * rX0[k]), -ONE_Q20, ONE_Q20);
-          LET yNextK = yCurK + FLOOR_DIV_POW2(wUse * xNextK, ONE_Q20);
-          SET rX[k] = xNextK;
-          SET rY[k] = yNextK;
-          IF (octTarget > 1 && gearPort.ops.isTurnaroundSeam(yCurK, yNextK)) {
-            SET octTapV[k] = octTarget;
+          LET octMidA = 0;
+          LET octSideB = 0;
+          FOR tk IN 0..<4 {
+            LET wT = pbsW4[tk];
+            IF (wT <= 0 || tierGain4[tk] <= 0) {
+              CONTINUE;
+            }
+            IF (isFastHybrid) {
+              LET rBase = tk;
+              SET ysOct8[0] = pbsY[rBase];
+              SET ysOct8[1] = pbsY[4 + rBase];
+              SET ysOct8[2] = pbsY[8 + rBase];
+              SET ysOct8[3] = pbsY[12 + rBase];
+            } ELSE {
+              FOR ts IN 0..<numPrimeSets {
+                IF (numPrimeSets == 8 && (ts == 2 || ts == 6)) {
+                  CONTINUE;
+                }
+                LET rIdx = ts * 4 + tk;
+                LET xNextEst = pbsX[rIdx] - FLOOR_DIV_POW2(wT * pbsY[rIdx], ONE_Q20);
+                LET yNextEst = pbsY[rIdx] + FLOOR_DIV_POW2(wT * xNextEst, ONE_Q20);
+                LET smoothY20 = pbsY[rIdx] + TRUNC_DIV((yNextEst - pbsY[rIdx]) * pbsR[rIdx], pbs.q[rIdx]);
+                SET ysOct8[ts] = smoothY20;
+              }
+            }
+            -- Multiplier-free KERNEL *0..*7 octagonal Z[sqrt(2)] projection
+            LET aTier = numPrimeSets == 8
+              ? (2 * (ysOct8[0] - ysOct8[4]))
+              : (2 * (ysOct8[0] - ysOct8[2]));
+            LET bTier = numPrimeSets == 8
+              ? ((ysOct8[1] - ysOct8[5]) - (ysOct8[3] - ysOct8[7]))
+              : (ysOct8[1] - ysOct8[3]);
+            LET gComb10 = TRUNC_DIV(TRUNC_DIV(L01_UNITY_TAPS_BPS4[tk] * tierGain4[tk], 10000) * voiBoost4[tk], 1024);
+            IF (octTapV[k] > 1 && ((octTapV[k] == 2 && tk == 1) || (octTapV[k] >= 4 && tk == 2))) {
+              SET gComb10 = gComb10 + 420;
+            }
+            SET octMidA += TRUNC_DIV(aTier * gComb10, 1024);
+            SET octSideB += TRUNC_DIV(bTier * gComb10, 1024);
           }
 
           LET snap10 = SHR_U32(snapEnv20[k], 10);
-          LET bloom10 = SHR_U32(bloomEnv20[k], 10);
-          LET limH = maxHarmArr[k];
-          LET uPrev = ONE_Q20;
-          LET uCur = 2 * cCentered;
-
-          LET strSigA = TRUNC_DIV(yCurK * HARM_BASE16[0], 1024);
-          LET strSigB = TRUNC_DIV(cCentered * 380, 1024);
-
-          FOR h IN 2..=limH {
-            LET sinH = TRUNC_DIV(yCurK * uCur, ONE_Q20);
-            LET hWeight10 = HARM_BASE16[h - 1];
-            IF (h >= 4) {
-              LET dyn10 = 180 + TRUNC_DIV(bloom10 * 844, 1024) + TRUNC_DIV(snap10 * MIN_INT(10, h - 2) * 145, 1024);
-              SET hWeight10 = TRUNC_DIV(hWeight10 * dyn10, 1024);
-            } ELIF (h == 2 || h == 3) {
-              LET lowBloom10 = 760 + TRUNC_DIV(bloom10 * 264, 1024) + TRUNC_DIV(snap10 * 220, 1024);
-              SET hWeight10 = TRUNC_DIV(hWeight10 * lowBloom10, 1024);
-            }
-            LET termH = TRUNC_DIV(sinH * hWeight10, 1024);
-            IF (octTapV[k] > 1 && h == octTapV[k]) {
-              SET termH += TRUNC_DIV(sinH * 620, 1024);
-            }
-            SET strSigA += termH;
-            IF ((h & 1) == 0) {
-              SET strSigB += TRUNC_DIV(termH * 420, 1024);
-            } ELSE {
-              SET strSigB -= TRUNC_DIV(termH * 360, 1024);
+          LET strSigA = octMidA;
+          LET strSigB = octSideB;
+          IF (!isFastHybrid) {
+            LET wUse = rW[k];
+            IF (rStartW && slideQ10 < 1024) {
+              SET wUse = rStartW[k] + TRUNC_DIV((rW[k] - rStartW[k]) * slideQ10, 1024);
             }
 
-            IF (h < limH) {
-              LET uNext = TRUNC_DIV(2 * cCentered * uCur, ONE_Q20) - uPrev;
-              SET uPrev = uCur;
-              SET uCur = uNext;
+            LET xPrevK = rX[k];
+            LET yCurK = rY[k];
+            LET xNextK = xPrevK - FLOOR_DIV_POW2(wUse * yCurK, ONE_Q20);
+            LET cCentered = CLAMP_INT(TRUNC_DIV((xPrevK + xNextK) * ONE_Q20, 2 * rX0[k]), -ONE_Q20, ONE_Q20);
+            LET yNextK = yCurK + FLOOR_DIV_POW2(wUse * xNextK, ONE_Q20);
+            SET rX[k] = xNextK;
+            SET rY[k] = yNextK;
+
+            LET bloom10 = SHR_U32(bloomEnv20[k], 10);
+            LET limH = MIN_INT(8, maxHarmArr[k]);
+            LET uPrev = ONE_Q20;
+            LET uCur = 2 * cCentered;
+
+            LET chebA = TRUNC_DIV(yCurK * HARM_BASE16[0], 1024);
+            LET chebB = TRUNC_DIV(cCentered * 260, 1024);
+
+            FOR h IN 2..=limH {
+              LET sinH = TRUNC_DIV(yCurK * uCur, ONE_Q20);
+              LET hWeight10 = HARM_BASE16[h - 1];
+              IF (h >= 4) {
+                LET dyn10 = 180 + TRUNC_DIV(bloom10 * 640, 1024) + TRUNC_DIV(snap10 * MIN_INT(8, h - 2) * 120, 1024);
+                SET hWeight10 = TRUNC_DIV(hWeight10 * dyn10, 1024);
+              } ELIF (h == 2 || h == 3) {
+                LET lowBloom10 = 720 + TRUNC_DIV(bloom10 * 264, 1024) + TRUNC_DIV(snap10 * 180, 1024);
+                SET hWeight10 = TRUNC_DIV(hWeight10 * lowBloom10, 1024);
+              }
+              LET termH = TRUNC_DIV(sinH * hWeight10, 1024);
+              SET chebA += termH;
+              IF ((h & 1) == 0) {
+                SET chebB += TRUNC_DIV(termH * 320, 1024);
+              } ELSE {
+                SET chebB -= TRUNC_DIV(termH * 280, 1024);
+              }
+              IF (h < limH) {
+                LET uNext = TRUNC_DIV(2 * cCentered * uCur, ONE_Q20) - uPrev;
+                SET uPrev = uCur;
+                SET uCur = uNext;
+              }
             }
+
+            -- [L01] 5858:4142 coupling: 58.58% 4x8 Prime-Geared [S80] Bernstein Cascade + 41.42% Dispersive Chebyshev Spine
+            SET strSigA = TRUNC_DIV(octMidA * 5858 + chebA * 4142, 10000);
+            SET strSigB = TRUNC_DIV(octSideB * 6800 + chebB * 3200, 10000);
           }
 
           IF (seedKind == 1 && k == 0) {
@@ -1132,7 +1560,29 @@ CARTRIDGE dqf.rosetta_synth (
       FOR syi IN 0..<chSyn.tap3Pcm.length {
         ASSERT ((chSyn.pcmL[syi] + chSyn.pcmR[syi]) == (2 * chSyn.tap3Pcm[syi]));
       }
+
+      -- [7] Sub-knee 0-LSB odd zero-crossing symmetry (223/217 kink guard), 4x8 Prime-Geared [S80] 1024-tick 0-receipt rewind, & [S77] 2-tick brake
+      ASSERT (applyL12FourBandCushionInt24(100000, 1) == -applyL12FourBandCushionInt24(-100000, 1));
+      ASSERT (applyL12FourBandCushionInt24(80000, 2) == -applyL12FourBandCushionInt24(-80000, 2));
+      LET brk0 = applyS77DeadbeatBrake2Tick([31415, -27182]);
+      ASSERT (brk0[0] == 0 && brk0[1] == 0);
+      LET pb0 = createPrimeBernstein4x8State(1468, 8, true, 32000);
+      LET pbCur = pb0;
+      LET bChk4 = [0, 0, 0, 0];
+      FOR pbt IN 0..<1024 {
+        SET pbCur = stepPrimeBernstein4x8Fwd(pbCur);
+        CALL evalBernsteinCascade4Into(FLOOR_DIV_POW2(pbCur.penY1, 1024), bChk4);
+        ASSERT ((bChk4[0] + bChk4[1] + bChk4[2] + bChk4[3]) == TWO_30_BERNSTEIN);
+      }
+      ASSERT (pbCur.seamPhase > 0 && pbCur.penY1 > 0);
+      FOR pbr IN 0..<1024 {
+        SET pbCur = stepPrimeBernstein4x8Rev(pbCur);
+      }
+      ASSERT (pbCur.penRem == pb0.penRem && pbCur.penX1 == pb0.penX1 && pbCur.penY1 == pb0.penY1 && pbCur.seamPhase == 0);
+      FOR pbi IN 0..<32 {
+        ASSERT (pbCur.r[pbi] == pb0.r[pbi] && pbCur.x[pbi] == pb0.x[pbi] && pbCur.y[pbi] == pb0.y[pbi]);
+      }
     }
   }
-  SEAL LEN:48943 | BLK:256 | CRC16:0x3A75 | F257:93 | F65537:23878 | ECC62:Gxb6QL4Dk7MJGAOFLo7aMC7f0932vgCYxApP98x4oPFFqEYI9xlBTG0yn6t6Ch5AK3Gs1CTn7tFF2MBbo7kM2yM21uGGpAWB8F30qM5HnEq54oI2un9g6BDl1QZ96I1yLAGu2VBE2rEYh13LGp02qzBRm5kJDQs1Ao3DBA2K81x9A947S7oQEwl5eq8Cf5ad5sTEvS2Zg7aIFexASZEgd3w1BmFG8F4rSFKBF4SCfFEgcANP8BB7qB5mB6li8Cm6DC7d6A2x68i548D3T3dbF2gCGDDXgCjS2NoD7D9Uf6pK5iLCotEfG8dS79o5Ao1MnCsU8dp1W066VASU7uqEn96k86mQD0Z1LG8sG9TV6nZDbYGei67E8Xr3jlFyOB8bDyXAT3ESt9YUBSa3LZ5Ps6rw1G227vExR4uf72bAey2M74QWGM1FYkEHgFA49waAuADuF7pUBVl7UuAI87ciE7iCWF0w505qDvmBr63er7TB35lDUz8ssGYV1QX8sT5x6GCv1xK623DvsG7VEZm0QvF02DyM5hc7mb5bAFayGNF2Zk9jR14y5d1AMk2zg9Ka
+  SEAL LEN:66088 | BLK:256 | CRC16:0x6D4E | F257:240 | F65537:56859 | ECC62:Gxb6QL4Dk7MJCLpG7W9F1D1Q8XCE304A4E0UE5tGbWDwaDHFAo03tQ2SI5LV8FW5EM2Px2dPGO17FJ7AYAYA4hA82rGzw0OsAE6B3NDKo7Ic87288mCUiEZS6FL6kE9GZ2tdC0oEPpDxpBluGzcGem5yU0FUE2pE9g5b7CUhEYc7Fs6MsAJK6Uo79VGinCps3zd2Y76yOAmW3wSCCgAbECDy7nv1yM3qpAcv9v659o4RZFxg62A6TwC3AD8N7iTGFECmq7WxCCh0FWGnk0n5DVsDXv5TY4Qx4Ks9X2EH092C0VwAZeGb76Fz1vuBvo5SPBJr22L1GM3MF6sf9FdA32EFk0Xh0kNAfiGk13M41Gu5ar0H6C3aFvq4ZVDAW3Zh1SKCBS73h5fb1ny7MLCep5wrDN1ApjAuo7SS60NDDb9WOF9E0OvE1D4gU5l11S4GXACTzFHmCmT5KV4Vh82zChB1LWCXKDzW0mM7eT0mz4MF2GI1yC19L0rWERw9mJ7b46zE31kBiV2X64p2BtzGSlDcc95O8bDF1RBDtB2I7ilEr57wo9NkFFU8hx105Ac75NL0Yu6ci9lZ2A45mL44q5c1AMz8Bb1MqEoE9H39Zh5938x582G5SzAeY0wL1ww7EjC547oB3XQ0721jW1WPG6e1jP8U9E4q57O5ZA8Ev7J3CKE3Po0iP21nEETB9OGw78jz12CBAzAUCCDTCgiH13Dte5HI9X7DmW0Hs4E1F624gZCJtDznEaY8Il9TK1j4Abm3iN19A
 }

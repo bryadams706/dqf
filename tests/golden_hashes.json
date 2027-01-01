@@ -30,6 +30,7 @@
     "KT1_classic_twin": "KT1B12641B0",
     "PG1_studio_cockpit": "PG17828577C",
     "RS1_hyper_wall_90s": "RS105A0E3F3",
+    "OV1_saturated_wall_stack": "OV10A79D7A9",
     "SB1_bench_kitter": "SB10E10FAB4",
     "TX1_auto_synchro_2x": "TX105514173",
     "DM1_infinite_two_ai": "DM1059948D7",
@@ -48,15 +49,15 @@
     },
     "pcm_alnico_tube_chord": {
       "frames": 13440,
-      "peak": 4716255,
-      "hostFp": "48000:13440:22030:47",
-      "exactLsbFnv32": "0x4B9D454D"
+      "peak": 6604028,
+      "hostFp": "48000:13440:35508:113",
+      "exactLsbFnv32": "0x6D6D1311"
     },
     "pcm_snare_profile0": {
       "frames": 18240,
-      "peak": 2533820,
-      "hostFp": "48000:18240:20822:75",
-      "exactLsbFnv32": "0x7AF26CC4"
+      "peak": 2508830,
+      "hostFp": "48000:18240:17738:81",
+      "exactLsbFnv32": "0xF4140E41"
     },
     "pcm_b20_cymbal_16": {
       "frames": 66240,
@@ -75,16 +76,16 @@
       "z12Fnv32": "0xA10589D0",
       "audio": {
         "frames": 645600,
-        "peak": 6543088,
-        "hostFp": "48000:645600:12277:219",
-        "exactLsbFnv32": "0xD3C446FF"
+        "peak": 6543106,
+        "hostFp": "48000:645600:36122:213",
+        "exactLsbFnv32": "0xBB162783"
       }
     },
     "pcm_kx1_snare_flam": {
       "frames": 23760,
-      "peak": 3621995,
-      "hostFp": "48000:23760:60871:140",
-      "exactLsbFnv32": "0xD563BCB7"
+      "peak": 3639061,
+      "hostFp": "48000:23760:41198:197",
+      "exactLsbFnv32": "0x0C1AFC1C"
     },
     "pcm_l0_orbit_couple_4topo": {
       "rewindDelta": 0,

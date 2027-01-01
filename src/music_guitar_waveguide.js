@@ -8,123 +8,14 @@
   "use strict";
 
   function install_music_guitar_waveguide(DQF) {
-    function cleanZero(x) {
-      return x === 0 ? 0 : x;
-    }
-    var assertOrbitalPort = DQF.assertOrbitalPort;
-
-    function floorShr1(x) {
-      return ((x - (x & 1)) / 2) || 0;
-    }
-
-    function floorDivPow2V3(num, scalePow2) {
-      var rem = scalePow2 <= 1073741824 ? (num & (scalePow2 - 1)) : (((num % scalePow2) + scalePow2) % scalePow2);
-      return ((num - rem) / scalePow2) || 0;
-    }
-
-    function floorDivPosV3(num, divPos) {
-      if (divPos <= 0) throw new RangeError('dqfc.v3 FLOOR_DIV requires positive divisor, got ' + divPos);
-      var rem = num % divPos;
-      if (rem < 0) rem += divPos;
-      return ((num - rem) / divPos) || 0;
-    }
-
-    function truncDivV3(a, b) {
-      if (b === 0) throw new RangeError('dqfc.v3 TRUNC_DIV division by zero');
-      return cleanZero(Math.trunc(a / b));
-    }
-
-    function euclidModV3(a, m) {
-      if (m <= 0) throw new RangeError('dqfc.v3 EUCLID_MOD requires positive modulus');
-      if (m <= 1073741824 && (m & (m - 1)) === 0) return a & (m - 1);
-      var r = a % m;
-      return (r < 0 ? (r + m) : r) || 0;
-    }
-
-    function clampIntV3(v, lo, hi) {
-      var n = Math.trunc(v || 0);
-      return cleanZero(n < lo ? lo : (n > hi ? hi : n));
-    }
-
-    function isSafeIntV3(val) {
-      return typeof val === "number" && Number.isSafeInteger(val) && !Object.is(val, -0);
-    }
-
-    function assertSafeNonNegZeroInt(val, label) {
-      if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {
-        throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");
-      }
-      return cleanZero(val);
-    }
-
-    function copyIntArray(vec) {
-      var out = [];
-      for (var i = 0; i < vec.length; i++) {
-        out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));
-      }
-      return out;
-    }
-
-    function utf8EncodeV3(s) {
-      var str = String(s === undefined || s === null ? "" : s);
-      if (typeof TextEncoder !== "undefined") { return new TextEncoder().encode(str); }
-      var bytes = [];
-      for (var i = 0; i < str.length; i++) {
-        var c = str.charCodeAt(i);
-        if (c < 128) { bytes.push(c); }
-        else if (c < 2048) { bytes.push(192 | (c >>> 6), 128 | (c & 63)); }
-        else if (c >= 55296 && c <= 56319 && i + 1 < str.length) {
-          var c2 = str.charCodeAt(i + 1);
-          if (c2 >= 56320 && c2 <= 57343) {
-            var cp = 65536 + ((c - 55296) << 10) + (c2 - 56320);
-            bytes.push(240 | (cp >>> 18), 128 | ((cp >>> 12) & 63), 128 | ((cp >>> 6) & 63), 128 | (cp & 63));
-            i++;
-          } else { bytes.push(239, 191, 189); }
-        } else if (c >= 56320 && c <= 57343) { bytes.push(239, 191, 189); }
-        else { bytes.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63)); }
-      }
-      return new Uint8Array(bytes);
-    }
-    function utf8DecodeV3(u8, strict) {
-      if (typeof TextDecoder !== "undefined") {
-        return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
-      }
-      var out = "";
-      var len = u8 ? u8.length : 0;
-      var i = 0;
-      while (i < len) {
-        var b0 = u8[i] & 255;
-        if (b0 < 128) { out += String.fromCharCode(b0); i++; }
-        else if (b0 >= 194 && b0 <= 223) {
-          if (i + 1 >= len || (u8[i + 1] & 192) !== 128) {
-            if (strict) throw new TypeError("Invalid 2-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 31) << 6) | (u8[i + 1] & 63)); i += 2; }
-        } else if (b0 >= 224 && b0 <= 239) {
-          var b1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var b2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          if (i + 2 >= len || (b1 & 192) !== 128 || (b2 & 192) !== 128 || (b0 === 224 && b1 < 160) || (b0 === 237 && b1 >= 160)) {
-            if (strict) throw new TypeError("Invalid 3-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)); i += 3; }
-        } else if (b0 >= 240 && b0 <= 244) {
-          var q1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var q2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          var q3 = i + 3 < len ? (u8[i + 3] & 255) : 0;
-          if (i + 3 >= len || (q1 & 192) !== 128 || (q2 & 192) !== 128 || (q3 & 192) !== 128 || (b0 === 240 && q1 < 144) || (b0 === 244 && q1 >= 144)) {
-            if (strict) throw new TypeError("Invalid 4-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else {
-            var cp4 = (((b0 & 7) << 18) | ((q1 & 63) << 12) | ((q2 & 63) << 6) | (q3 & 63)) - 65536;
-            out += String.fromCharCode(55296 + (cp4 >>> 10), 56320 + (cp4 & 1023)); i += 4;
-          }
-        } else {
-          if (strict) throw new TypeError("Invalid UTF-8 lead byte.");
-          out += "\uFFFD"; i++;
-        }
-      }
-      return out;
-    }
+    var __DQF_AOT_SEAL__ = "SEAL16:0072944:22D9:016:39074";
+    var _v3 = DQF._v3;
+    var cleanZero = _v3.cleanZero;
+    var floorShr1 = _v3.floorShr1;
+    var floorDivPow2V3 = _v3.floorDivPow2V3;
+    var truncDivV3 = _v3.truncDivV3;
+    var clampIntV3 = _v3.clampIntV3;
+    var assertSafeNonNegZeroInt = _v3.assertSafeNonNegZeroInt;
 
     (function registerCartridgeScope_0() {
       var _compiledOpsRef = null;
@@ -419,12 +310,12 @@
           var GW1_SPAN = 4096;
           var GW1_WIRE_TAG = 45056;
           var HELIX_SIN_QUAD65 = new Int16Array([0, 25, 50, 75, 100, 125, 150, 175, 200, 224, 249, 273, 297, 321, 345, 369, 392, 415, 438, 460, 483, 505, 526, 548, 569, 590, 610, 630, 650, 669, 688, 706, 724, 742, 759, 775, 792, 807, 822, 837, 851, 865, 878, 891, 903, 915, 926, 936, 946, 955, 964, 972, 980, 987, 993, 999, 1004, 1009, 1013, 1016, 1019, 1021, 1023, 1024, 1024]);
-          var GW_PRESETS_6 = [{"id": "studio_nickel_balanced", "title": "Studio .010 Nickel + Alder/PAF Pitch-Locked Standard", "spec": {"stringGauge": 1, "pickMaterial": 2, "bridgeWoodDamp": 1, "pickupCoilVoicing": 0, "doubleTrackMode": 1, "sympatheticCoupling": 1}}, {"id": "lavier_alnico_clean_bell", "title": "Alnico-V Clean Bell (.009 Slinky + Finger/Felt Chime)", "spec": {"stringGauge": 0, "pickMaterial": 0, "bridgeWoodDamp": 0, "pickupCoilVoicing": 1, "doubleTrackMode": 0, "sympatheticCoupling": 0}}, {"id": "les_paul_mahogany_sing", "title": "Mahogany .011 Woman-Tone Singing Lead (Neck/PAF)", "spec": {"stringGauge": 2, "pickMaterial": 3, "bridgeWoodDamp": 2, "pickupCoilVoicing": 0, "doubleTrackMode": 1, "sympatheticCoupling": 1}}, {"id": "pos4_strat_quack_sparkle", "title": "Pos-4 Dual-Coil Strat/JM Clean & Edge-Breakup Quack", "spec": {"stringGauge": 0, "pickMaterial": 1, "bridgeWoodDamp": 1, "pickupCoilVoicing": 2, "doubleTrackMode": 2, "sympatheticCoupling": 0}}, {"id": "seattle_drop_heavy_wall", "title": "Heavy .012 Wound Riff + Wide Double-Track Rock Wall", "spec": {"stringGauge": 3, "pickMaterial": 2, "bridgeWoodDamp": 1, "pickupCoilVoicing": 3, "doubleTrackMode": 3, "sympatheticCoupling": 2}}, {"id": "warm_jazz_hollow_velvet", "title": "Hollowbody Velvet Thumb (.011 Flatwound + Muted Bridge)", "spec": {"stringGauge": 2, "pickMaterial": 0, "bridgeWoodDamp": 3, "pickupCoilVoicing": 1, "doubleTrackMode": 0, "sympatheticCoupling": 0}}];
+          var GW_PRESETS_6 = [{"id": "studio_nickel_balanced", "title": "Studio .010 Nickel + Alder/PAF Pitch-Locked Standard", "spec": {"stringGauge": 1, "pickMaterial": 2, "bridgeWoodDamp": 1, "pickupCoilVoicing": 0, "doubleTrackMode": 1, "sympatheticCoupling": 1}}, {"id": "lavier_alnico_clean_bell", "title": "Alnico-V Clean Bell (.009 Slinky + Finger/Felt Chime)", "spec": {"stringGauge": 0, "pickMaterial": 0, "bridgeWoodDamp": 0, "pickupCoilVoicing": 1, "doubleTrackMode": 0, "sympatheticCoupling": 0}}, {"id": "les_paul_mahogany_sing", "title": "Mahogany .011 Woman-Tone Singing Lead (Neck/PAF)", "spec": {"stringGauge": 2, "pickMaterial": 3, "bridgeWoodDamp": 2, "pickupCoilVoicing": 0, "doubleTrackMode": 1, "sympatheticCoupling": 1}}, {"id": "pos4_strat_quack_sparkle", "title": "Pos-4 Dual-Coil Strat/JM Clean & Edge-Breakup Quack", "spec": {"stringGauge": 0, "pickMaterial": 1, "bridgeWoodDamp": 1, "pickupCoilVoicing": 2, "doubleTrackMode": 2, "sympatheticCoupling": 0}}, {"id": "seattle_drop_heavy_wall", "title": "Heavy .012 Wound Riff + Wide Double-Track Rock Wall", "spec": {"stringGauge": 3, "pickMaterial": 2, "bridgeWoodDamp": 1, "pickupCoilVoicing": 3, "doubleTrackMode": 3, "sympatheticCoupling": 2}}, {"id": "dry_nickel_direct", "title": "Dry .010 Nickel Direct Jack (0 Haas Comb, 0 Halo Ring)", "spec": {"stringGauge": 1, "pickMaterial": 2, "bridgeWoodDamp": 1, "pickupCoilVoicing": 0, "doubleTrackMode": 0, "sympatheticCoupling": 0}}, {"id": "warm_jazz_hollow_velvet", "title": "Hollowbody Velvet Thumb (.011 Flatwound + Muted Bridge)", "spec": {"stringGauge": 2, "pickMaterial": 0, "bridgeWoodDamp": 3, "pickupCoilVoicing": 1, "doubleTrackMode": 0, "sympatheticCoupling": 0}}];
           var GW1_ALLOWED_KEYS = {"code": 1, "stringGauge": 1, "pickMaterial": 1, "bridgeWoodDamp": 1, "pickupCoilVoicing": 1, "doubleTrackMode": 1, "sympatheticCoupling": 1};
           var STEEL_MODAL_V256 = new Int32Array([0]);
           var STEEL_MODAL_H256 = new Int32Array([0]);
           function sin16384Q10Gw(ph14In) {
-            /* @dqf:L136 [= MESH] */
+            /* @dqf:L141 [= MESH] */
             var p = (ph14In & 16383);
             var quad = (((p) >>> 0) >>> (12));
             var rem = (p & 4095);
@@ -437,7 +328,7 @@
             return ((mag === 0) ? 0 : ((quad >= 2) ? (-mag) : mag));
           }
           function buildSteelModalTable256(isTakeR) {
-            /* @dqf:L151 [= MESH] */
+            /* @dqf:L156 [= MESH] */
             var tbl = new Int32Array(256);
             var ph12 = (isTakeR ? [0, 4096, 9871, 2315, 13421, 5912, 14890, 1123, 8432, 12109, 3765, 15102, 6821] : [0, 0, 6151, 12937, 3419, 10783, 1987, 14561, 7613, 4911, 11827, 2671, 9319]);
             var tapR = (isTakeR ? 184 : 150);
@@ -461,7 +352,7 @@
             return tbl;
           }
           function checkGwField2b(s, key, defVal) {
-            /* @dqf:L179 [= MESH] */
+            /* @dqf:L184 [= MESH] */
             if (((!Object.prototype.hasOwnProperty.call(s, key)) || (s[key] === undefined))) {
               return defVal;
             }
@@ -472,12 +363,12 @@
             return n;
           }
           function normalizeSpec(specIn) {
-            /* @dqf:L192 [= MESH] */
+            /* @dqf:L197 [= MESH] */
             var s = (specIn || {});
             return { "stringGauge": clampIntV3(((s.stringGauge !== undefined) ? cleanZero(Math.trunc(s.stringGauge)) : 1), 0, 3), "pickMaterial": clampIntV3(((s.pickMaterial !== undefined) ? cleanZero(Math.trunc(s.pickMaterial)) : 2), 0, 3), "bridgeWoodDamp": clampIntV3(((s.bridgeWoodDamp !== undefined) ? cleanZero(Math.trunc(s.bridgeWoodDamp)) : 1), 0, 3), "pickupCoilVoicing": clampIntV3(((s.pickupCoilVoicing !== undefined) ? cleanZero(Math.trunc(s.pickupCoilVoicing)) : 0), 0, 3), "doubleTrackMode": clampIntV3(((s.doubleTrackMode !== undefined) ? cleanZero(Math.trunc(s.doubleTrackMode)) : 1), 0, 3), "sympatheticCoupling": clampIntV3(((s.sympatheticCoupling !== undefined) ? cleanZero(Math.trunc(s.sympatheticCoupling)) : 1), 0, 3) };
           }
           function encodeGw12(specOrCode) {
-            /* @dqf:L206 [= MESH] */
+            /* @dqf:L211 [= MESH] */
             if (((typeof (specOrCode)) === "number")) {
               var c = assertSafeNonNegZeroInt(specOrCode, "GW1.encode");
               if (((c < GW1_BASE) || (c >= (GW1_BASE + GW1_SPAN)))) {
@@ -514,7 +405,7 @@
             return cleanZero((GW1_BASE + idx12));
           }
           function decodeGw12(codeIn) {
-            /* @dqf:L245 [= MESH] */
+            /* @dqf:L250 [= MESH] */
             var w = assertSafeNonNegZeroInt(codeIn, "GW1.decode");
             if (((w < GW1_BASE) || (w >= (GW1_BASE + GW1_SPAN)))) {
               throw new RangeError(("dqf.guitar_waveguide: expected 77824..81919, got " + w));
@@ -523,7 +414,7 @@
             return { "code": w, "stringGauge": (idx & 3), "pickMaterial": ((((idx) >>> 0) >>> (2)) & 3), "bridgeWoodDamp": ((((idx) >>> 0) >>> (4)) & 3), "pickupCoilVoicing": ((((idx) >>> 0) >>> (6)) & 3), "doubleTrackMode": ((((idx) >>> 0) >>> (8)) & 3), "sympatheticCoupling": ((((idx) >>> 0) >>> (10)) & 3) };
           }
           function crc16Gw1(word16) {
-            /* @dqf:L264 [= MESH] */
+            /* @dqf:L269 [= MESH] */
             var crc = 65535;
             var bytes = [((((word16) >>> 0) >>> (8)) & 255), (word16 & 255)];
             for (var i = 0; i < 2; i++) {
@@ -539,12 +430,12 @@
             return ((crc ^ 23155) & 65535);
           }
           function byteToHex2Gw(v) {
-            /* @dqf:L282 [= MESH] */
+            /* @dqf:L287 [= MESH] */
             var h = (v & 255).toString(16).toUpperCase();
             return ((h.length < 2) ? ("0" + h) : h);
           }
           function isHex8Gw(s) {
-            /* @dqf:L289 [= MESH] */
+            /* @dqf:L294 [= MESH] */
             if ((s.length !== 8)) {
               return false;
             }
@@ -558,7 +449,7 @@
             return true;
           }
           function packPatchHex(specOrCode) {
-            /* @dqf:L301 [= MESH] */
+            /* @dqf:L306 [= MESH] */
             var code = (((typeof (specOrCode)) === "number") ? encodeGw12(specOrCode) : encodeGw12((specOrCode || {})));
             var idx12 = ((code - GW1_BASE) & 4095);
             var word16 = (GW1_WIRE_TAG | idx12);
@@ -566,7 +457,7 @@
             return (((("GW1" + byteToHex2Gw(((((word16) >>> 0) >>> (8)) & 255))) + byteToHex2Gw((word16 & 255))) + byteToHex2Gw(((((tag16) >>> 0) >>> (8)) & 255))) + byteToHex2Gw((tag16 & 255)));
           }
           function unpackPatchHex(patchStr) {
-            /* @dqf:L315 [= MESH] */
+            /* @dqf:L320 [= MESH] */
             var s = String((patchStr || "")).trim().toUpperCase();
             if ((((s.length !== 11) || (s.slice(0, 3) !== "GW1")) || (!isHex8Gw(s.slice(3))))) {
               var fb = encodeGw12({});
@@ -598,7 +489,7 @@
             return { "valid": 0, "healed": 0, "flippedBit": (-1), "distance": (-1), "code": defC, "spec": decodeGw12(defC) };
           }
           function unpackAndHealPatchHex(rawStr) {
-            /* @dqf:L349 [= MESH] */
+            /* @dqf:L354 [= MESH] */
             if (((typeof (rawStr)) !== "string")) {
               throw new TypeError("GW1.unpackAndHealPatchHex: expected string wire (CLASS-39)");
             }
@@ -609,14 +500,14 @@
             return { "ok": true, "valid": 1, "code": r.code, "spec": r.spec, "decoded": r.spec, "healed": Boolean(r.healed), "healedBit": (r.healed ? r.flippedBit : (-1)), "flippedBit": (r.healed ? r.flippedBit : (-1)), "hex": packPatchHex(r.code) };
           }
           function decodeGwPrimary(codeOrHex) {
-            /* @dqf:L372 [= MESH] */
+            /* @dqf:L377 [= MESH] */
             if (((typeof (codeOrHex)) === "string")) {
               return unpackAndHealPatchHex(codeOrHex).spec;
             }
             return decodeGw12(codeOrHex);
           }
           function getPresetById(presetId) {
-            /* @dqf:L381 [= MESH] */
+            /* @dqf:L386 [= MESH] */
             var want = String((presetId || "")).trim().toLowerCase();
             for (var i = 0; i < GW_PRESETS_6.length; i++) {
               if ((GW_PRESETS_6[i].id === want)) {
@@ -626,7 +517,7 @@
             return GW_PRESETS_6[0];
           }
           function harvestToneDescriptor(rawSummary, optSeedU32) {
-            /* @dqf:L393 [= MESH] */
+            /* @dqf:L398 [= MESH] */
             var txt = String((rawSummary || "")).toLowerCase();
             var seed = ((cleanZero(Math.trunc((optSeedU32 || 2654435769)))) >>> 0);
             var stepped = prngPort.stepFwd(seed);
@@ -641,17 +532,23 @@
             return { "code": code, "patchHex": packPatchHex(code), "nextSeedU32": stepped, "l01UnityBps": [5858, 2426, 1005, 711] };
           }
           function stepSvfLocalQ10Gw(xIn, st, fQ10, qQ10) {
-            /* @dqf:L429 [? DAMPER] */
-            var hp = ((xIn - st.lp) - floorDivPow2V3((qQ10 * st.bp), 1024));
-            var bp = (st.bp + floorDivPow2V3((fQ10 * hp), 1024));
-            var lp = (st.lp + floorDivPow2V3((fQ10 * bp), 1024));
+            /* @dqf:L434 [? DAMPER] */
+            var g = clampIntV3(fQ10, 8, 420);
+            var k = clampIntV3(qQ10, 220, 900);
+            var bp0 = st.bp;
+            var lp0 = st.lp;
+            var err = (xIn - lp0);
+            var den20 = (1048576 + (g * k));
+            var bp = truncDivV3(((bp0 * 1048576) + ((g * 1024) * err)), den20);
+            var lp = (lp0 + cleanZero(Math.trunc(((g * bp)) / 1024)));
+            var hp = ((xIn - lp) - cleanZero(Math.trunc(((k * bp)) / 1024)));
             st.bp = bp;
             st.lp = lp;
             st.hp = hp;
             return st;
           }
           function renderGuitarJackQ10(freqTenthsArr, nSamplesIn, gwCodeOrSpec, optArtic) {
-            /* @dqf:L441 [? DAMPER] */
+            /* @dqf:L452 [? DAMPER] */
             var nSamples = Math.max(128, cleanZero(Math.trunc((nSamplesIn || 4800))));
             var jackL = new Int32Array(nSamples);
             var jackR = new Int32Array(nSamples);
@@ -1076,7 +973,7 @@
             return { "jackL": jackL, "jackR": jackR, "tailEnv10": tailEnv10, "postPickQ10": postPickQ10, "useDualTake": useDualTake, "peakQ10": cleanZero(peakQ10) };
           }
           function encodeJackMidSideBlock(jackL, jackR) {
-            /* @dqf:L933 [+ TORQUE] */
+            /* @dqf:L944 [+ TORQUE] */
             var n = (jackL ? jackL.length : 0);
             var blk = new Int32Array((n * 2));
             for (var i = 0; i < n; i++) {
@@ -1087,7 +984,7 @@
             return blk;
           }
           function decodeJackMidSideBlock(msBlk, nFrames) {
-            /* @dqf:L946 [+ TORQUE] */
+            /* @dqf:L957 [+ TORQUE] */
             var out = new Int32Array((nFrames * 2));
             for (var i = 0; i < (nFrames * 2); i++) {
               out[i] = msBlk[i];
@@ -1096,7 +993,7 @@
             return out;
           }
           function measureAutocorrCentsErrorTenths(pcmBuf, startSample, endSample, targetFreqTenths) {
-            /* @dqf:L957 [= MESH] */
+            /* @dqf:L968 [= MESH] */
             var s0 = Math.max(0, cleanZero(Math.trunc((startSample || 0))));
             var s1 = Math.min(pcmBuf.length, cleanZero(Math.trunc((endSample || pcmBuf.length))));
             var expLagQ10 = truncDivV3((((SAMPLE_RATE * 10) * 1024) + floorShr1(targetFreqTenths)), targetFreqTenths);

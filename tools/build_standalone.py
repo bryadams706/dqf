@@ -311,19 +311,39 @@ FULL_LINE_BLOCK_COMMENT_RE = re.compile(r"^[ \t]*/\*(?![\s\S]*?@dqf-)[\s\S]*?\*/
 FULL_LINE_SLASH_COMMENT_RE = re.compile(r"^[ \t]*//[^\n]*$", re.MULTILINE)
 
 
-def _compact_js_brick_safe(src: str) -> str:
+def _compact_js_brick_safe(
+    src: str,
+    label: str = "<brick>",
+    seal_manifest: Dict[str, str] | None = None,
+) -> str:
     """Strips standalone comment lines, blank lines, and leading line indentation
-    when no template backticks are present — 100% safe for regexes, strings, and Function.toString()."""
+    when no template backticks are present — 100% safe for regexes, strings, and Function.toString().
+    Verifies uncompacted @dqf-generated-from SEAL16 before compacting and re-stamps compacted SEAL16."""
+    is_aot_sealed = "@dqf-generated-from" in src[:256]
+    inst_fn = ""
+    if is_aot_sealed:
+        import dqfc  # local import to avoid top-level cycle
+
+        inst_fn, _raw_seal = dqfc.verify_runtime_js_seal(src, label)
     if "`" in src:
-        return src.strip()
-    cleaned = FULL_LINE_BLOCK_COMMENT_RE.sub("", src)
-    cleaned = FULL_LINE_SLASH_COMMENT_RE.sub("", cleaned)
-    out_lines: List[str] = []
-    for ln in cleaned.splitlines():
-        s = ln.strip()
-        if s:
-            out_lines.append(s)
-    return "\n".join(out_lines)
+        compacted = src.strip()
+    else:
+        cleaned = FULL_LINE_BLOCK_COMMENT_RE.sub("", src)
+        cleaned = FULL_LINE_SLASH_COMMENT_RE.sub("", cleaned)
+        out_lines: List[str] = []
+        for ln in cleaned.splitlines():
+            s = ln.strip()
+            if s:
+                out_lines.append(s)
+        compacted = "\n".join(out_lines)
+    if is_aot_sealed:
+        import dqfc
+
+        compacted = dqfc.stamp_runtime_js_seal(compacted, inst_fn)
+        _, new_seal = dqfc.verify_runtime_js_seal(compacted, f"{label} (compacted)")
+        if seal_manifest is not None:
+            seal_manifest[inst_fn] = new_seal
+    return compacted
 
 
 def _resolve_dag_brick_files(roots_csv: str) -> List[str]:
@@ -384,6 +404,8 @@ def compile_template(
     imported: List[pathlib.Path] = []
     assets: List[pathlib.Path] = []
     bundle_stats: List[Tuple[int, int, int, int]] = []
+    seal_manifest: Dict[str, str] = {}
+    siso_bus_chunks: List[str] = []
 
     def _replace_html_import(match: re.Match[str]) -> str:
         rel = (match.group("rel_c") or match.group("rel_h") or "").strip()
@@ -408,8 +430,11 @@ def compile_template(
         if not brick_path.is_file():
             raise FileNotFoundError(f"Missing @dqf-import brick: {rel} ({brick_path})")
         imported.append(brick_path)
-        brick_src = _compact_js_brick_safe(brick_path.read_text(encoding="utf-8"))
-        return f"/* @dqf-brick {rel} ({len(brick_src)} B) */\n{brick_src}"
+        brick_src = _compact_js_brick_safe(brick_path.read_text(encoding="utf-8"), rel, seal_manifest)
+        chunk = f"/* @dqf-brick {rel} ({len(brick_src)} B) */\n{brick_src}"
+        if brick_path.name == "siso_bus.js":
+            siso_bus_chunks.append(chunk)
+        return chunk
 
     def _replace_shared_css(match: re.Match[str]) -> str:
         rel = match.group("rel").strip()
@@ -475,14 +500,24 @@ def compile_template(
             if not brick_path.is_file():
                 raise FileNotFoundError(f"Missing @dqf-slice-dag brick: {rel} ({brick_path})")
             imported.append(brick_path)
-            brick_src = _compact_js_brick_safe(brick_path.read_text(encoding="utf-8"))
-            chunks.append(f"/* @dqf-brick {rel} ({len(brick_src)} B) */\n{brick_src}")
+            brick_src = _compact_js_brick_safe(brick_path.read_text(encoding="utf-8"), rel, seal_manifest)
+            chunk = f"/* @dqf-brick {rel} ({len(brick_src)} B) */\n{brick_src}"
+            if brick_path.name == "siso_bus.js":
+                siso_bus_chunks.append(chunk)
+            chunks.append(chunk)
         return "\n".join(chunks)
 
     compiled = HTML_IMPORT_RE.sub(_replace_html_import, raw_src)
     compiled = CSS_IMPORT_RE.sub(_replace_css_import, compiled)
     compiled = SLICE_DAG_RE.sub(_replace_slice_dag, compiled)
     compiled = IMPORT_RE.sub(_replace_import, compiled)
+    if siso_bus_chunks and "install_siso_bus" in seal_manifest:
+        manifest_js = json.dumps(seal_manifest, sort_keys=True, separators=(",", ":"))
+        pin_stmt = (
+            '\nif (typeof DQF !== "undefined" && DQF && typeof DQF.registerAotSealManifest === "function") {'
+            f" DQF.registerAotSealManifest({manifest_js}); }}"
+        )
+        compiled = compiled.replace(siso_bus_chunks[0], siso_bus_chunks[0] + pin_stmt, 1)
     compiled = SHARED_CSS_RE.sub(_replace_shared_css, compiled)
     compiled = PAGE_PART_RE.sub(_replace_page_part, compiled)
     compiled = BUNDLE_RE.sub(_replace_bundle, compiled)
