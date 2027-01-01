@@ -8,7 +8,7 @@
   "use strict";
 
   function install_music_distortion(DQF) {
-    var __DQF_AOT_SEAL__ = "SEAL16:0044601:5361:244:21993";
+    var __DQF_AOT_SEAL__ = "SEAL16:0045790:FA89:177:50431";
     var _v3 = DQF._v3;
     var cleanZero = _v3.cleanZero;
     var floorShr1 = _v3.floorShr1;
@@ -216,8 +216,27 @@
             }
             return { "code": w, "topology": (w & 7), "driveIdx": ((((w) >>> 0) >>> (3)) & 7), "midFocus": ((((w) >>> 0) >>> (6)) & 3), "cabBody": ((((w) >>> 0) >>> (8)) & 3), "sustainComp": ((((w) >>> 0) >>> (10)) & 3) };
           }
-          function crc16Dx1(b0, b1) {
+          function deriveQuietVerseCode(codeIn) {
             /* @dqf:L325 [= MESH] */
+            var d = decodeDist13(codeIn);
+            if ((d.topology === 0)) {
+              return d.code;
+            }
+            var vTopo = ((d.topology >= 6) ? d.topology : 1);
+            return encodeDist13({ "topology": vTopo, "driveIdx": Math.max(1, Math.min(2, d.driveIdx)), "midFocus": d.midFocus, "cabBody": d.cabBody, "sustainComp": Math.max(2, d.sustainComp) });
+          }
+          function deriveGaloisRightWallCode(codeIn) {
+            /* @dqf:L342 [= MESH] */
+            var d = decodeDist13(codeIn);
+            if ((d.topology === 0)) {
+              return d.code;
+            }
+            var rCab = ((d.cabBody === 3) ? 2 : ((d.cabBody === 2) ? 3 : ((d.cabBody === 1) ? 3 : 2)));
+            var rMid = ((d.midFocus === 1) ? 2 : ((d.midFocus === 2) ? 1 : ((d.midFocus === 3) ? 2 : 1)));
+            return encodeDist13({ "topology": d.topology, "driveIdx": d.driveIdx, "midFocus": rMid, "cabBody": rCab, "sustainComp": d.sustainComp });
+          }
+          function crc16Dx1(b0, b1) {
+            /* @dqf:L360 [= MESH] */
             var crc = 65535;
             var arr = [(b0 & 255), (b1 & 255)];
             for (var i = 0; i < 2; i++) {
@@ -233,12 +252,12 @@
             return ((crc ^ 32897) & 65535);
           }
           function byteToHex2Dx(v) {
-            /* @dqf:L343 [= MESH] */
+            /* @dqf:L378 [= MESH] */
             var h = (v & 255).toString(16).toUpperCase();
             return ((h.length < 2) ? ("0" + h) : h);
           }
           function stripHexOnlyDx(s) {
-            /* @dqf:L350 [= MESH] */
+            /* @dqf:L385 [= MESH] */
             var out = "";
             for (var i = 0; i < s.length; i++) {
               var cc = s.charCodeAt(i);
@@ -249,7 +268,7 @@
             return out;
           }
           function packPatchHex(codeOrSpec) {
-            /* @dqf:L363 [= MESH] */
+            /* @dqf:L398 [= MESH] */
             var w = (((typeof (codeOrSpec)) === "number") ? encodeDist13(codeOrSpec) : encodeDist13(codeOrSpec));
             decodeDist13(w);
             var b0 = ((((w) >>> 0) >>> (8)) & 255);
@@ -258,7 +277,7 @@
             return (((("DX1" + byteToHex2Dx(b0)) + byteToHex2Dx(b1)) + byteToHex2Dx(((((tag) >>> 0) >>> (8)) & 255))) + byteToHex2Dx((tag & 255)));
           }
           function validDxBytes4(b) {
-            /* @dqf:L378 [= MESH] */
+            /* @dqf:L413 [= MESH] */
             var wChk = ((((b[0]) | 0) << (8)) | b[1]);
             if (((wChk < 4096) || (wChk >= 8192))) {
               return false;
@@ -266,7 +285,7 @@
             return (crc16Dx1(b[0], b[1]) === ((((b[2]) | 0) << (8)) | b[3]));
           }
           function unpackAndHealPatchHex(hexStr) {
-            /* @dqf:L388 [= MESH] */
+            /* @dqf:L423 [= MESH] */
             if (((typeof (hexStr)) !== "string")) {
               throw new TypeError("DX1.unpackAndHealPatchHex: expected string wire (CLASS-39)");
             }
@@ -309,14 +328,14 @@
             return { "ok": true, "valid": 1, "healed": (healedBit >= 0), "code": wOk, "spec": decDx, "decoded": decDx, "healedBit": healedBit, "flippedBit": healedBit, "hex": packPatchHex(wOk) };
           }
           function decodeDxPrimary(codeOrHex) {
-            /* @dqf:L443 [= MESH] */
+            /* @dqf:L478 [= MESH] */
             if (((typeof (codeOrHex)) === "string")) {
               return unpackAndHealPatchHex(codeOrHex).spec;
             }
             return decodeDist13(codeOrHex);
           }
           function shapeStage2PreampQ10(uIn, topo) {
-            /* @dqf:L452 [= MESH] */
+            /* @dqf:L487 [= MESH] */
             var u = cleanZero(Math.trunc((uIn || 0)));
             if (((u === 0) || (topo === 0))) {
               return u;
@@ -338,7 +357,7 @@
             return clampIntV3(cleanZero(Math.trunc((((halfOct * 300) + (core * 820))) / 1024)), (-1520), 1520);
           }
           function shapeNonlinearQ10(xIn, topo, driveQ10) {
-            /* @dqf:L476 [= MESH] */
+            /* @dqf:L511 [= MESH] */
             var x = cleanZero(Math.trunc((xIn || 0)));
             if (((x === 0) || (topo === 0))) {
               return x;
@@ -362,7 +381,7 @@
             return shapeStage2PreampQ10(u2, topo);
           }
           function stepOversampledTubeSampleQ10(sampleIn, isRight, stRig, topo, drvQ10, negBias) {
-            /* @dqf:L492 [= MESH] */
+            /* @dqf:L527 [= MESH] */
             if ((topo >= 4)) {
               var baseP = (((negBias !== 0) && (topo <= 5)) ? shapeNonlinearQ10(negBias, topo, drvQ10) : 0);
               var effIn = ((topo <= 5) ? (sampleIn + negBias) : sampleIn);
@@ -384,7 +403,7 @@
             return (shapeStage2PreampQ10((u2 + negBias), topo) - baseT);
           }
           function convolveCabFir128Stereo(inL, inR, ringL256, ringR256, ptrIn, tapsL, tapsR) {
-            /* @dqf:L518 [= MESH] */
+            /* @dqf:L553 [= MESH] */
             var p = ((ptrIn - 1) & 127);
             ringL256[p] = inL;
             ringL256[(p + 128)] = inL;
@@ -408,11 +427,11 @@
             return [yL, yR, p];
           }
           function createRigState(frameIn) {
-            /* @dqf:L560 [= MESH] */
+            /* @dqf:L595 [= MESH] */
             return { "preLpL": 0, "preLpR": 0, "gsLpL": 0, "gsLpR": 0, "bPlusQ16": 65536, "bPlusQ10": 1024, "midSvfL": { "bp": 0, "lp": 0, "hp": 0 }, "midSvfR": { "bp": 0, "lp": 0, "hp": 0 }, "env10": 0, "gridBias10": 0, "prevInL": 0, "prevInR": 0, "prevY0L": 0, "prevY1L": 0, "prevY0R": 0, "prevY1R": 0, "dcAccL": 0, "dcAccR": 0, "muffLpL": 0, "muffHpLpL": 0, "muffLpR": 0, "muffHpLpR": 0, "thBpL": 0, "thLpL": 0, "thBpR": 0, "thLpR": 0, "prBpL": 0, "prLpL": 0, "prBpR": 0, "prLpR": 0, "cone1L": 0, "cone2L": 0, "cone3L": 0, "cone4L": 0, "cone1R": 0, "cone2R": 0, "cone3R": 0, "cone4R": 0, "cabRingL": new Int32Array(256), "cabRingR": new Int32Array(256), "cabPtr": 0 };
           }
           function stepStereoQ10(stRig, inL, inR, cfgIn) {
-            /* @dqf:L580 [= MESH] */
+            /* @dqf:L615 [= MESH] */
             var cfg = (cfgIn || { "topology": 2, "driveIdx": 5, "midFocus": 2, "cabBody": 3, "sustainComp": 2 });
             if ((cfg.topology === 0)) {
               return [cleanZero(cleanZero(Math.trunc(inL))), cleanZero(cleanZero(Math.trunc(inR)))];
@@ -561,7 +580,7 @@
             return [cleanZero(clampIntV3(ceilL, (-1150), 1150)), cleanZero(clampIntV3(ceilR, (-1150), 1150))];
           }
           function getPresetById(id) {
-            /* @dqf:L741 [= MESH] */
+            /* @dqf:L776 [= MESH] */
             for (var i = 0; i < DISTORTION_PRESETS_6.length; i++) {
               if ((DISTORTION_PRESETS_6[i].id === id)) {
                 return DISTORTION_PRESETS_6[i];
@@ -680,6 +699,8 @@
             stepPushPullPowerAmpQ10: stepPushPullPowerAmpQ10,
             encodeDist13: encodeDist13,
             decodeDist13: decodeDist13,
+            deriveQuietVerseCode: deriveQuietVerseCode,
+            deriveGaloisRightWallCode: deriveGaloisRightWallCode,
             packPatchHex: packPatchHex,
             unpackAndHealPatchHex: unpackAndHealPatchHex,
             shapeNonlinearQ10: shapeNonlinearQ10,

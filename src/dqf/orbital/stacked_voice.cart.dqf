@@ -202,8 +202,10 @@ CARTRIDGE dqf.orbital_stacked_voice (
       LET fmOn = SHR_U32(micro, 16) & 1;
       LET wMoon = CLAMP_INT(TRUNC_DIV(wCar * mNum, mDen), 16, MAX_W_Q24);
       LET wBody = CLAMP_INT(TRUNC_DIV(wCar * bNum, bDen) + 8192, 16, MAX_W_Q24);
-      LET fmDepth = fmOn * BITE_Q14_4[sp.biteMoon & 3] * 128;
-      LET kRec = RECOIL_K4[sp.bodyRecoil & 3];
+      LET rawFm = fmOn * BITE_Q14_4[sp.biteMoon & 3] * 128;
+      LET fmDepth = MIN_INT(rawFm, TRUNC_DIV(wCar * 3, 4));
+      LET rawK = RECOIL_K4[sp.bodyRecoil & 3];
+      LET kRec = MIN_INT(rawK, TRUNC_DIV(wCar * rawK, 967123));
       LET gIdx = sp.primeGear & 3;
       RETURN [wMoon, wBody, fmDepth, kRec, GEAR_P4[gIdx], GEAR_Q4[gIdx]];
     }
@@ -442,7 +444,24 @@ CARTRIDGE dqf.orbital_stacked_voice (
         };
       }
       ASSERT (DEEP_EQ(cur, base));
+
+      -- 2. Low-register Drop-Db2 / Eb2 (wCar = 152199) positive-definite stiffness guard (k^2 < wCar * wBody) + 0-LSB rewind
+      LET lowInit = {
+        ovCode: 120505, wCar: 152199,
+        xc: 0, yc: 0, xb: 0, yb: 0, xm: 3145728, ym: 0, xe: 8388608, ye: 0,
+        gearRem: 0, strikerVel: 4200000, hitPhase: 0, outL: 0, outR: 0, outMid: 0
+      };
+      LET lowHit = stepOv1Fwd(lowInit);
+      LET lowCur = lowHit.state;
+      FOR lt IN 0 ..< 4096 {
+        SET lowCur = stepOv1Fwd(lowCur);
+      }
+      FOR lr IN 0 ..< 4096 {
+        SET lowCur = stepOv1Rev(lowCur);
+      }
+      LET lowUnwound = stepOv1Rev({ state: lowCur, receipt: lowHit.receipt });
+      ASSERT (DEEP_EQ(lowUnwound, lowInit));
     }
   }
-  SEAL LEN:19119 | BLK:256 | CRC16:0xF858 | F257:33 | F65537:64134 | ECC62:FVAG7I2tJ88Q23O2DFDRB3rc3k0Eaq6DC4JL8UnCEEDg0FmK8Ji26I0LpFJD9ktFNfCaQFqlBmsFQOEir2zVGKtG98B5N2zdC0X60C88Z9uOGNVGC43iMClSB0xBCe7wN7Ef9qrD3B1t43elGuU9u75WP61u4Xo60AGwn8uZ0Yx1AdDPX0Tr9US6ht2h08nQ20w6f59EO3iq2lq02n6KhBct3Dg8AR8Ds
+  SEAL LEN:19948 | BLK:256 | CRC16:0x790C | F257:57 | F65537:55633 | ECC62:FVAG7I2tJ88Q23O2DFDRB3rc3k0Eaq6DC4JL8UnCEEDg0FmK8Ji26I0LpFJD9ktFNfCaQFqlBmsFQOEir2zVGKtG98B5N2zdC0X60C88Z9uOGNVGC4EuUEb51RYGanCOv9iF32rGQ03BqGa2Exu94s9ZaDjC0N80udFYRFusEAF3mQ0fg7pPBWNCSa9YjGfK7r4BdP8ej2Ki2gr5Oy9w134ZEtf9bJ1AO5ZHGiGAh0
 }

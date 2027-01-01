@@ -8,7 +8,7 @@
   "use strict";
 
   function install_music_orbital_song(DQF) {
-    var __DQF_AOT_SEAL__ = "SEAL16:0598376:E6D1:020:17898";
+    var __DQF_AOT_SEAL__ = "SEAL16:0577674:C750:240:35847";
     var _v3 = DQF._v3;
     var cleanZero = _v3.cleanZero;
     var floorShr1 = _v3.floorShr1;
@@ -32,7 +32,7 @@
           out: "whole-bar-quantized 14-form motif/riff plan with let-ring verse arps, 8-bar chug risers, double-kick triplets, chorus B20 shimmer, interest scanner, zero-letter ZLQ-12 score & 8-bus 48 kHz stereo int24 mix",
           rosettaRef: ["KERNEL", "L01", "L02", "L12", "S17", "S20"],
           specRef: "PROC-AUDIO-STUDIO",
-          wiring: {"buses": [{"ch": 1, "bit": 1, "id": "lead", "label": "Lead Gtr 1", "ports": ["dqf.writers_room", "dqf.guitar_waveguide", "dqf.fourier_synth", "dqf.rosetta_synth", "dqf.synchro_transmission", "dqf.distortion_cartridge", "dqf.fx_rack"], "role": "Pitch-locked GW1/FS1/RS1+TX1 guitar source socket top-line riff & hook"}, {"ch": 2, "bit": 2, "id": "chords", "label": "Rhythm Gtr L", "ports": ["dqf.guitar_arranger", "dqf.guitar_waveguide", "dqf.fourier_synth", "dqf.rosetta_synth", "dqf.synchro_transmission", "dqf.acoustic_unplugged", "dqf.distortion_cartridge"], "role": "Clean Alnico 128-tap FIR let-ring arps, Sitka strums & Left power wall"}, {"ch": 3, "bit": 4, "id": "bass", "label": "SVT Bass", "ports": ["dqf.chamber_rock_palette", "dqf.music_lattice"], "role": "Sub-bass foundation (50..250 Hz) + picked midrange clank"}, {"ch": 4, "bit": 8, "id": "drum", "label": "Drums & B20", "ports": ["dqf.cymbal_cartridge", "dqf.gravity_baseline", "dqf.full_band_kit"], "role": "9-piece kit, twin-pedal triplets & Chladni B20 bronze crashes"}, {"ch": 5, "bit": 16, "id": "gtr2", "label": "Gtr 2 R & Keys", "ports": ["dqf.full_band_kit", "dqf.chamber_rock_palette", "dqf.rosetta_synth", "dqf.synchro_transmission"], "role": "Galois conjugate (a,-b) Right wall, Hammond B3 & Chamber Cello"}, {"ch": 6, "bit": 32, "id": "harm", "label": "Harmony & Solo", "ports": ["dqf.harmony_solo", "dqf.rosetta_synth", "dqf.synchro_transmission", "dqf.distortion_cartridge"], "role": "Diatonic 5:4/6:5/4:3 twin-lead harmony & L02 Bridge solo"}, {"ch": 7, "bit": 64, "id": "leadvox", "label": "Lead Vocal", "ports": ["dqf.lead_vocal"], "role": "Rosetta 15-op prosody formant lead vocal (F1..F3 + 2950 Hz cut)"}, {"ch": 8, "bit": 128, "id": "backupvox", "label": "Backup Choir", "ports": ["dqf.vocal_harmonics"], "role": "3-part JI vowel pads, phrase-end answers & stadium gang shouts"}], "chains": [{"id": "driven_guitar_lead", "label": "Driven Electric Guitar Lead Chain", "domain": "pcm_int24_48khz", "forbidRoles": ["lfo_chorus"], "stages": [{"id": "karplus_wg256", "role": "waveguide_exciter", "port": "dqf.guitar_waveguide", "notes": "3-tap symmetric linear-phase wooden bridge + Thiran pitch-locked steel string (CLASS-33 <=2.5c)"}, {"id": "wood_thunk_258", "role": "narrow_bp", "port": "dqf.qsp_filter", "attenuated": 1, "notes": "258 Hz body resonance attenuated pre-clipper"}, {"id": "pickup_lc_peak", "role": "narrow_bp", "port": "dqf.qsp_filter", "attenuated": 1, "notes": "Alnico LC coil peak (<= 11/100) attenuated before high-gain clip"}, {"id": "preamp_mid_svf", "role": "narrow_bp", "port": "dqf.distortion_cartridge", "attenuated": 1, "notes": "Mid-focus QSP split damped before triode clipper (CLASS-31)"}, {"id": "cold_clipper_39k", "role": "high_gain_clip", "port": "dqf.distortion_cartridge", "exclusive": 1, "notes": "C1-matched 8:5 triode clipper + EL34 B+ rail sag"}, {"id": "cab_fir128", "role": "cabinet_ir", "port": "dqf.distortion_cartridge", "exclusive": 1, "notes": "Single-owner 128-tap Q14 Celestion V30/Greenback FIR (ribbonLp bypassed when cabBody>=1)"}, {"id": "tf1_tone_match128", "role": "tone_match_eq", "port": "dqf.tone_forge", "optionalPort": 1, "notes": "Optional 128-tap Q14 zero-echo Tone-Match EQ tilt (bypassed when matchBlend===0)"}, {"id": "stereo_delay_z2", "role": "echo_delay", "port": "dqf.fx_rack", "notes": "Consonance-gated Z[sqrt(2)] stereo delay (LFO chorus forbidden on tube leads)"}]}, {"id": "clean_verse_bed", "label": "Touch-Sensitive Clean / Sitka Verse Bed", "domain": "pcm_int24_48khz", "forbidRoles": [], "stages": [{"id": "arp_strum_rake", "role": "waveguide_exciter", "port": "dqf.guitar_arranger", "notes": "Let-ring octave-lifted arpeggio or 6-string strum rake"}, {"id": "sitka_fir128", "role": "cabinet_ir", "port": "dqf.acoustic_unplugged", "optionalPort": 1, "exclusive": 1, "notes": "128-tap Sitka dreadnought body FIR or Class-A edge-of-breakup amp"}, {"id": "clean_lfo_chorus", "role": "lfo_chorus", "port": "dqf.fx_rack", "notes": "Q64 helix chorus active strictly on clean/unplugged voices"}]}, {"id": "overdub_vocal_tract", "label": "Prosody Glottal & Choir Formant Tract", "domain": "pcm_int24_48khz", "forbidRoles": ["high_gain_clip"], "stages": [{"id": "rosenberg_glottal", "role": "glottal_source", "port": "dqf.lead_vocal", "optionalPort": 1, "notes": "Weyl consonant burst + Rosenberg glottal pulse + 2-bar breath intake"}, {"id": "svf_formants_f1_f3", "role": "formant_bank", "port": "dqf.qsp_filter", "notes": "3-pole Symplectic [S78]+[S20] QSP vowel tract + 2950 Hz singer presence"}, {"id": "choir_haas_spread", "role": "stereo_spread", "port": "dqf.vocal_harmonics", "optionalPort": 1, "notes": "4:5:6 / 10:12:15 JI choir cushion gated by S20 BarOccupancyGrid"}]}, {"id": "master_8bus_console", "label": "8-Bus Console EQ, Bus Glue & Lookahead Mastering Chain", "domain": "pcm_int24_48khz", "forbidRoles": [], "stages": [{"id": "stem_sum_8bus", "role": "bus_summing", "port": "dqf.orbital_song", "notes": "4 continuous core stems + 4 sparse overdub slabs + LV1 midrange pocket carve"}, {"id": "room_er_network", "role": "early_reflections", "port": "dqf.fx_rack", "exclusive": 1, "notes": "Early-reflection studio room air"}, {"id": "rock_console_eq5", "role": "console_eq", "port": "dqf.qsp_filter", "exclusive": 1, "notes": "5-zone rock console EQ + 2-inch tape head-gap Nyquist null"}, {"id": "ssl_bus_comp", "role": "bus_comp", "port": "dqf.fx_rack", "exclusive": 1, "notes": "Kick-ducked stereo bus glue compressor"}, {"id": "dc_block_out", "role": "dc_output_block", "port": "dqf.qsp_filter", "exclusive": 1, "notes": "Zero-DC integer highpass output guard"}, {"id": "lookahead_lim_256", "role": "master_limiter", "port": "dqf.fx_rack", "exclusive": 1, "notes": "256-sample lookahead + 32x16 block-slope + 680-sample sub-bass hold (CLASS-04)"}]}], "stateOwners": [{"key": "dry8StemPreBusBuffers", "owner": "worker", "port": "dqf.orbital_song", "syncSeam": "renderSongPlanInt24 -> workerStemCache (CLASS-21 dry pre-bus stem diffing)"}, {"key": "barOccupancyGridS20", "owner": "worker", "port": "dqf.s20_damper", "syncSeam": "Pass-1 Ch 1..5 -> read-only Pass-2 HX1/LV1/LX1 4142 bps arbiter"}], "patchPorts": []},
+          wiring: {"buses": [{"ch": 1, "bit": 1, "id": "lead", "label": "Lead Gtr 1", "ports": ["dqf.writers_room", "dqf.guitar_waveguide", "dqf.fourier_synth", "dqf.rosetta_synth", "dqf.orbital_stacked_voice", "dqf.synchro_transmission", "dqf.distortion_cartridge", "dqf.fx_rack"], "role": "Pitch-locked GW1/FS1/RS1+TX1/OV1 guitar source socket top-line riff & hook"}, {"ch": 2, "bit": 2, "id": "chords", "label": "Rhythm Gtr L", "ports": ["dqf.guitar_arranger", "dqf.guitar_waveguide", "dqf.fourier_synth", "dqf.rosetta_synth", "dqf.orbital_stacked_voice", "dqf.synchro_transmission", "dqf.acoustic_unplugged", "dqf.distortion_cartridge"], "role": "Clean Alnico 128-tap FIR let-ring arps, Sitka strums & Left power wall"}, {"ch": 3, "bit": 4, "id": "bass", "label": "SVT Bass", "ports": ["dqf.chamber_rock_palette", "dqf.music_lattice"], "role": "Sub-bass foundation (50..250 Hz) + picked midrange clank"}, {"ch": 4, "bit": 8, "id": "drum", "label": "Drums & B20", "ports": ["dqf.cymbal_cartridge", "dqf.gravity_baseline", "dqf.full_band_kit"], "role": "9-piece kit, twin-pedal triplets & Chladni B20 bronze crashes"}, {"ch": 5, "bit": 16, "id": "gtr2", "label": "Gtr 2 R & Keys", "ports": ["dqf.full_band_kit", "dqf.chamber_rock_palette", "dqf.rosetta_synth", "dqf.orbital_stacked_voice", "dqf.synchro_transmission"], "role": "Galois conjugate (a,-b) Right wall, Hammond B3 & Chamber Cello"}, {"ch": 6, "bit": 32, "id": "harm", "label": "Harmony & Solo", "ports": ["dqf.harmony_solo", "dqf.rosetta_synth", "dqf.orbital_stacked_voice", "dqf.synchro_transmission", "dqf.distortion_cartridge"], "role": "Diatonic 5:4/6:5/4:3 twin-lead harmony & L02 Bridge solo"}, {"ch": 7, "bit": 64, "id": "leadvox", "label": "Lead Vocal", "ports": ["dqf.lead_vocal"], "role": "Rosetta 15-op prosody formant lead vocal (F1..F3 + 2950 Hz cut)"}, {"ch": 8, "bit": 128, "id": "backupvox", "label": "Backup Choir", "ports": ["dqf.vocal_harmonics"], "role": "3-part JI vowel pads, phrase-end answers & stadium gang shouts"}], "chains": [{"id": "driven_guitar_lead", "label": "Driven Electric Guitar Lead Chain", "domain": "pcm_int24_48khz", "forbidRoles": ["lfo_chorus"], "stages": [{"id": "karplus_wg256", "role": "waveguide_exciter", "port": "dqf.guitar_waveguide", "notes": "3-tap symmetric linear-phase wooden bridge + Thiran pitch-locked steel string (CLASS-33 <=2.5c)"}, {"id": "wood_thunk_258", "role": "narrow_bp", "port": "dqf.qsp_filter", "attenuated": 1, "notes": "258 Hz body resonance attenuated pre-clipper"}, {"id": "pickup_lc_peak", "role": "narrow_bp", "port": "dqf.qsp_filter", "attenuated": 1, "notes": "Alnico LC coil peak (<= 11/100) attenuated before high-gain clip"}, {"id": "preamp_mid_svf", "role": "narrow_bp", "port": "dqf.distortion_cartridge", "attenuated": 1, "notes": "Mid-focus QSP split damped before triode clipper (CLASS-31)"}, {"id": "cold_clipper_39k", "role": "high_gain_clip", "port": "dqf.distortion_cartridge", "exclusive": 1, "notes": "C1-matched 8:5 triode clipper + EL34 B+ rail sag"}, {"id": "cab_fir128", "role": "cabinet_ir", "port": "dqf.distortion_cartridge", "exclusive": 1, "notes": "Single-owner 128-tap Q14 Celestion V30/Greenback FIR (ribbonLp bypassed when cabBody>=1)"}, {"id": "tf1_tone_match128", "role": "tone_match_eq", "port": "dqf.tone_forge", "optionalPort": 1, "notes": "Optional 128-tap Q14 zero-echo Tone-Match EQ tilt (bypassed when matchBlend===0)"}, {"id": "stereo_delay_z2", "role": "echo_delay", "port": "dqf.fx_rack", "notes": "Consonance-gated Z[sqrt(2)] stereo delay (LFO chorus forbidden on tube leads)"}]}, {"id": "clean_verse_bed", "label": "Touch-Sensitive Clean / Sitka Verse Bed", "domain": "pcm_int24_48khz", "forbidRoles": [], "stages": [{"id": "arp_strum_rake", "role": "waveguide_exciter", "port": "dqf.guitar_arranger", "notes": "Let-ring octave-lifted arpeggio or 6-string strum rake"}, {"id": "sitka_fir128", "role": "cabinet_ir", "port": "dqf.acoustic_unplugged", "optionalPort": 1, "exclusive": 1, "notes": "128-tap Sitka dreadnought body FIR or Class-A edge-of-breakup amp"}, {"id": "clean_lfo_chorus", "role": "lfo_chorus", "port": "dqf.fx_rack", "notes": "Q64 helix chorus active strictly on clean/unplugged voices"}]}, {"id": "overdub_vocal_tract", "label": "Prosody Glottal & Choir Formant Tract", "domain": "pcm_int24_48khz", "forbidRoles": ["high_gain_clip"], "stages": [{"id": "rosenberg_glottal", "role": "glottal_source", "port": "dqf.lead_vocal", "optionalPort": 1, "notes": "Weyl consonant burst + Rosenberg glottal pulse + 2-bar breath intake"}, {"id": "svf_formants_f1_f3", "role": "formant_bank", "port": "dqf.qsp_filter", "notes": "3-pole Symplectic [S78]+[S20] QSP vowel tract + 2950 Hz singer presence"}, {"id": "choir_haas_spread", "role": "stereo_spread", "port": "dqf.vocal_harmonics", "optionalPort": 1, "notes": "4:5:6 / 10:12:15 JI choir cushion gated by S20 BarOccupancyGrid"}]}, {"id": "master_8bus_console", "label": "8-Bus Console EQ, Bus Glue & Lookahead Mastering Chain", "domain": "pcm_int24_48khz", "forbidRoles": [], "stages": [{"id": "stem_sum_8bus", "role": "bus_summing", "port": "dqf.orbital_song", "notes": "4 continuous core stems + 4 sparse overdub slabs + LV1 midrange pocket carve"}, {"id": "room_er_network", "role": "early_reflections", "port": "dqf.fx_rack", "exclusive": 1, "notes": "Early-reflection studio room air"}, {"id": "rock_console_eq5", "role": "console_eq", "port": "dqf.qsp_filter", "exclusive": 1, "notes": "5-zone rock console EQ + 2-inch tape head-gap Nyquist null"}, {"id": "ssl_bus_comp", "role": "bus_comp", "port": "dqf.fx_rack", "exclusive": 1, "notes": "Kick-ducked stereo bus glue compressor"}, {"id": "dc_block_out", "role": "dc_output_block", "port": "dqf.qsp_filter", "exclusive": 1, "notes": "Zero-DC integer highpass output guard"}, {"id": "lookahead_lim_256", "role": "master_limiter", "port": "dqf.fx_rack", "exclusive": 1, "notes": "256-sample lookahead + 32x16 block-slope + 680-sample sub-bass hold (CLASS-04)"}]}], "stateOwners": [{"key": "dry8StemPreBusBuffers", "owner": "worker", "port": "dqf.orbital_song", "syncSeam": "renderSongPlanInt24 -> workerStemCache (CLASS-21 dry pre-bus stem diffing)"}, {"key": "barOccupancyGridS20", "owner": "worker", "port": "dqf.s20_damper", "syncSeam": "Pass-1 Ch 1..5 -> read-only Pass-2 HX1/LV1/LX1 4142 bps arbiter"}], "patchPorts": []},
           guards: ["Conserve exact L01 section pulse budget: sum(mvtBoundaries) === plan.targetPulses and totalPulses === targetPulses + 4.", "Keep ZLQ-12 score packet 100% free of [A-Za-z] letters and serialize cleanly into buildMinimalWorkerSource(['dqf.orbital_song']).", "Enforce doc.wiring CLASS-31 single-owner cab_fir128, attenuated pre-clipper narrow_bp<=2, and zero lfo_chorus on driven_guitar_lead."]
         },
         datum: function () { return {"songIds": ["pell_aksak"], "durationSec": 15}; },
@@ -191,9 +191,8 @@
           var INT24_MAX = 8388607;
           var SONG_LIBRARY_6 = [{"id": "pell_aksak", "num": "01", "title": "01 \u2022 Pell Aksak Anthem", "bpm": 138, "progSeed": [-3, 10], "progLabel": "vi \u2192 IV \u2192 V \u2192 i", "clavePreset": "iter2", "stride": 3, "terminal": "T1", "desc": "Aeolian (-3,10) [vi\u2192IV\u2192V\u2192i] \u00d7 Motif (7,5) transposed across chords over E(5,7) Aksak", "seeds": [[7, 5], [17, 12], [24, 17], [15, 7], [3, 2]]}, {"id": "galois_mirror", "num": "02", "title": "02 \u2022 Galois Chiral Mirror", "bpm": 120, "progSeed": [-10, -3], "progLabel": "VI \u2192 bIII \u2192 iv \u2192 I", "clavePreset": "iter3", "stride": 2, "terminal": "T3", "desc": "Modal Plagal (-10,-3) [VI\u2192bIII\u2192iv\u2192I] \u00d7 Galois Otonal/Utonal motif call & response", "seeds": [[5, 4], [5, -4], [15, 8], [15, -8], [9, 8], [3, -1]]}, {"id": "keystone_cathedral", "num": "03", "title": "03 \u2022 Keystone Cathedral Suite", "bpm": 112, "progSeed": [17, 12], "progLabel": "#IV\u00b0 \u2192 IV \u2192 V7 \u2192 I", "clavePreset": "win32", "stride": 5, "terminal": "T1", "desc": "Classical Pell (17,12) [#IV\u00b0\u2192IV\u2192V7\u2192I] \u00d7 Split-Prime Keystone arpeggios & voice-led pads", "seeds": [[3, 1], [5, 2], [7, 3], [7, 2], [11, 5], [9, 2]]}, {"id": "bdna_cascade", "num": "04", "title": "04 \u2022 Mixolydian Helix Drive", "bpm": 148, "progSeed": [9, -2], "progLabel": "bVII \u2192 IV \u2192 V \u2192 i", "clavePreset": "s30", "stride": 3, "terminal": "T1", "desc": "Mixolydian (9,-2) [bVII\u2192IV\u2192V\u2192i] \u00d7 B-DNA (34,24) P0 octave-mirror lead over S30 [29]", "seeds": [[34, 24], [48, 34], [16, 9], [31, 15], [12, 8]]}, {"id": "fermat_suspense", "num": "05", "title": "05 \u2022 Soul Turnaround & Comma", "bpm": 110, "progSeed": [-4, 9], "progLabel": "ii \u2192 bVII \u2192 IV \u2192 V \u2192 i", "clavePreset": "iter2", "stride": 5, "terminal": "T2", "desc": "Turnaround (-4,9) [ii\u2192bVII\u2192IV\u2192V\u2192i] \u00d7 Fermat S08 (17,4) N=+257 melodic hooks", "seeds": [[17, 4], [81, 64], [24, -17], [9, 8], [24, 17]]}, {"id": "mersenne_finale", "num": "06", "title": "06 \u2022 Septimal Blues Finale", "bpm": 156, "progSeed": [4, 7], "progLabel": "II7 \u2192 bVII7 \u2192 v \u2192 I", "clavePreset": "iter3", "stride": 3, "terminal": "T0", "desc": "7-Limit Barbershop (4,7) [II7\u2192bVII7\u2192v\u2192I] \u00d7 S09 superhighway (15,7)\u2192(7,3) sprint", "seeds": [[31, 15], [15, 7], [-7, 5], [7, 3], [4, 3]]}, {"id": "grunge_seattle_anthem", "num": "07", "title": "07 \u2022 Seattle Quiet/Loud Planing", "bpm": 118, "genreId": "grunge_seattle", "progSeed": [-27, -17], "progLabel": "bVI \u2192 bIII \u2192 IV \u2192 I", "clavePreset": "win32", "stride": 2, "terminal": "T3", "desc": "Drop-D Fermat-257 Chorused Verse \u2192 >4142 bps Big-Muff Fuzz Power Chorus + 3+1 Tick-3 Fills", "seeds": [[7, 5], [17, 12], [6, -5], [3, -2], [9, -8]]}, {"id": "grunge_sludge_grind", "num": "08", "title": "08 \u2022 Dirt Phrygian Half-Step", "bpm": 98, "genreId": "grunge_sludge", "progSeed": [-47, -22], "progLabel": "bII5 \u2192 V5 \u2192 IV5 \u2192 i5", "clavePreset": "iter2", "stride": 3, "terminal": "T3", "desc": "Drop-D Phrygian b2 (16:15) + Tritone (17:12) palm-mute stomp & dual-voice 4th chorus harmony", "seeds": [[16, 15], [17, 12], [6, -5], [7, 5], [4, 3]]}, {"id": "chip_starlight", "num": "09", "title": "09 \u2022 8-Bit Starlight Boss Run", "bpm": 150, "genreId": "chip_arcade", "progSeed": [-3, 10], "progLabel": "vi \u2192 IV \u2192 V7 \u2192 i", "clavePreset": "win32", "stride": 2, "terminal": "T1", "desc": "25%-duty pulse25 hero hook with Gate-2 *(2,0) octave arpeggios & xorshift32 noise drums", "seeds": [[7, 5], [5, -3], [3, 2], [9, -8], [4, 3]]}, {"id": "synth_midnight_run", "num": "10", "title": "10 \u2022 Outrun Midnight Drive", "bpm": 122, "genreId": "synth_outrun", "progSeed": [-50, -28], "progLabel": "bVII \u2192 ii \u2192 bVI \u2192 i", "clavePreset": "win32", "stride": 2, "terminal": "T2", "desc": "Fermat-257 stereo detuned saw lead over pumping 1:1\u21922:1 octave bass & four-on-the-floor snare", "seeds": [[16, 9], [8, 5], [6, 5], [3, 2], [4, 3]]}, {"id": "pumpkins_siamese_wall", "num": "11", "title": "11 \u2022 Siamese Dream Octave Wall", "bpm": 128, "genreId": "pumpkins_dream", "progSeed": [-56, -50], "progLabel": "II \u2192 bVII \u2192 bVI \u2192 i", "clavePreset": "win32", "stride": 2, "terminal": "T1", "desc": "Eb3 Fermat-513 double-tracked stereo Big-Muff wall, sus2/#11 chords & 1:2 sliding octave hooks", "seeds": [[9, 8], [17, 12], [3, 2], [7, 5], [4, 3]]}, {"id": "apc_mer_duplex", "num": "12", "title": "12 \u2022 Mer de Noms 12/8 Duplex", "bpm": 136, "genreId": "apc_duplex12", "progSeed": [-45, -25], "progLabel": "bVII \u2192 bVI \u2192 III \u2192 i", "clavePreset": "iter3", "stride": 3, "terminal": "T2", "desc": "C#3 12/8 compound meter: strandL 3:2 ping-pong delay arpeggios over strandR baritone fuzz", "seeds": [[9, 8], [6, 5], [16, 15], [3, 2], [8, 5]]}, {"id": "staind_pedal_ballad", "num": "13", "title": "13 \u2022 Baritone Pedal Unplugged", "bpm": 104, "genreId": "staind_baritone", "progSeed": [-71, -15], "progLabel": "bIII \u2192 iv \u2192 II \u2192 bVII \u2192 i", "clavePreset": "win32", "stride": 2, "terminal": "T3", "desc": "A2 baritone w/ locked (1,1)+(3,2) open-string pedal drones -> heavy arena chorus crash", "seeds": [[16, 15], [6, -5], [9, 8], [3, 2], [4, 3]]}, {"id": "piano_chebyshev_ballad", "num": "14", "title": "14 \u2022 Grand Piano & Chebyshev Lead", "bpm": 116, "genreId": "alt_indie90s", "rigMode": "piano_lead", "distPreset": "chebyshev_sing", "fxPreset": "studio_pocket", "progSeed": [-10, -3], "progLabel": "VI \u2192 bIII \u2192 iv \u2192 I", "clavePreset": "win32", "stride": 2, "terminal": "T1", "desc": "3-string JI Grand Piano comping + right-hand octave verses -> 2x L01 Chebyshev T2+T3 singing chorus lead", "seeds": [[9, 8], [5, 4], [3, 2], [15, 8], [4, 3]]}, {"id": "rhodes_pell_blues", "num": "15", "title": "15 \u2022 Chicago Tube Blues & Picked SVT", "bpm": 112, "genreId": "chicago_blues", "rigMode": "genre_native", "distPreset": "silver_tube", "fxPreset": "studio_pocket", "progSeed": [4, 7], "progLabel": "II7 \u2192 bVII7 \u2192 v \u2192 I", "clavePreset": "iter3", "stride": 3, "terminal": "T2", "desc": "Warm Class-A EL34 blues guitar comping + picked SVT bass -> dynamic neck-pickup tube solo", "seeds": [[7, 6], [5, 4], [3, 2], [7, 4], [4, 3]]}, {"id": "silver_chorus_echo", "num": "16", "title": "16 \u2022 Tri-Chorus & 17:12 Silver Echo", "bpm": 120, "genreId": "modal_funk_jazz", "rigMode": "rhodes_lead", "distPreset": "chebyshev_sing", "fxPreset": "silver_solo", "progSeed": [-4, 9], "progLabel": "ii \u2192 bVII \u2192 IV \u2192 V7 \u2192 i", "clavePreset": "iter3", "stride": 3, "terminal": "T1", "desc": "90-deg Quadrature Dimension Chorus keys + 17:12 Silver-Ratio ducked delay lead into 256-sample punch limiter", "seeds": [[9, 8], [5, 4], [3, 2], [16, 9], [4, 3]]}, {"id": "dqf_silver_pell_odyssey", "num": "17", "title": "17 \u2022 DQF Silver-Pell Quadrature Odyssey", "bpm": 122, "genreId": "dqf_silver_pell", "rigMode": "genre_native", "distPreset": "chebyshev_sing", "fxPreset": "silver_solo", "progSeed": [-27, -17], "progLabel": "i \u2192 bVI \u2192 IV \u2192 bVII (Silver 17:12)", "clavePreset": "iter3", "stride": 3, "terminal": "T1", "desc": "Original DQF signature style: Sitka Dreadnought + Chamber Cello verse, Word_239 E(5,17) pocket, JI 5:4/6:5 HX1 twin-lead & 128-tap V30 chorus wall", "seeds": [[17, 12], [9, 8], [6, 5], [3, 2], [24, 17]]}];
           var SONG_FORMS_14 = [{"id": "quiet_loud", "shortTitle": "Quiet/Loud", "title": "90s Quiet/Loud Dynamic (Grunge / Alt)", "slots": [{"kind": "intro", "baseLabel": "Intro Hook", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 6, "stemMask4": 14, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "Verse 1 (Clean Arp)", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 14, "color": "#0284c7"}, {"kind": "chorus1", "baseLabel": "Chorus 1 (Fuzz)", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "verse2", "baseLabel": "Verse 2 (+8va)", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 8, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "chorus2", "baseLabel": "Chorus 2 (+4ths)", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "bridge", "baseLabel": "Pell Bridge / Solo", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#d97706"}, {"kind": "breakdown", "baseLabel": "Quiet Breakdown", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 18, "stemMask4": 14, "color": "#475569"}, {"kind": "chorus3", "baseLabel": "Double Chorus 3", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 22, "stemMask4": 15, "color": "#a855f7"}, {"kind": "outro", "baseLabel": "Outro & #@(0,0)", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "tease_slam", "shortTitle": "Tease->Slam", "title": "Lone Guitar Tease -> Full-Band Riff Slam (Pumpkins / Papa Roach / TDG)", "slots": [{"kind": "intro", "baseLabel": "Lone Guitar Tease", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 6, "stemMask4": 3, "color": "#0369a1"}, {"kind": "intro", "baseLabel": "Full-Band Riff Slam", "mvt": 1, "loud": true, "weightBars": 2, "minTotal": 10, "stemMask4": 15, "color": "#6d28d9"}, {"kind": "verse1", "baseLabel": "Pocket Verse 1", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 14, "color": "#0284c7"}, {"kind": "prechorus", "baseLabel": "Chug Pre-Chorus", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 14, "stemMask4": 15, "color": "#0891b2"}, {"kind": "chorus1", "baseLabel": "Wall Chorus 1", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "postchorus", "baseLabel": "Main-Riff Hook Tag", "mvt": 1, "loud": true, "weightBars": 2, "minTotal": 16, "stemMask4": 15, "color": "#c026d3"}, {"kind": "verse2", "baseLabel": "Verse 2 Drive", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 8, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "chorus2", "baseLabel": "Wall Chorus 2", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "breakdown", "baseLabel": "Whisper Breakdown", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 20, "stemMask4": 3, "color": "#475569"}, {"kind": "chorus3", "baseLabel": "Cathedral Climax", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 24, "stemMask4": 15, "color": "#e11d48"}, {"kind": "outro", "baseLabel": "Unison Slam & #0", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "postgrunge_hook", "shortTitle": "Riff-Tag Hook", "title": "Arena Cold-Open Riff + Post-Chorus Tag (Nickelback / Daughtry / Shinedown)", "slots": [{"kind": "intro", "baseLabel": "Cold-Open Riff Hook", "mvt": 1, "loud": true, "weightBars": 2, "minTotal": 6, "stemMask4": 15, "color": "#6d28d9"}, {"kind": "verse1", "baseLabel": "Tight Pocket Verse", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 14, "color": "#0284c7"}, {"kind": "prechorus", "baseLabel": "Marching Ramp + Vac", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 8, "stemMask4": 15, "color": "#0891b2"}, {"kind": "chorus1", "baseLabel": "Stadium Chorus 1", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "postchorus", "baseLabel": "Post-Chorus Riff Tag", "mvt": 1, "loud": true, "weightBars": 2, "minTotal": 14, "stemMask4": 15, "color": "#c026d3"}, {"kind": "verse2", "baseLabel": "Verse 2 (+Gtr Fills)", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 10, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "prechorus", "baseLabel": "Pre-Chorus 2 Lift", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 22, "stemMask4": 15, "color": "#06b6d4"}, {"kind": "chorus2", "baseLabel": "Stadium Chorus 2", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "bridge", "baseLabel": "Fall-and-Rise Solo", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 12, "stemMask4": 15, "color": "#d97706"}, {"kind": "breakdown", "baseLabel": "Breathless Half-Drop", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 20, "stemMask4": 3, "color": "#475569"}, {"kind": "chorus3", "baseLabel": "Double Hook Payoff", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 24, "stemMask4": 15, "color": "#a855f7"}, {"kind": "outro", "baseLabel": "Riff Tag & #@(0,0)", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "nu_hybrid_drop", "shortTitle": "Motif->ChugDrop", "title": "Clean Motif -> Wall Drop -> Heavy Chug Breakdown (Linkin Park / TDG)", "slots": [{"kind": "intro", "baseLabel": "Clean Ostinato Motif", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 6, "stemMask4": 3, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "Bass+Hat Groove V1", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 14, "color": "#0284c7"}, {"kind": "prechorus", "baseLabel": "Octave Tension Ramp", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 10, "stemMask4": 15, "color": "#0891b2"}, {"kind": "chorus1", "baseLabel": "Drop-Wall Chorus 1", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "verse2", "baseLabel": "Syncopated Groove V2", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 8, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "chorus2", "baseLabel": "Drop-Wall Chorus 2", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "bridge", "baseLabel": "Heavy Chug Breakdown", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#e11d48"}, {"kind": "breakdown", "baseLabel": "Lone Motif Breather", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 18, "stemMask4": 2, "color": "#475569"}, {"kind": "chorus3", "baseLabel": "Full Climax Release", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 22, "stemMask4": 15, "color": "#a855f7"}, {"kind": "outro", "baseLabel": "Tight Cut & #@(0,0)", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "baritone_trio", "shortTitle": "Pedal->CliffWall", "title": "2-Bar Brooding Pedal -> Sudden Cliff Chorus (Chevelle / Staind / Stone Sour)", "slots": [{"kind": "intro", "baseLabel": "Baritone Pedal Drone", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 6, "stemMask4": 6, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "2-Bar Brooding V1", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 14, "color": "#0284c7"}, {"kind": "chorus1", "baseLabel": "Sudden Cliff Wall 1", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "verse2", "baseLabel": "2-Bar Tension V2", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 8, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "prechorus", "baseLabel": "Delayed Chug Climb", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 16, "stemMask4": 15, "color": "#0891b2"}, {"kind": "chorus2", "baseLabel": "Seismic Wall 2", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "bridge", "baseLabel": "Trio Syncopated Lock", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#d97706"}, {"kind": "chorus3", "baseLabel": "Octave Apex Chorus", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 20, "stemMask4": 15, "color": "#e11d48"}, {"kind": "outro", "baseLabel": "Baritone Stomp & #0", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "sludge_doom_harmony", "shortTitle": "BassDrone->4ths", "title": "SVT Bass Drone -> Parallel 4th/3rd Harmony Stomp (Alice In Chains / Cornell)", "slots": [{"kind": "intro", "baseLabel": "SVT Bass + Drum Hook", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 6, "stemMask4": 12, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "Phrygian Drone V1", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 14, "color": "#0284c7"}, {"kind": "prechorus", "baseLabel": "Upper-Register Ascent", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 12, "stemMask4": 15, "color": "#0891b2"}, {"kind": "chorus1", "baseLabel": "Dual-Harmony Stomp 1", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "postchorus", "baseLabel": "Heavy Riff Interlude", "mvt": 1, "loud": true, "weightBars": 2, "minTotal": 18, "stemMask4": 15, "color": "#c026d3"}, {"kind": "verse2", "baseLabel": "Chromatic Creep V2", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 8, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "chorus2", "baseLabel": "Dual-Harmony Stomp 2", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "bridge", "baseLabel": "Modal Odd-Accent Solo", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#d97706"}, {"kind": "chorus3", "baseLabel": "Doom Cathedral Finale", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 22, "stemMask4": 15, "color": "#a855f7"}, {"kind": "outro", "baseLabel": "Half-Time Ring & #0", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "funk_alt_dynamic", "shortTitle": "GhostPocket->Alt", "title": "Ghost-Pocket Groove Verse -> Wide Alt Chorus (Incubus / STP)", "slots": [{"kind": "intro", "baseLabel": "Sus/Mediant Riff", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 6, "stemMask4": 7, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "Ghost-Pocket Verse 1", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#0284c7"}, {"kind": "prechorus", "baseLabel": "Clean Swell Lift", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 10, "stemMask4": 15, "color": "#0891b2"}, {"kind": "chorus1", "baseLabel": "Soaring Wide Chorus", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "postchorus", "baseLabel": "Groove Turnaround", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 16, "stemMask4": 15, "color": "#0d9488"}, {"kind": "verse2", "baseLabel": "Interlocking Riff V2", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 8, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "chorus2", "baseLabel": "Wide Harmony Chorus", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "breakdown", "baseLabel": "Stripped Clean Pocket", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 20, "stemMask4": 3, "color": "#475569"}, {"kind": "bridge", "baseLabel": "Mediant Solo Climb", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#d97706"}, {"kind": "chorus3", "baseLabel": "Full Catharsis Hook", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 24, "stemMask4": 15, "color": "#a855f7"}, {"kind": "outro", "baseLabel": "Cadence Tag & #@(0,0)", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "pop_modern", "shortTitle": "Verse-Pre-Chorus", "title": "Modern Verse / Pre-Chorus / Chorus", "slots": [{"kind": "intro", "baseLabel": "Intro Motif", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 6, "stemMask4": 11, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "Verse 1", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 14, "color": "#0284c7"}, {"kind": "prechorus", "baseLabel": "Pre-Chorus Lift", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 8, "stemMask4": 15, "color": "#0891b2"}, {"kind": "chorus1", "baseLabel": "Chorus 1 Hook", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "verse2", "baseLabel": "Verse 2 (+8va)", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 10, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "prechorus", "baseLabel": "Pre-Chorus 2 Lift", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 20, "stemMask4": 15, "color": "#06b6d4"}, {"kind": "chorus2", "baseLabel": "Chorus 2 Hook", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "bridge", "baseLabel": "Pell Bridge / Solo", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#d97706"}, {"kind": "chorus3", "baseLabel": "Final Chorus 3", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 24, "stemMask4": 15, "color": "#a855f7"}, {"kind": "outro", "baseLabel": "Outro Tag & #0", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "chorus_first", "shortTitle": "Chorus-First", "title": "Cold-Open Hook / Punk Anthem", "slots": [{"kind": "chorus1", "baseLabel": "Cold-Open Chorus", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "verse1", "baseLabel": "Verse 1 (Strum/Arp)", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 14, "color": "#0284c7"}, {"kind": "chorus2", "baseLabel": "Chorus 2 Slam", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "verse2", "baseLabel": "Verse 2 Drive", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 10, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "bridge", "baseLabel": "Lead Solo Break", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 16, "stemMask4": 15, "color": "#d97706"}, {"kind": "chorus3", "baseLabel": "Double Hook Finale", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#a855f7"}, {"kind": "outro", "baseLabel": "Outro Slam & #0", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "blues_12bar", "shortTitle": "12-Bar Blues", "title": "12-Bar I-IV-V7 Blues Shuffle", "slots": [{"kind": "intro", "baseLabel": "Turnaround Intro", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 16, "stemMask4": 15, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "12-Bar Call Blues", "mvt": 0, "loud": false, "weightBars": 12, "minTotal": 4, "stemMask4": 15, "color": "#0284c7"}, {"kind": "chorus1", "baseLabel": "12-Bar Shuffle", "mvt": 1, "loud": true, "weightBars": 12, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "bridge", "baseLabel": "12-Bar Lead Solo", "mvt": 2, "loud": true, "weightBars": 12, "minTotal": 28, "stemMask4": 15, "color": "#d97706"}, {"kind": "chorus2", "baseLabel": "12-Bar Shout Chorus", "mvt": 1, "loud": true, "weightBars": 12, "minTotal": 52, "stemMask4": 15, "color": "#9333ea"}, {"kind": "outro", "baseLabel": "V7->IV7->I7 Tag", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "build_drop", "shortTitle": "Build->Drop", "title": "Electronic / Synthwave Build -> Drop", "slots": [{"kind": "intro", "baseLabel": "Pulse & Arp Intro", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 6, "stemMask4": 7, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "Four-on-Floor Drive", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#0284c7"}, {"kind": "prechorus", "baseLabel": "Snare Riser Build 1", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 8, "stemMask4": 11, "color": "#0891b2"}, {"kind": "chorus1", "baseLabel": "Full Synth Drop 1", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "breakdown", "baseLabel": "Pad & Lead Breather", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 16, "stemMask4": 3, "color": "#475569"}, {"kind": "prechorus", "baseLabel": "Snare Riser Build 2", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 22, "stemMask4": 11, "color": "#06b6d4"}, {"kind": "chorus2", "baseLabel": "Climax Drop 2", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#9333ea"}, {"kind": "outro", "baseLabel": "Pulse Fade & #0", "mvt": 3, "loud": false, "weightBars": 2, "minTotal": 4, "stemMask4": 7, "color": "#059669"}]}, {"id": "aaba_32", "shortTitle": "32-Bar AABA", "title": "Classic 32-Bar A-A-B-A Songbook / Funk", "slots": [{"kind": "intro", "baseLabel": "Vamp Intro", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 12, "stemMask4": 14, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "A1 Pocket Head", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#0284c7"}, {"kind": "verse2", "baseLabel": "A2 Head Variation", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "bridge", "baseLabel": "B Galois Bridge", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#d97706"}, {"kind": "chorus2", "baseLabel": "A3 Full Return", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#9333ea"}, {"kind": "outro", "baseLabel": "Coda Tag & #0", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "arcade_loop", "shortTitle": "Stage Loop", "title": "Chiptune / Boss Stage Loop (A-A'-B-C)", "slots": [{"kind": "intro", "baseLabel": "Stage Fanfare", "mvt": 0, "loud": true, "weightBars": 2, "minTotal": 6, "stemMask4": 11, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "Theme A Hero", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#0284c7"}, {"kind": "chorus1", "baseLabel": "Theme A' (+8va)", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "bridge", "baseLabel": "Trio B Modulation", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 8, "stemMask4": 15, "color": "#d97706"}, {"kind": "climax", "baseLabel": "Boss Rush C", "mvt": 3, "loud": true, "weightBars": 4, "minTotal": 18, "stemMask4": 15, "color": "#e11d48"}, {"kind": "chorus2", "baseLabel": "Hero Theme Return", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#9333ea"}, {"kind": "outro", "baseLabel": "Victory Cadence", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "post_arch", "shortTitle": "Crescendo Arch", "title": "Post-Rock / Baritone Linear Crescendo Arch", "slots": [{"kind": "intro", "baseLabel": "Lone Keys / Drone", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 4, "stemMask4": 2, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "+SVT Bass Enters", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 6, "stemMask4": 6, "color": "#0284c7"}, {"kind": "verse2", "baseLabel": "+Drum 505 Pocket", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 8, "stemMask4": 14, "color": "#0ea5e9"}, {"kind": "prechorus", "baseLabel": "+Clean Lead Lift", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 12, "stemMask4": 15, "color": "#0891b2"}, {"kind": "climax", "baseLabel": "Full Wall Climax 1", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "chorus2", "baseLabel": "Octave Climax 2", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 20, "stemMask4": 15, "color": "#e11d48"}, {"kind": "outro", "baseLabel": "Lone Decay & #0", "mvt": 3, "loud": false, "weightBars": 2, "minTotal": 4, "stemMask4": 3, "color": "#059669"}]}];
-          var SONG_FORMS_8 = [{"id": "quiet_loud", "shortTitle": "Quiet/Loud", "title": "90s Quiet/Loud Dynamic (Grunge / Alt)", "slots": [{"kind": "intro", "baseLabel": "Intro Hook", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 6, "stemMask4": 14, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "Verse 1 (Clean Arp)", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 14, "color": "#0284c7"}, {"kind": "chorus1", "baseLabel": "Chorus 1 (Fuzz)", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "verse2", "baseLabel": "Verse 2 (+8va)", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 8, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "chorus2", "baseLabel": "Chorus 2 (+4ths)", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "bridge", "baseLabel": "Pell Bridge / Solo", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#d97706"}, {"kind": "breakdown", "baseLabel": "Quiet Breakdown", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 18, "stemMask4": 14, "color": "#475569"}, {"kind": "chorus3", "baseLabel": "Double Chorus 3", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 22, "stemMask4": 15, "color": "#a855f7"}, {"kind": "outro", "baseLabel": "Outro & #@(0,0)", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "tease_slam", "shortTitle": "Tease->Slam", "title": "Lone Guitar Tease -> Full-Band Riff Slam (Pumpkins / Papa Roach / TDG)", "slots": [{"kind": "intro", "baseLabel": "Lone Guitar Tease", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 6, "stemMask4": 3, "color": "#0369a1"}, {"kind": "intro", "baseLabel": "Full-Band Riff Slam", "mvt": 1, "loud": true, "weightBars": 2, "minTotal": 10, "stemMask4": 15, "color": "#6d28d9"}, {"kind": "verse1", "baseLabel": "Pocket Verse 1", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 14, "color": "#0284c7"}, {"kind": "prechorus", "baseLabel": "Chug Pre-Chorus", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 14, "stemMask4": 15, "color": "#0891b2"}, {"kind": "chorus1", "baseLabel": "Wall Chorus 1", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "postchorus", "baseLabel": "Main-Riff Hook Tag", "mvt": 1, "loud": true, "weightBars": 2, "minTotal": 16, "stemMask4": 15, "color": "#c026d3"}, {"kind": "verse2", "baseLabel": "Verse 2 Drive", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 8, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "chorus2", "baseLabel": "Wall Chorus 2", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "breakdown", "baseLabel": "Whisper Breakdown", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 20, "stemMask4": 3, "color": "#475569"}, {"kind": "chorus3", "baseLabel": "Cathedral Climax", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 24, "stemMask4": 15, "color": "#e11d48"}, {"kind": "outro", "baseLabel": "Unison Slam & #0", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "postgrunge_hook", "shortTitle": "Riff-Tag Hook", "title": "Arena Cold-Open Riff + Post-Chorus Tag (Nickelback / Daughtry / Shinedown)", "slots": [{"kind": "intro", "baseLabel": "Cold-Open Riff Hook", "mvt": 1, "loud": true, "weightBars": 2, "minTotal": 6, "stemMask4": 15, "color": "#6d28d9"}, {"kind": "verse1", "baseLabel": "Tight Pocket Verse", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 14, "color": "#0284c7"}, {"kind": "prechorus", "baseLabel": "Marching Ramp + Vac", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 8, "stemMask4": 15, "color": "#0891b2"}, {"kind": "chorus1", "baseLabel": "Stadium Chorus 1", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "postchorus", "baseLabel": "Post-Chorus Riff Tag", "mvt": 1, "loud": true, "weightBars": 2, "minTotal": 14, "stemMask4": 15, "color": "#c026d3"}, {"kind": "verse2", "baseLabel": "Verse 2 (+Gtr Fills)", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 10, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "prechorus", "baseLabel": "Pre-Chorus 2 Lift", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 22, "stemMask4": 15, "color": "#06b6d4"}, {"kind": "chorus2", "baseLabel": "Stadium Chorus 2", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "bridge", "baseLabel": "Fall-and-Rise Solo", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 12, "stemMask4": 15, "color": "#d97706"}, {"kind": "breakdown", "baseLabel": "Breathless Half-Drop", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 20, "stemMask4": 3, "color": "#475569"}, {"kind": "chorus3", "baseLabel": "Double Hook Payoff", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 24, "stemMask4": 15, "color": "#a855f7"}, {"kind": "outro", "baseLabel": "Riff Tag & #@(0,0)", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "nu_hybrid_drop", "shortTitle": "Motif->ChugDrop", "title": "Clean Motif -> Wall Drop -> Heavy Chug Breakdown (Linkin Park / TDG)", "slots": [{"kind": "intro", "baseLabel": "Clean Ostinato Motif", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 6, "stemMask4": 3, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "Bass+Hat Groove V1", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 14, "color": "#0284c7"}, {"kind": "prechorus", "baseLabel": "Octave Tension Ramp", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 10, "stemMask4": 15, "color": "#0891b2"}, {"kind": "chorus1", "baseLabel": "Drop-Wall Chorus 1", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "verse2", "baseLabel": "Syncopated Groove V2", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 8, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "chorus2", "baseLabel": "Drop-Wall Chorus 2", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "bridge", "baseLabel": "Heavy Chug Breakdown", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#e11d48"}, {"kind": "breakdown", "baseLabel": "Lone Motif Breather", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 18, "stemMask4": 2, "color": "#475569"}, {"kind": "chorus3", "baseLabel": "Full Climax Release", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 22, "stemMask4": 15, "color": "#a855f7"}, {"kind": "outro", "baseLabel": "Tight Cut & #@(0,0)", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "baritone_trio", "shortTitle": "Pedal->CliffWall", "title": "2-Bar Brooding Pedal -> Sudden Cliff Chorus (Chevelle / Staind / Stone Sour)", "slots": [{"kind": "intro", "baseLabel": "Baritone Pedal Drone", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 6, "stemMask4": 6, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "2-Bar Brooding V1", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 14, "color": "#0284c7"}, {"kind": "chorus1", "baseLabel": "Sudden Cliff Wall 1", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "verse2", "baseLabel": "2-Bar Tension V2", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 8, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "prechorus", "baseLabel": "Delayed Chug Climb", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 16, "stemMask4": 15, "color": "#0891b2"}, {"kind": "chorus2", "baseLabel": "Seismic Wall 2", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "bridge", "baseLabel": "Trio Syncopated Lock", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#d97706"}, {"kind": "chorus3", "baseLabel": "Octave Apex Chorus", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 20, "stemMask4": 15, "color": "#e11d48"}, {"kind": "outro", "baseLabel": "Baritone Stomp & #0", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "sludge_doom_harmony", "shortTitle": "BassDrone->4ths", "title": "SVT Bass Drone -> Parallel 4th/3rd Harmony Stomp (Alice In Chains / Cornell)", "slots": [{"kind": "intro", "baseLabel": "SVT Bass + Drum Hook", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 6, "stemMask4": 12, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "Phrygian Drone V1", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 14, "color": "#0284c7"}, {"kind": "prechorus", "baseLabel": "Upper-Register Ascent", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 12, "stemMask4": 15, "color": "#0891b2"}, {"kind": "chorus1", "baseLabel": "Dual-Harmony Stomp 1", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "postchorus", "baseLabel": "Heavy Riff Interlude", "mvt": 1, "loud": true, "weightBars": 2, "minTotal": 18, "stemMask4": 15, "color": "#c026d3"}, {"kind": "verse2", "baseLabel": "Chromatic Creep V2", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 8, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "chorus2", "baseLabel": "Dual-Harmony Stomp 2", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "bridge", "baseLabel": "Modal Odd-Accent Solo", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#d97706"}, {"kind": "chorus3", "baseLabel": "Doom Cathedral Finale", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 22, "stemMask4": 15, "color": "#a855f7"}, {"kind": "outro", "baseLabel": "Half-Time Ring & #0", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "funk_alt_dynamic", "shortTitle": "GhostPocket->Alt", "title": "Ghost-Pocket Groove Verse -> Wide Alt Chorus (Incubus / STP)", "slots": [{"kind": "intro", "baseLabel": "Sus/Mediant Riff", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 6, "stemMask4": 7, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "Ghost-Pocket Verse 1", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#0284c7"}, {"kind": "prechorus", "baseLabel": "Clean Swell Lift", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 10, "stemMask4": 15, "color": "#0891b2"}, {"kind": "chorus1", "baseLabel": "Soaring Wide Chorus", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "postchorus", "baseLabel": "Groove Turnaround", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 16, "stemMask4": 15, "color": "#0d9488"}, {"kind": "verse2", "baseLabel": "Interlocking Riff V2", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 8, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "chorus2", "baseLabel": "Wide Harmony Chorus", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "breakdown", "baseLabel": "Stripped Clean Pocket", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 20, "stemMask4": 3, "color": "#475569"}, {"kind": "bridge", "baseLabel": "Mediant Solo Climb", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#d97706"}, {"kind": "chorus3", "baseLabel": "Full Catharsis Hook", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 24, "stemMask4": 15, "color": "#a855f7"}, {"kind": "outro", "baseLabel": "Cadence Tag & #@(0,0)", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "pop_modern", "shortTitle": "Verse-Pre-Chorus", "title": "Modern Verse / Pre-Chorus / Chorus", "slots": [{"kind": "intro", "baseLabel": "Intro Motif", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 6, "stemMask4": 11, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "Verse 1", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 14, "color": "#0284c7"}, {"kind": "prechorus", "baseLabel": "Pre-Chorus Lift", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 8, "stemMask4": 15, "color": "#0891b2"}, {"kind": "chorus1", "baseLabel": "Chorus 1 Hook", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "verse2", "baseLabel": "Verse 2 (+8va)", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 10, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "prechorus", "baseLabel": "Pre-Chorus 2 Lift", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 20, "stemMask4": 15, "color": "#06b6d4"}, {"kind": "chorus2", "baseLabel": "Chorus 2 Hook", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "bridge", "baseLabel": "Pell Bridge / Solo", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#d97706"}, {"kind": "chorus3", "baseLabel": "Final Chorus 3", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 24, "stemMask4": 15, "color": "#a855f7"}, {"kind": "outro", "baseLabel": "Outro Tag & #0", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "chorus_first", "shortTitle": "Chorus-First", "title": "Cold-Open Hook / Punk Anthem", "slots": [{"kind": "chorus1", "baseLabel": "Cold-Open Chorus", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "verse1", "baseLabel": "Verse 1 (Strum/Arp)", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 14, "color": "#0284c7"}, {"kind": "chorus2", "baseLabel": "Chorus 2 Slam", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#9333ea"}, {"kind": "verse2", "baseLabel": "Verse 2 Drive", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 10, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "bridge", "baseLabel": "Lead Solo Break", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 16, "stemMask4": 15, "color": "#d97706"}, {"kind": "chorus3", "baseLabel": "Double Hook Finale", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#a855f7"}, {"kind": "outro", "baseLabel": "Outro Slam & #0", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "blues_12bar", "shortTitle": "12-Bar Blues", "title": "12-Bar I-IV-V7 Blues Shuffle", "slots": [{"kind": "intro", "baseLabel": "Turnaround Intro", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 16, "stemMask4": 15, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "12-Bar Call Blues", "mvt": 0, "loud": false, "weightBars": 12, "minTotal": 4, "stemMask4": 15, "color": "#0284c7"}, {"kind": "chorus1", "baseLabel": "12-Bar Shuffle", "mvt": 1, "loud": true, "weightBars": 12, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "bridge", "baseLabel": "12-Bar Lead Solo", "mvt": 2, "loud": true, "weightBars": 12, "minTotal": 28, "stemMask4": 15, "color": "#d97706"}, {"kind": "chorus2", "baseLabel": "12-Bar Shout Chorus", "mvt": 1, "loud": true, "weightBars": 12, "minTotal": 52, "stemMask4": 15, "color": "#9333ea"}, {"kind": "outro", "baseLabel": "V7->IV7->I7 Tag", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "build_drop", "shortTitle": "Build->Drop", "title": "Electronic / Synthwave Build -> Drop", "slots": [{"kind": "intro", "baseLabel": "Pulse & Arp Intro", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 6, "stemMask4": 7, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "Four-on-Floor Drive", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#0284c7"}, {"kind": "prechorus", "baseLabel": "Snare Riser Build 1", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 8, "stemMask4": 11, "color": "#0891b2"}, {"kind": "chorus1", "baseLabel": "Full Synth Drop 1", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "breakdown", "baseLabel": "Pad & Lead Breather", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 16, "stemMask4": 3, "color": "#475569"}, {"kind": "prechorus", "baseLabel": "Snare Riser Build 2", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 22, "stemMask4": 11, "color": "#06b6d4"}, {"kind": "chorus2", "baseLabel": "Climax Drop 2", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#9333ea"}, {"kind": "outro", "baseLabel": "Pulse Fade & #0", "mvt": 3, "loud": false, "weightBars": 2, "minTotal": 4, "stemMask4": 7, "color": "#059669"}]}, {"id": "aaba_32", "shortTitle": "32-Bar AABA", "title": "Classic 32-Bar A-A-B-A Songbook / Funk", "slots": [{"kind": "intro", "baseLabel": "Vamp Intro", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 12, "stemMask4": 14, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "A1 Pocket Head", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#0284c7"}, {"kind": "verse2", "baseLabel": "A2 Head Variation", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 6, "stemMask4": 15, "color": "#0ea5e9"}, {"kind": "bridge", "baseLabel": "B Galois Bridge", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#d97706"}, {"kind": "chorus2", "baseLabel": "A3 Full Return", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#9333ea"}, {"kind": "outro", "baseLabel": "Coda Tag & #0", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "arcade_loop", "shortTitle": "Stage Loop", "title": "Chiptune / Boss Stage Loop (A-A'-B-C)", "slots": [{"kind": "intro", "baseLabel": "Stage Fanfare", "mvt": 0, "loud": true, "weightBars": 2, "minTotal": 6, "stemMask4": 11, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "Theme A Hero", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#0284c7"}, {"kind": "chorus1", "baseLabel": "Theme A' (+8va)", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "bridge", "baseLabel": "Trio B Modulation", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 8, "stemMask4": 15, "color": "#d97706"}, {"kind": "climax", "baseLabel": "Boss Rush C", "mvt": 3, "loud": true, "weightBars": 4, "minTotal": 18, "stemMask4": 15, "color": "#e11d48"}, {"kind": "chorus2", "baseLabel": "Hero Theme Return", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#9333ea"}, {"kind": "outro", "baseLabel": "Victory Cadence", "mvt": 3, "loud": true, "weightBars": 2, "minTotal": 4, "stemMask4": 15, "color": "#059669"}]}, {"id": "post_arch", "shortTitle": "Crescendo Arch", "title": "Post-Rock / Baritone Linear Crescendo Arch", "slots": [{"kind": "intro", "baseLabel": "Lone Keys / Drone", "mvt": 0, "loud": false, "weightBars": 2, "minTotal": 4, "stemMask4": 2, "color": "#0369a1"}, {"kind": "verse1", "baseLabel": "+SVT Bass Enters", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 6, "stemMask4": 6, "color": "#0284c7"}, {"kind": "verse2", "baseLabel": "+Drum 505 Pocket", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 8, "stemMask4": 14, "color": "#0ea5e9"}, {"kind": "prechorus", "baseLabel": "+Clean Lead Lift", "mvt": 0, "loud": false, "weightBars": 4, "minTotal": 12, "stemMask4": 15, "color": "#0891b2"}, {"kind": "climax", "baseLabel": "Full Wall Climax 1", "mvt": 1, "loud": true, "weightBars": 4, "minTotal": 4, "stemMask4": 15, "color": "#7c3aed"}, {"kind": "chorus2", "baseLabel": "Octave Climax 2", "mvt": 2, "loud": true, "weightBars": 4, "minTotal": 20, "stemMask4": 15, "color": "#e11d48"}, {"kind": "outro", "baseLabel": "Lone Decay & #0", "mvt": 3, "loud": false, "weightBars": 2, "minTotal": 4, "stemMask4": 3, "color": "#059669"}]}];
           function getSongMetaById(id) {
-            /* @dqf:L3102 [= MESH] */
+            /* @dqf:L1772 [= MESH] */
             for (var i = 0; i < SONG_LIBRARY_6.length; i++) {
               if ((SONG_LIBRARY_6[i].id === id)) {
                 return SONG_LIBRARY_6[i];
@@ -202,47 +201,47 @@
             return SONG_LIBRARY_6[0];
           }
           function getSongFormById(id) {
-            /* @dqf:L3111 [= MESH] */
+            /* @dqf:L1781 [= MESH] */
             return macroPort.ops.getMacroFormById(id);
           }
           function resolveAutoSongForm(genreId, genreCfg, seedU32) {
-            /* @dqf:L3115 [= MESH] */
+            /* @dqf:L1785 [= MESH] */
             return macroPort.ops.resolveAutoMacroForm(genreId, genreCfg, seedU32);
           }
           function buildFormSectionsInBars(formId, totalBars, barLen, seedU32) {
-            /* @dqf:L3119 [= MESH] */
+            /* @dqf:L1789 [= MESH] */
             return macroPort.ops.buildMacroFormSectionsInBars(formId, totalBars, barLen, seedU32);
           }
           function getWritersRoomOps(frameIn) {
-            /* @dqf:L3123 [= MESH] */
+            /* @dqf:L1793 [= MESH] */
             return (wrOptPort ? wrOptPort.ops : null);
           }
           function getFullBandKitOps(frameIn) {
-            /* @dqf:L3126 [= MESH] */
+            /* @dqf:L1796 [= MESH] */
             return (kxOptPort ? kxOptPort.ops : null);
           }
           function getVocalHarmonicsOps(frameIn) {
-            /* @dqf:L3129 [= MESH] */
+            /* @dqf:L1799 [= MESH] */
             return (lxOptPort ? lxOptPort.ops : null);
           }
           function getAcousticUnpluggedOps(frameIn) {
-            /* @dqf:L3132 [= MESH] */
+            /* @dqf:L1802 [= MESH] */
             return (yxOptPort ? yxOptPort.ops : null);
           }
           function getChamberPaletteOps(frameIn) {
-            /* @dqf:L3135 [= MESH] */
+            /* @dqf:L1805 [= MESH] */
             return (zxOptPort ? zxOptPort.ops : null);
           }
           function getHarmonySoloOps(frameIn) {
-            /* @dqf:L3138 [= MESH] */
+            /* @dqf:L1808 [= MESH] */
             return (hxOptPort ? hxOptPort.ops : null);
           }
           function getLeadVocalOps(frameIn) {
-            /* @dqf:L3141 [= MESH] */
+            /* @dqf:L1811 [= MESH] */
             return (lvOptPort ? lvOptPort.ops : null);
           }
           function joinPropOrb(arr, prop, sep) {
-            /* @dqf:L3145 [= MESH] */
+            /* @dqf:L1815 [= MESH] */
             var parts = [];
             for (var i = 0; i < arr.length; i++) {
               parts.push(arr[i][prop]);
@@ -250,7 +249,7 @@
             return parts.join(sep);
           }
           function stripSus4Orb(romanIn) {
-            /* @dqf:L3155 [= MESH] */
+            /* @dqf:L1825 [= MESH] */
             var s = String((romanIn || ""));
             var p7 = s.indexOf("7sus4");
             if ((p7 >= 0)) {
@@ -263,7 +262,7 @@
             return s;
           }
           function hasAsciiAlphaOrb(txt) {
-            /* @dqf:L3166 [= MESH] */
+            /* @dqf:L1836 [= MESH] */
             var s = String((txt || ""));
             for (var i = 0; i < s.length; i++) {
               var cc = s.charCodeAt(i);
@@ -274,7 +273,7 @@
             return false;
           }
           function scanZ12PhraseSeedsOrb(srcIn) {
-            /* @dqf:L3177 [= MESH] */
+            /* @dqf:L1847 [= MESH] */
             var src = String((srcIn || ""));
             var out = [];
             var n = src.length;
@@ -363,7 +362,7 @@
             return out;
           }
           function clampMusicalSeedZ2(pairIn) {
-            /* @dqf:L3222 [= MESH] */
+            /* @dqf:L1892 [= MESH] */
             var a = cleanZero(Math.trunc(pairIn[0]));
             var b = cleanZero(Math.trunc(pairIn[1]));
             if (((a === 0) && (b === 0))) {
@@ -395,7 +394,7 @@
             return [a, b];
           }
           function applyMovementAlgebraZ2(baseSeed, mvtIdx, phraseIdx, bridgeMode) {
-            /* @dqf:L3254 [= MESH] */
+            /* @dqf:L1924 [= MESH] */
             var s = [baseSeed[0], baseSeed[1]];
             if ((bridgeMode === "galois_flip")) {
               if (((phraseIdx & 1) === 1)) {
@@ -427,7 +426,7 @@
             return clampMusicalSeedZ2(s);
           }
           function transformSectionProgSeedZ2(baseProgSeed, mvtIdx, bridgeMode) {
-            /* @dqf:L3288 [= MESH] */
+            /* @dqf:L1958 [= MESH] */
             var p = [baseProgSeed[0], baseProgSeed[1]];
             if (((mvtIdx === 0) || (mvtIdx === 3))) {
               return clampMusicalSeedZ2(p);
@@ -452,7 +451,7 @@
             return clampMusicalSeedZ2(climbed);
           }
           function buildBluesPalette3(voicingMode, baseChords) {
-            /* @dqf:L3315 [= MESH] */
+            /* @dqf:L1985 [= MESH] */
             var isDom7 = (voicingMode === 3);
             var isPower = ((voicingMode === 1) || (voicingMode === 2));
             var isMin = Boolean(((((!isDom7) && baseChords) && baseChords[0]) && baseChords[0].minor));
@@ -462,7 +461,7 @@
             return [{ "rootNum": 1, "rootDen": 1, "centsTenths": 0, "minor": isMin, "quality": qual, "roman": (isDom7 ? "I7" : (isMin ? "i" : "I")), "label": ((isDom7 ? "I7" : (isMin ? "i" : "I")) + " (1:1)"), "intervals": intsI }, { "rootNum": 4, "rootDen": 3, "centsTenths": 4980, "minor": isMin, "quality": qual, "roman": (isDom7 ? "IV7" : (isMin ? "iv" : "IV")), "label": ((isDom7 ? "IV7" : (isMin ? "iv" : "IV")) + " (4:3)"), "intervals": intsI }, { "rootNum": 3, "rootDen": 2, "centsTenths": 7020, "minor": false, "quality": "dom7", "roman": "V7", "label": "V7 (3:2)", "intervals": (isPower ? intsI : intsV) }];
           }
           function compileOrbitalSongPlan__buildLyricBarNotes(_ctx_compileOrbitalSongPlan, toks, cursorIn, code29In, barLenIn, isLoudSec) {
-            /* @dqf:L3327 [= MESH] */
+            /* @dqf:L1997 [= MESH] */
             var cfgL = ((code29In > 0) ? genrePort.ops.decodeCartridge29(code29In) : { "scaleMask18": 36001, "voicingMode": 0 });
             var degsL = genrePort.ops.extractScaleDegrees(cfgL.scaleMask18);
             var nDegL = Math.max(1, degsL.length);
@@ -533,7 +532,7 @@
             return { "notes": notesL, "nextCursor": cur };
           }
           function compileOrbitalSongPlan(specIn) {
-            /* @dqf:L3398 [= MESH] */
+            /* @dqf:L2068 [= MESH] */
             if (((specIn !== undefined) && (((specIn === null) || ((typeof (specIn)) !== "object")) || Array.isArray(specIn)))) {
               throw new TypeError("dqf.orbital_song.encode: expected song spec object");
             }
@@ -1235,7 +1234,7 @@
             return stabilizedPlan;
           }
           function decodeSongPhraseSeeds(planOrZ12) {
-            /* @dqf:L4129 [= MESH] */
+            /* @dqf:L2799 [= MESH] */
             if (((typeof (planOrZ12)) === "string")) {
               return scanZ12PhraseSeedsOrb(planOrZ12);
             }
@@ -1249,7 +1248,7 @@
             return out;
           }
           function buildClaveWordForSong(presetName) {
-            /* @dqf:L4145 [= MESH] */
+            /* @dqf:L2815 [= MESH] */
             if ((presetName === "iter1")) {
               return prngPort.ops.buildAmmannWord(1);
             }
@@ -1265,7 +1264,7 @@
             return prngPort.ops.AMMANN_239.slice(0, 32);
           }
           function guardBassPitchTenths__checkCandidateOk(_ctx_guardBassPitchTenths, testT) {
-            /* @dqf:L4163 [= MESH] */
+            /* @dqf:L2833 [= MESH] */
             var fRel = mPort.ops.foldOctaveRatio(testT, _ctx_guardBassPitchTenths.rootT);
             var cCents = mPort.ops.centsTenthsFromRatio(fRel[0], fRel[1]);
             var minDist = 12000;
@@ -1297,7 +1296,7 @@
             return true;
           }
           function guardBassPitchTenths(candBassTIn, rootBassTIn, chStIn) {
-            /* @dqf:L4197 [= MESH] */
+            /* @dqf:L2867 [= MESH] */
             var _ctx_guardBassPitchTenths = { "ivs": undefined, "rootT": undefined };
             _ctx_guardBassPitchTenths.rootT = Math.max(180, cleanZero(Math.trunc((rootBassTIn || 735))));
             var candT = Math.max(180, cleanZero(Math.trunc((candBassTIn || _ctx_guardBassPitchTenths.rootT))));
@@ -1316,7 +1315,7 @@
             return _ctx_guardBassPitchTenths.rootT;
           }
           function stampMonophonicQueueChokes(itemsIn, chokeFadeSamples) {
-            /* @dqf:L4218 [= MESH] */
+            /* @dqf:L2888 [= MESH] */
             if (((!Array.isArray(itemsIn)) || (itemsIn.length <= 1))) {
               return (Array.isArray(itemsIn) ? itemsIn : []);
             }
@@ -1358,7 +1357,7 @@
             return out;
           }
           function flushMonophonicStrumQueue(dstL, dstR, totalS, queueIn, chokeFadeSamples) {
-            /* @dqf:L4262 [= MESH] */
+            /* @dqf:L2932 [= MESH] */
             if (((((!dstL) || (!dstR)) || (!Array.isArray(queueIn))) || (queueIn.length === 0))) {
               return;
             }
@@ -1392,7 +1391,7 @@
             }
           }
           function mixOverdubSlabsInto(dstL, dstR, totalS, slabs, chanMixPct) {
-            /* @dqf:L4298 [= MESH] */
+            /* @dqf:L2968 [= MESH] */
             if ((((((!dstL) || (!dstR)) || (!Array.isArray(slabs))) || (!slabs.length)) || (chanMixPct <= 0))) {
               return;
             }
@@ -1425,12 +1424,12 @@
             }
           }
           function renderSongPlanInt24__scaleLeadGain(_ctx_renderSongPlanInt24, basePct, isSoloSec) {
-            /* @dqf:L4333 [= MESH] */
+            /* @dqf:L3003 [= MESH] */
             var lifted = ((_ctx_renderSongPlanInt24.soloLiftOn && isSoloSec) ? cleanZero(Math.trunc(((basePct * 115)) / 100)) : basePct);
             return Math.max(6, Math.min(94, cleanZero(Math.trunc((((lifted * _ctx_renderSongPlanInt24.leadMixPct) * 90)) / 10000))));
           }
           function renderSongPlanInt24__getCachedVoice(_ctx_renderSongPlanInt24, freqs, durMs, mode, pan, optSlideFromT, optVelQ10, optAllowVib, optDistCode, optPickAngle, optFretMute, optObliqueBend, optPinchHarmonic, optPickCombShift, optResidualCarry, optPalmMute, optLegatoSlur, optAmpVoicing) {
-            /* @dqf:L4340 [= MESH] */
+            /* @dqf:L3010 [= MESH] */
             var slideT = cleanZero(Math.trunc((optSlideFromT || 0)));
             var velQ = cleanZero(Math.trunc((optVelQ10 || 900)));
             var vibBit = (optAllowVib ? 1 : 0);
@@ -1464,7 +1463,7 @@
             return _ctx_renderSongPlanInt24.cache[key];
           }
           function renderSongPlanInt24__getCachedDrum(_ctx_renderSongPlanInt24, kind, optSnareOverride, optRrSlot) {
-            /* @dqf:L4376 [= MESH] */
+            /* @dqf:L3046 [= MESH] */
             var snUse = (((optSnareOverride !== undefined) && (optSnareOverride >= 0)) ? optSnareOverride : _ctx_renderSongPlanInt24.activeSnareStyle);
             var rrSlot = ((((typeof (optRrSlot)) === "number") && (optRrSlot > 0)) ? (cleanZero(Math.trunc(optRrSlot)) & 1) : 0);
             var isCymKey = (((((((((((((((((kind === "hat_c") || (kind === "hat_c_tip")) || (kind === "hat_o")) || (kind === "hat_sizzle")) || (kind === "hat_bark")) || (kind === "hat_pedal")) || (kind === "hat_open_close")) || (kind === "hat_15_warm")) || (kind === "ride")) || (kind === "ride_shoulder")) || (kind === "ride_bell")) || (kind === "ride_elec")) || (kind === "crash")) || (kind === "crash_accent")) || (kind === "crash_ride")) || (kind === "crash_elec")) || (kind === "cymbal_roll"));
@@ -1476,7 +1475,7 @@
             return _ctx_renderSongPlanInt24.drumCache[dKey];
           }
           function renderSongPlanInt24__getCachedReverseCrashSwell(_ctx_renderSongPlanInt24, swellPulses) {
-            /* @dqf:L4390 [= MESH] */
+            /* @dqf:L3060 [= MESH] */
             var swP = Math.max(1, Math.min(4, cleanZero(Math.trunc((swellPulses || 2)))));
             var swKey = ((((("rev_swell:" + _ctx_renderSongPlanInt24.cymbalCode) + ":") + swP) + ":") + _ctx_renderSongPlanInt24.pulseSamples);
             if ((!_ctx_renderSongPlanInt24.drumCache[swKey])) {
@@ -1502,7 +1501,7 @@
             return _ctx_renderSongPlanInt24.drumCache[swKey];
           }
           function renderSongPlanInt24__resolveSectionAmpWave(_ctx_renderSongPlanInt24, isLoud, isPalm) {
-            /* @dqf:L4418 [= MESH] */
+            /* @dqf:L3088 [= MESH] */
             if (isPalm) {
               return "palm";
             }
@@ -1537,11 +1536,11 @@
             return _ctx_renderSongPlanInt24.wMode;
           }
           function renderSongPlanInt24__cymGain(_ctx_renderSongPlanInt24, basePct) {
-            /* @dqf:L4455 [= MESH] */
+            /* @dqf:L3125 [= MESH] */
             return Math.max(8, Math.min(96, cleanZero(Math.trunc(((basePct * _ctx_renderSongPlanInt24.cymbalTrimPct)) / 100))));
           }
           function buildFinaleLetRingSegInt24(segIn, holdPermilIn) {
-            /* @dqf:L4461 [= MESH] */
+            /* @dqf:L3131 [= MESH] */
             if (((!segIn) || (!segIn.pcmL))) {
               return segIn;
             }
@@ -1577,7 +1576,7 @@
             return { "pcmL": outL, "pcmR": outR, "peak": pk };
           }
           function renderSongPlanInt24__mixIntoBus(_ctx_renderSongPlanInt24, dstL, dstR, seg, startSample, gainPct) {
-            /* @dqf:L4499 [= MESH] */
+            /* @dqf:L3169 [= MESH] */
             if (((!dstL) || (!dstR))) {
               return;
             }
@@ -1588,15 +1587,15 @@
             }
           }
           function renderSongPlanInt24__mixSegment(_ctx_renderSongPlanInt24, seg, startSample, gainPct) {
-            /* @dqf:L4512 [= MESH] */
+            /* @dqf:L3182 [= MESH] */
             renderSongPlanInt24__mixIntoBus(_ctx_renderSongPlanInt24, _ctx_renderSongPlanInt24.mixL, _ctx_renderSongPlanInt24.mixR, seg, startSample, gainPct);
           }
           function renderSongPlanInt24__mixBassSegment(_ctx_renderSongPlanInt24, seg, startSample, gainPct) {
-            /* @dqf:L4518 [= MESH] */
+            /* @dqf:L3188 [= MESH] */
             _ctx_renderSongPlanInt24.bassQueue.push({ "seg": seg, "startSample": startSample, "effPct": Math.max(4, Math.min(145, cleanZero(Math.trunc((((gainPct * _ctx_renderSongPlanInt24.bassMixPct) * 86)) / 10000)))) });
           }
           function renderSongPlanInt24__mixGuitarDirectSegment(_ctx_renderSongPlanInt24, seg, startSample, gainPct) {
-            /* @dqf:L4524 [= MESH] */
+            /* @dqf:L3194 [= MESH] */
             if (((!_ctx_renderSongPlanInt24.keysDstL) || (!_ctx_renderSongPlanInt24.keysDstR))) {
               return;
             }
@@ -1604,24 +1603,24 @@
             _ctx_renderSongPlanInt24.ch2StrumQueue.push({ "seg": seg, "startSample": startSample, "effG": effG, "chokeGroup": 1 });
           }
           function renderSongPlanInt24__pushGtr2Slab(_ctx_renderSongPlanInt24, seg, startSample, basePct, optLeadScale90, optNoChoke) {
-            /* @dqf:L4534 [= MESH] */
+            /* @dqf:L3204 [= MESH] */
             _ctx_renderSongPlanInt24.gtr2Slabs.push({ "seg": seg, "startSample": startSample, "basePct": basePct, "scale": (optLeadScale90 ? 90 : 104), "minPct": (optLeadScale90 ? 6 : 4), "maxPct": (optLeadScale90 ? 94 : 132), "haas18": false, "chokeGroup": (optNoChoke ? 0 : 1) });
           }
           function renderSongPlanInt24__pushHarmSlab(_ctx_renderSongPlanInt24, seg, startSample, basePct, isSoloSec, optHaas18) {
-            /* @dqf:L4540 [= MESH] */
+            /* @dqf:L3210 [= MESH] */
             var liftedH = ((_ctx_renderSongPlanInt24.soloLiftOn && isSoloSec) ? cleanZero(Math.trunc(((basePct * 115)) / 100)) : basePct);
             _ctx_renderSongPlanInt24.harmSlabs.push({ "seg": seg, "startSample": startSample, "basePct": liftedH, "scale": 90, "minPct": 6, "maxPct": 108, "haas18": Boolean(optHaas18) });
           }
           function renderSongPlanInt24__pushLeadVoxSlab(_ctx_renderSongPlanInt24, seg, startSample, basePct) {
-            /* @dqf:L4547 [= MESH] */
+            /* @dqf:L3217 [= MESH] */
             _ctx_renderSongPlanInt24.leadVoxSlabs.push({ "seg": seg, "startSample": startSample, "basePct": basePct, "scale": 106, "minPct": 4, "maxPct": 140, "haas18": false });
           }
           function renderSongPlanInt24__pushBackupVoxSlab(_ctx_renderSongPlanInt24, seg, startSample, basePct, optHaas18) {
-            /* @dqf:L4553 [= MESH] */
+            /* @dqf:L3223 [= MESH] */
             _ctx_renderSongPlanInt24.backupVoxSlabs.push({ "seg": seg, "startSample": startSample, "basePct": basePct, "scale": 100, "minPct": 4, "maxPct": 126, "haas18": Boolean(optHaas18) });
           }
           function renderSongPlanInt24__mixKeysSegment(_ctx_renderSongPlanInt24, seg, startSample, gainPct) {
-            /* @dqf:L4559 [= MESH] */
+            /* @dqf:L3229 [= MESH] */
             if (((!_ctx_renderSongPlanInt24.keysDstL) || (!_ctx_renderSongPlanInt24.keysDstR))) {
               return;
             }
@@ -1633,7 +1632,7 @@
             }
           }
           function renderSongPlanInt24__mixLeadSegment(_ctx_renderSongPlanInt24, seg, startSample, gainPct) {
-            /* @dqf:L4573 [= MESH] */
+            /* @dqf:L3243 [= MESH] */
             if ((_ctx_renderSongPlanInt24.leadDstL && _ctx_renderSongPlanInt24.leadDstR)) {
               _ctx_renderSongPlanInt24.leadNoteQueue.push({ "seg": seg, "startSample": startSample, "effG": gainPct, "chokeGroup": 1 });
             }
@@ -1642,7 +1641,7 @@
             }
           }
           function renderSongPlanInt24__mixDrumWithChoke(_ctx_renderSongPlanInt24, kindIn, startSampleIn, gainPctIn) {
-            /* @dqf:L4584 [= MESH] */
+            /* @dqf:L3254 [= MESH] */
             var kind = kindIn;
             var startSample = startSampleIn;
             var gainPct = gainPctIn;
@@ -1718,7 +1717,7 @@
             }
           }
           function renderSongPlanInt24__isMeterPowerAccent(_ctx_renderSongPlanInt24, kp, durP) {
-            /* @dqf:L4662 [= MESH] */
+            /* @dqf:L3332 [= MESH] */
             if ((kp === 0)) {
               return true;
             }
@@ -1740,7 +1739,7 @@
             return ((kp === 3) || ((durP >= 8) && (kp === 6)));
           }
           function renderSongPlanInt24__renderPowerAndChugLayer(_ctx_renderSongPlanInt24, ev, startS, vlPad, allowLeftCh2, allowRightCh5, ch2ActiveInMix) {
-            /* @dqf:L4686 [= MESH] */
+            /* @dqf:L3356 [= MESH] */
             if ((((!allowLeftCh2) && (!allowRightCh5)) && (!ch2ActiveInMix))) {
               return false;
             }
@@ -2215,7 +2214,7 @@
             return true;
           }
           function renderSongPlanInt24__renderLeadTrackEvent__emitPrimaryRiffVoice(_ctx_renderSongPlanInt24__renderLeadTrackEvent, vSeg) {
-            /* @dqf:L5151 [= MESH] */
+            /* @dqf:L3821 [= MESH] */
             if ((!_ctx_renderSongPlanInt24__renderLeadTrackEvent.wantPrimaryNote)) {
               return;
             }
@@ -2230,7 +2229,7 @@
             }
           }
           function renderSongPlanInt24__renderLeadTrackEvent(_ctx_renderSongPlanInt24, ev, startS, evIdx) {
-            /* @dqf:L5168 [= MESH] */
+            /* @dqf:L3838 [= MESH] */
             var _ctx_renderSongPlanInt24__renderLeadTrackEvent = { "_ctx_renderSongPlanInt24": _ctx_renderSongPlanInt24, "baseRiffGain": undefined, "effHarmHaas": undefined, "effStartS": undefined, "isG2Note": undefined, "isHarmNote": undefined, "isLeadVoxNote": undefined, "isSoloRiffSec": undefined, "leadGainHere": undefined, "liftedBaseGain": undefined, "wantPrimaryNote": undefined };
             if ((ev.kind === "lv_vocal_note")) {
               var voxMask8 = (_ctx_renderSongPlanInt24__renderLeadTrackEvent._ctx_renderSongPlanInt24.soloActive ? 255 : ((ev.stemMask8 !== undefined) ? (ev.stemMask8 & 255) : 255));
@@ -2547,11 +2546,11 @@
             }
           }
           function renderSongPlanInt24__resolveChorusCymbal(_ctx_renderSongPlanInt24, defaultCym) {
-            /* @dqf:L5467 [= MESH] */
+            /* @dqf:L4137 [= MESH] */
             return (_ctx_renderSongPlanInt24.useCrashRideHere ? (_ctx_renderSongPlanInt24.isElecKit ? "crash_elec" : "crash_ride") : defaultCym);
           }
           function renderSongPlanInt24(plan, opts) {
-            /* @dqf:L5473 [= MESH] */
+            /* @dqf:L4143 [= MESH] */
             var _ctx_renderSongPlanInt24 = { "plan": plan, "activeSnareStyle": undefined, "activeTransModeRender": undefined, "allowLeadVib": undefined, "alwaysDistLead": undefined, "ampVoicing": undefined, "backupVoxSlabs": undefined, "bassMixPct": undefined, "bassQueue": undefined, "bassVfCode12": undefined, "cache": undefined, "ch2StrumQueue": undefined, "cymbalCode": undefined, "cymbalTrimPct": undefined, "distCode": undefined, "drumCache": undefined, "drumMixPct": undefined, "emitGtr2": undefined, "emitHarm": undefined, "emitLead": undefined, "emitLeadVox": undefined, "fsCode12": undefined, "gBps": undefined, "genreCfg": undefined, "gtr2Slabs": undefined, "gwCode12": undefined, "harmSlabs": undefined, "hasActiveDistCart": undefined, "humanPocketSeed": undefined, "isElecKit": undefined, "isNativeSynthGenre": undefined, "keysDelayNotes": undefined, "keysDstL": undefined, "keysDstR": undefined, "keysMixPct": undefined, "kickStarts": undefined, "kxActive": undefined, "kxCfg": undefined, "kxDrumElec": undefined, "kxDrumPh": undefined, "kxDrumRelB": undefined, "lastOpenHatGainPct": undefined, "lastOpenHatKind": undefined, "lastOpenHatStart": undefined, "leadArtic": undefined, "leadDelayNotes": undefined, "leadDstL": undefined, "leadDstR": undefined, "leadMixPct": undefined, "leadNoteQueue": undefined, "leadVoxSlabs": undefined, "listenFullStudio": undefined, "lvActive": undefined, "lvCode12": undefined, "lvOps": undefined, "lvSegCache": undefined, "mainDistCfg": undefined, "mixL": undefined, "mixR": undefined, "nextLeadQ12At": undefined, "o": undefined, "openHatEndSample": undefined, "padTailMs": undefined, "pickupModeOpt": undefined, "pingPongEvents": undefined, "planTimeSig": undefined, "playBass": undefined, "playChords": undefined, "playHarm": undefined, "playLead": undefined, "pocketMask8Opt": undefined, "powerWallMode": undefined, "prevConnectedLead": undefined, "pulseSamples": undefined, "rigMode": undefined, "rightAmpVoicing": undefined, "rightWallDistCode": undefined, "soloActive": undefined, "soloLiftOn": undefined, "tfCode12": undefined, "tonicHz": undefined, "tonicT": undefined, "totalSamples": undefined, "useApcNativeDelay": undefined, "useCrashRideHere": undefined, "useGenreQsp": undefined, "useKeyboardRhythm": undefined, "usePedalDrone": undefined, "verseDistCode": undefined, "verseLeadDistCode": undefined, "vfCode12": undefined, "voiceBank": undefined, "wMode": undefined };
             var t0 = 0;
             _ctx_renderSongPlanInt24.o = (opts || {});
@@ -2689,7 +2688,7 @@
             var rhythmKeyWave = ((_ctx_renderSongPlanInt24.rigMode === "rhodes_lead") ? "ep_rhodes" : ((_ctx_renderSongPlanInt24.rigMode === "choir_lead") ? "vocal_choir" : "piano_grand"));
             _ctx_renderSongPlanInt24.hasActiveDistCart = (((_ctx_renderSongPlanInt24.distCode >= 4096) && (_ctx_renderSongPlanInt24.distCode < 8192)) && ((_ctx_renderSongPlanInt24.distCode & 7) > 0));
             _ctx_renderSongPlanInt24.mainDistCfg = (_ctx_renderSongPlanInt24.hasActiveDistCart ? distPort.ops.decodeDist13(_ctx_renderSongPlanInt24.distCode) : null);
-            _ctx_renderSongPlanInt24.verseDistCode = (_ctx_renderSongPlanInt24.mainDistCfg ? distPort.ops.encodeDist13({ "topology": 1, "driveIdx": Math.max(1, Math.min(2, _ctx_renderSongPlanInt24.mainDistCfg.driveIdx)), "midFocus": _ctx_renderSongPlanInt24.mainDistCfg.midFocus, "cabBody": _ctx_renderSongPlanInt24.mainDistCfg.cabBody, "sustainComp": Math.max(2, _ctx_renderSongPlanInt24.mainDistCfg.sustainComp) }) : _ctx_renderSongPlanInt24.distCode);
+            _ctx_renderSongPlanInt24.verseDistCode = (_ctx_renderSongPlanInt24.hasActiveDistCart ? distPort.ops.deriveQuietVerseCode(_ctx_renderSongPlanInt24.distCode) : _ctx_renderSongPlanInt24.distCode);
             _ctx_renderSongPlanInt24.verseLeadDistCode = _ctx_renderSongPlanInt24.verseDistCode;
             _ctx_renderSongPlanInt24.isNativeSynthGenre = false;
             _ctx_renderSongPlanInt24.usePedalDrone = Boolean((_ctx_renderSongPlanInt24.o.pedalDrone || (_ctx_renderSongPlanInt24.genreCfg && (_ctx_renderSongPlanInt24.genreCfg.voicingMode === 6))));
@@ -2720,9 +2719,7 @@
             _ctx_renderSongPlanInt24.keysDelayNotes = [];
             _ctx_renderSongPlanInt24.cache = ((_ctx_renderSongPlanInt24.voiceBank && _ctx_renderSongPlanInt24.voiceBank.noteCache) ? _ctx_renderSongPlanInt24.voiceBank.noteCache : Object.create(null));
             _ctx_renderSongPlanInt24.drumCache = ((_ctx_renderSongPlanInt24.voiceBank && _ctx_renderSongPlanInt24.voiceBank.drumCache) ? _ctx_renderSongPlanInt24.voiceBank.drumCache : Object.create(null));
-            var rightCabBody = (_ctx_renderSongPlanInt24.mainDistCfg ? ((_ctx_renderSongPlanInt24.mainDistCfg.cabBody === 3) ? 2 : ((_ctx_renderSongPlanInt24.mainDistCfg.cabBody === 2) ? 3 : ((_ctx_renderSongPlanInt24.mainDistCfg.cabBody === 1) ? 3 : 2))) : 3);
-            var rightMidFocus = (_ctx_renderSongPlanInt24.mainDistCfg ? ((_ctx_renderSongPlanInt24.mainDistCfg.midFocus === 1) ? 2 : ((_ctx_renderSongPlanInt24.mainDistCfg.midFocus === 2) ? 1 : ((_ctx_renderSongPlanInt24.mainDistCfg.midFocus === 3) ? 2 : 1))) : 2);
-            _ctx_renderSongPlanInt24.rightWallDistCode = (_ctx_renderSongPlanInt24.mainDistCfg ? distPort.ops.encodeDist13({ "topology": _ctx_renderSongPlanInt24.mainDistCfg.topology, "driveIdx": _ctx_renderSongPlanInt24.mainDistCfg.driveIdx, "midFocus": rightMidFocus, "cabBody": rightCabBody, "sustainComp": _ctx_renderSongPlanInt24.mainDistCfg.sustainComp }) : _ctx_renderSongPlanInt24.distCode);
+            _ctx_renderSongPlanInt24.rightWallDistCode = (_ctx_renderSongPlanInt24.hasActiveDistCart ? distPort.ops.deriveGaloisRightWallCode(_ctx_renderSongPlanInt24.distCode) : _ctx_renderSongPlanInt24.distCode);
             _ctx_renderSongPlanInt24.cymbalTrimPct = Math.max(40, Math.min(180, cleanZero(Math.trunc((_ctx_renderSongPlanInt24.o.cymbalTrimPct || 100)))));
             _ctx_renderSongPlanInt24.pingPongEvents = null;
             _ctx_renderSongPlanInt24.ch2StrumQueue = [];
@@ -4384,7 +4381,7 @@
             return { "pcmL": _ctx_renderSongPlanInt24.mixL, "pcmR": _ctx_renderSongPlanInt24.mixR, "peak": limRes.peak, "grTenthsDb": Math.min(120, ((compRes.grTenthsDb || 0) + (limRes.grTenthsDb || 0))), "compGrTenthsDb": (compRes.grTenthsDb || 0), "elapsedMs": (0 - t0), "durationSec": truncDivV3((_ctx_renderSongPlanInt24.totalSamples + 24000), SAMPLE_RATE) };
           }
           function render4BarPreviewInt24(specIn, renderOptsIn) {
-            /* @dqf:L7252 [= MESH] */
+            /* @dqf:L5920 [= MESH] */
             var s = (specIn || {});
             var bpmEst = Math.max(40, Math.min(800, cleanZero(Math.trunc((s.bpmOverride || 118)))));
             var ts = String((s.timeSig || "4_4"));
@@ -4400,19 +4397,19 @@
             previewSpec.songForm = "quiet_loud";
             var plan = compileOrbitalSongPlan(previewSpec);
             var audio = renderSongPlanInt24(plan, (renderOptsIn || {}));
-            return { "plan": plan, "pcmL": audio.pcmL, "pcmR": audio.pcmR, "peak": audio.peak, "totalPulses": plan.totalPulses, "grTenthsDb": Math.min(120, ((audio.compGrTenthsDb || 0) + (audio.grTenthsDb || 0))), "elapsedMs": audio.elapsedMs };
+            return { "plan": plan, "pcmL": audio.pcmL, "pcmR": audio.pcmR, "peak": audio.peak, "totalPulses": plan.totalPulses, "grTenthsDb": (audio.grTenthsDb || 0), "elapsedMs": audio.elapsedMs };
           }
           function createVoiceBank(frameIn) {
-            /* @dqf:L7273 [= MESH] */
+            /* @dqf:L5941 [= MESH] */
             return { "noteCache": Object.create(null), "noteKeys": [], "maxNotes": 1536, "drumCache": Object.create(null), "lvSegCache": Object.create(null), "zxSegCache": Object.create(null), "yxSegCache": Object.create(null), "lxSegCache": Object.create(null) };
           }
           function createStemCache(optVoiceBank) {
-            /* @dqf:L7279 [= MESH] */
+            /* @dqf:L5947 [= MESH] */
             var vb = ((optVoiceBank && ((typeof (optVoiceBank)) === "object")) ? optVoiceBank : createVoiceBank());
             return { "planKey": "", "totalSamples": 0, "chordsKey": "", "leadKey": "", "drumsKey": "", "bassKey": "", "overdubsKey": "", "kickSig": "", "kickStarts": [], "chordsL": null, "chordsR": null, "leadL": null, "leadR": null, "drumsL": null, "drumsR": null, "bassL": null, "bassR": null, "gtr2Slabs": [], "harmSlabs": [], "leadVoxSlabs": [], "backupVoxSlabs": [], "preRoomL": null, "preRoomR": null, "voiceBank": vb };
           }
           function hashPlanEventsU32(plan) {
-            /* @dqf:L7286 [= MESH] */
+            /* @dqf:L5954 [= MESH] */
             var h = 2166136261;
             var zStr = String((plan.z12Packet || ""));
             for (var z = 0; z < zStr.length; z++) {
@@ -4437,7 +4434,7 @@
             return ((h) >>> 0);
           }
           function renderSongPlanWithStemCacheInt24__cloneOptsWith(_ctx_renderSongPlanWithStemCacheInt24, extra) {
-            /* @dqf:L7313 [= MESH] */
+            /* @dqf:L5981 [= MESH] */
             var c = Object.create(null);
             var ks = Object.keys(_ctx_renderSongPlanWithStemCacheInt24.o);
             for (var k = 0; k < ks.length; k++) {
@@ -4450,7 +4447,7 @@
             return c;
           }
           function renderSongPlanWithStemCacheInt24(plan, opts, cacheObj) {
-            /* @dqf:L7328 [= MESH] */
+            /* @dqf:L5996 [= MESH] */
             var _ctx_renderSongPlanWithStemCacheInt24 = { "o": undefined };
             var t0 = 0;
             _ctx_renderSongPlanWithStemCacheInt24.o = (opts || {});
@@ -4698,7 +4695,7 @@
             return { "pcmL": outL, "pcmR": outR, "peak": limRes.peak, "grTenthsDb": Math.min(120, ((compRes.grTenthsDb || 0) + (limRes.grTenthsDb || 0))), "compGrTenthsDb": (compRes.grTenthsDb || 0), "elapsedMs": (0 - t0), "durationSec": truncDivV3((totalSamples + 24000), SAMPLE_RATE), "cacheHit": warmPlan, "stemsRebuilt": rebuiltStems, "overdubSlabsRebuilt": rebuiltOverdubSlabs, "stemsReused": Math.max(0, (4 - rebuiltStems)) };
           }
           function mixOverdubSlabsWindowInto(dstL, dstR, winStart, winFrames, slabsArr, prevGain14, targGain14, rampLen) {
-            /* @dqf:L7578 [= MESH] */
+            /* @dqf:L6246 [= MESH] */
             if ((((!Array.isArray(slabsArr)) || (slabsArr.length === 0)) || ((prevGain14 === 0) && (targGain14 === 0)))) {
               return;
             }
@@ -4751,7 +4748,7 @@
             }
           }
           function buildWaveformThumb1024(pcmL, pcmR) {
-            /* @dqf:L7633 [= MESH] */
+            /* @dqf:L6301 [= MESH] */
             var bins = 1024;
             var out = new Int32Array(bins);
             var n = (pcmL ? pcmL.length : 0);
@@ -4776,7 +4773,7 @@
             return out;
           }
           function estimateSongRefBodyPeak(planIn, optsIn) {
-            /* @dqf:L7660 [= MESH] */
+            /* @dqf:L6328 [= MESH] */
             var p = (planIn || {});
             var o = (optsIn || {});
             var gainBps = Math.max(800, Math.min(9800, cleanZero(Math.trunc((o.gainBps || 7800)))));
@@ -4795,7 +4792,7 @@
             return Math.max(600000, cleanZero(Math.trunc(((targetCeil * bodyPermil)) / 1000)));
           }
           function renderLiveBarWindowDeck(fullPlan, optsIn, startBarIn, endBarIn, optRefBodyPeak, optVoiceBank, optSkipThumb) {
-            /* @dqf:L7681 [= MESH] */
+            /* @dqf:L6349 [= MESH] */
             var p = (fullPlan || {});
             var phrases = (Array.isArray(p.phrases) ? p.phrases : []);
             var nBars = phrases.length;
@@ -4915,7 +4912,7 @@
             return { "cache": winCache, "voiceBank": sharedVb, "startBar": b0, "endBar": b1, "windowStartSample": windowStartSample, "windowCoreFrames": windowCoreFrames, "totalFrames": winCache.totalSamples, "waveThumb": thumbOut };
           }
           function renderListenBarWindowInt24(fullPlan, optsIn, startBarIn, endBarIn, optRefBodyPeak, optVoiceBank, optSkipThumb) {
-            /* @dqf:L7801 [= MESH] */
+            /* @dqf:L6469 [= MESH] */
             var p = (fullPlan || {});
             var phrases = (Array.isArray(p.phrases) ? p.phrases : []);
             var nBars = phrases.length;
@@ -5042,7 +5039,7 @@
             return { "cache": listenCache, "voiceBank": sharedVb, "startBar": b0, "endBar": b1, "windowStartSample": windowStartSample, "windowCoreFrames": windowCoreFrames, "totalFrames": totalS, "waveThumb": thumbOut };
           }
           function stepListenWindowSlabInt24(listenCacheObj, busStateIn, startSampleIn, frameCountIn, liveBusOpts) {
-            /* @dqf:L7940 [= MESH] */
+            /* @dqf:L6608 [= MESH] */
             var busSt = (busStateIn || fxPort.ops.createLiveBusState((listenCacheObj && listenCacheObj.refBodyPeak)));
             var totalS = ((listenCacheObj && listenCacheObj.totalSamples) ? listenCacheObj.totalSamples : 0);
             var startS = Math.max(0, Math.min(totalS, cleanZero(Math.trunc((startSampleIn || 0)))));
@@ -5073,7 +5070,7 @@
             return { "pcmL": stepped.pcmL, "pcmR": stepped.pcmR, "peak": stepped.peak, "grTenthsDb": stepped.grTenthsDb, "frames": nFrames };
           }
           function prepareLive8StemDeck(plan, optsIn, cacheIn) {
-            /* @dqf:L7973 [= MESH] */
+            /* @dqf:L6641 [= MESH] */
             var cacheObj = (cacheIn || createStemCache());
             var baseOpts = Object.create(null);
             var srcO = (optsIn || {});
@@ -5104,7 +5101,7 @@
             return { "cache": cacheObj, "unityRender": fullRes, "waveThumb1024": buildWaveformThumb1024(fullRes.pcmL, fullRes.pcmR) };
           }
           function computeTargetStemGains14(liveMixOpts) {
-            /* @dqf:L8006 [= MESH] */
+            /* @dqf:L6674 [= MESH] */
             var m = (liveMixOpts || {});
             var solo = String((m.soloStem || ""));
             var on = [(solo ? (solo === "lead") : (m.lead !== false)), (solo ? (solo === "chords") : (m.chords !== false)), (solo ? (solo === "bass") : (m.bass !== false)), (solo ? (solo === "drum") : (m.drum !== false)), (solo ? (solo === "gtr2") : (m.gtr2 !== false)), (solo ? (solo === "harm") : (m.harm !== false)), (solo ? (solo === "leadvox") : (m.leadvox !== false)), (solo ? (solo === "backupvox") : (m.backupvox !== false))];
@@ -5116,7 +5113,7 @@
             return out;
           }
           function stepLive8StemSlabInt24(cacheObj, busStateIn, startSampleIn, frameCountIn, liveMixOpts) {
-            /* @dqf:L8020 [= MESH] */
+            /* @dqf:L6688 [= MESH] */
             var busSt = (busStateIn || fxPort.ops.createLiveBusState((cacheObj && cacheObj.refBodyPeak)));
             var totalS = ((cacheObj && cacheObj.totalSamples) ? cacheObj.totalSamples : 0);
             var startS = Math.max(0, Math.min(totalS, cleanZero(Math.trunc((startSampleIn || 0)))));
@@ -5186,7 +5183,7 @@
             return { "pcmL": stepped.pcmL, "pcmR": stepped.pcmR, "peak": stepped.peak, "grTenthsDb": stepped.grTenthsDb, "frames": nFrames };
           }
           function extract8StemsInt24__buildDenseStemRecord(_ctx_extract8StemsInt24, id, filename, srcL, srcR, pctIn) {
-            /* @dqf:L8092 [= MESH] */
+            /* @dqf:L6760 [= MESH] */
             var pct = Math.max(0, Math.min(200, cleanZero(Math.trunc(((pctIn === undefined) ? 100 : pctIn)))));
             var outL = new Int32Array(_ctx_extract8StemsInt24.totalS);
             var outR = new Int32Array(_ctx_extract8StemsInt24.totalS);
@@ -5204,7 +5201,7 @@
             return { "id": id, "filename": filename, "active": (pk > 0), "frames": _ctx_extract8StemsInt24.totalS, "peak": pk, "pcmL": outL, "pcmR": outR };
           }
           function extract8StemsInt24__buildSparseStemRecord(_ctx_extract8StemsInt24, id, filename, slabsArr, pctIn) {
-            /* @dqf:L8112 [= MESH] */
+            /* @dqf:L6780 [= MESH] */
             var pct = Math.max(0, Math.min(200, cleanZero(Math.trunc(((pctIn === undefined) ? 100 : pctIn)))));
             if ((((!Array.isArray(slabsArr)) || (slabsArr.length === 0)) || (pct === 0))) {
               return { "id": id, "filename": filename, "active": false, "frames": _ctx_extract8StemsInt24.totalS, "peak": 0, "pcmL": new Int32Array(0), "pcmR": new Int32Array(0) };
@@ -5226,7 +5223,7 @@
             return { "id": id, "filename": filename, "active": (pk > 0), "frames": _ctx_extract8StemsInt24.totalS, "peak": pk, "pcmL": ((pk > 0) ? outL : new Int32Array(0)), "pcmR": ((pk > 0) ? outR : new Int32Array(0)) };
           }
           function extract8StemsInt24(plan, optsIn, optCacheIn, optMaxFrames) {
-            /* @dqf:L8136 [= MESH] */
+            /* @dqf:L6804 [= MESH] */
             var _ctx_extract8StemsInt24 = { "ceilPeak": undefined, "totalS": undefined };
             var deck = (((optCacheIn && optCacheIn.unityDeckReady) && (optCacheIn.totalSamples > 0)) ? { "cache": optCacheIn } : prepareLive8StemDeck(plan, (optsIn || {}), (optCacheIn || createStemCache())));
             var c = deck.cache;
@@ -5237,7 +5234,7 @@
             return [extract8StemsInt24__buildDenseStemRecord(_ctx_extract8StemsInt24, "lead", "01_lead_gtr.wav", c.leadL, c.leadR, o.leadMixPct), extract8StemsInt24__buildDenseStemRecord(_ctx_extract8StemsInt24, "chords", "02_rhy_gtr_left.wav", c.chordsL, c.chordsR, o.keysMixPct), extract8StemsInt24__buildDenseStemRecord(_ctx_extract8StemsInt24, "bass", "03_svt_bass.wav", c.bassL, c.bassR, o.bassMixPct), extract8StemsInt24__buildDenseStemRecord(_ctx_extract8StemsInt24, "drum", "04_drums_b20.wav", c.drumsL, c.drumsR, o.drumMixPct), extract8StemsInt24__buildSparseStemRecord(_ctx_extract8StemsInt24, "gtr2", "05_gtr2_keys.wav", c.gtr2Slabs, o.gtr2MixPct), extract8StemsInt24__buildSparseStemRecord(_ctx_extract8StemsInt24, "harm", "06_harmony_solo.wav", c.harmSlabs, o.harmMixPct), extract8StemsInt24__buildSparseStemRecord(_ctx_extract8StemsInt24, "leadvox", "07_lead_vocal.wav", c.leadVoxSlabs, o.leadVoxMixPct), extract8StemsInt24__buildSparseStemRecord(_ctx_extract8StemsInt24, "backupvox", "08_backup_choir_lx1.wav", c.backupVoxSlabs, o.backupVoxMixPct)];
           }
           function foldMotifTokensToSeeds(tokensIn, optBaseRiff, optBaseProg) {
-            /* @dqf:L8149 [= MESH] */
+            /* @dqf:L6817 [= MESH] */
             var toks = (Array.isArray(tokensIn) ? tokensIn : []);
             var rA = cleanZero(cleanZero(Math.trunc((((optBaseRiff && optBaseRiff[0]) !== undefined) ? optBaseRiff[0] : 7))));
             var rB = cleanZero(cleanZero(Math.trunc((((optBaseRiff && optBaseRiff[1]) !== undefined) ? optBaseRiff[1] : 5))));
@@ -5296,7 +5293,7 @@
             return { "riffSeed": [rA, rB], "progSeed": [pA, pB], "receipt": { "steps": steps } };
           }
           function unfoldMotifSeedReceipt(foldedRes) {
-            /* @dqf:L8206 [= MESH] */
+            /* @dqf:L6874 [= MESH] */
             var f = (foldedRes || {});
             var rA = cleanZero(cleanZero(Math.trunc(((f.riffSeed && f.riffSeed[0]) || 0))));
             var rB = cleanZero(cleanZero(Math.trunc(((f.riffSeed && f.riffSeed[1]) || 0))));
@@ -5325,6 +5322,8 @@
           }
           function verifyCompiledBrick() {
             if (!(DQF.deepEq(SONG_FORMS_14, macroPort.ops.MACRO_FORMS_14))) return false;
+            if (!(((distPort.ops.deriveQuietVerseCode(((4096 | 6) | (((5) | 0) << (3)))) & 7) === 6))) return false;
+            if (!(((distPort.ops.deriveQuietVerseCode(((4096 | 7) | (((5) | 0) << (3)))) & 7) === 7))) return false;
             var plan = compileOrbitalSongPlan({ "songIds": ["pell_aksak", "galois_mirror"], "durationSec": 15, "bridgeMode": "l01_unity", "useLrad": true });
             var bSum = (((plan.mvtBudgets[0] + plan.mvtBudgets[1]) + plan.mvtBudgets[2]) + plan.mvtBudgets[3]);
             if (!((!((bSum !== plan.targetPulses) || (plan.phrases.length < 4))))) return false;
@@ -5341,8 +5340,8 @@
             var g12Code = genrePort.ops.encodeCartridge29({ "scaleMask18": 36001, "voicingMode": 1, "ampProfile": 7, "drumGroove": 6, "flairLevel": 2 });
             var g7Code = genrePort.ops.encodeCartridge29({ "scaleMask18": 36001, "voicingMode": 1, "ampProfile": 6, "drumGroove": 3, "flairLevel": 2 });
             var formCases = [{ "dur": 15, "bpm": 40, "code": gCode, "bLen": 8 }, { "dur": 30, "bpm": 118, "code": gCode, "bLen": 8 }, { "dur": 180, "bpm": 136, "code": g12Code, "bLen": 12 }, { "dur": 180, "bpm": 132, "code": g7Code, "bLen": 7 }];
-            for (var fi = 0; fi < SONG_FORMS_8.length; fi++) {
-              var fId = SONG_FORMS_8[fi].id;
+            for (var fi = 0; fi < SONG_FORMS_14.length; fi++) {
+              var fId = SONG_FORMS_14[fi].id;
               for (var ci = 0; ci < formCases.length; ci++) {
                 var fc = formCases[ci];
                 var fp = compileOrbitalSongPlan({ "songIds": ["grunge_seattle_anthem"], "songForm": fId, "genreCode29": fc.code, "wxCode12": 36864, "durationSec": fc.dur, "bpmOverride": fc.bpm });
@@ -5618,7 +5617,6 @@
           var _opsObj = {
             SONG_LIBRARY_6: SONG_LIBRARY_6,
             SONG_FORMS_14: SONG_FORMS_14,
-            SONG_FORMS_8: SONG_FORMS_8,
             getSongMetaById: getSongMetaById,
             getSongFormById: getSongFormById,
             resolveAutoSongForm: resolveAutoSongForm,
@@ -5642,7 +5640,8 @@
             stepLive8StemSlabInt24: stepLive8StemSlabInt24,
             extract8StemsInt24: extract8StemsInt24,
             foldMotifTokensToSeeds: foldMotifTokensToSeeds,
-            unfoldMotifSeedReceipt: unfoldMotifSeedReceipt
+            unfoldMotifSeedReceipt: unfoldMotifSeedReceipt,
+            SONG_FORMS_8: SONG_FORMS_14
           };
           _compiledOpsRef = _opsObj;
           var _built = {
@@ -5681,7 +5680,7 @@
           var JI_CHANNELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15];
           var TRACK_META_8 = [{"id": 1, "name": "1. Lead Guitar 1", "program": 30}, {"id": 2, "name": "2. Rhythm Guitar L", "program": 27}, {"id": 3, "name": "3. SVT Rock Bass", "program": 34}, {"id": 4, "name": "4. Studio Drums", "program": 0}, {"id": 5, "name": "5. Guitar 2 R & Keys", "program": 29}, {"id": 6, "name": "6. Harmony & Solo", "program": 30}, {"id": 7, "name": "7. Lead Vocal", "program": 54}, {"id": 8, "name": "8. Backup Choir (LX1)", "program": 52}];
           function freqTenthsToMidiBend(freqTenthsIn) {
-            /* @dqf:L8568 [= MESH] */
+            /* @dqf:L7238 [= MESH] */
             var f = Math.max(80, cleanZero(Math.trunc((freqTenthsIn || 2640))));
             var num = f;
             var den = 4400;
@@ -5707,7 +5706,7 @@
             return { "midiNote": midiNote, "bend14": bend14, "centsTenths": absTenths, "remTenths": remTenths };
           }
           function midiBendToFreqTenths(midiNoteIn, bend14In) {
-            /* @dqf:L8592 [= MESH] */
+            /* @dqf:L7262 [= MESH] */
             var note = Math.max(0, Math.min(127, cleanZero(Math.trunc(midiNoteIn))));
             var b14 = Math.max(0, Math.min(16383, cleanZero(Math.trunc(((bend14In === undefined) ? 8192 : bend14In)))));
             var diff = (b14 - 8192);
@@ -5734,7 +5733,7 @@
             return truncDivV3((num + cleanZero(Math.trunc((den) / 2))), den);
           }
           function pushVlq(arr, valIn) {
-            /* @dqf:L8621 [= MESH] */
+            /* @dqf:L7291 [= MESH] */
             var v = Math.max(0, cleanZero(Math.trunc(valIn)));
             var stack = [(v & 127)];
             v = cleanZero(Math.trunc((v) / 128));
@@ -5749,7 +5748,7 @@
             }
           }
           function readVlq(u8, pos) {
-            /* @dqf:L8636 [= MESH] */
+            /* @dqf:L7306 [= MESH] */
             var val = 0;
             var p = pos;
             var _wbCap_4 = 1048576, _wbCnt_4 = 0;
@@ -5765,7 +5764,7 @@
             return [val, p];
           }
           function pushAsciiTrackNameMeta(trkArr, nameStr) {
-            /* @dqf:L8652 [= MESH] */
+            /* @dqf:L7322 [= MESH] */
             var s = String((nameStr || "DQF Track"));
             var bytes = [];
             var i = 0;
@@ -5783,7 +5782,7 @@
             }
           }
           function serializeMidiTrackEvents(evsIn, optPrefixBytes) {
-            /* @dqf:L8670 [= MESH] */
+            /* @dqf:L7340 [= MESH] */
             var evs = (evsIn.slice()).sort(function (a, b) { return ((a.tick !== b.tick) ? (a.tick - b.tick) : (a.prio - b.prio)); });
             var trk = (optPrefixBytes ? optPrefixBytes.slice() : []);
             var curTick = 0;
@@ -5812,7 +5811,7 @@
             return trk;
           }
           function encodeMidiJi__ensureBucket(_ctx_encodeMidiJi, trkId) {
-            /* @dqf:L8701 [= MESH] */
+            /* @dqf:L7371 [= MESH] */
             if ((!_ctx_encodeMidiJi.trackBuckets[trkId])) {
               _ctx_encodeMidiJi.trackBuckets[trkId] = [];
               _ctx_encodeMidiJi.trackOrder.push(trkId);
@@ -5820,7 +5819,7 @@
             return _ctx_encodeMidiJi.trackBuckets[trkId];
           }
           function encodeMidiJi(specIn) {
-            /* @dqf:L8711 [= MESH] */
+            /* @dqf:L7381 [= MESH] */
             if ((((specIn === null) || ((typeof (specIn)) !== "object")) || Array.isArray(specIn))) {
               throw new TypeError("dqf.midi_ji.encode: expected MIDI spec object");
             }
@@ -6013,7 +6012,7 @@
             return outF1;
           }
           function decodeMidiJi(u8In) {
-            /* @dqf:L8906 [= MESH] */
+            /* @dqf:L7576 [= MESH] */
             if (((!(u8In instanceof Uint8Array)) && (!Array.isArray(u8In)))) {
               throw new TypeError("dqf.midi_ji.decode: expected Uint8Array or byte array");
             }
@@ -6182,7 +6181,7 @@
             return { "bpm": bpm, "ppq": ppq, "format": formatType, "trackCount": Math.max(parsedTracks, numTracksHdr), "timeSigNum": timeSigNum, "timeSigDen": timeSigDen, "trackNames": trackNames, "notes": notes };
           }
           function fromSongPlan(plan, tonicHz, opts) {
-            /* @dqf:L9073 [= MESH] */
+            /* @dqf:L7743 [= MESH] */
             var o = (opts || {});
             var playLeadM = (o.lead !== false);
             var playChordsM = (o.chords !== false);

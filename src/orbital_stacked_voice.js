@@ -8,7 +8,7 @@
   "use strict";
 
   function install_orbital_stacked_voice(DQF) {
-    var __DQF_AOT_SEAL__ = "SEAL16:0029026:9F90:021:50792";
+    var __DQF_AOT_SEAL__ = "SEAL16:0029881:FCF9:098:21150";
     var _v3 = DQF._v3;
     var cleanZero = _v3.cleanZero;
     var floorShr1 = _v3.floorShr1;
@@ -394,14 +394,16 @@
             var fmOn = ((((micro) >>> 0) >>> (16)) & 1);
             var wMoon = clampIntV3(truncDivV3((wCar * mNum), mDen), 16, MAX_W_Q24);
             var wBody = clampIntV3((truncDivV3((wCar * bNum), bDen) + 8192), 16, MAX_W_Q24);
-            var fmDepth = ((fmOn * BITE_Q14_4[(sp.biteMoon & 3)]) * 128);
-            var kRec = RECOIL_K4[(sp.bodyRecoil & 3)];
+            var rawFm = ((fmOn * BITE_Q14_4[(sp.biteMoon & 3)]) * 128);
+            var fmDepth = Math.min(rawFm, cleanZero(Math.trunc(((wCar * 3)) / 4)));
+            var rawK = RECOIL_K4[(sp.bodyRecoil & 3)];
+            var kRec = Math.min(rawK, cleanZero(Math.trunc(((wCar * rawK)) / 967123)));
             var gIdx = (sp.primeGear & 3);
             return [wMoon, wBody, fmDepth, kRec, GEAR_P4[gIdx], GEAR_Q4[gIdx]];
           }
           function stepOv1Fwd(st) {
             assertOrbitalPort("dqf.orbital_stacked_voice", st, "OV1_ORBIT_STATE", OV1_ORBIT_SCHEMA);
-            /* @dqf:L213 [+ TORQUE] */
+            /* @dqf:L215 [+ TORQUE] */
             var cfg = decodeMicroVelocities(st.ovCode, st.wCar);
             var wMoon = cfg[0];
             var wBody = cfg[1];
@@ -459,7 +461,7 @@
             return nextState;
           }
           function stepOv1Rev(argIn) {
-            /* @dqf:L302 [+ TORQUE] */
+            /* @dqf:L304 [+ TORQUE] */
             var hasBundle = Boolean((((argIn && ((typeof (argIn)) === "object")) && (argIn.state !== undefined)) && ((typeof (argIn.receipt)) === "number")));
             var stNext = (hasBundle ? argIn.state : argIn);
             assertOrbitalPort("dqf.orbital_stacked_voice", stNext, "OV1_ORBIT_STATE", OV1_ORBIT_SCHEMA);
@@ -550,6 +552,17 @@
               cur = { "ovCode": unwoundHit.ovCode, "wCar": unwoundHit.wCar, "xc": unwoundHit.xc, "yc": unwoundHit.yc, "xb": unwoundHit.xb, "yb": unwoundHit.yb, "xm": unwoundHit.xm, "ym": unwoundHit.ym, "xe": unwoundHit.xe, "ye": unwoundHit.ye, "gearRem": unwoundHit.gearRem, "strikerVel": 0, "hitPhase": unwoundHit.hitPhase, "outL": unwoundHit.outL, "outR": unwoundHit.outR, "outMid": unwoundHit.outMid };
             }
             if (!(DQF.deepEq(cur, base))) return false;
+            var lowInit = { "ovCode": 120505, "wCar": 152199, "xc": 0, "yc": 0, "xb": 0, "yb": 0, "xm": 3145728, "ym": 0, "xe": 8388608, "ye": 0, "gearRem": 0, "strikerVel": 4200000, "hitPhase": 0, "outL": 0, "outR": 0, "outMid": 0 };
+            var lowHit = stepOv1Fwd(lowInit);
+            var lowCur = lowHit.state;
+            for (var lt = 0; lt < 4096; lt++) {
+              lowCur = stepOv1Fwd(lowCur);
+            }
+            for (var lr = 0; lr < 4096; lr++) {
+              lowCur = stepOv1Rev(lowCur);
+            }
+            var lowUnwound = stepOv1Rev({ "state": lowCur, "receipt": lowHit.receipt });
+            if (!(DQF.deepEq(lowUnwound, lowInit))) return false;
             return true;
           }
           var _opsObj = {

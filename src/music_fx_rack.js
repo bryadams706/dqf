@@ -8,7 +8,7 @@
   "use strict";
 
   function install_music_fx_rack(DQF) {
-    var __DQF_AOT_SEAL__ = "SEAL16:0095916:E8D6:140:49280";
+    var __DQF_AOT_SEAL__ = "SEAL16:0097738:CE01:212:38671";
     var _v3 = DQF._v3;
     var cleanZero = _v3.cleanZero;
     var floorShr1 = _v3.floorShr1;
@@ -1251,10 +1251,10 @@
             for (var sg = 0; sg < 8; sg++) {
               stemG[sg] = 16384;
             }
-            return { "refBodyPeak": Math.max(400000, cleanZero(Math.trunc((optRefBodyPeak || 2600000)))), "roomRingL": new Int32Array(2048), "roomRingR": new Int32Array(2048), "roomPtr": 0, "roomHpLpL": 0, "roomHpLpR": 0, "roomDampL": 0, "roomDampR": 0, "plateRing0": new Int32Array(4096), "plateRing1": new Int32Array(4096), "plateRing2": new Int32Array(4096), "plateRing3": new Int32Array(4096), "platePtr": 0, "plateRot": 0, "plateDamp4": new Int32Array(4), "plateVec4": new Int32Array(4), "plateKv2": [17, 29], "plateWordIdx": 0, "plateGate10": 1024, "plateHold": 0, "prevRoomWet": (-1), "lp1L": 0, "lp2L": 0, "lp3L": 0, "lp4L": 0, "prevTpL": 0, "dcLpL": 0, "lp1R": 0, "lp2R": 0, "lp3R": 0, "lp4R": 0, "prevTpR": 0, "dcLpR": 0, "tapeEnv": 0, "scLpL": 0, "scLpR": 0, "envDet": 0, "compGain14": 16384, "limDlyL": new Int32Array(512), "limDlyR": new Int32Array(512), "limReq": limReq, "limBMin": limBMin, "limStep": 0, "limGain14": 16384, "limHold": 0, "stemGain14": stemG };
+            return { "refBodyPeak": Math.max(400000, cleanZero(Math.trunc((optRefBodyPeak || 2600000)))), "roomRingL": new Int32Array(2048), "roomRingR": new Int32Array(2048), "roomPtr": 0, "roomHpLpL": 0, "roomHpLpR": 0, "roomDampL": 0, "roomDampR": 0, "plateRing0": new Int32Array(4096), "plateRing1": new Int32Array(4096), "plateRing2": new Int32Array(4096), "plateRing3": new Int32Array(4096), "platePtr": 0, "plateRot": 0, "plateDamp4": new Int32Array(4), "plateVec4": new Int32Array(4), "plateKv2": [17, 29], "plateWordIdx": 0, "plateGate10": 1024, "plateHold": 0, "prevPlateMode": (-1), "prevRoomWet": (-1), "lp1L": 0, "lp2L": 0, "lp3L": 0, "lp4L": 0, "prevTpL": 0, "dcLpL": 0, "lp1R": 0, "lp2R": 0, "lp3R": 0, "lp4R": 0, "prevTpR": 0, "dcLpR": 0, "tapeEnv": 0, "scLpL": 0, "scLpR": 0, "envDet": 0, "compGain14": 16384, "limDlyL": new Int32Array(512), "limDlyR": new Int32Array(512), "limReq": limReq, "limBMin": limBMin, "limStep": 0, "limGain14": 16384, "limHold": 0, "stemGain14": stemG };
           }
           function stepBusSlabInt24(busSt, preRoomL, preRoomR, bassSlabL, bassSlabR, liveOpts) {
-            /* @dqf:L1331 [= MESH] */
+            /* @dqf:L1332 [= MESH] */
             var st = (busSt || createLiveBusState());
             var n = (preRoomL ? preRoomL.length : 0);
             var outL = new Int32Array(n);
@@ -1265,6 +1265,15 @@
             var o = (liveOpts || {});
             var targRoomWet = clampIntV3(((o.roomWetBps === undefined) ? 0 : cleanZero(Math.trunc(o.roomWetBps))), 0, 4000);
             var plateModeLive = clampIntV3(((o.roomPlateMode === undefined) ? 0 : cleanZero(Math.trunc(o.roomPlateMode))), 0, 2);
+            if ((st.prevPlateMode !== plateModeLive)) {
+              if (((plateModeLive >= 2) && (st.prevPlateMode < 2))) {
+                st.plateGate10 = 0;
+                st.plateHold = 0;
+              } else if ((plateModeLive === 1)) {
+                st.plateGate10 = 1024;
+              }
+              st.prevPlateMode = plateModeLive;
+            }
             var prevRoomWet = ((st.prevRoomWet < 0) ? targRoomWet : st.prevRoomWet);
             st.prevRoomWet = targRoomWet;
             var mode = clampIntV3(((o.busCompMode === undefined) ? 0 : cleanZero(Math.trunc(o.busCompMode))), 0, 3);
@@ -1530,7 +1539,7 @@
             return { "pcmL": outL, "pcmR": outR, "peak": cleanZero(outPeak), "grTenthsDb": cleanZero(totGr) };
           }
           function getPresetById(id) {
-            /* @dqf:L1590 [= MESH] */
+            /* @dqf:L1600 [= MESH] */
             for (var i = 0; i < FX_PRESETS_6.length; i++) {
               if ((FX_PRESETS_6[i].id === id)) {
                 return FX_PRESETS_6[i];
@@ -1710,6 +1719,29 @@
               if (!(((pA.pcmL[msK] === onePass.pcmL[msK]) && (pA.pcmR[msK] === onePass.pcmR[msK])))) return false;
               if (!(((pB.pcmL[msK] === onePass.pcmL[(2400 + msK)]) && (pB.pcmR[msK] === onePass.pcmR[(2400 + msK)])))) return false;
             }
+            var gpOffL = new Int32Array(2500);
+            var gpOffR = new Int32Array(2500);
+            var gpLiveInL = new Int32Array(2500);
+            var gpLiveInR = new Int32Array(2500);
+            for (var gpi = 0; gpi < 4; gpi++) {
+              gpOffL[gpi] = 400000;
+              gpOffR[gpi] = 400000;
+              gpLiveInL[gpi] = 400000;
+              gpLiveInR[gpi] = 400000;
+            }
+            processHouseholderPlateInt24(gpOffL, gpOffR, 2000, 1);
+            var bsGpWet = createLiveBusState(2400000);
+            var bsGpDry = createLiveBusState(2400000);
+            var gpWetRes = stepBusSlabInt24(bsGpWet, gpLiveInL, gpLiveInR, new Int32Array(2500), new Int32Array(2500), { "roomWetBps": 2000, "roomPlateMode": 2, "limiterMode": 0, "gainBps": 9800 });
+            var gpDryRes = stepBusSlabInt24(bsGpDry, gpLiveInL, gpLiveInR, new Int32Array(2500), new Int32Array(2500), { "roomWetBps": 0, "roomPlateMode": 2, "limiterMode": 0, "gainBps": 9800 });
+            if (!((bsGpWet.plateGate10 === 256))) return false;
+            var maxGpOff = 0;
+            var maxGpLive = 0;
+            for (var gpj = 500; gpj < 2500; gpj++) {
+              maxGpOff = Math.max(maxGpOff, Math.abs(gpOffL[gpj]));
+              maxGpLive = Math.max(maxGpLive, Math.abs((gpWetRes.pcmL[gpj] - gpDryRes.pcmL[gpj])));
+            }
+            if (!(((maxGpOff > 1000) && (Math.abs((maxGpLive - maxGpOff)) <= 64)))) return false;
             var dcTailL = new Int32Array(12000);
             var dcTailR = new Int32Array(12000);
             for (var dtI = 0; dtI < 400; dtI++) {

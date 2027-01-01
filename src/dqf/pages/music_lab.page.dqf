@@ -12,6 +12,7 @@ PAGE app.music_lab (deck_slot: true, pg1: "PG17828577C") {
     "dqf.orbital_song",
     "dqf.guitar_arranger",
     "dqf.guitar_waveguide",
+    "dqf.ref_amp",
     "dqf.fourier_synth",
     "dqf.rosetta_synth",
     "dqf.orbital_stacked_voice",
@@ -52,5 +53,5 @@ PAGE app.music_lab (deck_slot: true, pg1: "PG17828577C") {
       { id: "selIxLearn", values: [0, 1, 2, 3] }
     ]
   }
-  SEAL LEN:1855 | BLK:256 | CRC16:0xC2D9 | F257:180 | F65537:50188 | ECC62:6Qo2uw0foGHeGNe4TiGQA08o
+  SEAL LEN:1874 | BLK:256 | CRC16:0x4C44 | F257:256 | F65537:47968 | ECC62:6Qo3zrF1E3tH6yS7UHCsh9Hu
 }

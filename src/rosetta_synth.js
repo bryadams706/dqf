@@ -8,7 +8,7 @@
   "use strict";
 
   function install_rosetta_synth(DQF) {
-    var __DQF_AOT_SEAL__ = "SEAL16:0115138:1D29:230:42520";
+    var __DQF_AOT_SEAL__ = "SEAL16:0115736:3436:194:37362";
     var _v3 = DQF._v3;
     var cleanZero = _v3.cleanZero;
     var floorDivPow2V3 = _v3.floorDivPow2V3;
@@ -1673,6 +1673,18 @@
                   }
                 }
                 if (((firedM0 && (yPrevM0 < 0)) && (pbsY[0] >= 0))) {
+                  var phScat = (pbs.seamPhase & 3);
+                  for (var ok = 1; ok < 4; ok++) {
+                    if ((pbsW4[ok] > 0)) {
+                      stepS44SetGroupInto(pbsX, 0, ok, phScat);
+                      stepS44SetGroupInto(pbsY, 0, ok, phScat);
+                      if ((numPrimeSets === 8)) {
+                        stepS44SetGroupInto(pbsX, 4, ok, (phScat + 1));
+                        stepS44SetGroupInto(pbsY, 4, ok, (phScat + 1));
+                      }
+                    }
+                  }
+                  pbs.seamPhase = ((pbs.seamPhase + 1) & 1023);
                   if ((octTarget > 1)) {
                     octTapV[k] = octTarget;
                   }
@@ -1827,7 +1839,7 @@
             return { "railA": outA, "railB": outB };
           }
           function processRosettaChain3TapInt24(railA, railB, rsSpecIn) {
-            /* @dqf:L1270 [? DAMPER] */
+            /* @dqf:L1282 [? DAMPER] */
             var coreOps = corePort.ops;
             var rs = decodeRS1Strict(encodeRS1Strict((rsSpecIn || {})));
             var n = (railA ? railA.length : 0);
@@ -1943,7 +1955,7 @@
             return { "tap1Pcm": tap1, "tap2Pcm": tap2, "tap3Pcm": tap3, "pcmL": pcmL, "pcmR": pcmR };
           }
           function unmixRosettaStereoBlockInt24(pcmL, pcmR) {
-            /* @dqf:L1406 [+ TORQUE] */
+            /* @dqf:L1418 [+ TORQUE] */
             var n = (pcmL ? pcmL.length : 0);
             if (((!pcmR) || (pcmR.length !== n))) {
               throw new RangeError("dqf.rosetta_synth.unmixRosettaStereoBlockInt24: mismatched L/R lengths.");
