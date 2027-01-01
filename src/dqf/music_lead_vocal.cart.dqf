@@ -267,14 +267,16 @@ CARTRIDGE dqf.lead_vocal (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: "x
   > gradient stepSvfInt24Phi (params: ["sigIn", "stObj", "fQ10In", "qQ10In", "phiCarryFn", "remArr", "remBase"], role: "diverge_view", export: false) {
     = MESH {
       LET sig = TRUNC_INT((sigIn || 0));
-      LET fQ10 = clampInt((fQ10In || 128), 8, 420);
-      LET qQ10 = clampInt((qQ10In || 320), 220, 900);
+      LET g = clampInt((fQ10In || 128), 8, 420);
+      LET k = clampInt((qQ10In || 320), 220, 900);
       LET bp0 = TRUNC_INT((stObj.bp || 0));
       LET lp0 = TRUNC_INT((stObj.lp || 0));
-      LET qDamp = phiCarryFn((qQ10 * bp0), 1024, remArr, remBase);
-      LET hp = ((sig - lp0) - qDamp);
-      LET bp1 = clampInt((bp0 + phiCarryFn((fQ10 * hp), 1024, remArr, (remBase + 1))), -6800000, 6800000);
-      LET lp1 = clampInt((lp0 + phiCarryFn((fQ10 * bp1), 1024, remArr, (remBase + 2))), -6800000, 6800000);
+      LET err = sig - lp0;
+      LET den20 = 1048576 + g * k;
+      LET bp1 = clampInt(phiCarryFn(bp0 * 1048576 + g * 1024 * err, den20, remArr, remBase), -6800000, 6800000);
+      LET lp1 = clampInt(lp0 + phiCarryFn(g * bp1, 1024, remArr, (remBase + 1)), -6800000, 6800000);
+      LET qDamp = phiCarryFn(k * bp1, 1024, remArr, (remBase + 2));
+      LET hp = sig - lp1 - qDamp;
       SET stObj.hp = CLEAN_ZERO(hp);
       SET stObj.bp = CLEAN_ZERO(bp1);
       SET stObj.lp = CLEAN_ZERO(lp1);
@@ -897,11 +899,11 @@ CARTRIDGE dqf.lead_vocal (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: "x
         LET bp0L = bpL;
         LET bp0R = bpR;
         LET hpL = ((xL - lpL) - bp0L);
-        SET bpL = (bp0L + SAR_I32((242 * hpL), 10));
-        SET lpL = (lpL + SAR_I32((242 * bpL), 10));
+        SET bpL = (bp0L + FLOOR_DIV_POW2((242 * hpL), 1024));
+        SET lpL = (lpL + FLOOR_DIV_POW2((242 * bpL), 1024));
         LET hpR = ((xR - lpR) - bp0R);
-        SET bpR = (bp0R + SAR_I32((242 * hpR), 10));
-        SET lpR = (lpR + SAR_I32((242 * bpR), 10));
+        SET bpR = (bp0R + FLOOR_DIV_POW2((242 * hpR), 1024));
+        SET lpR = (lpR + FLOOR_DIV_POW2((242 * bpR), 1024));
         LET win10 = 1024;
         IF (((i - s0) < fadeLen)) {
           SET win10 = TRUNC_DIV(((i - s0) * 1024), fadeLen);
@@ -909,8 +911,8 @@ CARTRIDGE dqf.lead_vocal (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: "x
           SET win10 = TRUNC_DIV(((s1 - i) * 1024), fadeLen);
         }
         LET effDip = SAR_I32((dipWeightQ10 * win10), 10);
-        SET bufL[i] = (xL - SAR_I32((bp0L * effDip), 10));
-        SET bufR[i] = (xR - SAR_I32((bp0R * effDip), 10));
+        SET bufL[i] = (xL - FLOOR_DIV_POW2((bp0L * effDip), 1024));
+        SET bufR[i] = (xR - FLOOR_DIV_POW2((bp0R * effDip), 1024));
       }
     }
   }
@@ -979,5 +981,5 @@ CARTRIDGE dqf.lead_vocal (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: "x
       ASSERT(!((afterE >= beforeE)));
     }
   }
-  SEAL LEN:46500 | BLK:256 | CRC16:0xDE73 | F257:222 | F65537:20559 | ECC62:0rN1FW98UAlBGRJ8tq85H8tsCMSGOz5L2ClbDEs8ou3auDuAEOe6RLCmAGzS1FJ5B0Fh9Alb80n3Z640CEHXEwpF4N0ue9XdDx58b8DJG9iUD0SBbD6CS9Jn78q9oH43uF0a0EC7fHCdBBUL8D809q7eC6Og9EHFXL4yzBrG1dd01l1wb8s10UE7hTEEK6dABcLA453Oj5Qb90wBQt4Yh4lqDTnFJXAPfB8BE0b8NA5F5EdRBcxA8P52nFy4FrJEnbDRF6tt9gG1Ei1w83tN45xE8G3NuBfS6baAJSBqHFoU7N7EQ46Yq4VvAdS54M9p79UdFUpF3NCI94ac9Cx5EC2cI5JB5jYDzr9As89wAnhBUH8As8MXCyq9tF2UDBcb2Hh331B0N0AN7k6BmZEOd2GbByQFw0753BF40IN85W1qq6ST0Aj1e73tg2993hOB4x6CTBeSF5w2rZG7x8jg8YgCa3FkC9o9BqLBjRBdK5kIA504jtBiK4wM42c9526PSCuM7xM4iWAdY3I52exCjZ4ZK40nEl7E7T
+  SEAL LEN:46606 | BLK:256 | CRC16:0x18BF | F257:202 | F65537:21388 | ECC62:0rN1FW98UAlBGRJ8tq85H8tsCMSGOz5L2ClbDEs8ou3auDuAEOe6RLCmAGzS1FJ5B0Fh9Alb80n3Z640CEHXEwpF4N0ue9XdDx58b8DJG9S71STAEC3qz7IFCtE9Wz4J44jk7aX6UTCkB0Vo0OeCz11gp0md2JA14BCm6BXDD8s2Z9BurD2z78pAArCLqDHuEiVCEU5RO8RT5mC5I85DsG3K5Lt6tlDiL15U88BCOv4yM3ay2xuD2KBr2GuC8BCD298MB9kcGzU4nzDZrEX679R0unBOaFxTA5jAidFFQ6oBD962iGFCx5ka2Ef9dq1dq2gi0cX7UhDN13LW36W2IV7B9CKQAdw8yi0s2Csx12bD7e2Sv2HE2ck0qx2ny8ab3LJF8C9yY6GPBOCDTKDVt3jOEUY4es7728za31E4IFDSZ4fz8R525O8oo1EP2Fb2svEQTGUn2gt7AH0iICRVDTb9cP7mZ5pg7ZU95x1Pc6V7Foy1zY5qx9WaBi26h90ZeE059Jg3kU2tfB7a8NhDIzFeB2m3EJD9E68nu
 }

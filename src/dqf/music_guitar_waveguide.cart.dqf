@@ -108,6 +108,11 @@ CARTRIDGE dqf.guitar_waveguide (
       spec: { stringGauge: 3, pickMaterial: 2, bridgeWoodDamp: 1, pickupCoilVoicing: 3, doubleTrackMode: 3, sympatheticCoupling: 2 }
     },
     {
+      id: "dry_nickel_direct",
+      title: "Dry .010 Nickel Direct Jack (0 Haas Comb, 0 Halo Ring)",
+      spec: { stringGauge: 1, pickMaterial: 2, bridgeWoodDamp: 1, pickupCoilVoicing: 0, doubleTrackMode: 0, sympatheticCoupling: 0 }
+    },
+    {
       id: "warm_jazz_hollow_velvet",
       title: "Hollowbody Velvet Thumb (.011 Flatwound + Muted Bridge)",
       spec: { stringGauge: 2, pickMaterial: 0, bridgeWoodDamp: 3, pickupCoilVoicing: 1, doubleTrackMode: 0, sympatheticCoupling: 0 }
@@ -427,9 +432,15 @@ CARTRIDGE dqf.guitar_waveguide (
 
   > gradient stepSvfLocalQ10Gw (params: ["xIn", "st", "fQ10", "qQ10"], role: "damper", export: false) {
     ? DAMPER {
-      LET hp = xIn - st.lp - FLOOR_DIV_POW2(qQ10 * st.bp, 1024);
-      LET bp = st.bp + FLOOR_DIV_POW2(fQ10 * hp, 1024);
-      LET lp = st.lp + FLOOR_DIV_POW2(fQ10 * bp, 1024);
+      LET g = CLAMP_INT(fQ10, 8, 420);
+      LET k = CLAMP_INT(qQ10, 220, 900);
+      LET bp0 = st.bp;
+      LET lp0 = st.lp;
+      LET err = xIn - lp0;
+      LET den20 = 1048576 + g * k;
+      LET bp = TRUNC_DIV(bp0 * 1048576 + g * 1024 * err, den20);
+      LET lp = lp0 + TRUNC_DIV(g * bp, 1024);
+      LET hp = xIn - lp - TRUNC_DIV(k * bp, 1024);
       SET st.bp = bp;
       SET st.lp = lp;
       SET st.hp = hp;
@@ -1075,5 +1086,5 @@ CARTRIDGE dqf.guitar_waveguide (
       ASSERT(badHex);
     }
   }
-  SEAL LEN:49781 | BLK:256 | CRC16:0x4883 | F257:194 | F65537:51074 | ECC62:9RP36PEjI53l4bt7aa8qyCMH1Ol4so0mFAiPF8u4Hz9afCwo773Gl6GLoDWL9KFFEy6zxGWsDy7Elo0Yu6aLEqQ3e9D7GCcJC7j22W2aPCAO6os8tY5zN9L3AwM82x8ooCCy2Cc2tH0pH9CHF0R7WxAuIDUGBjO3Xj2DF1OY7CE5LM34zFxrAiW7wICZT4rF9NNDXR3zT1OaFZ0Gs3CS09L1BgMGcMAPHGoq5D07Q5Cg3AJ85RPBFSAgBDiM0EZ4dI5Pz4EgAvcFjU8IvFfl08zBjt3gLBO26an1xUEll0MF1Y6CS8GDxEaiAmYAk76pLGCB7al9KrEot0838HY10X6SI7d42Z615fEQs6iY3zJCO5979Gw44iH1y97is152CvFFye55PAvsBlW4oa5qoCOh3p20gR38Z8sQBa1FR07oG3NYGFIFg57mR8wh4Nu8M80530VZ3wB0dTDLc7dhBHG3Mn34QDSsCqU9ir7jk4ewAP79fS6tk4yOBzE9B3A8PFPLFCu9Bv6wDAspBJb0QFBc3DmL7MV80UD9g5qv9pvC3a13T46Y8yBDvKGf12cn4sK8vj92e
+  SEAL LEN:50202 | BLK:256 | CRC16:0x9CF9 | F257:221 | F65537:9689 | ECC62:9RP36PEjI53l4bt7aa8qyCMH1Ol4so0mFAiPF8u4Hz9afCwo773Gl6GLoDWL9KFFEy6zxEh46L65VL9qTFhUGKy847EKRD4d7WwFzt5cz2Ev0QT13l04AAW2D1R2V20BQDBP7sw5532qQ9Rj7zb2Vc6OF7KDCao48k8SlE2bEXw23QDxK9FlEaI6CUGpxFBn6Gf7la6e096l6XN0og1lZ8xhBmS4WTAxS9hr2GG45aFit5iPESH7I91Ok0L48ZDE3n4cSCfH5glE9M0dC79aE8395l80712RByGGVu3aQGW79Iu6FN9sQ5JPCQS0RyBVVEHE43uATU4R260h0BC6T09Rb2if5F48796vY3HC84O7MVG6KD0E89l132CCd8Lz2uIFvM6wN7LEB8tCqdBqm39oEhIEdlFQ26X76NUFGDDJkE8kEiCEhB6uQ37HCH0AhS27u3at02J2Vb0INGCt3kK5yg6l2Fhq2CqDA1GgqEvw6vMB2g1oF5SYBhe1sX95H89zADhGDS4OzBVP6L43Wd9tBDx96tNGVBC7GEI43fk3xsB8F4s57sdAD60DUDMy59z93X2UICtY1LB
 }

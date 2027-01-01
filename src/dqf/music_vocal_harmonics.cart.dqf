@@ -296,13 +296,15 @@ CARTRIDGE dqf.vocal_harmonics (layer: 3, kind: "codec", inPin: "xx1_spec", outPi
   > gradient stepSvfQ10 (params: ["sigIn", "stObj", "fQ10In", "qQ10In"], role: "diverge_view", export: false) {
     = MESH {
       LET sig = TRUNC_INT((sigIn || 0));
-      LET fQ10 = clampInt((fQ10In || 128), 8, 420);
-      LET qQ10 = clampInt((qQ10In || 340), 256, 900);
+      LET g = clampInt((fQ10In || 128), 8, 420);
+      LET k = clampInt((qQ10In || 340), 256, 900);
       LET bp0 = TRUNC_INT((stObj.bp || 0));
       LET lp0 = TRUNC_INT((stObj.lp || 0));
-      LET hp = ((sig - lp0) - SAR_I32((qQ10 * bp0), 10));
-      LET bp1 = clampInt((bp0 + SAR_I32((fQ10 * hp), 10)), -4096, 4096);
-      LET lp1 = clampInt((lp0 + SAR_I32((fQ10 * bp1), 10)), -4096, 4096);
+      LET err = sig - lp0;
+      LET den20 = 1048576 + g * k;
+      LET bp1 = clampInt(TRUNC_DIV(bp0 * 1048576 + g * 1024 * err, den20), -4096, 4096);
+      LET lp1 = clampInt(lp0 + TRUNC_DIV(g * bp1, 1024), -4096, 4096);
+      LET hp = sig - lp1 - TRUNC_DIV(k * bp1, 1024);
       SET stObj.hp = CLEAN_ZERO(hp);
       SET stObj.bp = CLEAN_ZERO(bp1);
       SET stObj.lp = CLEAN_ZERO(lp1);
@@ -885,5 +887,5 @@ CARTRIDGE dqf.vocal_harmonics (layer: 3, kind: "codec", inPin: "xx1_spec", outPi
       ASSERT((diverged && (CEIL_SQ53 == 94906265)));
     }
   }
-  SEAL LEN:41199 | BLK:256 | CRC16:0x63D6 | F257:92 | F65537:31717 | ECC62:5940Mz2KdGRj5qkF070F8F6l86L4zh85ZFhp1GlGwr7bT21v33I9K1BpS3XIDxI6429jb8dU7RF5OL5mmBfTGjiGyBC4EFZn8CrGNQERn7fR9O0A91F9203b87q6LUAKoA4r4PiALX1QrElgAgw48I81w8pdEsm3lPFbB0dg3ne1774DT0ze1bnFXmH1iFgGAyI6ed28R4j30IE0yBAme2bi680EAa07Q4xjEUW9TvDRN7zg8HZFvF5gA7fB2sO9iN3DP3Ya7kjCnj2ct1BL6OlDVKFBlH0F3gyEC6DYA1Rk5TWEA01BoDbc7rI6lS06w7JnC4G39I8112ZaAgH6mc3A845gG1T6uRBW7F605qJCV53gR0pa1fB5x43vt66MCww6L14fqFo9D8YCS8DUB4Q92H90Pu7nDBJaAES9ac6Qz8kJ5Id1GIB9Z5cI6RZ1CY6UlDka9Tv6sA6di8Uz4a9GvCGzJA6MGYL
+  SEAL LEN:41263 | BLK:256 | CRC16:0xCBB9 | F257:246 | F65537:20480 | ECC62:5940Mz2KdGRj5qkF070F8F6l86L4zh85ZFhp1GlGwr7bT21v33I9K1BpS3XIDxI6429jb8dU7RF5OL5mmBfTGjiGyBC4EFZn8CrGNQERn7fR9O0A91F92CyX836G3eAGiCaZD8xEp4ELe6YrE6tCBI5pFDRmFdU7nP1LwG3tCzhD2DFLC3FeGna2Bt823EHFEZwA0i0vY3QN5ctGOS4IBEG76WuBpf3LQ5jLEp06DKDfHE9WGM5G2P30S7We6Dr11pEtoEUH8dz9LN1scGjOAql3wiDGs0SUFDxB5Y0jJCTCE9GBeO6A91LC0MKBfBGrOGtb7ANBQB6EzDe581dFzgB7Q1rw2pG0U45rFCkLEoA4dU8fa8VNGVZ2u2DbGAWmFLz2b06Ja0Wd1ILADy3HD8b75A83zm7d7CWkFZA2OCCp5A129ga8Ig4hN8Ke8YM6d20us9CvC1S9A25NZ6NRAJ51CK7bT0gFCAL7PG
 }

@@ -182,6 +182,18 @@ def sync_all_boundaries(dry_run: bool = False) -> List[str]:
                 dst_file = pub_root / rel
                 if copy_if_different(src_file, dst_file, dry_run):
                     copied.append(f"dqf-public/{rel.as_posix()}")
+            dst_dir = pub_root / d_name
+            if dst_dir.is_dir():
+                for dst_file in sorted(dst_dir.rglob("*")):
+                    if not dst_file.is_file() or "__pycache__" in dst_file.parts:
+                        continue
+                    rel_dst = dst_file.relative_to(pub_root)
+                    if rel_dst.parts[0] in PUBLIC_BLOCKED_TOP:
+                        continue
+                    if not (PRIVATE_ROOT / rel_dst).is_file():
+                        if not dry_run:
+                            dst_file.unlink()
+                        copied.append(f"dqf-public/{rel_dst.as_posix()} (pruned)")
         for rel_str in PUBLIC_MIRROR_FILES:
             rel_p = pathlib.Path(rel_str)
             if rel_p.parts[0] in PUBLIC_BLOCKED_TOP:

@@ -38,7 +38,25 @@ CARTRIDGE wire.radix5_48 (
   ^ incline DIRECT15_MAX_B : int[32767..32767] (export: true) = 32767;
   ^ incline R5_STATE : table = { synMap: null };
 
-  > gradient bytesToHexR5 (params: ["bytes"], role: "diverge_view", export: false) {
+  init {
+    LET CRC16_LUT256 = buildCrc16Lut256();
+  }
+
+  > gradient buildCrc16Lut256 (params: [], role: "diverge_view", export: false) {
+    = MESH {
+      LET lut = NEW_ARRAY(256);
+      FOR k IN 0 ..< 256 {
+        LET c = SHL_I32(k, 8);
+        FOR b IN 0 ..< 8 {
+          SET c = ((c & 32768) != 0 ? (SHL_I32(c, 1) ^ 4129) : SHL_I32(c, 1)) & 65535;
+        }
+        SET lut[k] = c;
+      }
+      RETURN lut;
+    }
+  }
+
+  > gradient bytesToHexR5 (params: ["bytes"], role: "diverge_view") {
     = MESH {
       LET s = "";
       FOR i IN 0 ..< bytes.length {
@@ -61,19 +79,11 @@ CARTRIDGE wire.radix5_48 (
     }
   }
 
-  > gradient crc16CcittSliceR5 (params: ["bytes", "startIdx"], role: "diverge_view", export: false) {
+  > gradient crc16CcittSliceR5 (params: ["bytes", "startIdx"], role: "diverge_view") {
     = MESH {
       LET crc = 32897;
-      LET s0 = startIdx || 0;
-      FOR i IN s0 ..< bytes.length {
-        SET crc = crc ^ SHL_I32(bytes[i] & 255, 8);
-        FOR b IN 0 ..< 8 {
-          IF ((crc & 32768) != 0) {
-            SET crc = (SHL_I32(crc, 1) ^ 4129) & 65535;
-          } ELSE {
-            SET crc = SHL_I32(crc, 1) & 65535;
-          }
-        }
+      FOR i IN (startIdx || 0) ..< bytes.length {
+        SET crc = ((SHL_I32(crc, 8) & 65535) ^ CRC16_LUT256[(SHR_U32(crc, 8) ^ (bytes[i] & 255)) & 255]) & 65535;
       }
       RETURN TO_U32(crc);
     }
@@ -81,9 +91,21 @@ CARTRIDGE wire.radix5_48 (
 
   > gradient crc16Radix5 (params: ["hi16", "lo16", "lspinBit"], role: "diverge_view", export: false) {
     = MESH {
-      LET b = [SHR_U32(hi16, 8) & 255, hi16 & 255, SHR_U32(lo16, 8) & 255, lo16 & 255];
-      LET c = crc16CcittSliceR5(b, 0);
+      LET c = crc16CcittSliceR5([SHR_U32(hi16, 8) & 255, hi16 & 255, SHR_U32(lo16, 8) & 255, lo16 & 255], 0);
       RETURN TO_U32((c & 65534) | (lspinBit & 1));
+    }
+  }
+
+  > gradient frameR5U32 (params: ["u32", "lsBit"], role: "diverge_view", export: false) {
+    = MESH {
+      LET hi16 = TRUNC_DIV(u32, TWO16) & 65535;
+      LET lo16 = u32 % TWO16;
+      LET tag16 = crc16Radix5(hi16, lo16, lsBit & 1);
+      RETURN "0xR5" + bytesToHexR5([
+        SHR_U32(hi16, 8) & 255, hi16 & 255,
+        SHR_U32(lo16, 8) & 255, lo16 & 255,
+        SHR_U32(tag16, 8) & 255, tag16 & 255
+      ]);
     }
   }
 
@@ -128,16 +150,7 @@ CARTRIDGE wire.radix5_48 (
         }
         SET acc = acc * 5 + ops[i];
       }
-      LET lsBit = (optLspin != undefined ? optLspin : lspin) & 1;
-      LET hi16 = TRUNC_DIV(acc, TWO16) & 65535;
-      LET lo16 = acc % TWO16;
-      LET tag16 = crc16Radix5(hi16, lo16, lsBit);
-      LET bytes = [
-        SHR_U32(hi16, 8) & 255, hi16 & 255,
-        SHR_U32(lo16, 8) & 255, lo16 & 255,
-        SHR_U32(tag16, 8) & 255, tag16 & 255
-      ];
-      RETURN "0xR5" + bytesToHexR5(bytes);
+      RETURN frameR5U32(acc, (optLspin != undefined ? optLspin : lspin) & 1);
     }
   }
 
@@ -156,16 +169,7 @@ CARTRIDGE wire.radix5_48 (
         RETURN packOps(syr.ops, syr.lspin);
       }
       LET u32 = L02_DIRECT_OFFSET + aNum * DIRECT15_STRIDE_B + bNum;
-      LET lsBit = (optLspin != undefined ? optLspin : syr.lspin) & 1;
-      LET hi16 = TRUNC_DIV(u32, TWO16) & 65535;
-      LET lo16 = u32 % TWO16;
-      LET tag16 = crc16Radix5(hi16, lo16, lsBit);
-      LET bytes = [
-        SHR_U32(hi16, 8) & 255, hi16 & 255,
-        SHR_U32(lo16, 8) & 255, lo16 & 255,
-        SHR_U32(tag16, 8) & 255, tag16 & 255
-      ];
-      RETURN "0xR5" + bytesToHexR5(bytes);
+      RETURN frameR5U32(u32, (optLspin != undefined ? optLspin : syr.lspin) & 1);
     }
   }
 
@@ -187,16 +191,7 @@ CARTRIDGE wire.radix5_48 (
         RETURN packOps(syr.ops, syr.lspin);
       }
       LET u32 = L02_SIGNED_GAP_OFFSET + (aNum + SIGNED_GAP_BIAS) * SIGNED_GAP_SPAN + (bNum + SIGNED_GAP_BIAS);
-      LET lsBit = (optLspin != undefined ? optLspin : syr.lspin) & 1;
-      LET hi16 = TRUNC_DIV(u32, TWO16) & 65535;
-      LET lo16 = u32 % TWO16;
-      LET tag16 = crc16Radix5(hi16, lo16, lsBit);
-      LET bytes = [
-        SHR_U32(hi16, 8) & 255, hi16 & 255,
-        SHR_U32(lo16, 8) & 255, lo16 & 255,
-        SHR_U32(tag16, 8) & 255, tag16 & 255
-      ];
-      RETURN "0xR5" + bytesToHexR5(bytes);
+      RETURN frameR5U32(u32, (optLspin != undefined ? optLspin : syr.lspin) & 1);
     }
   }
 
@@ -289,7 +284,7 @@ CARTRIDGE wire.radix5_48 (
     }
   }
 
-  > gradient unpack (params: ["hexStr"], role: "diverge_view") {
+  > gradient parseR5Bytes6 (params: ["hexStr"], role: "diverge_view", export: false) {
     = MESH {
       LET clean = stripR5Prefix(hexStr);
       IF (clean.length != 12) {
@@ -299,20 +294,39 @@ CARTRIDGE wire.radix5_48 (
       FOR i IN 0 ..< 6 {
         SET b[i] = PARSE_INT16(clean.slice(i * 2, i * 2 + 2));
       }
-      RETURN unpackRadix5Bytes6(b);
+      RETURN b;
+    }
+  }
+
+  > gradient tryFlipR5Bit (params: ["b", "bit"], role: "ecc_healer", export: false) {
+    ? DAMPER {
+      LET trial = FROM_U8(b);
+      LET bp = SHR_U32(bit, 3);
+      SET trial[bp] = trial[bp] ^ SHL_I32(1, 7 - (bit & 7));
+      LET dec = null;
+      LET ok = false;
+      TRY {
+        SET dec = unpackRadix5Bytes6(trial);
+        SET ok = true;
+      } CATCH (errFlip) {
+        SET ok = false;
+      }
+      IF (!ok) {
+        RETURN null;
+      }
+      RETURN { alreadyValid: false, healedHex: "0xR5" + bytesToHexR5(trial), bitIdx: bit, decoded: dec };
+    }
+  }
+
+  > gradient unpack (params: ["hexStr"], role: "diverge_view") {
+    = MESH {
+      RETURN unpackRadix5Bytes6(parseR5Bytes6(hexStr));
     }
   }
 
   > gradient heal (params: ["hexStr"], role: "ecc_healer") {
     ? DAMPER {
-      LET clean = stripR5Prefix(hexStr);
-      IF (clean.length != 12) {
-        RAISE_ERR("Radix-5 48-bit frame requires 12 hex digits.");
-      }
-      LET b = NEW_U8(6);
-      FOR i IN 0 ..< 6 {
-        SET b[i] = PARSE_INT16(clean.slice(i * 2, i * 2 + 2));
-      }
+      LET b = parseR5Bytes6(hexStr);
       LET cleanOk = false;
       LET okDec = null;
       TRY {
@@ -329,44 +343,23 @@ CARTRIDGE wire.radix5_48 (
       LET lo = SHL_I32(b[2], 8) | b[3];
       LET tg = SHL_I32(b[4], 8) | b[5];
       LET syn = (crc16Radix5(hi, lo, 0) ^ tg) & 65534;
-      LET map = getR5SyndromeMap();
       IF (syn == 0) {
         LET trial47 = FROM_U8(b);
         SET trial47[5] = trial47[5] ^ 1;
         LET dec47 = unpackRadix5Bytes6(trial47);
         RETURN { alreadyValid: false, healedHex: "0xR5" + bytesToHexR5(trial47), bitIdx: 47, decoded: dec47 };
       }
+      LET map = getR5SyndromeMap();
       IF (map[syn] != undefined) {
-        LET candBit = map[syn];
-        LET trial = FROM_U8(b);
-        LET bp1 = SHR_U32(candBit, 3);
-        SET trial[bp1] = trial[bp1] ^ SHL_I32(1, 7 - (candBit & 7));
-        LET hit1 = false;
-        LET dec1 = null;
-        TRY {
-          SET dec1 = unpackRadix5Bytes6(trial);
-          SET hit1 = true;
-        } CATCH (err1) {
-          SET hit1 = false;
-        }
+        LET hit1 = tryFlipR5Bit(b, map[syn]);
         IF (hit1) {
-          RETURN { alreadyValid: false, healedHex: "0xR5" + bytesToHexR5(trial), bitIdx: candBit, decoded: dec1 };
+          RETURN hit1;
         }
       }
       FOR bit IN 0 ..< 48 {
-        LET t2 = FROM_U8(b);
-        LET bp2 = SHR_U32(bit, 3);
-        SET t2[bp2] = t2[bp2] ^ SHL_I32(1, 7 - (bit & 7));
-        LET hit2 = false;
-        LET d2 = null;
-        TRY {
-          SET d2 = unpackRadix5Bytes6(t2);
-          SET hit2 = true;
-        } CATCH (err2) {
-          SET hit2 = false;
-        }
+        LET hit2 = tryFlipR5Bit(b, bit);
         IF (hit2) {
-          RETURN { alreadyValid: false, healedHex: "0xR5" + bytesToHexR5(t2), bitIdx: bit, decoded: d2 };
+          RETURN hit2;
         }
       }
       RAISE_ERR("Unrecoverable >1-bit fault in 48-bit Radix-5 frame.");
@@ -470,30 +463,6 @@ CARTRIDGE dqf.wire_ecc (
   ^ incline WIRE_STATE : table = { customFrames: {} };
   ^ incline L05_AR_SUITE : intList = [-1, 1, -3, 3, -7, 7, -17, 17, -41, 41];
   ^ incline L05_BR_SUITE : intList = [1, 1, 2, 2, 5, 5, 12, 12, 29, 29];
-  ^ incline ADJ_PREFIXES : strList = ["quasi-", "pseudo-", "semi-", "multi-", "non-", "anti-", "pre-", "post-", "sub-", "hyper-", "ultra-", "self-", "cross-", "co-"];
-  ^ incline ADJ_SUF6 : strList = ["ical", "ious", "eous", "able", "ible", "less", "like"];
-  ^ incline ADJ_SUF5 : strList = ["ous", "ish", "ive", "ful"];
-  ^ incline LY_NOUNS : strList = ["family", "supply", "reply", "ally", "assembly", "anomaly"];
-  ^ incline AL_IC_NOUNS : strList = [
-    "signal", "terminal", "channel", "journal", "material", "metal", "animal", "capital", "hospital",
-    "arrival", "proposal", "refusal", "approval", "removal", "trial", "denial", "burial",
-    "panic", "traffic", "fabric", "metric", "topic", "logic", "music", "public", "republic"
-  ];
-  ^ incline TION_BREAKER : strList = ["rupt", "plos", "fract", "collis", "destruct"];
-  ^ incline TION_INCLINE : strList = ["escal", "tens", "press", "accumul", "amplif"];
-  ^ incline TION_WEDGE : strList = ["declar", "proclam", "instruct", "translat", "convers", "adapt", "inject", "actuat"];
-  ^ incline TION_GRAD : strList = ["direct", "project", "traject", "transmis", "migr", "navig"];
-  ^ incline TION_SPEC : strList = ["oscill", "fluctu", "vibr", "radiat", "distort"];
-  ^ incline TION_LAT : strList = ["regul", "constitut", "organiz", "synchron", "calibr"];
-  ^ incline TION_BECK : strList = ["dissip", "evacu", "exhaust", "deplet", "reduct"];
-  ^ incline TION_IFACE : strList = ["restrict", "prohibit", "partit", "separ", "isol"];
-  ^ incline MENT_BREAKER : strList = ["judg", "commit", "lock", "agree", "settle"];
-  ^ incline MENT_GRAD : strList = ["move", "advance", "align"];
-  ^ incline MENT_WEDGE : strList = ["instru", "adjust", "equip"];
-  ^ incline ITY_SPEC : strList = ["equit", "injust", "inequit", "instabil", "ambigu", "complex", "turbul"];
-  ^ incline ITY_INCL : strList = ["intens", "sever", "grav", "hostil", "urgent", "fierce"];
-  ^ incline ITY_BECK : strList = ["dark", "empti", "void", "quiet", "still"];
-  ^ incline AGENT_SUF : strList = ["er", "or", "ist", "ian", "ant", "ent"];
 
   ^ incline ROS_PRIMITIVES : table (export: true) = {
     "0":  { code: 0,  kind: "sep",  sym: ";", canon: "clause_break", kin: "break",     tech: "clause_break",    gen: [1, 0],   desc: "Clause boundary separator" },
@@ -514,200 +483,298 @@ CARTRIDGE dqf.wire_ecc (
     "15": { code: 15, kind: "verb", sym: "-", canon: "diverge",      kin: "diverge",   tech: "compress",        gen: [-7, 5],  desc: "180 deg diverge / clamp / beset / block / strip / shed / bleed" }
   };
 
-  ^ incline VERB_LEX : table = {
-    "mesh":[11,"mesh"],"blend":[11,"mesh_blend"],"mix":[11,"mesh_blend"],"fuse":[11,"mesh_fuse"],
-    "merge":[11,"mesh_fuse"],"weave":[11,"mesh_weave"],"wove":[11,"mesh_weave"],"bind":[11,"mesh_bind"],
-    "bound":[11,"mesh_bind"],"tie":[11,"mesh_bind"],"knit":[11,"mesh_bind"],"link":[11,"mesh_link"],
-    "couple":[11,"mesh_couple"],"join":[11,"mesh_couple"],"combine":[11,"mesh_blend"],"unite":[11,"mesh_couple"],
-    "align":[11,"mesh_align"],"match":[11,"mesh_align"],"sync":[11,"mesh_sync"],"synchronize":[11,"mesh_sync"],
-    "lock":[11,"mesh_lock"],"engage":[11,"mesh_lock"],"translate":[11,"mesh_transduce"],"transduce":[11,"mesh_transduce"],
-    "convert":[11,"mesh_transduce"],"encode":[11,"mesh_encode"],"decode":[11,"mesh_decode"],"unpack":[11,"mesh_decode"],
-    "map":[11,"mesh_map"],"parse":[11,"mesh_parse"],"exchange":[11,"mesh_exchange"],"trade":[11,"mesh_exchange"],
-    "share":[11,"mesh_share"],"agree":[11,"mesh_align"],"nod":[11,"mesh_align"],"codraft":[11,"mesh_couple"],
-    "co-draft":[11,"mesh_couple"],"collaborate":[11,"mesh_couple"],
-    "torque":[12,"torque"],"pivot":[12,"torque_pivot"],"turn":[12,"torque_pivot"],"steer":[12,"torque_steer"],
-    "rotate":[12,"torque_rotate"],"swing":[12,"torque_pivot"],"swung":[12,"torque_pivot"],"twist":[12,"torque_twist"],
-    "redirect":[12,"torque_pivot"],"shift":[12,"torque_shift"],"detour":[12,"torque_pivot"],"cross":[12,"torque_cross"],
-    "build":[12,"torque_build"],"built":[12,"torque_build"],"create":[12,"torque_build"],"make":[12,"torque_build"],
-    "made":[12,"torque_build"],"construct":[12,"torque_build"],"assemble":[12,"torque_assemble"],"compile":[12,"torque_assemble"],
-    "write":[12,"torque_commit"],"wrote":[12,"torque_commit"],"written":[12,"torque_commit"],"add":[12,"torque_add"],
-    "mount":[12,"torque_mount"],"install":[12,"torque_mount"],"deploy":[12,"torque_deploy"],"place":[12,"torque_stage"],
-    "set":[12,"torque_stage"],"put":[12,"torque_stage"],"lay":[12,"torque_stage"],"laid":[12,"torque_stage"],
-    "climb":[12,"torque_climb"],"rise":[12,"torque_climb"],"rose":[12,"torque_climb"],"escalate":[12,"torque_climb"],
-    "exceed":[12,"torque_exceed"],"emit":[12,"torque_emit"],"design":[12,"torque_build"],"stage":[12,"torque_stage"],
-    "lever":[13,"lever"],"actuate":[13,"lever_actuate"],"use":[13,"lever_actuate"],"apply":[13,"lever_apply"],
-    "run":[13,"lever_execute"],"ran":[13,"lever_execute"],"execute":[13,"lever_execute"],"perform":[13,"lever_execute"],
-    "strike":[13,"lever_strike"],"struck":[13,"lever_strike"],"hit":[13,"lever_strike"],"fire":[13,"lever_strike"],
-    "shoot":[13,"lever_strike"],"shot":[13,"lever_strike"],"smite":[13,"lever_strike"],"launch":[13,"lever_launch"],
-    "drive":[13,"lever_drive"],"drove":[13,"lever_drive"],"push":[13,"lever_drive"],"press":[13,"lever_drive"],
-    "thrust":[13,"lever_drive"],"force":[13,"lever_drive"],"pound":[13,"lever_drive"],"hammer":[13,"lever_drive"],
-    "bark":[13,"lever_project"],"declare":[13,"lever_project"],"speak":[13,"lever_project"],"spoke":[13,"lever_project"],
-    "deliver":[13,"lever_deliver"],"lead":[13,"lever_guide"],"led":[13,"lever_guide"],"walk":[13,"lever_advance"],
-    "step":[13,"lever_advance"],"march":[13,"lever_advance"],"move":[13,"lever_advance"],"slip":[13,"lever_slip"],
-    "slide":[13,"lever_slip"],"slid":[13,"lever_slip"],"thread":[13,"lever_slip"],"nudge":[13,"lever_nudge"],
-    "pry":[13,"lever_pry"],"pried":[13,"lever_pry"],"unlatch":[13,"lever_unlatch"],"open":[13,"lever_open"],
-    "unlock":[13,"lever_open"],"loosen":[13,"lever_open"],"release":[13,"lever_release"],"free":[13,"lever_release"],
-    "route":[13,"lever_route"],"bypass":[13,"lever_bypass"],"send":[13,"lever_dispatch"],"sent":[13,"lever_dispatch"],
-    "forward":[13,"lever_route"],"transmit":[13,"lever_route"],"inject":[13,"lever_inject"],"expose":[13,"lever_expose"],
-    "reveal":[13,"lever_expose"],"uncover":[13,"lever_expose"],"admit":[13,"lever_expose"],"trigger":[13,"lever_trigger"],
-    "switch":[13,"lever_route"],"sort":[13,"lever_sort"],"seek":[13,"lever_seek"],"want":[13,"lever_seek"],
-    "fix":[13,"lever_repair"],"heal":[13,"lever_repair"],"repair":[13,"lever_repair"],"sample":[13,"lever_probe"],
-    "damper":[14,"damper"],"cushion":[14,"damper_cushion"],"absorb":[14,"damper_absorb"],"soften":[14,"damper_cushion"],
-    "buffer":[14,"damper_buffer"],"queue":[14,"damper_buffer"],"shield":[14,"damper_shield"],"protect":[14,"damper_shield"],
-    "guard":[14,"damper_guard"],"shepherd":[14,"damper_guard"],"hold":[14,"damper_hold"],"held":[14,"damper_hold"],
-    "keep":[14,"damper_hold"],"kept":[14,"damper_hold"],"retain":[14,"damper_retain"],"preserve":[14,"damper_preserve"],
-    "store":[14,"damper_store"],"anchor":[14,"damper_hold"],"brace":[14,"damper_brace"],"pause":[14,"damper_settle"],
-    "settle":[14,"damper_settle"],"wait":[14,"damper_settle"],"rest":[14,"damper_settle"],"accept":[14,"damper_settle"],
-    "validate":[14,"damper_verify"],"verify":[14,"damper_verify"],"check":[14,"damper_verify"],"audit":[14,"damper_inspect"],
-    "inspect":[14,"damper_inspect"],"monitor":[14,"damper_monitor"],"watch":[14,"damper_monitor"],"test":[14,"damper_probe"],
-    "ask":[14,"damper_query"],"query":[14,"damper_query"],"remember":[14,"damper_retain"],"know":[14,"damper_retain"],
-    "diverge":[15,"diverge"],"beset":[15,"diverge_beset"],"surround":[15,"diverge_beset"],"hem":[15,"diverge_beset"],
-    "siege":[15,"diverge_beset"],"corner":[15,"diverge_beset"],"trap":[15,"diverge_clamp"],"jam":[15,"diverge_clamp"],
-    "clamp":[15,"diverge_clamp"],"block":[15,"diverge_block"],"bar":[15,"diverge_block"],"fortify":[15,"diverge_block"],
-    "halt":[15,"diverge_block"],"stop":[15,"diverge_block"],"stall":[15,"diverge_block"],"freeze":[15,"diverge_clamp"],
-    "froze":[15,"diverge_clamp"],"seal":[15,"diverge_clamp"],"close":[15,"diverge_close"],"shut":[15,"diverge_close"],
-    "slam":[15,"diverge_close"],"refuse":[15,"diverge_reject"],"deny":[15,"diverge_reject"],"reject":[15,"diverge_reject"],
-    "compress":[15,"diverge_compress"],"pack":[15,"diverge_compress"],"reduce":[15,"diverge_reduce"],"cut":[15,"diverge_cut"],
-    "lower":[15,"diverge_yield"],"yield":[15,"diverge_yield"],"drop":[15,"diverge_shed"],"shed":[15,"diverge_shed"],
-    "strip":[15,"diverge_strip"],"scrub":[15,"diverge_strip"],"prune":[15,"diverge_prune"],"peel":[15,"diverge_strip"],
-    "clear":[15,"diverge_drain"],"flush":[15,"diverge_drain"],"drain":[15,"diverge_drain"],"bleed":[15,"diverge_bleed"],
-    "bled":[15,"diverge_bleed"],"vent":[15,"diverge_bleed"],"exit":[15,"diverge_exit"],"escape":[15,"diverge_exit"],
-    "collapse":[15,"diverge_sink"],"fall":[15,"diverge_sink"],"fell":[15,"diverge_sink"],"sink":[15,"diverge_sink"],
-    "sank":[15,"diverge_sink"],"isolate":[15,"diverge_part"],"decouple":[15,"diverge_part"],"separate":[15,"diverge_part"],
-    "split":[15,"diverge_part"],"part":[15,"diverge_part"],"quit":[15,"diverge_part"],"leave":[15,"diverge_part"],
-    "left":[15,"diverge_part"],"depart":[15,"diverge_part"],"destroy":[15,"diverge_sever"],"sever":[15,"diverge_sever"]
+  ^ incline AFFIX_PACK : table = {
+    ADJ_PREFIXES: "quasi-|pseudo-|semi-|multi-|non-|anti-|pre-|post-|sub-|hyper-|ultra-|self-|cross-|co-",
+    ADJ_SUF6: "ical|ious|eous|able|ible|less|like",
+    ADJ_SUF5: "ous|ish|ive|ful",
+    LY_NOUNS: "family|supply|reply|ally|assembly|anomaly",
+    AL_IC_NOUNS: "signal|terminal|channel|journal|material|metal|animal|capital|hospital|arrival|proposal|refusal|approval|removal|trial|denial|burial|panic|traffic|fabric|metric|topic|logic|music|public|republic",
+    AGENT_SUF: "er|or|ist|ian|ant|ent"
   };
-
-  ^ incline NOUN_LEX : table = {
-    "base":[1,"datum_base"],"floor":[1,"datum_base"],"ground":[1,"datum_base"],"earth":[1,"datum_base"],
-    "world":[1,"datum_base"],"field":[1,"datum_base"],"arena":[1,"datum_base"],"medium":[1,"datum_base"],
-    "channel":[1,"datum_base"],"channels":[1,"datum_base"],"chamber":[1,"datum_base"],"bus":[1,"datum_base"],
-    "track":[1,"datum_base"],"browser":[1,"datum_base"],"network":[1,"datum_base"],"room":[1,"datum_base"],
-    "kitchen":[1,"datum_base"],"hall":[1,"datum_base"],"courtyard":[1,"datum_base"],"corridor":[1,"datum_base"],
-    "water":[1,"datum_base"],"strait":[1,"datum_base"],"valley":[1,"datum_base"],"desk":[1,"datum_base"],
-    "stage":[1,"datum_base"],"foundation":[1,"datum_base"],"substrate":[1,"datum_base"],
-    "lattice":[2,"order_lattice"],"grid":[2,"order_lattice"],"matrix":[2,"order_lattice"],"order":[2,"order_lattice"],
-    "orders":[2,"order_lattice"],"law":[2,"order_lattice"],"justice":[2,"order_lattice"],"truth":[2,"order_lattice"],
-    "rule":[2,"order_lattice"],"rules":[2,"order_lattice"],"code":[2,"order_lattice"],"charter":[2,"order_lattice"],
-    "policy":[2,"order_lattice"],"protocol":[2,"order_lattice"],"system":[2,"order_lattice"],"clock":[2,"cycle_lattice"],
-    "equilibrium":[2,"cycle_lattice"],"cycle":[2,"cycle_lattice"],"retries":[2,"cycle_lattice"],"loop":[2,"cycle_lattice"],
-    "standby":[2,"cycle_lattice"],"tempo":[2,"cycle_lattice"],"rhythm":[2,"cycle_lattice"],"routine":[2,"cycle_lattice"],
-    "table":[2,"order_lattice"],"schedule":[2,"cycle_lattice"],
-    "anchor":[3,"state_anchor"],"flywheel":[3,"rotor_anchor"],"rotor":[3,"rotor_anchor"],"storage":[3,"state_anchor"],
-    "record":[3,"state_anchor"],"records":[3,"state_anchor"],"node":[3,"state_anchor"],"nodes":[3,"state_anchor"],
-    "module":[3,"state_anchor"],"register":[3,"state_anchor"],"cell":[3,"state_anchor"],"stack":[3,"state_anchor"],
-    "project":[3,"state_anchor"],"tape":[3,"state_anchor"],"tapes":[3,"state_anchor"],"vault":[3,"state_anchor"],
-    "target":[3,"target_anchor"],"targets":[3,"target_anchor"],"goal":[3,"target_anchor"],"prize":[3,"target_anchor"],
-    "man":[3,"agent_anchor"],"men":[3,"agent_anchor"],"woman":[3,"agent_anchor"],"women":[3,"agent_anchor"],
-    "person":[3,"agent_anchor"],"people":[3,"agent_anchor"],"brother":[3,"agent_anchor"],"brothers":[3,"agent_anchor"],
-    "shepherd":[3,"agent_anchor"],"keeper":[3,"agent_anchor"],"finder":[3,"agent_anchor"],"custodian":[3,"agent_anchor"],
-    "captain":[3,"agent_anchor"],"captains":[3,"agent_anchor"],"crew":[3,"agent_anchor"],"crews":[3,"agent_anchor"],
-    "chef":[3,"agent_anchor"],"executive":[3,"agent_anchor"],"executives":[3,"agent_anchor"],"chief":[3,"agent_anchor"],
-    "operative":[3,"agent_anchor"],"analyst":[3,"agent_anchor"],"analysts":[3,"agent_anchor"],"rival":[3,"agent_anchor"],
-    "rivals":[3,"agent_anchor"],"vessel":[3,"state_anchor"],"vessels":[3,"state_anchor"],"printer":[3,"fixture_anchor"],
-    "compass":[3,"fixture_anchor"],"skiff":[3,"fixture_anchor"],"craft":[3,"fixture_anchor"],
-    "wedge":[4,"undercut_wedge"],"declaration":[4,"speech_wedge"],"statement":[4,"speech_wedge"],"speech":[4,"speech_wedge"],
-    "voice":[4,"speech_wedge"],"quote":[4,"speech_wedge"],"passage":[4,"speech_wedge"],"sermon":[4,"speech_wedge"],
-    "verdict":[4,"speech_wedge"],"lecture":[4,"speech_wedge"],"proposal":[4,"speech_wedge"],"gesture":[4,"oblique_wedge"],
-    "decoy":[4,"oblique_wedge"],"feint":[4,"oblique_wedge"],"probe":[4,"oblique_wedge"],"pin":[4,"tool_wedge"],
-    "key":[4,"tool_wedge"],"blade":[4,"tool_wedge"],"spoon":[4,"tool_wedge"],"saucepan":[4,"tool_wedge"],
-    "towel":[4,"tool_wedge"],"rosin":[4,"tool_wedge"],"bow":[4,"tool_wedge"],"plugin":[4,"adapter_wedge"],
-    "valve":[4,"adapter_wedge"],"bypass":[4,"oblique_wedge"],"transducer":[4,"adapter_wedge"],"codec":[4,"adapter_wedge"],
-    "tool":[4,"tool_wedge"],"pulse":[4,"oblique_wedge"],"adapter":[4,"adapter_wedge"],"lever":[4,"tool_wedge"],
-    "incline":[5,"phase_incline"],"ramp":[5,"phase_incline"],"slope":[5,"phase_incline"],"pressure":[5,"pressure_incline"],
-    "throughput":[5,"load_incline"],"load":[5,"load_incline"],"menace":[5,"pressure_incline"],"threat":[5,"pressure_incline"],
-    "danger":[5,"pressure_incline"],"wrath":[5,"pressure_incline"],"anger":[5,"pressure_incline"],"fury":[5,"pressure_incline"],
-    "vengeance":[5,"pressure_incline"],"tension":[5,"pressure_incline"],"stress":[5,"pressure_incline"],"strain":[5,"pressure_incline"],
-    "surge":[5,"load_incline"],"escalation":[5,"phase_incline"],"perfectionism":[5,"pressure_incline"],"crisis":[5,"pressure_incline"],
-    "force":[5,"load_incline"],"weight":[5,"load_incline"],"power":[5,"load_incline"],"burden":[5,"load_incline"],
-    "spectrum":[6,"wave_spectrum"],"payload":[6,"wave_spectrum"],"payloads":[6,"wave_spectrum"],"telemetry":[6,"wave_spectrum"],
-    "log":[6,"wave_spectrum"],"logs":[6,"wave_spectrum"],"word":[6,"wave_spectrum"],"words":[6,"wave_spectrum"],
-    "text":[6,"wave_spectrum"],"nonce":[6,"wave_spectrum"],"nonces":[6,"wave_spectrum"],"identifiers":[6,"wave_spectrum"],
-    "current":[6,"wave_spectrum"],"spin":[6,"wave_spectrum"],"spins":[6,"wave_spectrum"],"pages":[6,"wave_spectrum"],
-    "signal":[6,"wave_spectrum"],"signals":[6,"wave_spectrum"],"stream":[6,"wave_spectrum"],"wave":[6,"wave_spectrum"],
-    "waves":[6,"wave_spectrum"],"wake":[6,"wave_spectrum"],"wakes":[6,"wave_spectrum"],"flux":[6,"wave_spectrum"],
-    "chatter":[6,"shear_spectrum"],"commotion":[6,"shear_spectrum"],"distraction":[6,"shear_spectrum"],"alarm":[6,"shear_spectrum"],
-    "inequity":[6,"shear_spectrum"],"inequities":[6,"shear_spectrum"],"tyranny":[6,"shear_spectrum"],"malice":[6,"shear_spectrum"],
-    "chaos":[6,"shear_spectrum"],"evil":[6,"shear_spectrum"],"ripple":[6,"wave_spectrum"],"crosstalk":[6,"shear_spectrum"],
-    "gradient":[7,"drive_gradient"],"path":[7,"drive_gradient"],"paths":[7,"drive_gradient"],"way":[7,"drive_gradient"],
-    "road":[7,"drive_gradient"],"course":[7,"drive_gradient"],"route":[7,"drive_gradient"],"line":[7,"drive_gradient"],
-    "trajectory":[7,"drive_gradient"],"direction":[7,"drive_gradient"],"advance":[7,"drive_gradient"],"stride":[7,"drive_gradient"],
-    "wire":[7,"drive_gradient"],"wires":[7,"drive_gradient"],"packet":[7,"drive_gradient"],"packets":[7,"drive_gradient"],
-    "strings":[7,"drive_gradient"],"vector":[7,"drive_gradient"],"vectors":[7,"drive_gradient"],"thread":[7,"drive_gradient"],
-    "threads":[7,"drive_gradient"],"feed":[7,"drive_gradient"],"throttle":[7,"drive_gradient"],
-    "breaker":[8,"snap_breaker"],"latch":[8,"snap_breaker"],"signature":[8,"snap_breaker"],"signatures":[8,"snap_breaker"],
-    "state":[8,"snap_breaker"],"magnetization":[8,"snap_breaker"],"snap":[8,"snap_breaker"],"strike":[8,"snap_breaker"],
-    "breach":[8,"snap_breaker"],"lockup":[8,"snap_breaker"],"deadlock":[8,"snap_breaker"],"jam":[8,"snap_breaker"],
-    "vote":[8,"snap_breaker"],"deadline":[8,"snap_breaker"],"merger":[8,"snap_breaker"],"buyout":[8,"snap_breaker"],
-    "climax":[8,"snap_breaker"],"shock":[8,"snap_breaker"],"rupture":[8,"snap_breaker"],
-    "interface":[9,"barrier_interface"],"gateway":[9,"barrier_interface"],"limit":[9,"barrier_interface"],"limits":[9,"barrier_interface"],
-    "ceiling":[9,"barrier_interface"],"clearance":[9,"barrier_interface"],"schema":[9,"barrier_interface"],"barrier":[9,"barrier_interface"],
-    "barriers":[9,"barrier_interface"],"gate":[9,"barrier_interface"],"gates":[9,"barrier_interface"],"audits":[9,"barrier_interface"],
-    "side":[9,"barrier_interface"],"sides":[9,"barrier_interface"],"wall":[9,"barrier_interface"],"walls":[9,"barrier_interface"],
-    "door":[9,"barrier_interface"],"doors":[9,"barrier_interface"],"doorway":[9,"barrier_interface"],"turnstile":[9,"barrier_interface"],
-    "checkpoint":[9,"barrier_interface"],"blockade":[9,"barrier_interface"],"pass":[9,"barrier_interface"],"threshold":[9,"barrier_interface"],
-    "edge":[9,"barrier_interface"],"border":[9,"barrier_interface"],"flank":[9,"barrier_interface"],"front":[9,"barrier_interface"],
-    "becklin":[10,"exhaust_becklin"],"heat":[10,"exhaust_becklin"],"noise":[10,"exhaust_becklin"],"sink":[10,"exhaust_becklin"],
-    "drain":[10,"exhaust_becklin"],"exhaust":[10,"exhaust_becklin"],"void":[10,"exhaust_becklin"],"shadow":[10,"exhaust_becklin"],
-    "darkness":[10,"exhaust_becklin"],"dust":[10,"exhaust_becklin"],"ash":[10,"exhaust_becklin"],"waste":[10,"exhaust_becklin"],
-    "loss":[10,"exhaust_becklin"],"lull":[10,"exhaust_becklin"],"silence":[10,"exhaust_becklin"],"relief":[10,"exhaust_becklin"]
+  ^ incline TION_RULES_RAW : table = [
+    [8, "snap_breaker", "rupt|plos|fract|collis|destruct"],
+    [5, "phase_incline", "escal|tens|press|accumul|amplif"],
+    [4, "speech_wedge", "declar|proclam|instruct|translat|convers|adapt|inject|actuat"],
+    [7, "drive_gradient", "direct|project|traject|transmis|migr|navig"],
+    [6, "wave_spectrum", "oscill|fluctu|vibr|radiat|distort"],
+    [2, "order_lattice", "regul|constitut|organiz|synchron|calibr"],
+    [10, "exhaust_becklin", "dissip|evacu|exhaust|deplet|reduct"],
+    [9, "barrier_interface", "restrict|prohibit|partit|separ|isol"]
+  ];
+  ^ incline MENT_RULES_RAW : table = [
+    [8, "snap_breaker", "judg|commit|lock|agree|settle"],
+    [7, "drive_gradient", "move|advance|align"],
+    [4, "tool_wedge", "instru|adjust|equip"]
+  ];
+  ^ incline ITY_RULES_RAW : table = [
+    [6, "shear_spectrum", "equit|injust|inequit|instabil|ambigu|complex|turbul"],
+    [5, "pressure_incline", "intens|sever|grav|hostil|urgent|fierce"],
+    [10, "exhaust_becklin", "dark|empti|void|quiet|still"]
+  ];
+  ^ incline PREP_NOUN_ROLE : table = {
+    "into":[7,"drive_gradient"],"onto":[7,"drive_gradient"],"toward":[7,"drive_gradient"],"towards":[7,"drive_gradient"],"through":[7,"drive_gradient"],
+    "at":[9,"barrier_interface"],"before":[9,"barrier_interface"],"without":[9,"barrier_interface"],"against":[9,"barrier_interface"],"between":[9,"barrier_interface"],
+    "across":[1,"datum_base"],"in":[1,"datum_base"],"on":[1,"datum_base"],"within":[1,"datum_base"],"inside":[1,"datum_base"],"under":[1,"datum_base"],"beneath":[1,"datum_base"],
+    "with":[4,"oblique_wedge"],"via":[4,"oblique_wedge"],"by":[4,"oblique_wedge"]
   };
-
-  ^ incline NEG_WORDS : table = { "not":1,"never":1,"neither":1,"nor":1,"without":1,"no":1,"none":1,"cannot":1,"nobody":1,"nothing":1 };
-  ^ incline COND_WORDS : table = { "if":1,"when":1,"whenever":1,"unless":1,"provided":1,"until":1,"before":1,"after":1,"once":1 };
-  ^ incline WH_WORDS : table = { "what":1,"how":1,"why":1,"where":1,"who":1,"which":1,"whom":1,"whose":1 };
+  ^ incline VERB_OBJ_ROLE : table = {
+    "15":[10,"exhaust_becklin"],"13":[3,"target_anchor"],"11":[6,"wave_spectrum"],"12":[4,"tool_wedge"]
+  };
+  ^ incline WORD_SET_PACK : table = {
+    NEG_WORDS: "not|never|neither|nor|without|no|none|cannot|nobody|nothing",
+    COND_WORDS: "if|when|whenever|unless|provided|until|before|after|once",
+    WH_WORDS: "what|how|why|where|who|which|whom|whose",
+    DETERMINERS: "the|a|an|this|that|these|those|my|our|your|his|her|its|their|each|every|either|any|some|all|both|many|most|few|several|such|another|other",
+    KEPT_PREPS: "of|on|in|at|by|with|from|into|onto|across|through|under|underneath|beneath|over|between|around|against|toward|towards|via|for|to|upon|throughout|amid|amidst|near",
+    CONNECTORS: "to|into|onto|from|at|in|on|by|for|with|via|about|across|through|under|underneath|beneath|over|above|below|between|around|against|among|within|inside|outside|behind|beside|along|alongside|during|since|upon|throughout|amid|amidst|near|toward|towards|while|although|though|instead|than|then|and|or|but|so|that|because|as|the|a|an|this|these|those|its|their|theirs|our|ours|your|yours|my|mine|his|her|hers|he|him|she|they|them|it|there|here|all|both|each|every|any|some|many|most|few|other|another|such|own|else|am|is|are|was|were|be|been|being|do|does|did|have|has|had|shall|may|might|must|can|could|would|should|will|back|up|down|out|off|aside|of",
+    MODIFIERS: "incoming|edge|non-critical|oblique|pilot|excess|normal-incidence|asynchronous|cryptographic|untrusted|mutual|shared|raw|prior|automated|operational|kinematic|reversible|noisy|horizontal|localized|electric-field|magnetic|non-volatile|zero-letter|redundant|intense|biblical|quasi-biblical|pulp|philosophical|righteous|selfish|evil|weak|blessed|great|furious|single|working|heavy|heavy-metal|plain|narrow|open|closed|cramped|warm|brief|final|early|hostile|quiet|fierce|permanent|equal|rival|opposite|antiparallel|strict|frontal|baseline|api|session|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third",
+    IRREG_PARTICIPLES: "bent|broken|lost|stolen|frozen|woven|torn|worn|hidden|written|driven|fallen|sworn|shaken|taken|drawn"
+  };
   ^ incline COLLAB_WORDS : table = { "you":"peer_anchor","we":"dyad_anchor","us":"dyad_anchor","i":"origin_anchor","me":"origin_anchor" };
-  ^ incline DETERMINERS : table = {
-    "the":1,"a":1,"an":1,"this":1,"that":1,"these":1,"those":1,"my":1,"our":1,"your":1,"his":1,"her":1,"its":1,"their":1,
-    "each":1,"every":1,"either":1,"any":1,"some":1,"all":1,"both":1,"many":1,"most":1,"few":1,"several":1,"such":1,"another":1,"other":1
-  };
-  ^ incline KEPT_PREPS : table = {
-    "of":1,"on":1,"in":1,"at":1,"by":1,"with":1,"from":1,"into":1,"onto":1,"across":1,"through":1,
-    "under":1,"underneath":1,"beneath":1,"over":1,"between":1,"around":1,"against":1,"toward":1,"towards":1,
-    "via":1,"for":1,"to":1,"upon":1,"throughout":1,"amid":1,"amidst":1,"near":1
-  };
-  ^ incline CONNECTORS : table = {
-    "to":1,"into":1,"onto":1,"from":1,"at":1,"in":1,"on":1,"by":1,"for":1,"with":1,"via":1,"about":1,
-    "across":1,"through":1,"under":1,"underneath":1,"beneath":1,"over":1,"above":1,"below":1,"between":1,"around":1,"against":1,"among":1,
-    "within":1,"inside":1,"outside":1,"behind":1,"beside":1,"along":1,"alongside":1,"during":1,"since":1,"upon":1,"throughout":1,"amid":1,"amidst":1,"near":1,
-    "toward":1,"towards":1,"while":1,"although":1,"though":1,"instead":1,"than":1,
-    "then":1,"and":1,"or":1,"but":1,"so":1,"that":1,"because":1,"as":1,"the":1,"a":1,"an":1,
-    "this":1,"these":1,"those":1,"its":1,"their":1,"theirs":1,"our":1,"ours":1,"your":1,"yours":1,"my":1,"mine":1,
-    "his":1,"her":1,"hers":1,"he":1,"him":1,"she":1,"they":1,"them":1,"it":1,"there":1,"here":1,
-    "all":1,"both":1,"each":1,"every":1,"any":1,"some":1,"many":1,"most":1,"few":1,"other":1,"another":1,"such":1,"own":1,"else":1,
-    "am":1,"is":1,"are":1,"was":1,"were":1,"be":1,"been":1,"being":1,"do":1,"does":1,"did":1,"have":1,"has":1,"had":1,"shall":1,
-    "may":1,"might":1,"must":1,"can":1,"could":1,"would":1,"should":1,"will":1,"back":1,"up":1,"down":1,"out":1,"off":1,"aside":1,"of":1
-  };
-  ^ incline MODIFIERS : table = {
-    "incoming":1,"edge":1,"non-critical":1,"oblique":1,"pilot":1,"excess":1,"normal-incidence":1,
-    "asynchronous":1,"cryptographic":1,"untrusted":1,"mutual":1,"shared":1,"raw":1,"prior":1,
-    "automated":1,"operational":1,"kinematic":1,"reversible":1,"noisy":1,"horizontal":1,
-    "localized":1,"electric-field":1,"magnetic":1,"non-volatile":1,"zero-letter":1,"redundant":1,
-    "intense":1,"biblical":1,"quasi-biblical":1,"pulp":1,"philosophical":1,"righteous":1,"selfish":1,
-    "evil":1,"weak":1,"blessed":1,"great":1,"furious":1,"single":1,"working":1,"heavy":1,"heavy-metal":1,
-    "plain":1,"narrow":1,"open":1,"closed":1,"cramped":1,"warm":1,"brief":1,"final":1,"early":1,"hostile":1,
-    "quiet":1,"fierce":1,"permanent":1,"equal":1,"rival":1,"opposite":1,"antiparallel":1,"strict":1,"frontal":1,
-    "baseline":1,"api":1,"session":1,"one":1,"two":1,"three":1,"four":1,"five":1,"six":1,"seven":1,"eight":1,
-    "nine":1,"ten":1,"first":1,"second":1,"third":1
-  };
-  ^ incline IRREG_PARTICIPLES : table = {
-    "bent":1,"broken":1,"lost":1,"stolen":1,"frozen":1,"woven":1,"torn":1,"worn":1,
-    "hidden":1,"written":1,"driven":1,"fallen":1,"sworn":1,"shaken":1,"taken":1,"drawn":1
-  };
+  ^ incline VERB_GROUPS : strList = [
+    "11::mesh",
+    "11:blend:blend|mix|combine",
+    "11:fuse:fuse|merge",
+    "11:weave:weave|wove",
+    "11:bind:bind|bound|tie|knit",
+    "11:link:link",
+    "11:couple:couple|join|unite|codraft|co-draft|collaborate",
+    "11:align:align|match|agree|nod",
+    "11:sync:sync|synchronize",
+    "11:lock:lock|engage",
+    "11:transduce:translate|transduce|convert",
+    "11:encode:encode",
+    "11:decode:decode|unpack",
+    "11:map:map",
+    "11:parse:parse",
+    "11:exchange:exchange|trade",
+    "11:share:share",
+    "12::torque",
+    "12:pivot:pivot|turn|swing|swung|redirect|detour",
+    "12:steer:steer",
+    "12:rotate:rotate",
+    "12:twist:twist",
+    "12:shift:shift",
+    "12:cross:cross",
+    "12:build:build|built|create|make|made|construct|design",
+    "12:assemble:assemble|compile",
+    "12:commit:write|wrote|written",
+    "12:add:add",
+    "12:mount:mount|install",
+    "12:deploy:deploy",
+    "12:stage:place|set|put|lay|laid|stage",
+    "12:climb:climb|rise|rose|escalate",
+    "12:exceed:exceed",
+    "12:emit:emit",
+    "13::lever",
+    "13:actuate:actuate|use",
+    "13:apply:apply",
+    "13:execute:run|ran|execute|perform",
+    "13:strike:strike|struck|hit|fire|shoot|shot|smite",
+    "13:launch:launch",
+    "13:drive:drive|drove|push|press|thrust|force|pound|hammer",
+    "13:project:bark|declare|speak|spoke",
+    "13:deliver:deliver",
+    "13:guide:lead|led",
+    "13:advance:walk|step|march|move",
+    "13:slip:slip|slide|slid|thread",
+    "13:nudge:nudge",
+    "13:pry:pry|pried",
+    "13:unlatch:unlatch",
+    "13:open:open|unlock|loosen",
+    "13:release:release|free",
+    "13:route:route|forward|transmit|switch",
+    "13:bypass:bypass",
+    "13:dispatch:send|sent",
+    "13:inject:inject",
+    "13:expose:expose|reveal|uncover|admit",
+    "13:trigger:trigger",
+    "13:sort:sort",
+    "13:seek:seek|want",
+    "13:repair:fix|heal|repair",
+    "13:probe:sample",
+    "14::damper",
+    "14:cushion:cushion|soften",
+    "14:absorb:absorb",
+    "14:buffer:buffer|queue",
+    "14:shield:shield|protect",
+    "14:guard:guard|shepherd",
+    "14:hold:hold|held|keep|kept|anchor",
+    "14:retain:retain|remember|know",
+    "14:preserve:preserve",
+    "14:store:store",
+    "14:brace:brace",
+    "14:settle:pause|settle|wait|rest|accept",
+    "14:verify:validate|verify|check",
+    "14:inspect:audit|inspect",
+    "14:monitor:monitor|watch",
+    "14:probe:test",
+    "14:query:ask|query",
+    "15::diverge",
+    "15:beset:beset|surround|hem|siege|corner",
+    "15:clamp:trap|jam|clamp|freeze|froze|seal",
+    "15:block:block|bar|fortify|halt|stop|stall",
+    "15:close:close|shut|slam",
+    "15:reject:refuse|deny|reject",
+    "15:compress:compress|pack",
+    "15:reduce:reduce",
+    "15:cut:cut",
+    "15:yield:lower|yield",
+    "15:shed:drop|shed",
+    "15:strip:strip|scrub|peel",
+    "15:prune:prune",
+    "15:drain:clear|flush|drain",
+    "15:bleed:bleed|bled|vent",
+    "15:exit:exit|escape",
+    "15:sink:collapse|fall|fell|sink|sank",
+    "15:part:isolate|decouple|separate|split|part|quit|leave|left|depart",
+    "15:sever:destroy|sever"
+  ];
+  ^ incline NOUN_GROUPS : strList = [
+    "1:datum:base|floor|ground|earth|world|field|arena|medium|channel|channels|chamber|bus|track|browser|network|room|kitchen|hall|courtyard|corridor|water|strait|valley|desk|stage|foundation|substrate",
+    "2:order:lattice|grid|matrix|order|orders|law|justice|truth|rule|rules|code|charter|policy|protocol|system|table",
+    "2:cycle:clock|equilibrium|cycle|retries|loop|standby|tempo|rhythm|routine|schedule",
+    "3:state:anchor|storage|record|records|node|nodes|module|register|cell|stack|project|tape|tapes|vault|vessel|vessels",
+    "3:rotor:flywheel|rotor",
+    "3:target:target|targets|goal|prize",
+    "3:agent:man|men|woman|women|person|people|brother|brothers|shepherd|keeper|finder|custodian|captain|captains|crew|crews|chef|executive|executives|chief|operative|analyst|analysts|rival|rivals",
+    "3:fixture:printer|compass|skiff|craft",
+    "4:undercut:wedge",
+    "4:speech:declaration|statement|speech|voice|quote|passage|sermon|verdict|lecture|proposal",
+    "4:oblique:gesture|decoy|feint|probe|bypass|pulse",
+    "4:tool:pin|key|blade|spoon|saucepan|towel|rosin|bow|tool|lever",
+    "4:adapter:plugin|valve|transducer|codec|adapter",
+    "5:phase:incline|ramp|slope|escalation",
+    "5:pressure:pressure|menace|threat|danger|wrath|anger|fury|vengeance|tension|stress|strain|perfectionism|crisis",
+    "5:load:throughput|load|surge|force|weight|power|burden",
+    "6:wave:spectrum|payload|payloads|telemetry|log|logs|word|words|text|nonce|nonces|identifiers|current|spin|spins|pages|signal|signals|stream|wave|waves|wake|wakes|flux|ripple",
+    "6:shear:chatter|commotion|distraction|alarm|inequity|inequities|tyranny|malice|chaos|evil|crosstalk",
+    "7:drive:gradient|path|paths|way|road|course|route|line|trajectory|direction|advance|stride|wire|wires|packet|packets|strings|vector|vectors|thread|threads|feed|throttle",
+    "8:snap:breaker|latch|signature|signatures|state|magnetization|snap|strike|breach|lockup|deadlock|jam|vote|deadline|merger|buyout|climax|shock|rupture",
+    "9:barrier:interface|gateway|limit|limits|ceiling|clearance|schema|barrier|barriers|gate|gates|audits|side|sides|wall|walls|door|doors|doorway|turnstile|checkpoint|blockade|pass|threshold|edge|border|flank|front",
+    "10:exhaust:becklin|heat|noise|sink|drain|exhaust|void|shadow|darkness|dust|ash|waste|loss|lull|silence|relief"
+  ];
 
-  > gradient bytesToHex (params: ["bytes"], role: "diverge_view") {
+  init {
+    LET CHAR_FLAGS_128 = buildCharFlags128();
+    LET AFFIXES = expandPipeListPack(AFFIX_PACK);
+    LET TION_RULES = compileSubstrRules(TION_RULES_RAW);
+    LET MENT_RULES = compileSubstrRules(MENT_RULES_RAW);
+    LET ITY_RULES = compileSubstrRules(ITY_RULES_RAW);
+    LET VERB_LEX = expandOpLex(VERB_GROUPS, true);
+    LET NOUN_LEX = expandOpLex(NOUN_GROUPS, false);
+    LET WORD_SETS = expandWordSetPack(WORD_SET_PACK);
+    LET NEG_WORDS = WORD_SETS.NEG_WORDS;
+    LET COND_WORDS = WORD_SETS.COND_WORDS;
+    LET WH_WORDS = WORD_SETS.WH_WORDS;
+    LET DETERMINERS = WORD_SETS.DETERMINERS;
+    LET KEPT_PREPS = WORD_SETS.KEPT_PREPS;
+    LET CONNECTORS = WORD_SETS.CONNECTORS;
+    LET MODIFIERS = WORD_SETS.MODIFIERS;
+    LET IRREG_PARTICIPLES = WORD_SETS.IRREG_PARTICIPLES;
+  }
+
+  > gradient buildCharFlags128 (params: [], role: "diverge_view", export: false) {
     = MESH {
-      LET s = "";
-      FOR i IN 0 ..< bytes.length {
-        SET s = s + (bytes[i] & 255).toString(16).padStart(2, "0");
-      }
-      RETURN s;
+      -- Bitmask: 1=DIGIT, 2=LETTER, 4=HEX, 8=WS, 16=CLAUSE_BRK(.;:!?), 32=COMMA(,), 64=QUOTE_OR_PAREN("'))
+      LET t = NEW_U8(128);
+      FOR c IN 48 ..= 57 { SET t[c] = 5; }
+      FOR c IN 65 ..= 90 { SET t[c] = c <= 70 ? 6 : 2; }
+      FOR c IN 97 ..= 122 { SET t[c] = c <= 102 ? 6 : 2; }
+      FOR c IN 9 ..= 13 { SET t[c] = 8; }
+      SET t[32] = 8;
+      SET t[33] = 16;
+      SET t[46] = 16;
+      SET t[58] = 16;
+      SET t[59] = 16;
+      SET t[63] = 16;
+      SET t[44] = 32;
+      SET t[34] = 64;
+      SET t[39] = 64;
+      SET t[41] = 64;
+      RETURN t;
     }
   }
 
-  > gradient isHexCode (params: ["c"], role: "diverge_view", export: false) {
+  > gradient charFlags (params: ["c"], role: "diverge_view", export: false) {
     = MESH {
-      RETURN (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102);
+      IF (c >= 0 && c < 128) {
+        RETURN CHAR_FLAGS_128[c];
+      }
+      IF (c == 160) {
+        RETURN 8;
+      }
+      IF (c == 8217 || c == 8221) {
+        RETURN 64;
+      }
+      RETURN 0;
+    }
+  }
+
+  > gradient expandPipeListPack (params: ["packObj"], role: "diverge_view", export: false) {
+    = MESH {
+      LET mp = EMPTY_MAP();
+      LET ks = MAP_KEYS(packObj);
+      FOR i IN 0 ..< ks.length {
+        LET k = ks[i];
+        SET mp[k] = packObj[k].split("|");
+      }
+      RETURN mp;
+    }
+  }
+
+  > gradient compileSubstrRules (params: ["rawRules"], role: "diverge_view", export: false) {
+    = MESH {
+      LET out = NEW_ARRAY(rawRules.length);
+      FOR i IN 0 ..< rawRules.length {
+        LET r = rawRules[i];
+        SET out[i] = { pair: [r[0], r[1]], stems: r[2].split("|") };
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient expandWordSetPack (params: ["packObj"], role: "diverge_view", export: false) {
+    = MESH {
+      LET out = EMPTY_MAP();
+      LET ks = MAP_KEYS(packObj);
+      FOR i IN 0 ..< ks.length {
+        LET k = ks[i];
+        LET ws = packObj[k].split("|");
+        LET mp = EMPTY_MAP();
+        FOR j IN 0 ..< ws.length {
+          SET mp[ws[j]] = 1;
+        }
+        SET out[k] = mp;
+      }
+      RETURN out;
+    }
+  }
+
+  > gradient expandOpLex (params: ["groups", "isVerb"], role: "diverge_view", export: false) {
+    = MESH {
+      LET mp = EMPTY_MAP();
+      FOR i IN 0 ..< groups.length {
+        LET g = groups[i];
+        LET c1 = g.indexOf(":");
+        LET c2 = g.indexOf(":", c1 + 1);
+        LET op = PARSE_INT10(g.slice(0, c1));
+        LET sub = g.slice(c1 + 1, c2);
+        LET kin = ROS_PRIMITIVES[op].kin;
+        LET lbl = sub.length == 0 ? kin : (isVerb ? (kin + "_" + sub) : (sub + "_" + kin));
+        LET pair = [op, lbl];
+        LET words = g.slice(c2 + 1).split("|");
+        FOR w IN 0 ..< words.length {
+          SET mp[words[w]] = pair;
+        }
+      }
+      RETURN mp;
+    }
+  }
+
+  > gradient bytesToHex (params: ["bytes"], role: "diverge_view") {
+    = MESH {
+      RETURN radix5Port.ops.bytesToHexR5(bytes);
     }
   }
 
@@ -723,7 +790,7 @@ CARTRIDGE dqf.wire_ecc (
         IF (c <= 32 || c == 95 || c == 160) {
           CONTINUE;
         }
-        IF (!isHexCode(c)) {
+        IF ((charFlags(c) & 4) == 0) {
           RAISE_ERR("Invalid hex wire string.");
         }
         SET clean = clean + raw.charAt(i);
@@ -741,19 +808,7 @@ CARTRIDGE dqf.wire_ecc (
 
   > gradient crc16CcittSlice (params: ["bytes", "startIdx"], role: "diverge_view") {
     = MESH {
-      LET crc = 32897;
-      LET s0 = startIdx || 0;
-      FOR i IN s0 ..< bytes.length {
-        SET crc = crc ^ SHL_I32(bytes[i] & 255, 8);
-        FOR b IN 0 ..< 8 {
-          IF ((crc & 32768) != 0) {
-            SET crc = (SHL_I32(crc, 1) ^ 4129) & 65535;
-          } ELSE {
-            SET crc = SHL_I32(crc, 1) & 65535;
-          }
-        }
-      }
-      RETURN TO_U32(crc);
+      RETURN radix5Port.ops.crc16CcittSliceR5(bytes, startIdx);
     }
   }
 
@@ -763,69 +818,57 @@ CARTRIDGE dqf.wire_ecc (
     }
   }
 
-  > gradient isAsciiAlnum (params: ["c"], role: "diverge_view", export: false) {
-    = MESH {
-      RETURN (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57);
-    }
-  }
-
   > gradient isAsciiLetter (params: ["c"], role: "diverge_view", export: false) {
     = MESH {
-      RETURN (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+      RETURN (charFlags(c) & 2) != 0;
     }
   }
 
   > gradient isAsciiDigit (params: ["c"], role: "diverge_view", export: false) {
     = MESH {
-      RETURN c >= 48 && c <= 57;
+      RETURN (charFlags(c) & 1) != 0;
     }
   }
 
   > gradient isWsCode (params: ["c"], role: "diverge_view", export: false) {
     = MESH {
-      RETURN c == 32 || c == 9 || c == 10 || c == 13 || c == 11 || c == 12 || c == 160;
+      RETURN (charFlags(c) & 8) != 0;
     }
   }
 
-  > gradient isTrailQuoteOrParen (params: ["c"], role: "diverge_view", export: false) {
-    = MESH {
-      RETURN c == 34 || c == 39 || c == 8221 || c == 8217 || c == 41;
-    }
-  }
-
-  > gradient lastNonQuoteChar (params: ["tok", "skipWs"], role: "diverge_view", export: false) {
+  > gradient lastNonQuoteCode (params: ["tok"], role: "diverge_view", export: false) {
     = MESH {
       LET s = STR_VAL(tok || "");
       LET idx = s.length - 1;
       WHILE_BOUNDED(idx >= 0, 65536) {
         LET c = s.charCodeAt(idx);
-        IF (isTrailQuoteOrParen(c) || (skipWs && isWsCode(c))) {
+        IF ((charFlags(c) & 64) != 0) {
           SET idx = idx - 1;
           CONTINUE;
         }
-        RETURN s.charAt(idx);
+        RETURN c;
       }
-      RETURN "";
+      RETURN -1;
     }
   }
 
   > gradient hasTrailBreakOrComma (params: ["tok"], role: "diverge_view", export: false) {
     = MESH {
-      LET ch = lastNonQuoteChar(tok, false);
-      RETURN ch != "" && ",.;:!?".indexOf(ch) >= 0;
+      LET c = lastNonQuoteCode(tok);
+      RETURN c >= 0 && (charFlags(c) & 48) != 0;
     }
   }
 
   > gradient hasTrailClauseBreak (params: ["tok"], role: "diverge_view", export: false) {
     = MESH {
-      LET ch = lastNonQuoteChar(tok, false);
-      RETURN ch != "" && ".;:!?".indexOf(ch) >= 0;
+      LET c = lastNonQuoteCode(tok);
+      RETURN c >= 0 && (charFlags(c) & 16) != 0;
     }
   }
 
   > gradient hasTrailComma (params: ["tok"], role: "diverge_view", export: false) {
     = MESH {
-      RETURN lastNonQuoteChar(tok, false) == ",";
+      RETURN lastNonQuoteCode(tok) == 44;
     }
   }
 
@@ -833,26 +876,22 @@ CARTRIDGE dqf.wire_ecc (
     = MESH {
       LET s = STR_VAL(tok || "");
       LET idx = s.length - 1;
-      WHILE_BOUNDED(idx >= 0 && isTrailQuoteOrParen(s.charCodeAt(idx)), 4096) {
+      WHILE_BOUNDED(idx >= 0 && (charFlags(s.charCodeAt(idx)) & 64) != 0, 4096) {
         SET idx = idx - 1;
       }
       IF (allowSpaceBeforeQuote) {
-        WHILE_BOUNDED(idx >= 0 && isWsCode(s.charCodeAt(idx)), 4096) {
+        WHILE_BOUNDED(idx >= 0 && (charFlags(s.charCodeAt(idx)) & 8) != 0, 4096) {
           SET idx = idx - 1;
         }
       }
-      RETURN idx >= 0 && s.charAt(idx) == "?";
+      RETURN idx >= 0 && s.charCodeAt(idx) == 63;
     }
   }
 
   > gradient hasAnyTrailPunct (params: ["tok"], role: "diverge_view", export: false) {
     = MESH {
       LET s = STR_VAL(tok || "");
-      IF (!s.length) {
-        RETURN false;
-      }
-      LET c = s.charCodeAt(s.length - 1);
-      RETURN isTrailQuoteOrParen(c) || ".;:!?,".indexOf(s.charAt(s.length - 1)) >= 0;
+      RETURN s.length > 0 && (charFlags(s.charCodeAt(s.length - 1)) & 112) != 0;
     }
   }
 
@@ -865,14 +904,14 @@ CARTRIDGE dqf.wire_ecc (
       LET i = 0;
       LET n = clean.length;
       WHILE_BOUNDED(i < n, 1048576) {
-        WHILE_BOUNDED(i < n && isWsCode(clean.charCodeAt(i)), 1048576) {
+        WHILE_BOUNDED(i < n && (charFlags(clean.charCodeAt(i)) & 8) != 0, 1048576) {
           SET i = i + 1;
         }
         IF (i >= n) {
           BREAK;
         }
         LET start = i;
-        WHILE_BOUNDED(i < n && !isWsCode(clean.charCodeAt(i)), 1048576) {
+        WHILE_BOUNDED(i < n && (charFlags(clean.charCodeAt(i)) & 8) == 0, 1048576) {
           SET i = i + 1;
         }
         CALL out.push(clean.slice(start, i));
@@ -886,12 +925,12 @@ CARTRIDGE dqf.wire_ecc (
       LET s = STR_VAL(sIn || "");
       LET lo = 0;
       LET hi = s.length;
-      WHILE_BOUNDED(lo < hi && !isAsciiAlnum(s.charCodeAt(lo)), 4096) {
+      WHILE_BOUNDED(lo < hi && (charFlags(s.charCodeAt(lo)) & 3) == 0, 4096) {
         SET lo = lo + 1;
       }
       WHILE_BOUNDED(hi > lo, 4096) {
         LET c = s.charCodeAt(hi - 1);
-        IF (isAsciiAlnum(c) || c == 39 || c == 8217 || c == 45) {
+        IF ((charFlags(c) & 3) != 0 || c == 39 || c == 8217 || c == 45) {
           BREAK;
         }
         SET hi = hi - 1;
@@ -982,19 +1021,19 @@ CARTRIDGE dqf.wire_ecc (
       IF (NOUN_LEX[lw] || VERB_LEX[lw] || CONNECTORS[lw]) {
         RETURN false;
       }
-      IF (lw.indexOf("-") > 0 && hasAnyPrefix(lw, ADJ_PREFIXES)) {
+      IF (lw.indexOf("-") > 0 && hasAnyPrefix(lw, AFFIXES.ADJ_PREFIXES)) {
         RETURN true;
       }
-      IF (lw.length >= 6 && hasAnySuffix(lw, ADJ_SUF6)) {
+      IF (lw.length >= 6 && hasAnySuffix(lw, AFFIXES.ADJ_SUF6)) {
         RETURN true;
       }
-      IF (lw.length >= 5 && hasAnySuffix(lw, ADJ_SUF5)) {
+      IF (lw.length >= 5 && hasAnySuffix(lw, AFFIXES.ADJ_SUF5)) {
         RETURN true;
       }
-      IF (lw.length >= 6 && lw.slice(lw.length - 2) == "ly" && !hasAnySuffix(lw, LY_NOUNS)) {
+      IF (lw.length >= 6 && lw.slice(lw.length - 2) == "ly" && !hasAnySuffix(lw, AFFIXES.LY_NOUNS)) {
         RETURN true;
       }
-      IF (lw.length >= 7 && (lw.slice(lw.length - 2) == "al" || lw.slice(lw.length - 2) == "ic") && !hasAnySuffix(lw, AL_IC_NOUNS)) {
+      IF (lw.length >= 7 && (lw.slice(lw.length - 2) == "al" || lw.slice(lw.length - 2) == "ic") && !hasAnySuffix(lw, AFFIXES.AL_IC_NOUNS)) {
         RETURN true;
       }
       RETURN false;
@@ -1085,6 +1124,17 @@ CARTRIDGE dqf.wire_ecc (
     }
   }
 
+  > gradient matchSubstrRule (params: ["lw", "rules"], role: "diverge_view", export: false) {
+    = MESH {
+      FOR i IN 0 ..< rules.length {
+        IF (hasAnySubstr(lw, rules[i].stems)) {
+          RETURN rules[i].pair;
+        }
+      }
+      RETURN null;
+    }
+  }
+
   > gradient classifyNoun (params: ["lw", "isProperOrPoss", "isNominalizedAdj", "prep", "lastVerbOp"], role: "diverge_view", export: false) {
     = MESH {
       LET direct = lookupNounLex(lw);
@@ -1098,80 +1148,29 @@ CARTRIDGE dqf.wire_ecc (
         RETURN [3, "agent_anchor"];
       }
       IF (lw.length >= 4 && (lw.slice(lw.length - 4) == "tion" || lw.slice(lw.length - 4) == "sion")) {
-        IF (hasAnySubstr(lw, TION_BREAKER)) {
-          RETURN [8, "snap_breaker"];
-        }
-        IF (hasAnySubstr(lw, TION_INCLINE)) {
-          RETURN [5, "phase_incline"];
-        }
-        IF (hasAnySubstr(lw, TION_WEDGE)) {
-          RETURN [4, "speech_wedge"];
-        }
-        IF (hasAnySubstr(lw, TION_GRAD)) {
-          RETURN [7, "drive_gradient"];
-        }
-        IF (hasAnySubstr(lw, TION_SPEC)) {
-          RETURN [6, "wave_spectrum"];
-        }
-        IF (hasAnySubstr(lw, TION_LAT)) {
-          RETURN [2, "order_lattice"];
-        }
-        IF (hasAnySubstr(lw, TION_BECK)) {
-          RETURN [10, "exhaust_becklin"];
-        }
-        IF (hasAnySubstr(lw, TION_IFACE)) {
-          RETURN [9, "barrier_interface"];
+        LET hitT = matchSubstrRule(lw, TION_RULES);
+        IF (hitT) {
+          RETURN hitT;
         }
       }
       IF (lw.length >= 4 && lw.slice(lw.length - 4) == "ment") {
-        IF (hasAnySubstr(lw, MENT_BREAKER)) {
-          RETURN [8, "snap_breaker"];
-        }
-        IF (hasAnySubstr(lw, MENT_GRAD)) {
-          RETURN [7, "drive_gradient"];
-        }
-        IF (hasAnySubstr(lw, MENT_WEDGE)) {
-          RETURN [4, "tool_wedge"];
+        LET hitM = matchSubstrRule(lw, MENT_RULES);
+        IF (hitM) {
+          RETURN hitM;
         }
       }
       IF ((lw.length >= 3 && lw.slice(lw.length - 3) == "ity") || (lw.length >= 4 && lw.slice(lw.length - 4) == "ness")) {
-        IF (hasAnySubstr(lw, ITY_SPEC)) {
-          RETURN [6, "shear_spectrum"];
-        }
-        IF (hasAnySubstr(lw, ITY_INCL)) {
-          RETURN [5, "pressure_incline"];
-        }
-        IF (hasAnySubstr(lw, ITY_BECK)) {
-          RETURN [10, "exhaust_becklin"];
-        }
-        RETURN [2, "order_lattice"];
+        LET hitI = matchSubstrRule(lw, ITY_RULES);
+        RETURN hitI || [2, "order_lattice"];
       }
-      IF (lw.length >= 5 && hasAnySuffix(lw, AGENT_SUF)) {
+      IF (lw.length >= 5 && hasAnySuffix(lw, AFFIXES.AGENT_SUF)) {
         RETURN [3, "agent_anchor"];
       }
-      IF (prep == "into" || prep == "onto" || prep == "toward" || prep == "towards" || prep == "through") {
-        RETURN [7, "drive_gradient"];
+      IF (prep && PREP_NOUN_ROLE[prep]) {
+        RETURN PREP_NOUN_ROLE[prep];
       }
-      IF (prep == "at" || prep == "before" || prep == "without" || prep == "against" || prep == "between") {
-        RETURN [9, "barrier_interface"];
-      }
-      IF (prep == "across" || prep == "in" || prep == "on" || prep == "within" || prep == "inside" || prep == "under" || prep == "beneath") {
-        RETURN [1, "datum_base"];
-      }
-      IF (prep == "with" || prep == "via" || prep == "by") {
-        RETURN [4, "oblique_wedge"];
-      }
-      IF (lastVerbOp == 15) {
-        RETURN [10, "exhaust_becklin"];
-      }
-      IF (lastVerbOp == 13) {
-        RETURN [3, "target_anchor"];
-      }
-      IF (lastVerbOp == 11) {
-        RETURN [6, "wave_spectrum"];
-      }
-      IF (lastVerbOp == 12) {
-        RETURN [4, "tool_wedge"];
+      IF (VERB_OBJ_ROLE[lastVerbOp]) {
+        RETURN VERB_OBJ_ROLE[lastVerbOp];
       }
       RETURN [3, "state_anchor"];
     }
@@ -1380,32 +1379,37 @@ CARTRIDGE dqf.wire_ecc (
     }
   }
 
-  > gradient encodeZeroLetterCarrierLines (params: ["u8", "tag16", "modeDigitIn"], role: "diverge_view", export: false) {
+  > gradient formatZ12CarrierLines (params: ["u8", "tag16", "modeDigitIn", "sealVal"], role: "diverge_view", export: false) {
     = MESH {
       IF (!u8 || !u8.length) {
         RETURN [];
       }
       LET tuples = [];
       FOR i IN 0 ..< u8.length STEP 2 {
-        LET b0 = u8[i];
-        LET b1 = (i + 1 < u8.length) ? u8[i + 1] : 0;
+        LET b0 = u8[i] & 255;
+        LET b1 = (i + 1 < u8.length) ? (u8[i + 1] & 255) : 0;
         CALL tuples.push("(" + (b0 + 2 * b1) + "," + (b0 - b1) + ")");
       }
       LET lines = [];
-      LET perLine = 10;
       LET modeDigit = TYPEOF(modeDigitIn) == "boolean" ? (modeDigitIn ? 1 : 0) : (TRUNC_INT(modeDigitIn || 0) & 7);
       FOR base IN 0 ..< tuples.length STEP 10 {
-        LET slice = tuples.slice(base, base + perLine);
+        LET slice = tuples.slice(base, base + 10);
         LET g1 = slice.slice(0, 5).join(" -> ");
         LET g2 = slice.slice(5, 10).join(" -> ");
         LET body = g2 ? (g1 + " : " + g2) : g1;
-        IF (base + perLine >= tuples.length) {
-          CALL lines.push("[ \\ " + body + " : @ (" + u8.length + "," + tag16 + ") + (" + modeDigit + ",0) -> # @ (0,0) . ]");
+        IF (base + 10 >= tuples.length) {
+          CALL lines.push("[ \\ " + body + " : @ (" + u8.length + "," + tag16 + ") + (" + modeDigit + "," + sealVal + ") -> # @ (0,0) . ]");
         } ELSE {
           CALL lines.push("[ \\ " + body + " -> \\ $ (0,0) ]");
         }
       }
       RETURN lines;
+    }
+  }
+
+  > gradient encodeZeroLetterCarrierLines (params: ["u8", "tag16", "modeDigitIn"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN formatZ12CarrierLines(u8, tag16, modeDigitIn, 0);
     }
   }
 
@@ -2992,29 +2996,7 @@ CARTRIDGE dqf.wire_ecc (
       IF (!u8.length) {
         RETURN [];
       }
-      LET tag16 = TRUNC_INT(tag16In || 0) & 65535;
-      LET tF4 = computeZ12CarrierSyndromeF4(u8);
-      LET tuples = [];
-      FOR i IN 0 ..< u8.length STEP 2 {
-        LET b0 = u8[i] & 255;
-        LET b1 = (i + 1 < u8.length) ? (u8[i + 1] & 255) : 0;
-        CALL tuples.push("(" + (b0 + 2 * b1) + "," + (b0 - b1) + ")");
-      }
-      LET lines = [];
-      LET perLine = 10;
-      LET modeDigit = TYPEOF(modeDigitIn) == "boolean" ? (modeDigitIn ? 1 : 0) : (TRUNC_INT(modeDigitIn || 0) & 7);
-      FOR base IN 0 ..< tuples.length STEP 10 {
-        LET slice = tuples.slice(base, base + perLine);
-        LET g1 = slice.slice(0, 5).join(" -> ");
-        LET g2 = slice.slice(5, 10).join(" -> ");
-        LET body = g2 ? (g1 + " : " + g2) : g1;
-        IF (base + perLine >= tuples.length) {
-          CALL lines.push("[ \\ " + body + " : @ (" + u8.length + "," + tag16 + ") + (" + modeDigit + "," + (tF4 + 1) + ") -> # @ (0,0) . ]");
-        } ELSE {
-          CALL lines.push("[ \\ " + body + " -> \\ $ (0,0) ]");
-        }
-      }
-      RETURN lines;
+      RETURN formatZ12CarrierLines(u8, TRUNC_INT(tag16In || 0) & 65535, modeDigitIn, computeZ12CarrierSyndromeF4(u8) + 1);
     }
   }
 
@@ -3676,5 +3658,5 @@ CARTRIDGE pipe.pair_l02_radix5 (
       ]);
     }
   }
-  SEAL LEN:151340 | BLK:256 | CRC16:0x6598 | F257:228 | F65537:61422 | ECC62:DCl0Gk8p39UO3fr6A57g2CJZAJF8l509R4pGCzq4367lO0mI0fV9qFE4h6v436z23R1pNDOe9Zu9x12gd8Rf7Uw1RL8MtBls1bv043CWEDcmBOV95j1BS6pYBEF5z40Oo27Y1lw8GM5122Rz6amEZW7Uk9SJ9ZA8It01T10gET4GEg58F7ZvDms0T08Mg7kuCYz77a4RkB6S9KP0D90Jd5GU4chA139NH7Ha6OuAi87nk4hQ8MV6RvFO4GEV6ToAcd0g7Gvr7N3D1H4CI4675l6Ewn0pxDAB31X97sEpX6rO17pC2E5aX3lp8zy5cu6OLDt22d33CqG7E6vF3dk40C3q1EXI1CAEO3F0EDDO0oO8EiCEc5lR25QF66AyEDnv6X0G8S0qy8J57w57Rg5hb0Dp3pc7yGFSEBiO3oE8Dq2yF2WE7XR3qe8Ga1jf0b8GAK8195uQ43mBBMDxaG5I0vc8IgGyf4Yn58q5Mx5nzEyJGqDCXX4U9CjyDyXFxW93G7722DVAB4DS35xqBdiGB3DMW1bQ5Pd30P2SPAnoBVr58hC9UBNXDnv4sF4vmDlu8OeGFtBjR7vVCMx43H6FqDWoDdL8u537pGsX1ut03l5UuEQbCxX38KFZ9BywBgS46f3vkFqB1weH1A7wzAzf2BkBh10ec4ABBal7SX3X84MvGtf5ny6g54SYE9FBrFD2eB7iBrJ6DP5bhCWZELS06Z92lGOS1Qf8id7C21ZeDw3EZvC7dE4o7j64SM48mGyXBqa1LS8a0GFf0Pa4fwEYgGSA989AhbCgo7mA6Uw7AM38T57wDZv6r6BYr1PxDkp9ehA3i7e6CGjDrtFbUF7lFr52gtEMr6lO92rFgD5JrEAC7PB7pd1Js9Tv4dL9UTA4D5AL4mc2JB94v1F56Xm69YBcv5YuCLP4eY2NdGc8AeKD8YCjYDsVFbH0za3DJ5Ak8kx7qP65T36rBGI5iq0GPERDEhs3oz91aEFb2YuFM9GCwBqkEtm3BvERn8cS1lO6sr5i4BohCTi43YEI48dbGxS7yg2bRFNO7Pj8kT7b3Fm347L05s8yu40N4Cu9Nt90a93eAzcCmZ7dd8QACsEBXnGUKA8W3js8pv26CA0ZEzG7rD51s9nJ1sj3hT0NHBki8pPBTJDpF897AbJ7aSA2c1KZ5zQDlJ3cnB20EQ7ASl07zGtA5R1D8S6fB17l7860UB2ZSEpe9RQ2hRCrg9ft0z540R7Zu3OV0XmDZa9id37nGsL2Mn89WF4eBTwBOlADLGAO22yF133hSBvB51l2zK69TDPC6jK1onAcZ2RH2a7GYSFdZ5YI38N2z4ALCGbL4HvDRr6i75vC6cZ9ypDZa16q5eA7ga9E2BWhB5EG6V76c6fu7JUEU5Cpr6Vh7urDZZ3WZ24D3Le4p76tbF5EFpxAH22KuDD71sY1lB0HD1Qw8oI4H09C4DbsEFF6j57xU8DiGWH5Ai9JZ0pY4B9GseFFf4hkEL07RVBgU2Uq83J3ddF480VK1ov7Pc5Qg6an0CiFiD4Og5HhBmTDPQ0BWCrzDO5AwK1Qt17y6l97nTB44Enp6CK783FAH3vG13yAz9715As83eb02C8dMFZJ8A6GGCEve3Dp79SAwJEhF1HdBpuAMo2Qw8fzC7jGbl3XJ4k82uU5dv3Rj0gEEdh7og7n7BTS4AN87S72AARtBcQFz45TY5Yp24l9Q03LC1CjA5J8iCBGP6FmAfjAGeEO6CA8F7xEh51jxBfI4kR3p7DRXEq5
+  SEAL LEN:139491 | BLK:256 | CRC16:0x190F | F257:50 | F65537:23808 | ECC62:DCl0Gk8p39UO3fr6A527VC1EAEb5iPCFFFWZ3fsDLv1Sb47G2kaF3Q2ftEWI1de2IwBwo8gD0BzDxp5YC1KDFfpB53CQe3LKC6t9ILGsR42kAPXBWk8BIEQ38Jg2AI3Va0rv01i9RMDumBuwGKs1Hr49CAkjE959VA4MTAwE0tf2im9M8Gc81Gi08Z4DMAqgE7N7rmEUq4V1FlY65dGP7DrUGPq7bkATB5QZAL08UQ5ne4roC9SD9U8V3F4V5KQ33o6YpH1w5At5aU71i9eiEf9ALt8E57ELAYm6ogGza7JK1I67WE5w15IA4tiD4j2CX5zlBE2AML5hjCcr7b363Z5W8GszE9Q2toCk5EfA4ZzEtA4SM6ic5JRCPMBkIG9s2kfCrm9C85kd9mA0iV1iw4nGAp91c2AvLBzzAkT1Gu6Ba8FSD622VS6Cu4695eMGYmBFy4HS9Qx7cOCPR2bJELW65I2EA2pH18W9LD12KC9S29TEzkAEzE2M9m6FdQAeG0HVG2zCiXFT84lo9xL7Bx3Kl9ga8liFVD0702Sk5pY4Rb2xmEh3Feh6MF7EtABv2bc7EyGKNBNb8Ie1mA8SZ3Em0M25iN9NM36N2ty9G2FVGDrfCK18sjDAs29z8rS5ddGuTFzHAYP8zKFBQDKN6XXBKBGy9GWeFKbFy0DBD1VQ2TD99V7idC434sq5XUAi07r86QBDnW7yP6woDlO7tRG7PGrQGzT2aOF0LG37Ga149c6uj9P4F96CZAApg5jrBeaETx36uCAZ5SOCf16CgFPRB22EVTFJH26U8iJ3Nz5eqGBA8rIFLr4wQ7tU9GpA7X3pQ7yl2Fn6QnGE4EKbGOd9U5AzeA850ya5rO41s9CsDpQClJBsv4WJ8ja0Dl5d54ORF7E49J1WO6WJ14BCiZEY73Xu2s77oK1SM7vBFIS7gQAyG90v9FRCsF0nt3SgDBlD710K95EYFvbEQL75dE4Z57aGdE3nJGgGG2R3Ou3mnDrSGlo9fIBgp7xi56f0Gz0JzBKL2i5ERmADC1JbCEF0BtF856AV3VYBYV9n63N27185fQBMzGkI9ga9rE5SZ4J80gKAtb9LHCZy3VQE4e2UtGqZ2SLAZE6eSCQ95JnFUVD4a6cHGWdCZCDLd1YLBIX0ekFppF14DMV7HX4OKAfR1eoCp7EZU32JE578M19I48hn5Kw4zlD2V6Lm2gf7nS3UL8AT11Y1cr42Z6291UcCEJ4yx1XD9Wu3GFFNAAC648TFrb972DRC9YHF3J0ry9sJCKw3o0934Aok8tn5i00jn0R06ZiGdOFeR3wDDS4BDn1h30wZDlj4iUGSLDEX3zt0Nd9YJH0KGFgC2hB7PDHnFLyFZU9Gs34u97o3OV8DIAr34uNBS08EV20oEb7BOK7lcGse75b7T32sR2j52Qd2Io49242r3SeEhD5zmGfZG3v9HNGC8GB7EWCEGX4ClChy8yG8A6Bum6tqFo0Ew69JmCMeEnI5MsG79EWe0r4CjYDjwEUoAAJ003DWhDzw386E9Y0qO1EhE3E1KN6Lh49I59TAryE7K0jJFtl99H1uB88x0zk7ZhDe67tcBDa8ld3Zi5Xl5tM4Z8A6Q7YqDAG9E17Pq3MbERx
 }

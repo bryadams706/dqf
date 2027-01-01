@@ -1,0 +1,448 @@
+-- ============================================================================
+-- src/dqf/orbital/stacked_voice.cart.dqf — Clean-Room Stacked-Orbit Voice (OV1)
+-- Keyway: OV1 (118784..122879, 12-bit 4,096-state Chiral16) -> src/orbital_stacked_voice.js
+-- Architecture: strictOrbital: true (<= 300 gradient lines, ORB-01..09 debt == 0,
+-- 0 LUTs, 0 FIRs, 0 1-pole IIRs, 0 .ops DSP side-doors, 0 domain nouns).
+-- 3-Shell Nested Stack: [S50]/[S51] Prime-Geared Telescope > 4 [L01] Anchors +
+-- Symplectic Recoil > Epicyclic/FM Bite Moon + [S44] 4-Port Elastic Striker.
+-- ============================================================================
+
+CARTRIDGE dqf.orbital_stacked_voice (
+  layer: 1,
+  kind: "duplex",
+  strictOrbital: true,
+  socket: "pcm_source_int24",
+  pack: "studio_v4",
+  uiTitle: "OV1 Clean-Room Stacked-Orbit Voice",
+  out: "src/orbital_stacked_voice.js",
+  installer: "install_orbital_stacked_voice",
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  orbitalSeeds: {
+    seedA: {
+      ovCode: 119385,
+      wCar: 967123,
+      xc: 6291456,
+      yc: 0,
+      xb: 0,
+      yb: 0,
+      xm: 3145728,
+      ym: 0,
+      xe: 8388608,
+      ye: 0,
+      gearRem: 0,
+      strikerVel: 0,
+      hitPhase: 0,
+      outL: 0,
+      outR: 0,
+      outMid: 0
+    },
+    seedB: {
+      ovCode: 120506,
+      wCar: 1450684,
+      xc: 5242880,
+      yc: 0,
+      xb: 1048576,
+      yb: 0,
+      xm: 2097152,
+      ym: 0,
+      xe: 8388608,
+      ye: 0,
+      gearRem: 7,
+      strikerVel: 0,
+      hitPhase: 1,
+      outL: 0,
+      outR: 0,
+      outMid: 0
+    }
+  },
+  rosetta: ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S27", "S38", "S44", "S47", "S50", "S51"]
+) {
+  doc {
+    summary: "Clean-room strictOrbital 3-shell nested rotor voice (OV1 118784..122879): [S50]/[S51] prime-geared telescope, bidirectional symplectic body recoil, epicyclic/FM bite moon, [S44] 1-int/hit elastic striker collision, C^1 [L12] cushion, and mono-exact Line-12 Galois stereo.",
+    in: "12-bit OV1 spec/code/hex on encode/decode, or OV1_ORBIT_STATE frame on stepFwd/stepRev",
+    out: "OV1 Chiral16 patch code, or 0-LSB reversible OV1_ORBIT_STATE (+ 1-int rebound receipt on striker collision ticks)",
+    guards: [
+      "Obey ORB-01..09 with 0 legacy debt: pin-only external facade (ops == {} plus XX1 preset/hex helpers), 0 1-pole IIRs, 0 LUTs/FIRs, and 4,096-step True Orbit Persistence + 0-LSB LIFO rewind.",
+      "Decode all 6 orthogonal 2-bit OV1 axes through bit-packed integer microcode tables rather than procedural IF/ELIF trees, keeping Sub Anchor 0 centered (outL + outR === 2 * outMid)."
+    ]
+  }
+
+  UI_LAYOUT L01_4TAP [5858, 2426, 1005, 711] BG #050912FF FG #E2E8F0FF
+
+  # lattice OV1 keyway(118784..122879, mask: 51923) {
+    / stackTopology : u2 = 0 "Nested Stack Topology" options: [[0, "0: 3-Shell Telescope + Body Recoil"], [1, "1: Triangular FM Shear + Body Recoil"], [2, "2: Epicyclic Spinor Bell + Prime Gear"], [3, "3: Sub-Fifth 2:3 + Galois Wall"]]
+    / bodyRecoil    : u2 = 2 "Symplectic Body Recoil" options: [[0, "0: Direct Uncoupled Wire (k=0)"], [1, "1: Tight Alder Bridge Recoil"], [2, "2: Sealed 4x12 / Wood Cavity"], [3, "3: Deep Sympathetic Chamber"]]
+    / biteMoon      : u2 = 2 "Inner Bite Moon Depth" options: [[0, "0: Pure Fundamental Carrier"], [1, "1: Warm Alnico Overtone"], [2, "2: Pick-Snap Epicycle Bite"], [3, "3: Hot Harmonic Velocity Shear"]]
+    / primeGear     : u2 = 1 "Penning Prime Escapement" options: [[0, "0: 17:29 Tight Pell Gear"], [1, "1: 29:41 Rosetta S50 Gear"], [2, "2: 41:70 Mid Canopy Gear"], [3, "3: 70:99 Long Sustain Gear"]]
+    / l12Cushion    : u2 = 1 "L12 Cushion Saturation" options: [[0, "0: Band 0 Linear Glass Clean"], [1, "1: Band 1 (6,-4) Warm Edge"], [2, "2: Band 2 (-1,1) Tube Wall"], [3, "3: Band 3 [S38] Cone Fold"]]
+    / stereoField   : u2 = 1 "Galois / P0 Stereo Field" options: [[0, "0: Mono Center (a, 0)"], [1, "1: [S47] P0 Minkowski Double"], [2, "2: Line 12 Galois Wide Wall"], [3, "3: Centered-Sub Head-Shadow"]]
+
+    @ preset ov_clean_alder_chime "Clean 3-Shell Alder Chime (Band 0 Glass)" {
+      stackTopology: 0, bodyRecoil: 1, biteMoon: 1, primeGear: 1, l12Cushion: 0, stereoField: 1
+    }
+    @ preset ov_saturated_wall_stack "Saturated 4x12 Stacked Wall (Band 2 Galois)" {
+      stackTopology: 1, bodyRecoil: 2, biteMoon: 3, primeGear: 1, l12Cushion: 2, stereoField: 2
+    }
+    @ preset ov_singing_lead_epicycle "Singing Epicycle Lead (Deep Sympathetic Bloom)" {
+      stackTopology: 1, bodyRecoil: 3, biteMoon: 2, primeGear: 2, l12Cushion: 2, stereoField: 1
+    }
+    @ preset ov_sub_fifth_pocket "Sub-Fifth 2:3 Foundation Pocket (Centered)" {
+      stackTopology: 3, bodyRecoil: 1, biteMoon: 1, primeGear: 0, l12Cushion: 1, stereoField: 0
+    }
+    @ preset ov_bell_spinor_shimmer "Epicyclic Spinor Bell Shimmer (29:41 Gear)" {
+      stackTopology: 2, bodyRecoil: 2, biteMoon: 2, primeGear: 1, l12Cushion: 0, stereoField: 3
+    }
+    @ preset ov_palm_chug_striker "Tight [S44] Striker Chug (17:29 + Band 3)" {
+      stackTopology: 0, bodyRecoil: 2, biteMoon: 3, primeGear: 0, l12Cushion: 3, stereoField: 2
+    }
+  }
+
+  -- Bit-packed integer microcode tables (0 procedural IF/ELIF dispatch ladders):
+  -- TOPO_MICRO4[t] = moonNum4 | (moonDen4 << 4) | (bodyNum4 << 8) | (bodyDen4 << 12) | (fmEnable1 << 16)
+  ^ incline TOPO_MICRO4  : intList = [13154, 79155, 21842, 12834];
+  ^ incline RECOIL_K4    : intList = [0, 96, 224, 384];
+  ^ incline BITE_Q14_4   : intList = [0, 384, 896, 1536];
+  ^ incline GEAR_P4      : intList = [17, 29, 41, 70];
+  ^ incline GEAR_Q4      : intList = [29, 41, 70, 99];
+  ^ incline L12_KNEE4    : intList = [8388607, 3600000, 1950000, 1250000];
+  ^ incline L12_GAIN10_4 : intList = [1024, 1344, 1856, 2368];
+  ^ incline STEREO_Q10_4 : intList = [0, 384, 704, 576];
+  ^ incline ONE_Q24      : int[16777216..16777216] = 16777216;
+  ^ incline MAX_W_Q24    : int[26000000..26000000] = 26000000;
+  ^ incline FULL_24      : int[8388607..8388607] = 8388607;
+
+  @ anchor ov1OrbitDatum #@(0, 0) {
+    ovCode: 119364,
+    wCar: 967123,
+    xc: 0,
+    yc: 0,
+    xb: 0,
+    yb: 0,
+    xm: 0,
+    ym: 0,
+    xe: 0,
+    ye: 0,
+    gearRem: 0,
+    strikerVel: 0,
+    hitPhase: 0,
+    outL: 0,
+    outR: 0,
+    outMid: 0
+  }
+
+  ~ spectrum OV1_ORBIT_SCHEMA (tag: "OV1_ORBIT_STATE") {
+    ovCode     : int[118784..122879] (required),
+    wCar       : int[16..26000000] (required),
+    xc         : int[-33554432..33554432] (required),
+    yc         : int[-33554432..33554432] (required),
+    xb         : int[-33554432..33554432] (required),
+    yb         : int[-33554432..33554432] (required),
+    xm         : int[-33554432..33554432] (required),
+    ym         : int[-33554432..33554432] (required),
+    xe         : int[-33554432..33554432] (required),
+    ye         : int[-33554432..33554432] (required),
+    gearRem    : int[0..127] (required),
+    strikerVel : int[-16777216..16777216] (required),
+    hitPhase   : int[0..3] (required),
+    outL       : int[-8388607..8388607] (required),
+    outR       : int[-8388607..8388607] (required),
+    outMid     : int[-8388607..8388607] (required)
+  }
+
+  > gradient cushionL12OddC1 (params: ["xIn", "knee", "gain10"], role: "diverge_view", export: false) {
+    = MESH {
+      LET x = FLOOR_DIV_POW2(xIn * gain10, 1024);
+      LET ax = ABS_INT(x);
+      IF (ax <= knee) { RETURN CLEAN_ZERO(x); }
+      LET over = ax - knee;
+      -- C^1 continuous slope across +-knee with mild 8:5 positive vs negative tube asymmetry above knee
+      LET compDen = x >= 0 ? 4 : 5;
+      LET folded = knee + TRUNC_DIV(over, compDen);
+      LET capped = MIN_INT(FULL_24, folded);
+      RETURN CLEAN_ZERO(x >= 0 ? capped : -capped);
+    }
+  }
+
+  > gradient projectOv1Stereo (params: ["ovCode", "xc", "yc", "xb", "yb", "xm", "ym", "xe"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (yc == 0 && yb == 0 && ym == 0) {
+        RETURN [0, 0, 0];
+      }
+      LET rel = decodeOV1Strict(ovCode);
+      LET l12Idx = rel.l12Cushion & 3;
+      LET stIdx = rel.stereoField & 3;
+      LET biteQ14 = BITE_Q14_4[rel.biteMoon & 3];
+      -- 4 [L01] [5858, 2426, 1005, 711] bps unity taps (all 0 when yc==yb==ym==0)
+      LET a0 = FLOOR_DIV_POW2(yc, 2);
+      LET a1 = FLOOR_DIV_POW2(yb, 2);
+      LET spinY14 = TRUNC_DIV(FLOOR_DIV_POW2(yc, 1024) * FLOOR_DIV_POW2(xm, 1024) + FLOOR_DIV_POW2(xc, 1024) * FLOOR_DIV_POW2(ym, 1024), 16384);
+      LET canopy14 = CLAMP_INT(8192 + FLOOR_DIV_POW2(xe, 2048), 2048, 16384);
+      LET a2 = FLOOR_DIV_POW2(TRUNC_DIV(spinY14 * canopy14, 16384) * biteQ14, 16);
+      LET a3 = FLOOR_DIV_POW2(ym * biteQ14, 2048);
+      LET rawMid = TRUNC_DIV(a0 * 5858 + a1 * 2426 + a2 * 1005 + a3 * 711, 10000);
+      LET mid = cushionL12OddC1(rawMid, L12_KNEE4[l12Idx], L12_GAIN10_4[l12Idx]);
+      -- Side rail excludes Anchor 0 Sub so low end stays 100% mono-centered
+      LET rawSide = TRUNC_DIV((a1 - a2 + a3) * STEREO_Q10_4[stIdx], 2048);
+      LET bSqrt2 = FLOOR_DIV_POW2(rawSide * 92682, 65536);
+      LET headroom = MAX_INT(0, FULL_24 - ABS_INT(mid));
+      LET sideClamped = CLAMP_INT(bSqrt2, -headroom, headroom);
+      RETURN [CLEAN_ZERO(mid + sideClamped), CLEAN_ZERO(mid - sideClamped), mid];
+    }
+  }
+
+  > gradient decodeMicroVelocities (params: ["ovCode", "wCar"], role: "diverge_view", export: false) {
+    = MESH {
+      LET sp = decodeOV1Strict(ovCode);
+      LET micro = TOPO_MICRO4[sp.stackTopology & 3];
+      LET mNum = micro & 15;
+      LET mDen = MAX_INT(1, SHR_U32(micro, 4) & 15);
+      LET bNum = SHR_U32(micro, 8) & 15;
+      LET bDen = MAX_INT(1, SHR_U32(micro, 12) & 15);
+      LET fmOn = SHR_U32(micro, 16) & 1;
+      LET wMoon = CLAMP_INT(TRUNC_DIV(wCar * mNum, mDen), 16, MAX_W_Q24);
+      LET wBody = CLAMP_INT(TRUNC_DIV(wCar * bNum, bDen) + 8192, 16, MAX_W_Q24);
+      LET fmDepth = fmOn * BITE_Q14_4[sp.biteMoon & 3] * 128;
+      LET kRec = RECOIL_K4[sp.bodyRecoil & 3];
+      LET gIdx = sp.primeGear & 3;
+      RETURN [wMoon, wBody, fmDepth, kRec, GEAR_P4[gIdx], GEAR_Q4[gIdx]];
+    }
+  }
+
+  > gradient stepOv1Fwd (inParam: "st", schema: "OV1_ORBIT_SCHEMA", tag: "OV1_ORBIT_STATE", primary: "stepFwd", role: "reversible_fwd") {
+    + TORQUE {
+      LET cfg = decodeMicroVelocities(st.ovCode, st.wCar);
+      LET wMoon = cfg[0];
+      LET wBody = cfg[1];
+      LET fmDepth = cfg[2];
+      LET kRec = cfg[3];
+      LET pTeeth = cfg[4];
+      LET qTeeth = cfg[5];
+
+      LET ycWork = st.yc;
+      LET ybWork = st.yb;
+      LET ymWork = st.ym;
+      LET nextHitPhase = st.hitPhase;
+      LET hadStrike = st.strikerVel != 0;
+      LET reboundReceipt = 0;
+
+      -- Optional [S44] 4-port stateless Householder striker collision (1 scalar rebound receipt on onset tick)
+      IF (hadStrike) {
+        LET s4 = ycWork + ybWork + ymWork + st.strikerVel;
+        LET t3 = st.hitPhase & 3;
+        LET h0 = FLOOR_SHR1(s4 + ((t3 < 2) ? 1 : 0));
+        LET h1 = FLOOR_SHR1(s4 + ((((t3 + 1) & 3) < 2) ? 1 : 0));
+        LET h2 = FLOOR_SHR1(s4 + ((((t3 + 2) & 3) < 2) ? 1 : 0));
+        LET h3 = FLOOR_SHR1(s4 + ((((t3 + 3) & 3) < 2) ? 1 : 0));
+        SET ycWork = CLEAN_ZERO(h0 - ycWork);
+        SET ybWork = CLEAN_ZERO(h1 - ybWork);
+        SET ymWork = CLEAN_ZERO(h2 - ymWork);
+        SET reboundReceipt = CLEAN_ZERO(h3 - st.strikerVel);
+        SET nextHitPhase = (t3 + 1) & 3;
+      }
+
+      -- 1. Step inner Bite Moon rotor
+      LET xm1 = CLEAN_ZERO(st.xm - FLOOR_DIV_POW2(wMoon * ymWork, ONE_Q24));
+      LET ym1 = CLEAN_ZERO(ymWork + FLOOR_DIV_POW2(wMoon * xm1, ONE_Q24));
+
+      -- 2. Triangular FM velocity shear onto Carrier rotor
+      LET wCarEff = CLAMP_INT(st.wCar + FLOOR_DIV_POW2(fmDepth * ym1, ONE_Q24), 16, MAX_W_Q24);
+      LET xc1 = CLEAN_ZERO(st.xc - FLOOR_DIV_POW2(wCarEff * ycWork, ONE_Q24));
+      LET yc1 = CLEAN_ZERO(ycWork + FLOOR_DIV_POW2(wCarEff * xc1, ONE_Q24));
+
+      -- 3. Outer [S50]/[S51] Prime-Geared Penning Telescope escapement on Carrier Seam_rise
+      LET nextRem = st.gearRem % qTeeth;
+      LET xe1 = st.xe;
+      LET ye1 = st.ye;
+      IF (ycWork < 0 && yc1 >= 0) {
+        LET sumR = nextRem + pTeeth;
+        IF (sumR >= qTeeth) {
+          SET nextRem = sumR - qTeeth;
+          LET wEnv = 524288;
+          SET xe1 = CLEAN_ZERO(st.xe - FLOOR_DIV_POW2(wEnv * st.ye, ONE_Q24));
+          SET ye1 = CLEAN_ZERO(st.ye + FLOOR_DIV_POW2(wEnv * xe1, ONE_Q24));
+        } ELSE {
+          SET nextRem = sumR;
+        }
+      }
+
+      -- 4. Step Wood-Body rotor + 5. Position-only symplectic momentum recoil kick (0 receipt bits)
+      LET xb1 = CLEAN_ZERO(st.xb - FLOOR_DIV_POW2(wBody * ybWork, ONE_Q24));
+      LET yb1 = CLEAN_ZERO(ybWork + FLOOR_DIV_POW2(wBody * xb1, ONE_Q24));
+      LET yc2 = CLEAN_ZERO(yc1 - FLOOR_DIV_POW2(kRec * xb1, 16384));
+      LET yb2 = CLEAN_ZERO(yb1 - FLOOR_DIV_POW2(kRec * xc1, 16384));
+
+      LET proj = projectOv1Stereo(st.ovCode, xc1, yc2, xb1, yb2, xm1, ym1, xe1);
+      LET nextState = {
+        ovCode: st.ovCode,
+        wCar: st.wCar,
+        xc: xc1,
+        yc: yc2,
+        xb: xb1,
+        yb: yb2,
+        xm: xm1,
+        ym: ym1,
+        xe: xe1,
+        ye: ye1,
+        gearRem: CLEAN_ZERO(nextRem),
+        strikerVel: 0,
+        hitPhase: nextHitPhase,
+        outL: proj[0],
+        outR: proj[1],
+        outMid: proj[2]
+      };
+      IF (hadStrike) {
+        RETURN { state: nextState, receipt: reboundReceipt };
+      }
+      RETURN nextState;
+    }
+  }
+
+  > gradient stepOv1Rev (inParam: "argIn", primary: "stepRev", role: "reversible_rev") {
+    + TORQUE {
+      LET hasBundle = BOOL_VAL(argIn && TYPEOF(argIn) == "object" && argIn.state != undefined && TYPEOF(argIn.receipt) == "number");
+      LET stNext = hasBundle ? argIn.state : argIn;
+      CALL ASSERT_PORT(stNext, "OV1_ORBIT_STATE", OV1_ORBIT_SCHEMA);
+      LET cfg = decodeMicroVelocities(stNext.ovCode, stNext.wCar);
+      LET wMoon = cfg[0];
+      LET wBody = cfg[1];
+      LET fmDepth = cfg[2];
+      LET kRec = cfg[3];
+      LET pTeeth = cfg[4];
+      LET qTeeth = cfg[5];
+
+      -- 5^-1. Undo position-only symplectic recoil kick using untouched xc, xb
+      LET yc1 = CLEAN_ZERO(stNext.yc + FLOOR_DIV_POW2(kRec * stNext.xb, 16384));
+      LET yb1 = CLEAN_ZERO(stNext.yb + FLOOR_DIV_POW2(kRec * stNext.xc, 16384));
+
+      -- 4^-1. Unwind Wood-Body rotor
+      LET ybWork = CLEAN_ZERO(yb1 - FLOOR_DIV_POW2(wBody * stNext.xb, ONE_Q24));
+      LET xb0 = CLEAN_ZERO(stNext.xb + FLOOR_DIV_POW2(wBody * ybWork, ONE_Q24));
+
+      -- 3^-1. Unwind Carrier rotor using stNext.ym (ym1)
+      LET wCarEff = CLAMP_INT(stNext.wCar + FLOOR_DIV_POW2(fmDepth * stNext.ym, ONE_Q24), 16, MAX_W_Q24);
+      LET ycWork = CLEAN_ZERO(yc1 - FLOOR_DIV_POW2(wCarEff * stNext.xc, ONE_Q24));
+      LET xc0 = CLEAN_ZERO(stNext.xc + FLOOR_DIV_POW2(wCarEff * ycWork, ONE_Q24));
+
+      -- 2^-1. Unwind Prime-Geared Penning Telescope on exact ycWork < 0 <= yc1 Seam_rise
+      LET prevRem = stNext.gearRem % qTeeth;
+      LET xe0 = stNext.xe;
+      LET ye0 = stNext.ye;
+      IF (ycWork < 0 && yc1 >= 0) {
+        IF (prevRem < pTeeth) {
+          SET prevRem = prevRem + qTeeth - pTeeth;
+          LET wEnv = 524288;
+          SET ye0 = CLEAN_ZERO(stNext.ye - FLOOR_DIV_POW2(wEnv * stNext.xe, ONE_Q24));
+          SET xe0 = CLEAN_ZERO(stNext.xe + FLOOR_DIV_POW2(wEnv * ye0, ONE_Q24));
+        } ELSE {
+          SET prevRem = prevRem - pTeeth;
+        }
+      }
+
+      -- 1^-1. Unwind inner Bite Moon rotor
+      LET ymWork = CLEAN_ZERO(stNext.ym - FLOOR_DIV_POW2(wMoon * stNext.xm, ONE_Q24));
+      LET xm0 = CLEAN_ZERO(stNext.xm + FLOOR_DIV_POW2(wMoon * ymWork, ONE_Q24));
+
+      LET prevStrike = 0;
+      LET prevHitPhase = stNext.hitPhase;
+      IF (hasBundle) {
+        SET prevHitPhase = (stNext.hitPhase + 3) & 3;
+        LET reb = TRUNC_INT(argIn.receipt);
+        LET s4 = ycWork + ybWork + ymWork + reb;
+        LET h0 = FLOOR_SHR1(s4 + ((prevHitPhase < 2) ? 1 : 0));
+        LET h1 = FLOOR_SHR1(s4 + ((((prevHitPhase + 1) & 3) < 2) ? 1 : 0));
+        LET h2 = FLOOR_SHR1(s4 + ((((prevHitPhase + 2) & 3) < 2) ? 1 : 0));
+        LET h3 = FLOOR_SHR1(s4 + ((((prevHitPhase + 3) & 3) < 2) ? 1 : 0));
+        SET ycWork = CLEAN_ZERO(h0 - ycWork);
+        SET ybWork = CLEAN_ZERO(h1 - ybWork);
+        SET ymWork = CLEAN_ZERO(h2 - ymWork);
+        SET prevStrike = CLEAN_ZERO(h3 - reb);
+      }
+
+      LET projPrev = projectOv1Stereo(stNext.ovCode, xc0, ycWork, xb0, ybWork, xm0, ymWork, xe0);
+      RETURN {
+        ovCode: stNext.ovCode,
+        wCar: stNext.wCar,
+        xc: xc0,
+        yc: ycWork,
+        xb: xb0,
+        yb: ybWork,
+        xm: xm0,
+        ym: ymWork,
+        xe: xe0,
+        ye: ye0,
+        gearRem: CLEAN_ZERO(prevRem),
+        strikerVel: prevStrike,
+        hitPhase: prevHitPhase,
+        outL: projPrev[0],
+        outR: projPrev[1],
+        outMid: projPrev[2]
+      };
+    }
+  }
+
+  ! breaker ov1_stacked_orbital_proofs {
+    runtime_checks {
+      -- 1. 4-hit [S44] elastic re-strike riff on live vibrating 3-shell orbit + 1-int/hit 0-LSB LIFO rewind
+      LET base = {
+        ovCode: 119385,
+        wCar: 967123,
+        xc: 0,
+        yc: 0,
+        xb: 0,
+        yb: 0,
+        xm: 2097152,
+        ym: 0,
+        xe: 8388608,
+        ye: 0,
+        gearRem: 0,
+        strikerVel: 0,
+        hitPhase: 0,
+        outL: 0,
+        outR: 0,
+        outMid: 0
+      };
+      LET cur = base;
+      LET hitReceipts = [];
+      LET hitPeaks = [];
+      FOR h IN 0 ..< 4 {
+        LET struckIn = {
+          ovCode: cur.ovCode, wCar: cur.wCar,
+          xc: cur.xc, yc: cur.yc, xb: cur.xb, yb: cur.yb,
+          xm: cur.xm, ym: cur.ym, xe: cur.xe, ye: cur.ye,
+          gearRem: cur.gearRem, strikerVel: 4000000, hitPhase: cur.hitPhase,
+          outL: cur.outL, outR: cur.outR, outMid: cur.outMid
+        };
+        LET hitOut = stepOv1Fwd(struckIn);
+        CALL hitReceipts.push(hitOut.receipt);
+        SET cur = hitOut.state;
+        CALL hitPeaks.push(cur.yc);
+        FOR t IN 0 ..< 64 {
+          SET cur = stepOv1Fwd(cur);
+          ASSERT ((cur.outL + cur.outR) == (2 * cur.outMid));
+        }
+      }
+      -- Consecutive re-strikes into live orbital phase must vary organically without Math.random
+      ASSERT (hitPeaks[0] != hitPeaks[1] || hitPeaks[1] != hitPeaks[2]);
+      -- Silent wood body must absorb real symplectic recoil energy from plucked carrier
+      ASSERT (ABS_INT(cur.xb) > 1000 || ABS_INT(cur.yb) > 1000);
+      -- Rewind all 4x65 ticks & 4 [S44] collisions to 0 LSB using ONLY the 4 scalar rebound integers
+      FOR rh DOWN 3 ..= 0 {
+        FOR rt IN 0 ..< 64 {
+          SET cur = stepOv1Rev(cur);
+        }
+        LET unwoundHit = stepOv1Rev({ state: cur, receipt: hitReceipts[rh] });
+        ASSERT (unwoundHit.strikerVel == 4000000);
+        SET cur = {
+          ovCode: unwoundHit.ovCode, wCar: unwoundHit.wCar,
+          xc: unwoundHit.xc, yc: unwoundHit.yc, xb: unwoundHit.xb, yb: unwoundHit.yb,
+          xm: unwoundHit.xm, ym: unwoundHit.ym, xe: unwoundHit.xe, ye: unwoundHit.ye,
+          gearRem: unwoundHit.gearRem, strikerVel: 0, hitPhase: unwoundHit.hitPhase,
+          outL: unwoundHit.outL, outR: unwoundHit.outR, outMid: unwoundHit.outMid
+        };
+      }
+      ASSERT (DEEP_EQ(cur, base));
+    }
+  }
+  SEAL LEN:19119 | BLK:256 | CRC16:0xF858 | F257:33 | F65537:64134 | ECC62:FVAG7I2tJ88Q23O2DFDRB3rc3k0Eaq6DC4JL8UnCEEDg0FmK8Ji26I0LpFJD9ktFNfCaQFqlBmsFQOEir2zVGKtG98B5N2zdC0X60C88Z9uOGNVGC43iMClSB0xBCe7wN7Ef9qrD3B1t43elGuU9u75WP61u4Xo60AGwn8uZ0Yx1AdDPX0Tr9US6ht2h08nQ20w6f59EO3iq2lq02n6KhBct3Dg8AR8Ds
+}

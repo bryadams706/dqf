@@ -61,13 +61,13 @@ PACK dqf.pack.domain_skin (out: "packs/domain_skin_data.pack.js", brickId: "wire
       "idx": 6,
       "id": "rosetta",
       "short": "Rosetta",
-      "title": "Canonical DQF Rosetta"
+      "title": "Canonical DQF Rosetta & QSP"
     },
     "music": {
       "idx": 7,
       "id": "music",
       "short": "Music",
-      "title": "Music & Acoustic Studio"
+      "title": "Music & Acoustic QSP Studio"
     },
     "layout": {
       "idx": 8,
@@ -1426,5 +1426,5 @@ PACK dqf.pack.domain_skin (out: "packs/domain_skin_data.pack.js", brickId: "wire
     "zlq12_bus": 23
   }
 }
-  SEAL LEN:29637 | BLK:256 | CRC16:0x2C80 | F257:110 | F65537:2724 | ECC62:ERC9YwDqq5owDp37xtEwh3r9BQ75gY8144ABD0q8vV8hx7BmFYT1o2E8mAyS1GX9FADfAFkO7Pc3rD8ZoC6DBuYCl4AkN11OGF1G3n7ZX4DpCfw6ih0mq94X4b6C3hCXGBO27BhDsUGqD74hCaMBnBFLC1riG7c8WS7pY3Ge8VxGve5fo0veEBvEW1CURDTzBZx5Hs5Cd0XQCjz8pGA4oF5FEbtDcfC0h2A8AUPGJy0X5668D6hDur21N2b24b05caCMcCTaGA8DSpGvC3dn1lBCC1GMI9ZSCNh0syDZ48fbEzuDp6B038ErDLx5YS49f9R48hsDso7c2BOFCEK7yr42m9zT
+  SEAL LEN:29647 | BLK:256 | CRC16:0x9E3D | F257:27 | F65537:18792 | ECC62:ERC9YwDqq5owDp37xt7C03kc9gs5P3DY3CLhAe27pMDGO3M129y7O05eT7b20Pn50H8LN75U6rb6BU5I33WMBkl2Hb19e8pFGji4hIC2E9VK0X47d66hp4LxAei0KAFWa8mJAGV9trAW37ru9ELCDO0219I799EADU1neF2DD8S0Ez4no6uXCaEGDU8d6GqY0582fL3LGC8rCJ19gJ2j79pPGpS6eLAUFETAFsJ5KUCoEGgP7CA1e64nP1IHBgU7Zg61bAXJG2lBA12YD5RO7r1DTq59Z6fS9jBBuU04bEXf9HJ8JL63B6G3Eng57t8qf9Sc023Bbk2VE3nnCrX5btAP7Fu3
 }

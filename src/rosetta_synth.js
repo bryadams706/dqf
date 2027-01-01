@@ -8,123 +8,15 @@
   "use strict";
 
   function install_rosetta_synth(DQF) {
-    function cleanZero(x) {
-      return x === 0 ? 0 : x;
-    }
+    var __DQF_AOT_SEAL__ = "SEAL16:0115138:1D29:230:42520";
+    var _v3 = DQF._v3;
+    var cleanZero = _v3.cleanZero;
+    var floorDivPow2V3 = _v3.floorDivPow2V3;
+    var truncDivV3 = _v3.truncDivV3;
+    var euclidModV3 = _v3.euclidModV3;
+    var clampIntV3 = _v3.clampIntV3;
+    var assertSafeNonNegZeroInt = _v3.assertSafeNonNegZeroInt;
     var assertOrbitalPort = DQF.assertOrbitalPort;
-
-    function floorShr1(x) {
-      return ((x - (x & 1)) / 2) || 0;
-    }
-
-    function floorDivPow2V3(num, scalePow2) {
-      var rem = scalePow2 <= 1073741824 ? (num & (scalePow2 - 1)) : (((num % scalePow2) + scalePow2) % scalePow2);
-      return ((num - rem) / scalePow2) || 0;
-    }
-
-    function floorDivPosV3(num, divPos) {
-      if (divPos <= 0) throw new RangeError('dqfc.v3 FLOOR_DIV requires positive divisor, got ' + divPos);
-      var rem = num % divPos;
-      if (rem < 0) rem += divPos;
-      return ((num - rem) / divPos) || 0;
-    }
-
-    function truncDivV3(a, b) {
-      if (b === 0) throw new RangeError('dqfc.v3 TRUNC_DIV division by zero');
-      return cleanZero(Math.trunc(a / b));
-    }
-
-    function euclidModV3(a, m) {
-      if (m <= 0) throw new RangeError('dqfc.v3 EUCLID_MOD requires positive modulus');
-      if (m <= 1073741824 && (m & (m - 1)) === 0) return a & (m - 1);
-      var r = a % m;
-      return (r < 0 ? (r + m) : r) || 0;
-    }
-
-    function clampIntV3(v, lo, hi) {
-      var n = Math.trunc(v || 0);
-      return cleanZero(n < lo ? lo : (n > hi ? hi : n));
-    }
-
-    function isSafeIntV3(val) {
-      return typeof val === "number" && Number.isSafeInteger(val) && !Object.is(val, -0);
-    }
-
-    function assertSafeNonNegZeroInt(val, label) {
-      if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {
-        throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");
-      }
-      return cleanZero(val);
-    }
-
-    function copyIntArray(vec) {
-      var out = [];
-      for (var i = 0; i < vec.length; i++) {
-        out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));
-      }
-      return out;
-    }
-
-    function utf8EncodeV3(s) {
-      var str = String(s === undefined || s === null ? "" : s);
-      if (typeof TextEncoder !== "undefined") { return new TextEncoder().encode(str); }
-      var bytes = [];
-      for (var i = 0; i < str.length; i++) {
-        var c = str.charCodeAt(i);
-        if (c < 128) { bytes.push(c); }
-        else if (c < 2048) { bytes.push(192 | (c >>> 6), 128 | (c & 63)); }
-        else if (c >= 55296 && c <= 56319 && i + 1 < str.length) {
-          var c2 = str.charCodeAt(i + 1);
-          if (c2 >= 56320 && c2 <= 57343) {
-            var cp = 65536 + ((c - 55296) << 10) + (c2 - 56320);
-            bytes.push(240 | (cp >>> 18), 128 | ((cp >>> 12) & 63), 128 | ((cp >>> 6) & 63), 128 | (cp & 63));
-            i++;
-          } else { bytes.push(239, 191, 189); }
-        } else if (c >= 56320 && c <= 57343) { bytes.push(239, 191, 189); }
-        else { bytes.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63)); }
-      }
-      return new Uint8Array(bytes);
-    }
-    function utf8DecodeV3(u8, strict) {
-      if (typeof TextDecoder !== "undefined") {
-        return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
-      }
-      var out = "";
-      var len = u8 ? u8.length : 0;
-      var i = 0;
-      while (i < len) {
-        var b0 = u8[i] & 255;
-        if (b0 < 128) { out += String.fromCharCode(b0); i++; }
-        else if (b0 >= 194 && b0 <= 223) {
-          if (i + 1 >= len || (u8[i + 1] & 192) !== 128) {
-            if (strict) throw new TypeError("Invalid 2-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 31) << 6) | (u8[i + 1] & 63)); i += 2; }
-        } else if (b0 >= 224 && b0 <= 239) {
-          var b1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var b2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          if (i + 2 >= len || (b1 & 192) !== 128 || (b2 & 192) !== 128 || (b0 === 224 && b1 < 160) || (b0 === 237 && b1 >= 160)) {
-            if (strict) throw new TypeError("Invalid 3-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)); i += 3; }
-        } else if (b0 >= 240 && b0 <= 244) {
-          var q1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var q2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          var q3 = i + 3 < len ? (u8[i + 3] & 255) : 0;
-          if (i + 3 >= len || (q1 & 192) !== 128 || (q2 & 192) !== 128 || (q3 & 192) !== 128 || (b0 === 240 && q1 < 144) || (b0 === 244 && q1 >= 144)) {
-            if (strict) throw new TypeError("Invalid 4-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else {
-            var cp4 = (((b0 & 7) << 18) | ((q1 & 63) << 12) | ((q2 & 63) << 6) | (q3 & 63)) - 65536;
-            out += String.fromCharCode(55296 + (cp4 >>> 10), 56320 + (cp4 & 1023)); i += 4;
-          }
-        } else {
-          if (strict) throw new TypeError("Invalid UTF-8 lead byte.");
-          out += "\uFFFD"; i++;
-        }
-      }
-      return out;
-    }
 
     (function registerCartridgeScope_0() {
       var RS1_PRESETS = [
@@ -381,7 +273,7 @@
           summary: "Zero-wavetable, zero-FIR native Rosetta 3-Seed hardware synthesizer (RS1 102400..106495, 0 KB LUT): [S27]+[S38] bijective symplectic rotors tuned via dqf.osc_rotor [S36] half-angle isqrt53, Chebyshev-U H1..H16 pick-to-bloom harmonics + 1:2 sub-rotor, [S20] enclosed u27_mul_rail damper, [S34]/[S26] exact rational modes, [L12_EXT_4BAND] 2426/3431/4142 bps cushion, and Line 12 Galois conjugate stereo.",
           in: "12-bit RS1 spec { seedKind: 0..3, hyperVoicing: 0..3, snapBloom: 0..3, l12DriveBand: 0..3, resonatorBody: 0..3, galoisStereo: 0..3 }, RS1 hex, or RS1_ORBIT_STATE on stepFwd/stepRev",
           out: "RS1 Chiral16 1-bit self-healing patch code, receipt-free 0-LSB reversible RS1_ORBIT_STATE, and 48 kHz 24-bit 3-stage native Rosetta audio { tap1Pcm, tap2Pcm, tap3Pcm, pcmL, pcmR }",
-          rosettaRef: ["KERNEL", "L01", "L02", "L04", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S34", "S36", "S38"],
+          rosettaRef: ["KERNEL", "L01", "L02", "L04", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S34", "S36", "S38", "S44", "S50", "S51", "S66", "S73", "S77", "S78"],
           patch: {"prefix": "RS1", "base": 102400, "span": 4096, "fields": [["seedKind", 2], ["hyperVoicing", 2], ["snapBloom", 2], ["l12DriveBand", 2], ["resonatorBody", 2], ["galoisStereo", 2]]},
           guards: ["Synthesize all oscillations strictly via [S27]/[S38] bijective 2-integer symplectic rotors tuned from dqf.osc_rotor [S36] isqrt53 half-angles with 0 KB wavetables, 0 FFT twiddle tables, and 0 external FIR tap arrays.", "Execute receipt-free 0-LSB stepRev(stepFwd(s)) === s across the [S27]+[S38] rotor, [S17] full-period 2378/239 quasicrystal ring, and enclosed u27_mul_rail [S20]+[S38] wave chamber.", "Route saturation through [L12_EXT_4BAND] 2426/3431/4142 bps algebraic knees and regulate joint |a| + |b*sqrt(2)| <= 8388607 before Line 12 Galois projection so pcmL + pcmR === 2 * tap3Pcm holds identically."]
         },
@@ -946,7 +838,12 @@
           var SAMPLE_RATE = 48000;
           var FULL_SCALE_24 = 8388607;
           var ONE_Q20 = 1048576;
+          var TWO_30_BERNSTEIN = 1073741824;
           var L01_UNITY_TAPS_BPS4 = [5858, 2426, 1005, 711];
+          var P_TIGHT8_RS = [1787, 1783, 1733, 1723, 1621, 1607, 1597, 1583];
+          var Q_TIGHT8_RS = [2383, 2377, 2311, 2297, 2161, 2143, 2129, 2111];
+          var P_LUSH8_RS = [977, 967, 1321, 1289, 1031, 1069, 929, 1087];
+          var Q_LUSH8_RS = [1301, 1291, 1759, 1721, 1373, 1427, 1237, 1451];
           var RS1_WAVE_SCRATCH3 = new Int32Array([0, 0, 0]);
           var rawRS1Codec = DQF.createXx1Codec({
             prefix: "RS1",
@@ -1002,7 +899,7 @@
           }
           var RS1_ORBIT_STATE_SCHEMA = {"wQ20": {"kind": "int", "min": 8, "max": 2097088, "required": true}, "x0Q20": {"kind": "int", "min": 65536, "max": 1048576, "required": true}, "xQ20": {"kind": "int", "min": -2097152, "max": 2097152, "required": true}, "yQ20": {"kind": "int", "min": -2097152, "max": 2097152, "required": true}, "dcA": {"kind": "int", "min": -54794158, "max": 54794158, "required": true}, "dcB": {"kind": "int", "min": -54794158, "max": 54794158, "required": true}, "weylK": {"kind": "int", "min": 0, "max": 2377, "required": true}, "wordIdx": {"kind": "int", "min": 0, "max": 238, "required": true}, "band": {"kind": "int", "min": 0, "max": 3}};
           function phiCarryDivInto(rawProduct, scaleDiv, remArr, remSlot) {
-            /* @dqf:L111 [= MESH] */
+            /* @dqf:L117 [= MESH] */
             var total = (rawProduct + remArr[remSlot]);
             var rem = euclidModV3(total, scaleDiv);
             var q = truncDivV3((total - rem), scaleDiv);
@@ -1010,15 +907,15 @@
             return cleanZero(q);
           }
           function encodeRs12(specOrCode) {
-            /* @dqf:L121 [= MESH] */
+            /* @dqf:L127 [= MESH] */
             return encodeRS1Strict(specOrCode);
           }
           function decodeRs12(codeOrHex) {
-            /* @dqf:L127 [= MESH] */
+            /* @dqf:L133 [= MESH] */
             return decodeRS1Strict(codeOrHex);
           }
           function stepSymplecticRotorFwdInto(xyPair, wQ20) {
-            /* @dqf:L133 [+ TORQUE] */
+            /* @dqf:L139 [+ TORQUE] */
             var xNext = (xyPair[0] - floorDivPow2V3((wQ20 * xyPair[1]), ONE_Q20));
             var yNext = (xyPair[1] + floorDivPow2V3((wQ20 * xNext), ONE_Q20));
             xyPair[0] = cleanZero(xNext);
@@ -1026,7 +923,7 @@
             return xyPair;
           }
           function stepSymplecticRotorRevInto(xyPair, wQ20) {
-            /* @dqf:L143 [+ TORQUE] */
+            /* @dqf:L149 [+ TORQUE] */
             var yPrev = (xyPair[1] - floorDivPow2V3((wQ20 * xyPair[0]), ONE_Q20));
             var xPrev = (xyPair[0] + floorDivPow2V3((wQ20 * yPrev), ONE_Q20));
             xyPair[0] = cleanZero(xPrev);
@@ -1034,18 +931,18 @@
             return xyPair;
           }
           function computeS20PreloadBps(dcA, dcB) {
-            /* @dqf:L153 [? DAMPER] */
+            /* @dqf:L159 [? DAMPER] */
             var realMag = Math.abs(((ROSETTA_L04_PELL_A * dcA) + (ROSETTA_L04_TWO_PELL_B * dcB)));
             var bps = truncDivV3((realMag * ROSETTA_L12_BAND2_BPS), ROSETTA_L04_REF_REAL_8X20);
             return ((bps > 10000) ? 10000 : cleanZero(bps));
           }
           function stepRs1OrbitFwd(stateIn) {
             assertOrbitalPort("dqf.rosetta_synth", stateIn, "RS1_ORBIT_STATE", RS1_ORBIT_STATE_SCHEMA);
-            /* @dqf:L170 [+ TORQUE] */
+            /* @dqf:L176 [+ TORQUE] */
             var xy = [stateIn.xQ20, stateIn.yQ20];
             stepSymplecticRotorFwdInto(xy, stateIn.wQ20);
             var amp = clampIntV3(truncDivV3((xy[1] * 20), ONE_Q20), (-20), 20);
-            /* @dqf:L175 [? DAMPER] */
+            /* @dqf:L181 [? DAMPER] */
             RS1_WAVE_SCRATCH3[0] = stateIn.dcA;
             RS1_WAVE_SCRATCH3[1] = stateIn.dcB;
             RS1_WAVE_SCRATCH3[2] = amp;
@@ -1059,7 +956,7 @@
           }
           function stepRs1OrbitRev(stateOut) {
             assertOrbitalPort("dqf.rosetta_synth", stateOut, "RS1_ORBIT_STATE", RS1_ORBIT_STATE_SCHEMA);
-            /* @dqf:L208 [? DAMPER] */
+            /* @dqf:L214 [? DAMPER] */
             var amp = clampIntV3(truncDivV3((stateOut.yQ20 * 20), ONE_Q20), (-20), 20);
             RS1_WAVE_SCRATCH3[0] = stateOut.dcA;
             RS1_WAVE_SCRATCH3[1] = stateOut.dcB;
@@ -1075,7 +972,7 @@
             return { "frameTag": "RS1_ORBIT_STATE", "wQ20": stateOut.wQ20, "x0Q20": stateOut.x0Q20, "xQ20": xyPrev[0], "yQ20": xyPrev[1], "dcA": dcPrevA, "dcB": dcPrevB, "weylK": prevK, "wordIdx": prevW, "band": prevBand };
           }
           function computeRotorParamsQ20(freqTenthsIn) {
-            /* @dqf:L237 [= MESH] */
+            /* @dqf:L243 [= MESH] */
             var fT = clampIntV3((freqTenthsIn || 778), 180, 160000);
             var ratioCmd = corePort.ops.hzTenthsToTickRatio(fT, SAMPLE_RATE);
             var tuned = oscPort.ops.tuneRotor(ratioCmd);
@@ -1084,7 +981,7 @@
             return { "wQ20": wQ20, "x0Q20": x0Q20 };
           }
           function applyL12FourBandCushionInt24(xIn, driveBandIdx) {
-            /* @dqf:L248 [? DAMPER] */
+            /* @dqf:L254 [? DAMPER] */
             var dIdx = clampIntV3(driveBandIdx, 0, 3);
             if ((dIdx === 0)) {
               return clampIntV3(xIn, (-FULL_SCALE_24), FULL_SCALE_24);
@@ -1093,10 +990,11 @@
             var postTrim10 = [1024, 1220, 1080, 990][dIdx];
             var u = cleanZero(Math.trunc(((xIn * preGain10)) / 1024));
             var neg = (u < 0);
-            var mag = (neg ? cleanZero(Math.trunc((((-u) * 223)) / 200)) : u);
+            var absU = (neg ? (-u) : u);
             var k0 = cleanZero(Math.trunc(((4200000 * ROSETTA_L12_BAND0_BPS)) / 10000));
             var k1 = cleanZero(Math.trunc(((4200000 * ROSETTA_L12_BAND1_BPS)) / 10000));
             var k2 = cleanZero(Math.trunc(((4200000 * ROSETTA_L12_BAND2_BPS)) / 10000));
+            var mag = ((neg && (absU > k0)) ? (k0 + cleanZero(Math.trunc((((absU - k0) * 223)) / 200))) : absU);
             var outMag = mag;
             if ((mag > k0)) {
               var s1 = (Math.min(mag, k1) - k0);
@@ -1110,11 +1008,243 @@
                 }
               }
             }
-            var signedOut = (neg ? (-cleanZero(Math.trunc(((outMag * 200)) / 217))) : outMag);
+            var signedOut = (neg ? ((outMag > k0) ? (-(k0 + cleanZero(Math.trunc((((outMag - k0) * 200)) / 217)))) : (-outMag)) : outMag);
             return clampIntV3(cleanZero(Math.trunc(((signedOut * postTrim10)) / 1024)), (-FULL_SCALE_24), FULL_SCALE_24);
           }
+          function evalBernsteinCascade4Into(vQ10In, out4) {
+            /* @dqf:L289 [= MESH] */
+            var v = clampIntV3(cleanZero(Math.trunc(vQ10In)), 0, 1024);
+            var u = (1024 - v);
+            out4[0] = cleanZero(((u * u) * u));
+            out4[1] = cleanZero((((3 * u) * u) * v));
+            out4[2] = cleanZero((((3 * u) * v) * v));
+            out4[3] = cleanZero(((v * v) * v));
+            return out4;
+          }
+          function applyS77DeadbeatBrake2Tick(dcPairIn) {
+            /* @dqf:L301 [? DAMPER] */
+            var a = cleanZero(Math.trunc((dcPairIn[0] || 0)));
+            var b = cleanZero(Math.trunc((dcPairIn[1] || 0)));
+            var amp1 = ((-2) * b);
+            var a1 = cleanZero((((4 * b) - (2 * a)) + (3 * amp1)));
+            var b1 = cleanZero((((2 * a) - (2 * b)) - (2 * amp1)));
+            var amp2 = ((-4) * (a + b));
+            var a2 = cleanZero((((4 * b1) - (2 * a1)) + (3 * amp2)));
+            var b2 = cleanZero((((2 * a1) - (2 * b1)) - (2 * amp2)));
+            return [a2, b2];
+          }
+          function stepS44SetGroupInto(arr, baseSet, orbitK, tPhase) {
+            /* @dqf:L315 [= MESH] */
+            var i0 = (((baseSet + 0) * 4) + orbitK);
+            var i1 = (((baseSet + 1) * 4) + orbitK);
+            var i2 = (((baseSet + 2) * 4) + orbitK);
+            var i3 = (((baseSet + 3) * 4) + orbitK);
+            var d0 = arr[i0];
+            var d1 = arr[i1];
+            var d2 = arr[i2];
+            var d3 = arr[i3];
+            var s = (((d0 + d1) + d2) + d3);
+            var t = (tPhase & 3);
+            arr[i0] = cleanZero((floorDivPow2V3((s + (((t & 3) < 2) ? 1 : 0)), 2) - d0));
+            arr[i1] = cleanZero((floorDivPow2V3((s + ((((t + 1) & 3) < 2) ? 1 : 0)), 2) - d1));
+            arr[i2] = cleanZero((floorDivPow2V3((s + ((((t + 2) & 3) < 2) ? 1 : 0)), 2) - d2));
+            arr[i3] = cleanZero((floorDivPow2V3((s + ((((t + 3) & 3) < 2) ? 1 : 0)), 2) - d3));
+            return arr;
+          }
+          function createPrimeBernstein4x8State(freqTenthsIn, numSetsIn, tightDriveIn, penSpeedQ20In) {
+            /* @dqf:L335 [= MESH] */
+            var numSets = ((numSetsIn === 4) ? 4 : 8);
+            var fBase = clampIntV3(cleanZero(Math.trunc((freqTenthsIn || 1468))), 280, 36000);
+            var fComp0 = cleanZero(Math.trunc((((fBase * 4) + 1)) / 3));
+            var stiffB = ((fBase < 1200) ? 14 : ((fBase < 2600) ? 9 : 6));
+            var tierMuls4 = [1, 2, 4, 7];
+            var wBase4 = new Int32Array(4);
+            var x0Base4 = new Int32Array(4);
+            for (var m = 0; m < 4; m++) {
+              var hm = tierMuls4[m];
+              var fDisp = cleanZero(Math.trunc((((fComp0 * hm) * (16384 + ((stiffB * hm) * hm)))) / 16384));
+              if ((fDisp < 198000)) {
+                var rp = computeRotorParamsQ20(fDisp);
+                wBase4[m] = rp.wQ20;
+                x0Base4[m] = rp.x0Q20;
+              } else {
+                wBase4[m] = 0;
+                x0Base4[m] = ONE_Q20;
+              }
+            }
+            var total = (numSets * 4);
+            var pArr = new Int32Array(total);
+            var qArr = new Int32Array(total);
+            var rArr = new Int32Array(total);
+            var xArr = new Int32Array(total);
+            var yArr = new Int32Array(total);
+            var pTbl = (tightDriveIn ? P_TIGHT8_RS : P_LUSH8_RS);
+            var qTbl = (tightDriveIn ? Q_TIGHT8_RS : Q_LUSH8_RS);
+            var xyTmp = [0, 0];
+            for (var s = 0; s < numSets; s++) {
+              for (var k = 0; k < 4; k++) {
+                var idx = ((s * 4) + k);
+                var gSlot = ((s + (k * 2)) & 7);
+                pArr[idx] = pTbl[gSlot];
+                qArr[idx] = qTbl[gSlot];
+                rArr[idx] = (((s * 29) + (k * 41)) % qArr[idx]);
+                if ((wBase4[k] > 0)) {
+                  xyTmp[0] = x0Base4[k];
+                  xyTmp[1] = 0;
+                  var pSteps = ((s * ((numSets === 8) ? 3 : 6)) + (k * 2));
+                  for (var ps = 0; ps < pSteps; ps++) {
+                    stepSymplecticRotorFwdInto(xyTmp, wBase4[k]);
+                  }
+                  xArr[idx] = xyTmp[0];
+                  yArr[idx] = xyTmp[1];
+                } else {
+                  xArr[idx] = 0;
+                  yArr[idx] = 0;
+                }
+              }
+            }
+            var penW1 = clampIntV3(cleanZero(Math.trunc((penSpeedQ20In || 22000))), 512, 262144);
+            return { "numSets": numSets, "wBase4": wBase4, "x0Base4": x0Base4, "p": pArr, "q": qArr, "r": rArr, "x": xArr, "y": yArr, "penP": 29, "penQ": 41, "penRem": 0, "penW1": penW1, "penX1": ONE_Q20, "penY1": 0, "seamPhase": 0 };
+          }
+          function stepPrimeBernstein4x8Fwd(st) {
+            /* @dqf:L409 [+ TORQUE] */
+            var numSets = st.numSets;
+            var r = st.r.slice();
+            var x = st.x.slice();
+            var y = st.y.slice();
+            var xyTmp = [0, 0];
+            var yPrev0 = y[0];
+            var fired0 = false;
+            for (var s = 0; s < numSets; s++) {
+              for (var k = 0; k < 4; k++) {
+                var w = st.wBase4[k];
+                if ((w <= 0)) {
+                  continue;
+                }
+                var idx = ((s * 4) + k);
+                var sumR = (r[idx] + st.p[idx]);
+                if ((sumR >= st.q[idx])) {
+                  r[idx] = (sumR - st.q[idx]);
+                  xyTmp[0] = x[idx];
+                  xyTmp[1] = y[idx];
+                  stepSymplecticRotorFwdInto(xyTmp, w);
+                  x[idx] = xyTmp[0];
+                  y[idx] = xyTmp[1];
+                  if ((idx === 0)) {
+                    fired0 = true;
+                  }
+                } else {
+                  r[idx] = sumR;
+                }
+              }
+            }
+            var penRem = st.penRem;
+            var penX1 = st.penX1;
+            var penY1 = st.penY1;
+            var seamPhase = st.seamPhase;
+            if (((fired0 && (yPrev0 < 0)) && (y[0] >= 0))) {
+              var ph = (seamPhase & 3);
+              for (var ok = 1; ok < 4; ok++) {
+                if ((st.wBase4[ok] > 0)) {
+                  stepS44SetGroupInto(x, 0, ok, ph);
+                  stepS44SetGroupInto(y, 0, ok, ph);
+                  if ((numSets === 8)) {
+                    stepS44SetGroupInto(x, 4, ok, (ph + 1));
+                    stepS44SetGroupInto(y, 4, ok, (ph + 1));
+                  }
+                }
+              }
+              seamPhase = ((seamPhase + 1) & 1023);
+              var sumPen = (penRem + st.penP);
+              if ((sumPen >= st.penQ)) {
+                penRem = (sumPen - st.penQ);
+                xyTmp[0] = penX1;
+                xyTmp[1] = penY1;
+                stepSymplecticRotorFwdInto(xyTmp, st.penW1);
+                penX1 = xyTmp[0];
+                penY1 = xyTmp[1];
+              } else {
+                penRem = sumPen;
+              }
+            }
+            return { "numSets": numSets, "wBase4": st.wBase4, "x0Base4": st.x0Base4, "p": st.p, "q": st.q, "r": r, "x": x, "y": y, "penP": st.penP, "penQ": st.penQ, "penRem": penRem, "penW1": st.penW1, "penX1": penX1, "penY1": penY1, "seamPhase": seamPhase };
+          }
+          function stepPrimeBernstein4x8Rev(stNext) {
+            /* @dqf:L494 [+ TORQUE] */
+            var numSets = stNext.numSets;
+            var r = stNext.r.slice();
+            var x = stNext.x.slice();
+            var y = stNext.y.slice();
+            var xyTmp = [0, 0];
+            var yNext0 = y[0];
+            var wasFired0 = false;
+            if ((stNext.wBase4[0] > 0)) {
+              if ((r[0] < stNext.p[0])) {
+                wasFired0 = true;
+                r[0] = ((r[0] + stNext.q[0]) - stNext.p[0]);
+                xyTmp[0] = x[0];
+                xyTmp[1] = y[0];
+                stepSymplecticRotorRevInto(xyTmp, stNext.wBase4[0]);
+                x[0] = xyTmp[0];
+                y[0] = xyTmp[1];
+              } else {
+                r[0] = (r[0] - stNext.p[0]);
+              }
+            }
+            var penRem = stNext.penRem;
+            var penX1 = stNext.penX1;
+            var penY1 = stNext.penY1;
+            var seamPhase = stNext.seamPhase;
+            if (((wasFired0 && (y[0] < 0)) && (yNext0 >= 0))) {
+              seamPhase = ((seamPhase + 1023) & 1023);
+              var ph = (seamPhase & 3);
+              for (var ok = 1; ok < 4; ok++) {
+                if ((stNext.wBase4[ok] > 0)) {
+                  stepS44SetGroupInto(x, 0, ok, ph);
+                  stepS44SetGroupInto(y, 0, ok, ph);
+                  if ((numSets === 8)) {
+                    stepS44SetGroupInto(x, 4, ok, (ph + 1));
+                    stepS44SetGroupInto(y, 4, ok, (ph + 1));
+                  }
+                }
+              }
+              if ((penRem < stNext.penP)) {
+                penRem = ((((penRem + stNext.q[0]) - stNext.q[0]) + stNext.penQ) - stNext.penP);
+                xyTmp[0] = penX1;
+                xyTmp[1] = penY1;
+                stepSymplecticRotorRevInto(xyTmp, stNext.penW1);
+                penX1 = xyTmp[0];
+                penY1 = xyTmp[1];
+              } else {
+                penRem = (penRem - stNext.penP);
+              }
+            }
+            for (var s = 0; s < numSets; s++) {
+              for (var k = 0; k < 4; k++) {
+                var idx = ((s * 4) + k);
+                if ((idx === 0)) {
+                  continue;
+                }
+                var w = stNext.wBase4[k];
+                if ((w <= 0)) {
+                  continue;
+                }
+                if ((r[idx] < stNext.p[idx])) {
+                  r[idx] = ((r[idx] + stNext.q[idx]) - stNext.p[idx]);
+                  xyTmp[0] = x[idx];
+                  xyTmp[1] = y[idx];
+                  stepSymplecticRotorRevInto(xyTmp, w);
+                  x[idx] = xyTmp[0];
+                  y[idx] = xyTmp[1];
+                } else {
+                  r[idx] = (r[idx] - stNext.p[idx]);
+                }
+              }
+            }
+            return { "numSets": numSets, "wBase4": stNext.wBase4, "x0Base4": stNext.x0Base4, "p": stNext.p, "q": stNext.q, "r": r, "x": x, "y": y, "penP": stNext.penP, "penQ": stNext.penQ, "penRem": penRem, "penW1": stNext.penW1, "penX1": penX1, "penY1": penY1, "seamPhase": seamPhase };
+          }
           function coupleQuadRsQ14(cCar, sCar, sMod, depthQ14, out2) {
-            /* @dqf:L280 [= MESH] */
+            /* @dqf:L592 [= MESH] */
             if (((depthQ14 <= 0) || (sMod === 0))) {
               out2[0] = cCar;
               out2[1] = sCar;
@@ -1131,19 +1261,19 @@
             return out2;
           }
           function cmulRsQ14(a2, b2, out2) {
-            /* @dqf:L299 [= MESH] */
+            /* @dqf:L611 [= MESH] */
             out2[0] = cleanZero(cleanZero(Math.trunc((((a2[0] * b2[0]) - (a2[1] * b2[1]))) / 16384)));
             out2[1] = cleanZero(cleanZero(Math.trunc((((a2[1] * b2[0]) + (a2[0] * b2[1]))) / 16384)));
             return out2;
           }
           function cmulConjRsQ14(a2, b2, out2) {
-            /* @dqf:L307 [= MESH] */
+            /* @dqf:L619 [= MESH] */
             out2[0] = cleanZero(cleanZero(Math.trunc((((a2[0] * b2[0]) + (a2[1] * b2[1]))) / 16384)));
             out2[1] = cleanZero(cleanZero(Math.trunc((((a2[1] * b2[0]) - (a2[0] * b2[1]))) / 16384)));
             return out2;
           }
           function renderRosettaSeedEventInt24(freqsArr, nSamplesIn, opts) {
-            /* @dqf:L315 [+ TORQUE] */
+            /* @dqf:L627 [+ TORQUE] */
             var coreOps = corePort.ops;
             var prngOps = prngPort.ops;
             var envOps = envPort.ops;
@@ -1449,6 +1579,13 @@
             var slideFromT = ((cfg.slideFromTenths > 0) ? cleanZero(Math.trunc(cfg.slideFromTenths)) : 0);
             var slideSamples = ((slideFromT > 0) ? Math.min(cleanZero(Math.trunc((nSamples) / 3)), 2400) : 0);
             var rStartW = ((slideSamples > 0) ? new Int32Array(nV) : null);
+            var isFastHybrid = Boolean(cfg.fastHybrid4x4);
+            var numPrimeSets = ((isFastHybrid || (nV >= 3)) ? 4 : 8);
+            var useTightPrimeGears = ((rsSpec.l12DriveBand >= 1) || isPalm);
+            var penArcSpeed = (isPalm ? 148000 : [36000, 64000, 96000, 132000][snapMode]);
+            var pbStates = [];
+            var pbApexLatched = new Int32Array(nV);
+            var s77ChokePair = [0, 0];
             for (var v = 0; v < nV; v++) {
               var fT = clampIntV3(cleanZero(Math.trunc((freqsArr[v] || 778))), 280, 36000);
               var rpS = computeRotorParamsQ20(fT);
@@ -1456,6 +1593,8 @@
               rX0[v] = rpS.x0Q20;
               rX[v] = rpS.x0Q20;
               rY[v] = 0;
+              pbStates.push(createPrimeBernstein4x8State(fT, numPrimeSets, useTightPrimeGears, penArcSpeed));
+              pbApexLatched[v] = 0;
               if (rStartW) {
                 var sT = ((v === 0) ? slideFromT : Math.max(250, truncDivV3((fT * slideFromT), Math.max(1, freqsArr[0]))));
                 rStartW[v] = computeRotorParamsQ20(sT).wQ20;
@@ -1474,7 +1613,7 @@
               ampEnv20[v] = ONE_Q20;
               bloomEnv20[v] = ONE_Q20;
               snapEnv20[v] = (isLegato ? 220000 : [0, 520000, 1048576, 1420000][snapMode]);
-              ampTauV[v] = (isPalm ? ((voicing === 2) ? 4600 : 5800) : 118000);
+              ampTauV[v] = ((cfg.ampTauOverride > 0) ? cleanZero(Math.trunc(cfg.ampTauOverride)) : (isPalm ? ((voicing === 2) ? 4600 : 5800) : 118000));
               bloomTauV[v] = (isPalm ? 1350 : [140000, 42000, 24000, 16000][snapMode]);
               snapTauV[v] = (isPalm ? 680 : [2400, 1800, 1250, 880][snapMode]);
             }
@@ -1482,6 +1621,10 @@
             var relRamp = Math.min(240, Math.max(32, cleanZero(Math.trunc((nSamples) / 16))));
             var rngPick = 19349663;
             var pickLp = 0;
+            var b4Shell = [0, 0, 0, 0];
+            var tierGain4 = new Int32Array(4);
+            var voiBoost4 = ((voicing === 0) ? [1024, 1180, 1260, 940] : ((voicing === 1) ? [980, 1240, 1120, 820] : ((voicing === 2) ? [1120, 920, 1380, 1140] : [920, 1120, 1240, 1360])));
+            var ysOct8 = new Int32Array(8);
             for (var i = 0; i < nSamples; i++) {
               var slideQ10 = 1024;
               if (((slideSamples > 0) && (i < slideSamples))) {
@@ -1493,55 +1636,148 @@
               var sumB = 0;
               for (var k = 0; k < nV; k++) {
                 var locI = (i - onsetV[k]);
-                if ((locI < 0)) {
+                if (((locI < 0) || (ampEnv20[k] <= 2048))) {
                   continue;
                 }
-                var wUse = rW[k];
-                if ((rStartW && (slideQ10 < 1024))) {
-                  wUse = (rStartW[k] + cleanZero(Math.trunc((((rW[k] - rStartW[k]) * slideQ10)) / 1024)));
+                var pbs = pbStates[k];
+                var pbsR = pbs.r;
+                var pbsX = pbs.x;
+                var pbsY = pbs.y;
+                var pbsW4 = pbs.wBase4;
+                var yPrevM0 = pbsY[0];
+                var firedM0 = false;
+                for (var psS = 0; psS < numPrimeSets; psS++) {
+                  for (var psK = 0; psK < 4; psK++) {
+                    var wTier = pbsW4[psK];
+                    if ((wTier <= 0)) {
+                      continue;
+                    }
+                    if ((rStartW && (slideQ10 < 1024))) {
+                      var wScale10 = truncDivV3((rStartW[k] * 1024), Math.max(1, rW[k]));
+                      wTier = cleanZero(Math.trunc(((wTier * (wScale10 + cleanZero(Math.trunc((((1024 - wScale10) * slideQ10)) / 1024))))) / 1024));
+                    }
+                    var pIdx = ((psS * 4) + psK);
+                    var sumGear = (pbsR[pIdx] + pbs.p[pIdx]);
+                    if ((sumGear >= pbs.q[pIdx])) {
+                      pbsR[pIdx] = (sumGear - pbs.q[pIdx]);
+                      var xN0 = cleanZero((pbsX[pIdx] - floorDivPow2V3((wTier * pbsY[pIdx]), ONE_Q20)));
+                      var yN0 = cleanZero((pbsY[pIdx] + floorDivPow2V3((wTier * xN0), ONE_Q20)));
+                      pbsX[pIdx] = xN0;
+                      pbsY[pIdx] = yN0;
+                      if ((pIdx === 0)) {
+                        firedM0 = true;
+                      }
+                    } else {
+                      pbsR[pIdx] = sumGear;
+                    }
+                  }
                 }
-                var xPrevK = rX[k];
-                var yCurK = rY[k];
-                var xNextK = (xPrevK - floorDivPow2V3((wUse * yCurK), ONE_Q20));
-                var cCentered = clampIntV3(truncDivV3(((xPrevK + xNextK) * ONE_Q20), (2 * rX0[k])), (-ONE_Q20), ONE_Q20);
-                var yNextK = (yCurK + floorDivPow2V3((wUse * xNextK), ONE_Q20));
-                rX[k] = xNextK;
-                rY[k] = yNextK;
-                if (((octTarget > 1) && gearPort.ops.isTurnaroundSeam(yCurK, yNextK))) {
-                  octTapV[k] = octTarget;
+                if (((firedM0 && (yPrevM0 < 0)) && (pbsY[0] >= 0))) {
+                  if ((octTarget > 1)) {
+                    octTapV[k] = octTarget;
+                  }
+                  if ((pbApexLatched[k] === 0)) {
+                    var sumPenK = (pbs.penRem + pbs.penP);
+                    if ((sumPenK >= pbs.penQ)) {
+                      pbs.penRem = (sumPenK - pbs.penQ);
+                      var pxN = cleanZero((pbs.penX1 - floorDivPow2V3((pbs.penW1 * pbs.penY1), ONE_Q20)));
+                      var pyN = cleanZero((pbs.penY1 + floorDivPow2V3((pbs.penW1 * pxN), ONE_Q20)));
+                      pbs.penX1 = pxN;
+                      pbs.penY1 = pyN;
+                      if (((pxN <= 0) || (pyN >= ONE_Q20))) {
+                        pbApexLatched[k] = 1;
+                      }
+                    } else {
+                      pbs.penRem = sumPenK;
+                    }
+                  }
+                }
+                var vArc10 = ((pbApexLatched[k] === 1) ? 1024 : clampIntV3(floorDivPow2V3(pbs.penY1, 1024), 0, 1024));
+                evalBernsteinCascade4Into(vArc10, b4Shell);
+                tierGain4[0] = (820 + floorDivPow2V3(b4Shell[3], 2097152));
+                tierGain4[1] = (320 + floorDivPow2V3(b4Shell[2], 1048576));
+                tierGain4[2] = floorDivPow2V3(b4Shell[1], 1048576);
+                tierGain4[3] = floorDivPow2V3(b4Shell[0], 1048576);
+                var octMidA = 0;
+                var octSideB = 0;
+                for (var tk = 0; tk < 4; tk++) {
+                  var wT = pbsW4[tk];
+                  if (((wT <= 0) || (tierGain4[tk] <= 0))) {
+                    continue;
+                  }
+                  if (isFastHybrid) {
+                    var rBase = tk;
+                    ysOct8[0] = pbsY[rBase];
+                    ysOct8[1] = pbsY[(4 + rBase)];
+                    ysOct8[2] = pbsY[(8 + rBase)];
+                    ysOct8[3] = pbsY[(12 + rBase)];
+                  } else {
+                    for (var ts = 0; ts < numPrimeSets; ts++) {
+                      if (((numPrimeSets === 8) && ((ts === 2) || (ts === 6)))) {
+                        continue;
+                      }
+                      var rIdx = ((ts * 4) + tk);
+                      var xNextEst = (pbsX[rIdx] - floorDivPow2V3((wT * pbsY[rIdx]), ONE_Q20));
+                      var yNextEst = (pbsY[rIdx] + floorDivPow2V3((wT * xNextEst), ONE_Q20));
+                      var smoothY20 = (pbsY[rIdx] + truncDivV3(((yNextEst - pbsY[rIdx]) * pbsR[rIdx]), pbs.q[rIdx]));
+                      ysOct8[ts] = smoothY20;
+                    }
+                  }
+                  var aTier = ((numPrimeSets === 8) ? (2 * (ysOct8[0] - ysOct8[4])) : (2 * (ysOct8[0] - ysOct8[2])));
+                  var bTier = ((numPrimeSets === 8) ? ((ysOct8[1] - ysOct8[5]) - (ysOct8[3] - ysOct8[7])) : (ysOct8[1] - ysOct8[3]));
+                  var gComb10 = cleanZero(Math.trunc(((cleanZero(Math.trunc(((L01_UNITY_TAPS_BPS4[tk] * tierGain4[tk])) / 10000)) * voiBoost4[tk])) / 1024));
+                  if (((octTapV[k] > 1) && (((octTapV[k] === 2) && (tk === 1)) || ((octTapV[k] >= 4) && (tk === 2))))) {
+                    gComb10 = (gComb10 + 420);
+                  }
+                  octMidA += cleanZero(Math.trunc(((aTier * gComb10)) / 1024));
+                  octSideB += cleanZero(Math.trunc(((bTier * gComb10)) / 1024));
                 }
                 var snap10 = (((snapEnv20[k]) >>> 0) >>> (10));
-                var bloom10 = (((bloomEnv20[k]) >>> 0) >>> (10));
-                var limH = maxHarmArr[k];
-                var uPrev = ONE_Q20;
-                var uCur = (2 * cCentered);
-                var strSigA = cleanZero(Math.trunc(((yCurK * HARM_BASE16[0])) / 1024));
-                var strSigB = cleanZero(Math.trunc(((cCentered * 380)) / 1024));
-                for (var h = 2; h <= limH; h++) {
-                  var sinH = truncDivV3((yCurK * uCur), ONE_Q20);
-                  var hWeight10 = HARM_BASE16[(h - 1)];
-                  if ((h >= 4)) {
-                    var dyn10 = ((180 + cleanZero(Math.trunc(((bloom10 * 844)) / 1024))) + cleanZero(Math.trunc((((snap10 * Math.min(10, (h - 2))) * 145)) / 1024)));
-                    hWeight10 = cleanZero(Math.trunc(((hWeight10 * dyn10)) / 1024));
-                  } else if (((h === 2) || (h === 3))) {
-                    var lowBloom10 = ((760 + cleanZero(Math.trunc(((bloom10 * 264)) / 1024))) + cleanZero(Math.trunc(((snap10 * 220)) / 1024)));
-                    hWeight10 = cleanZero(Math.trunc(((hWeight10 * lowBloom10)) / 1024));
+                var strSigA = octMidA;
+                var strSigB = octSideB;
+                if ((!isFastHybrid)) {
+                  var wUse = rW[k];
+                  if ((rStartW && (slideQ10 < 1024))) {
+                    wUse = (rStartW[k] + cleanZero(Math.trunc((((rW[k] - rStartW[k]) * slideQ10)) / 1024)));
                   }
-                  var termH = cleanZero(Math.trunc(((sinH * hWeight10)) / 1024));
-                  if (((octTapV[k] > 1) && (h === octTapV[k]))) {
-                    termH += cleanZero(Math.trunc(((sinH * 620)) / 1024));
+                  var xPrevK = rX[k];
+                  var yCurK = rY[k];
+                  var xNextK = (xPrevK - floorDivPow2V3((wUse * yCurK), ONE_Q20));
+                  var cCentered = clampIntV3(truncDivV3(((xPrevK + xNextK) * ONE_Q20), (2 * rX0[k])), (-ONE_Q20), ONE_Q20);
+                  var yNextK = (yCurK + floorDivPow2V3((wUse * xNextK), ONE_Q20));
+                  rX[k] = xNextK;
+                  rY[k] = yNextK;
+                  var bloom10 = (((bloomEnv20[k]) >>> 0) >>> (10));
+                  var limH = Math.min(8, maxHarmArr[k]);
+                  var uPrev = ONE_Q20;
+                  var uCur = (2 * cCentered);
+                  var chebA = cleanZero(Math.trunc(((yCurK * HARM_BASE16[0])) / 1024));
+                  var chebB = cleanZero(Math.trunc(((cCentered * 260)) / 1024));
+                  for (var h = 2; h <= limH; h++) {
+                    var sinH = truncDivV3((yCurK * uCur), ONE_Q20);
+                    var hWeight10 = HARM_BASE16[(h - 1)];
+                    if ((h >= 4)) {
+                      var dyn10 = ((180 + cleanZero(Math.trunc(((bloom10 * 640)) / 1024))) + cleanZero(Math.trunc((((snap10 * Math.min(8, (h - 2))) * 120)) / 1024)));
+                      hWeight10 = cleanZero(Math.trunc(((hWeight10 * dyn10)) / 1024));
+                    } else if (((h === 2) || (h === 3))) {
+                      var lowBloom10 = ((720 + cleanZero(Math.trunc(((bloom10 * 264)) / 1024))) + cleanZero(Math.trunc(((snap10 * 180)) / 1024)));
+                      hWeight10 = cleanZero(Math.trunc(((hWeight10 * lowBloom10)) / 1024));
+                    }
+                    var termH = cleanZero(Math.trunc(((sinH * hWeight10)) / 1024));
+                    chebA += termH;
+                    if (((h & 1) === 0)) {
+                      chebB += cleanZero(Math.trunc(((termH * 320)) / 1024));
+                    } else {
+                      chebB -= cleanZero(Math.trunc(((termH * 280)) / 1024));
+                    }
+                    if ((h < limH)) {
+                      var uNext = (truncDivV3(((2 * cCentered) * uCur), ONE_Q20) - uPrev);
+                      uPrev = uCur;
+                      uCur = uNext;
+                    }
                   }
-                  strSigA += termH;
-                  if (((h & 1) === 0)) {
-                    strSigB += cleanZero(Math.trunc(((termH * 420)) / 1024));
-                  } else {
-                    strSigB -= cleanZero(Math.trunc(((termH * 360)) / 1024));
-                  }
-                  if ((h < limH)) {
-                    var uNext = (truncDivV3(((2 * cCentered) * uCur), ONE_Q20) - uPrev);
-                    uPrev = uCur;
-                    uCur = uNext;
-                  }
+                  strSigA = cleanZero(Math.trunc((((octMidA * 5858) + (chebA * 4142))) / 10000));
+                  strSigB = cleanZero(Math.trunc((((octSideB * 6800) + (chebB * 3200))) / 10000));
                 }
                 if (((seedKind === 1) && (k === 0))) {
                   subPhase[k] += 1;
@@ -1591,7 +1827,7 @@
             return { "railA": outA, "railB": outB };
           }
           function processRosettaChain3TapInt24(railA, railB, rsSpecIn) {
-            /* @dqf:L842 [? DAMPER] */
+            /* @dqf:L1270 [? DAMPER] */
             var coreOps = corePort.ops;
             var rs = decodeRS1Strict(encodeRS1Strict((rsSpecIn || {})));
             var n = (railA ? railA.length : 0);
@@ -1707,7 +1943,7 @@
             return { "tap1Pcm": tap1, "tap2Pcm": tap2, "tap3Pcm": tap3, "pcmL": pcmL, "pcmR": pcmR };
           }
           function unmixRosettaStereoBlockInt24(pcmL, pcmR) {
-            /* @dqf:L978 [+ TORQUE] */
+            /* @dqf:L1406 [+ TORQUE] */
             var n = (pcmL ? pcmL.length : 0);
             if (((!pcmR) || (pcmR.length !== n))) {
               throw new RangeError("dqf.rosetta_synth.unmixRosettaStereoBlockInt24: mismatched L/R lengths.");
@@ -1855,6 +2091,26 @@
             for (var syi = 0; syi < chSyn.tap3Pcm.length; syi++) {
               if (!(((chSyn.pcmL[syi] + chSyn.pcmR[syi]) === (2 * chSyn.tap3Pcm[syi])))) return false;
             }
+            if (!((applyL12FourBandCushionInt24(100000, 1) === (-applyL12FourBandCushionInt24((-100000), 1))))) return false;
+            if (!((applyL12FourBandCushionInt24(80000, 2) === (-applyL12FourBandCushionInt24((-80000), 2))))) return false;
+            var brk0 = applyS77DeadbeatBrake2Tick([31415, (-27182)]);
+            if (!(((brk0[0] === 0) && (brk0[1] === 0)))) return false;
+            var pb0 = createPrimeBernstein4x8State(1468, 8, true, 32000);
+            var pbCur = pb0;
+            var bChk4 = [0, 0, 0, 0];
+            for (var pbt = 0; pbt < 1024; pbt++) {
+              pbCur = stepPrimeBernstein4x8Fwd(pbCur);
+              evalBernsteinCascade4Into(floorDivPow2V3(pbCur.penY1, 1024), bChk4);
+              if (!(((((bChk4[0] + bChk4[1]) + bChk4[2]) + bChk4[3]) === TWO_30_BERNSTEIN))) return false;
+            }
+            if (!(((pbCur.seamPhase > 0) && (pbCur.penY1 > 0)))) return false;
+            for (var pbr = 0; pbr < 1024; pbr++) {
+              pbCur = stepPrimeBernstein4x8Rev(pbCur);
+            }
+            if (!(((((pbCur.penRem === pb0.penRem) && (pbCur.penX1 === pb0.penX1)) && (pbCur.penY1 === pb0.penY1)) && (pbCur.seamPhase === 0)))) return false;
+            for (var pbi = 0; pbi < 32; pbi++) {
+              if (!((((pbCur.r[pbi] === pb0.r[pbi]) && (pbCur.x[pbi] === pb0.x[pbi])) && (pbCur.y[pbi] === pb0.y[pbi])))) return false;
+            }
             return true;
           }
           var _opsObj = {
@@ -1878,6 +2134,11 @@
             stepRs1OrbitRev: stepRs1OrbitRev,
             computeRotorParamsQ20: computeRotorParamsQ20,
             applyL12FourBandCushionInt24: applyL12FourBandCushionInt24,
+            evalBernsteinCascade4Into: evalBernsteinCascade4Into,
+            applyS77DeadbeatBrake2Tick: applyS77DeadbeatBrake2Tick,
+            createPrimeBernstein4x8State: createPrimeBernstein4x8State,
+            stepPrimeBernstein4x8Fwd: stepPrimeBernstein4x8Fwd,
+            stepPrimeBernstein4x8Rev: stepPrimeBernstein4x8Rev,
             renderRosettaSeedEventInt24: renderRosettaSeedEventInt24,
             processRosettaChain3TapInt24: processRosettaChain3TapInt24,
             unmixRosettaStereoBlockInt24: unmixRosettaStereoBlockInt24

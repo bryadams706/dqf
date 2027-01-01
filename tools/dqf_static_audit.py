@@ -850,11 +850,20 @@ RULE_FIX_HINTS = {
     "ORPHAN_UNREFERENCED_BUTTON_ID": "Bind an event listener to this button ID in controller.js (or mark static display buttons with data-static=\"1\").",
     "NO_UNKNOWN_UI_STUDIO_METHOD": "Check DQF.ui method names against src/ui_studio.js (run 'node tools/preflight_context.js dqf.ui_q64_trig').",
     "NO_LEGACY_VIEW_TIER_CLASS": "Use data-view-min=\"studio\" or data-view-min=\"bench\" instead of legacy studio-only / bench-only classes.",
-    "NO_DOM_IN_CORE_BRICK": "Keep 0-deg src/*.js math/wire/DSP bricks free of document.*, window.*, and .innerHTML so Workers and Node stay pure.",
+    "NO_DOM_IN_CORE_BRICK": "Keep 0-deg src/*.js math/wire/QSP bricks free of document.*, window.*, and .innerHTML so Workers and Node stay pure.",
     "NO_INLINE_SCRIPT_OR_HANDLER_IN_VIEW": "Keep 270-deg apps/*/view.html declarative (bind listeners in 90-deg controller.js or mountCartridgeSlot).",
     "NO_FUNCTION_IN_DATA_BUNDLE": "Keep 180-deg @dqf-lz62-bundle blocks pure JSON-serializable integer/string data trees.",
     "NO_LOCAL_FILE_URI": "Replace hardcoded local machine file:/// links in mirrored docs/ and web/ files with portable repo-relative paths (e.g. ./DQF%20-%20Rosetta.txt or ../src/...).",
     "DIRECT_GENERATED_JS_EDIT": "Do not hand-edit @dqf-generated src/*.js targets; edit the canonical src/dqf/*.cart.dqf file and run `python tools/dqfc.py compile <file.cart.dqf>`.",
+    "ORB-01": "Replace batch render*Int24 loops and diverge_view Int32Array allocations with paired primary stepFwd & stepRev closed-orbit pins (#@(0, 0) <-> Orbit <-> #@(0, 0)).",
+    "ORB-02": "Replace irreversible 1-pole / weighted-average integer IIRs (lp += (x - lp) * a >> k) with reversible [S20] dampers or det == 1 [S27]+[S38] symplectic shears.",
+    "ORB-03": "Remove cosmetic back-to-back CHAMBER_BLOCK_FWD + CHAMBER_BLOCK_REV no-ops; route live signal pressure through the chamber in stepFwd and unwind in stepRev.",
+    "ORB-04": "Remove inline peak-normalizer AGC (targetCeil / srcPeak) and upward sustain lifters; enforce passive [L01] [5858, 2426, 1005, 711] bps unity gain staging.",
+    "ORB-05": "Keep reversible transition receipts strictly < 25% of full state bit-width (0 bits for pure det == 1 orbits; never snapshot full state in receipt, CLASS-21).",
+    "ORB-06": "Never mutate module-level `^ incline` constant tables at runtime; carry mutable state explicitly on the SISO orbital frame so stepFwd is referentially transparent.",
+    "ORB-07": "Ensure undamped / 0-receipt closed orbits sustain within [50%..200%] initial energy across >= 4,096 steps and rewind to 0 LSB without exponential collapse.",
+    "ORB-08": "Keep strictOrbital bricks pin-only: mark internal helper gradients `export: false` and communicate solely through datum, stepFwd, stepRev, encode, and decode pins.",
+    "ORB-09": "Treat sibling XX1 patch codes as opaque Chiral16 tokens: never decode, mutate fields, and re-encode another brick's patch code inside an orchestrator.",
 }
 
 

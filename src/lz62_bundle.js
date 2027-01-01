@@ -8,123 +8,11 @@
   "use strict";
 
   function install_lz62_bundle(DQF) {
-    function cleanZero(x) {
-      return x === 0 ? 0 : x;
-    }
-    var assertOrbitalPort = DQF.assertOrbitalPort;
-
-    function floorShr1(x) {
-      return ((x - (x & 1)) / 2) || 0;
-    }
-
-    function floorDivPow2V3(num, scalePow2) {
-      var rem = scalePow2 <= 1073741824 ? (num & (scalePow2 - 1)) : (((num % scalePow2) + scalePow2) % scalePow2);
-      return ((num - rem) / scalePow2) || 0;
-    }
-
-    function floorDivPosV3(num, divPos) {
-      if (divPos <= 0) throw new RangeError('dqfc.v3 FLOOR_DIV requires positive divisor, got ' + divPos);
-      var rem = num % divPos;
-      if (rem < 0) rem += divPos;
-      return ((num - rem) / divPos) || 0;
-    }
-
-    function truncDivV3(a, b) {
-      if (b === 0) throw new RangeError('dqfc.v3 TRUNC_DIV division by zero');
-      return cleanZero(Math.trunc(a / b));
-    }
-
-    function euclidModV3(a, m) {
-      if (m <= 0) throw new RangeError('dqfc.v3 EUCLID_MOD requires positive modulus');
-      if (m <= 1073741824 && (m & (m - 1)) === 0) return a & (m - 1);
-      var r = a % m;
-      return (r < 0 ? (r + m) : r) || 0;
-    }
-
-    function clampIntV3(v, lo, hi) {
-      var n = Math.trunc(v || 0);
-      return cleanZero(n < lo ? lo : (n > hi ? hi : n));
-    }
-
-    function isSafeIntV3(val) {
-      return typeof val === "number" && Number.isSafeInteger(val) && !Object.is(val, -0);
-    }
-
-    function assertSafeNonNegZeroInt(val, label) {
-      if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {
-        throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");
-      }
-      return cleanZero(val);
-    }
-
-    function copyIntArray(vec) {
-      var out = [];
-      for (var i = 0; i < vec.length; i++) {
-        out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));
-      }
-      return out;
-    }
-
-    function utf8EncodeV3(s) {
-      var str = String(s === undefined || s === null ? "" : s);
-      if (typeof TextEncoder !== "undefined") { return new TextEncoder().encode(str); }
-      var bytes = [];
-      for (var i = 0; i < str.length; i++) {
-        var c = str.charCodeAt(i);
-        if (c < 128) { bytes.push(c); }
-        else if (c < 2048) { bytes.push(192 | (c >>> 6), 128 | (c & 63)); }
-        else if (c >= 55296 && c <= 56319 && i + 1 < str.length) {
-          var c2 = str.charCodeAt(i + 1);
-          if (c2 >= 56320 && c2 <= 57343) {
-            var cp = 65536 + ((c - 55296) << 10) + (c2 - 56320);
-            bytes.push(240 | (cp >>> 18), 128 | ((cp >>> 12) & 63), 128 | ((cp >>> 6) & 63), 128 | (cp & 63));
-            i++;
-          } else { bytes.push(239, 191, 189); }
-        } else if (c >= 56320 && c <= 57343) { bytes.push(239, 191, 189); }
-        else { bytes.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63)); }
-      }
-      return new Uint8Array(bytes);
-    }
-    function utf8DecodeV3(u8, strict) {
-      if (typeof TextDecoder !== "undefined") {
-        return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
-      }
-      var out = "";
-      var len = u8 ? u8.length : 0;
-      var i = 0;
-      while (i < len) {
-        var b0 = u8[i] & 255;
-        if (b0 < 128) { out += String.fromCharCode(b0); i++; }
-        else if (b0 >= 194 && b0 <= 223) {
-          if (i + 1 >= len || (u8[i + 1] & 192) !== 128) {
-            if (strict) throw new TypeError("Invalid 2-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 31) << 6) | (u8[i + 1] & 63)); i += 2; }
-        } else if (b0 >= 224 && b0 <= 239) {
-          var b1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var b2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          if (i + 2 >= len || (b1 & 192) !== 128 || (b2 & 192) !== 128 || (b0 === 224 && b1 < 160) || (b0 === 237 && b1 >= 160)) {
-            if (strict) throw new TypeError("Invalid 3-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)); i += 3; }
-        } else if (b0 >= 240 && b0 <= 244) {
-          var q1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var q2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          var q3 = i + 3 < len ? (u8[i + 3] & 255) : 0;
-          if (i + 3 >= len || (q1 & 192) !== 128 || (q2 & 192) !== 128 || (q3 & 192) !== 128 || (b0 === 240 && q1 < 144) || (b0 === 244 && q1 >= 144)) {
-            if (strict) throw new TypeError("Invalid 4-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else {
-            var cp4 = (((b0 & 7) << 18) | ((q1 & 63) << 12) | ((q2 & 63) << 6) | (q3 & 63)) - 65536;
-            out += String.fromCharCode(55296 + (cp4 >>> 10), 56320 + (cp4 & 1023)); i += 4;
-          }
-        } else {
-          if (strict) throw new TypeError("Invalid UTF-8 lead byte.");
-          out += "\uFFFD"; i++;
-        }
-      }
-      return out;
-    }
+    var __DQF_AOT_SEAL__ = "SEAL16:0028852:7AD8:037:35764";
+    var _v3 = DQF._v3;
+    var cleanZero = _v3.cleanZero;
+    var truncDivV3 = _v3.truncDivV3;
+    var utf8EncodeV3 = _v3.utf8EncodeV3;
 
     (function registerCartridgeScope_0() {
       var _compiledOpsRef = null;
@@ -144,21 +32,25 @@
         datum: function () { return [0, 0]; },
         create: function (ports) {
           var LZ62_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-          function isLzWordCode(code, allowSlash) {
-            /* @dqf:L33 [= MESH] */
-            if (((((code >= 65) && (code <= 90)) || ((code >= 97) && (code <= 122))) || ((code >= 48) && (code <= 57)))) {
-              return true;
+          function buildLzWordMask128(frameIn) {
+            /* @dqf:L37 [= MESH] */
+            var m = new Uint8Array(128);
+            for (var c = 48; c <= 57; c++) {
+              m[c] = 1;
             }
-            if (((code === 95) || (code === 45))) {
-              return true;
+            for (var c = 65; c <= 90; c++) {
+              m[c] = 1;
             }
-            if ((allowSlash && (code === 47))) {
-              return true;
+            for (var c = 97; c <= 122; c++) {
+              m[c] = 1;
             }
-            return false;
+            m[45] = 1;
+            m[95] = 1;
+            m[47] = 2;
+            return m;
           }
           function sortLzCands(cands, tieLex) {
-            /* @dqf:L48 [= MESH] */
+            /* @dqf:L50 [= MESH] */
             for (var i = 1; i < cands.length; i++) {
               var cur = cands[i];
               var j = (i - 1);
@@ -172,26 +64,22 @@
             }
             return cands;
           }
-          function pack(rawStr) {
-            /* @dqf:L66 [= MESH] */
-            var src = String((rawStr || ""));
-            if ((src.length < 24)) {
-              return { "compressed": false, "dict": [], "body": src, "savedBytes": 0 };
-            }
-            var esc = src.split("~").join("~~");
+          function scanLzWords(esc, maskBits, maxRunLen) {
+            /* @dqf:L68 [= MESH] */
             var counts = Object.create(null);
             var wordTokens = [];
             var pos = 0;
             var _wbCap_2 = 2097152, _wbCnt_2 = 0;
             while ((pos < esc.length)) {
               if (++_wbCnt_2 > _wbCap_2) { throw new RangeError("wire.lz62: WHILE_BOUNDED exceeded cap " + _wbCap_2); }
-              if ((!isLzWordCode(esc.charCodeAt(pos), false))) {
+              var c0 = esc.charCodeAt(pos);
+              if (((c0 >= 128) || ((LZ_WORD_MASK_128[c0] & maskBits) === 0))) {
                 pos = (pos + 1);
                 continue;
               }
               var runEnd = (pos + 1);
               var _wbCap_3 = 32, _wbCnt_3 = 0;
-              while ((((runEnd < esc.length) && ((runEnd - pos) < 20)) && isLzWordCode(esc.charCodeAt(runEnd), false))) {
+              while (((((runEnd < esc.length) && ((runEnd - pos) < maxRunLen)) && (esc.charCodeAt(runEnd) < 128)) && ((LZ_WORD_MASK_128[esc.charCodeAt(runEnd)] & maskBits) !== 0))) {
                 if (++_wbCnt_3 > _wbCap_3) { throw new RangeError("wire.lz62: WHILE_BOUNDED exceeded cap " + _wbCap_3); }
                 runEnd = (runEnd + 1);
               }
@@ -204,49 +92,29 @@
               }
               pos = runEnd;
             }
-            for (var bi = 0; bi < (wordTokens.length - 1); bi++) {
-              var tA = wordTokens[bi];
-              var tB = wordTokens[(bi + 1)];
-              if (((tB.start === (tA.end + 1)) && (esc.charAt(tA.end) === " "))) {
-                var bg = ((tA.w + " ") + tB.w);
-                if (((bg.length >= 8) && (bg.length <= 28))) {
-                  counts[bg] = ((counts[bg] || 0) + 1);
-                }
-              }
-            }
+            return { "counts": counts, "wordTokens": wordTokens };
+          }
+          function collectLzGainCands(counts, hdrBias, tieLex) {
+            /* @dqf:L100 [= MESH] */
             var cands = [];
             var keys = Object.keys(counts);
             for (var i = 0; i < keys.length; i++) {
               var kw = keys[i];
               var fq = counts[kw];
-              if ((fq < 2)) {
-                continue;
-              }
-              var gain = (((kw.length - 2) * fq) - (kw.length + 2));
-              if ((gain > 2)) {
-                cands.push({ "word": kw, "gain": gain });
-              }
-            }
-            if ((!cands.length)) {
-              return { "compressed": false, "dict": [], "body": src, "savedBytes": 0 };
-            }
-            sortLzCands(cands, false);
-            var dict = [];
-            var body = esc;
-            for (var c = 0; c < cands.length; c++) {
-              if ((dict.length >= 62)) {
-                break;
-              }
-              var target = cands[c].word;
-              var parts = body.split(target);
-              var hits = (parts.length - 1);
-              var realGain = (((target.length - 2) * hits) - (target.length + 1));
-              if ((realGain > 1)) {
-                var slotChar = LZ62_CHARS.charAt(dict.length);
-                dict.push(target);
-                body = parts.join(("~" + slotChar));
+              if ((fq >= 2)) {
+                var gain = (((kw.length - 2) * fq) - (kw.length + hdrBias));
+                if ((gain > 2)) {
+                  cands.push({ "word": kw, "gain": gain });
+                }
               }
             }
+            if ((cands.length > 1)) {
+              sortLzCands(cands, tieLex);
+            }
+            return cands;
+          }
+          function finalizeLzPack(src, dict, body) {
+            /* @dqf:L121 [= MESH] */
             if ((!dict.length)) {
               return { "compressed": false, "dict": [], "body": src, "savedBytes": 0 };
             }
@@ -258,38 +126,57 @@
             }
             return { "compressed": true, "dict": dict, "body": packed, "savedBytes": (rawBytes - packedBytes) };
           }
-          function packV2(rawStr) {
-            /* @dqf:L151 [= MESH] */
+          function pack(rawStr) {
+            /* @dqf:L136 [= MESH] */
             var src = String((rawStr || ""));
             if ((src.length < 24)) {
               return { "compressed": false, "dict": [], "body": src, "savedBytes": 0 };
             }
             var esc = src.split("~").join("~~");
-            var counts = Object.create(null);
-            var wordTokens = [];
-            var pos = 0;
-            var _wbCap_4 = 2097152, _wbCnt_4 = 0;
-            while ((pos < esc.length)) {
-              if (++_wbCnt_4 > _wbCap_4) { throw new RangeError("wire.lz62: WHILE_BOUNDED exceeded cap " + _wbCap_4); }
-              if ((!isLzWordCode(esc.charCodeAt(pos), true))) {
-                pos = (pos + 1);
-                continue;
-              }
-              var runEnd = (pos + 1);
-              var _wbCap_5 = 32, _wbCnt_5 = 0;
-              while ((((runEnd < esc.length) && ((runEnd - pos) < 24)) && isLzWordCode(esc.charCodeAt(runEnd), true))) {
-                if (++_wbCnt_5 > _wbCap_5) { throw new RangeError("wire.lz62: WHILE_BOUNDED exceeded cap " + _wbCap_5); }
-                runEnd = (runEnd + 1);
-              }
-              if (((runEnd - pos) >= 3)) {
-                var w = esc.slice(pos, runEnd);
-                if ((w.length >= 4)) {
-                  counts[w] = ((counts[w] || 0) + 1);
+            var scanned = scanLzWords(esc, 1, 20);
+            var counts = scanned.counts;
+            var wordTokens = scanned.wordTokens;
+            for (var bi = 0; bi < (wordTokens.length - 1); bi++) {
+              var tA = wordTokens[bi];
+              var tB = wordTokens[(bi + 1)];
+              if (((tB.start === (tA.end + 1)) && (esc.charAt(tA.end) === " "))) {
+                var bg = ((tA.w + " ") + tB.w);
+                if (((bg.length >= 8) && (bg.length <= 28))) {
+                  counts[bg] = ((counts[bg] || 0) + 1);
                 }
-                wordTokens.push({ "w": w, "start": pos, "end": runEnd });
               }
-              pos = runEnd;
             }
+            var cands = collectLzGainCands(counts, 2, false);
+            if ((!cands.length)) {
+              return { "compressed": false, "dict": [], "body": src, "savedBytes": 0 };
+            }
+            var dict = [];
+            var body = esc;
+            for (var c = 0; c < cands.length; c++) {
+              if ((dict.length >= 62)) {
+                break;
+              }
+              var target = cands[c].word;
+              var parts = body.split(target);
+              var hits = (parts.length - 1);
+              if (((((target.length - 2) * hits) - (target.length + 1)) > 1)) {
+                var slotChar = LZ62_CHARS.charAt(dict.length);
+                dict.push(target);
+                body = parts.join(("~" + slotChar));
+              }
+            }
+            return finalizeLzPack(src, dict, body);
+          }
+          function packV2(rawStr) {
+            /* @dqf:L179 [= MESH] */
+            var src = String((rawStr || ""));
+            if ((src.length < 24)) {
+              return { "compressed": false, "dict": [], "body": src, "savedBytes": 0 };
+            }
+            var esc = src.split("~").join("~~");
+            var scanned = scanLzWords(esc, 3, 24);
+            var counts = scanned.counts;
+            var wordTokens = scanned.wordTokens;
             for (var bi = 0; bi < (wordTokens.length - 1); bi++) {
               var tA = wordTokens[bi];
               var tB = wordTokens[(bi + 1)];
@@ -311,29 +198,16 @@
                 }
               }
             }
-            var cands = [];
-            var keys = Object.keys(counts);
-            for (var i = 0; i < keys.length; i++) {
-              var kw = keys[i];
-              var fq = counts[kw];
-              if ((fq < 2)) {
-                continue;
-              }
-              var gain = (((kw.length - 2) * fq) - (kw.length + 3));
-              if ((gain > 2)) {
-                cands.push({ "word": kw, "gain": gain });
-              }
-            }
+            var cands = collectLzGainCands(counts, 3, true);
             if ((!cands.length)) {
               return { "compressed": false, "dict": [], "body": src, "savedBytes": 0 };
             }
-            sortLzCands(cands, true);
             var dict = [];
             var body = esc;
             var pool = cands.slice(0, 240);
-            var _wbCap_6 = 128, _wbCnt_6 = 0;
+            var _wbCap_4 = 128, _wbCnt_4 = 0;
             while (((dict.length < 62) && (pool.length > 0))) {
-              if (++_wbCnt_6 > _wbCap_6) { throw new RangeError("wire.lz62: WHILE_BOUNDED exceeded cap " + _wbCap_6); }
+              if (++_wbCnt_4 > _wbCap_4) { throw new RangeError("wire.lz62: WHILE_BOUNDED exceeded cap " + _wbCap_4); }
               var bestIdx = (-1);
               var bestGain = 1;
               var scanLim = Math.min(pool.length, 48);
@@ -357,24 +231,15 @@
               dict.push(chosen);
               body = body.split(chosen).join(("~" + slotChar));
             }
-            if ((!dict.length)) {
-              return { "compressed": false, "dict": [], "body": src, "savedBytes": 0 };
-            }
-            var packed = ((dict.join(String.fromCharCode(31)) + String.fromCharCode(30)) + body);
-            var rawBytes = utf8EncodeV3(src).length;
-            var packedBytes = utf8EncodeV3(packed).length;
-            if ((packedBytes >= rawBytes)) {
-              return { "compressed": false, "dict": [], "body": src, "savedBytes": 0 };
-            }
-            return { "compressed": true, "dict": dict, "body": packed, "savedBytes": (rawBytes - packedBytes) };
+            return finalizeLzPack(src, dict, body);
           }
           function expandWithDict(body, dict) {
-            /* @dqf:L258 [= MESH] */
+            /* @dqf:L245 [= MESH] */
             var out = "";
             var i = 0;
-            var _wbCap_7 = 2097152, _wbCnt_7 = 0;
+            var _wbCap_5 = 2097152, _wbCnt_5 = 0;
             while ((i < body.length)) {
-              if (++_wbCnt_7 > _wbCap_7) { throw new RangeError("wire.lz62: WHILE_BOUNDED exceeded cap " + _wbCap_7); }
+              if (++_wbCnt_5 > _wbCap_5) { throw new RangeError("wire.lz62: WHILE_BOUNDED exceeded cap " + _wbCap_5); }
               var ch = body.charAt(i);
               if (((ch === "~") && ((i + 1) < body.length))) {
                 var nxt = body.charAt((i + 1));
@@ -396,7 +261,7 @@
             return out;
           }
           function unpack(packedStr, isCompressed) {
-            /* @dqf:L285 [= MESH] */
+            /* @dqf:L272 [= MESH] */
             if ((!isCompressed)) {
               return packedStr;
             }
@@ -411,15 +276,16 @@
             return expandWithDict(body, dict);
           }
           function encode(text) {
-            /* @dqf:L302 [% LEVER] */
+            /* @dqf:L289 [% LEVER] */
             var r = pack(text);
             return ((r.compressed ? "1" : "0") + r.body);
           }
           function decode(wireStr) {
-            /* @dqf:L309 [% LEVER] */
+            /* @dqf:L296 [% LEVER] */
             var s = String((wireStr || ""));
             return unpack(s.slice(1), (s.charAt(0) === "1"));
           }
+          var LZ_WORD_MASK_128 = buildLzWordMask128();
           function verifyCompiledBrick() {
             var msg = "Validate incoming payloads at the gateway; if incoming payloads exceed the gateway limit, shed incoming payloads ~100%.";
             var p = pack(msg);
@@ -472,24 +338,28 @@
         create: function (ports) {
           var lz62Port = ports["wire.lz62"];
           var LZ62_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-          function crc16CcittBytes(bytes, startIdx) {
-            /* @dqf:L351 [= MESH] */
-            var crc = 32897;
-            var sIdx = (startIdx || 0);
-            for (var i = sIdx; i < bytes.length; i++) {
-              crc = (crc ^ ((((bytes[i] & 255)) | 0) << (8)));
+          function buildBundleCrc16Lut256(frameIn) {
+            /* @dqf:L342 [= MESH] */
+            var lut = new Array(256);
+            for (var k = 0; k < 256; k++) {
+              var c = (((k) | 0) << (8));
               for (var b = 0; b < 8; b++) {
-                if (((crc & 32768) !== 0)) {
-                  crc = (((((crc) | 0) << (1)) ^ 4129) & 65535);
-                } else {
-                  crc = ((((crc) | 0) << (1)) & 65535);
-                }
+                c = ((((c & 32768) !== 0) ? ((((c) | 0) << (1)) ^ 4129) : (((c) | 0) << (1))) & 65535);
               }
+              lut[k] = c;
+            }
+            return lut;
+          }
+          function crc16CcittBytes(bytes, startIdx) {
+            /* @dqf:L356 [= MESH] */
+            var crc = 32897;
+            for (var i = (startIdx || 0); i < bytes.length; i++) {
+              crc = ((((((crc) | 0) << (8)) & 65535) ^ CRC16_LUT256[(((((crc) >>> 0) >>> (8)) ^ (bytes[i] & 255)) & 255)]) & 65535);
             }
             return ((crc) >>> 0);
           }
           function computeBundleChiral16Bytes(u8) {
-            /* @dqf:L369 [= MESH] */
+            /* @dqf:L366 [= MESH] */
             var crc = crc16CcittBytes(u8, 0);
             var r65537 = 0;
             var r257 = 0;
@@ -502,11 +372,11 @@
             return ((((crc ^ fk) & 65535)) >>> 0);
           }
           function computeTag16(rawText) {
-            /* @dqf:L384 [= MESH] */
+            /* @dqf:L381 [= MESH] */
             return computeBundleChiral16Bytes(utf8EncodeV3(String((rawText || ""))));
           }
           function collectTreeStrings(node, outArr) {
-            /* @dqf:L390 [= MESH] */
+            /* @dqf:L387 [= MESH] */
             if (((typeof (node)) === "string")) {
               outArr.push(node);
               return;
@@ -525,7 +395,7 @@
             }
           }
           function compressTreeStrings(node, dictOut) {
-            /* @dqf:L411 [= MESH] */
+            /* @dqf:L408 [= MESH] */
             if (((typeof (node)) === "string")) {
               var cur = node.split("~").join("~~");
               for (var di = 0; di < dictOut.length; di++) {
@@ -551,7 +421,7 @@
             return node;
           }
           function expandTreeStrings(node, dict, lzOps) {
-            /* @dqf:L439 [= MESH] */
+            /* @dqf:L436 [= MESH] */
             if (((typeof (node)) === "string")) {
               return lzOps.expandWithDict(node, dict);
             }
@@ -572,20 +442,27 @@
             }
             return node;
           }
+          function extractLzDict(lz) {
+            /* @dqf:L460 [= MESH] */
+            if ((!lz.compressed)) {
+              return [];
+            }
+            var sep = lz.body.indexOf(String.fromCharCode(30));
+            return (((sep >= 0) && lz.body.slice(0, sep)) ? lz.body.slice(0, sep).split(String.fromCharCode(31)) : []);
+          }
+          function calcSavedBps(rawLen, packB) {
+            /* @dqf:L470 [= MESH] */
+            return ((rawLen > packB) ? truncDivV3((((rawLen - packB) * 10000) + cleanZero(Math.trunc((rawLen) / 2))), rawLen) : 0);
+          }
           function pack(valueObj) {
-            /* @dqf:L463 [% LEVER] */
+            /* @dqf:L476 [% LEVER] */
             var lzOps = lz62Port.ops;
             var rawJson = JSON.stringify(valueObj);
             var rawU8 = utf8EncodeV3(rawJson);
             var tag16 = computeBundleChiral16Bytes(rawU8);
             var leaves = [];
             collectTreeStrings(valueObj, leaves);
-            var lz = lzOps.pack(leaves.join("\n"));
-            var dictOut = [];
-            if (lz.compressed) {
-              var sep = lz.body.indexOf(String.fromCharCode(30));
-              dictOut = (((sep >= 0) && lz.body.slice(0, sep)) ? lz.body.slice(0, sep).split(String.fromCharCode(31)) : []);
-            }
+            var dictOut = extractLzDict(lzOps.pack(leaves.join("\n")));
             var packedTree = ((dictOut.length > 0) ? compressTreeStrings(valueObj, dictOut) : valueObj);
             var bundle = { "v": 1, "tag16": tag16, "rawB": rawU8.length, "d": dictOut, "t": packedTree };
             var packB = utf8EncodeV3(JSON.stringify(bundle)).length;
@@ -595,11 +472,11 @@
               packB = utf8EncodeV3(JSON.stringify(bundle)).length;
             }
             bundle.packB = packB;
-            bundle.savedBps = ((rawU8.length > packB) ? truncDivV3((((rawU8.length - packB) * 10000) + cleanZero(Math.trunc((rawU8.length) / 2))), rawU8.length) : 0);
+            bundle.savedBps = calcSavedBps(rawU8.length, packB);
             return bundle;
           }
           function collectObjectKeys(node, counts) {
-            /* @dqf:L493 [= MESH] */
+            /* @dqf:L499 [= MESH] */
             if (Array.isArray(node)) {
               for (var i = 0; i < node.length; i++) {
                 collectObjectKeys(node[i], counts);
@@ -618,7 +495,7 @@
             }
           }
           function internTreeKeys(node, keyMap) {
-            /* @dqf:L514 [= MESH] */
+            /* @dqf:L520 [= MESH] */
             if (Array.isArray(node)) {
               var arr = new Array(node.length);
               for (var i = 0; i < node.length; i++) {
@@ -639,7 +516,7 @@
             return node;
           }
           function restoreTreeKeys(node, keyTable) {
-            /* @dqf:L539 [= MESH] */
+            /* @dqf:L545 [= MESH] */
             if (Array.isArray(node)) {
               var arr = new Array(node.length);
               for (var i = 0; i < node.length; i++) {
@@ -670,7 +547,7 @@
             return node;
           }
           function packV2(valueObj) {
-            /* @dqf:L572 [= MESH] */
+            /* @dqf:L578 [= MESH] */
             var lzOps = lz62Port.ops;
             var rawJson = JSON.stringify(valueObj);
             var rawU8 = utf8EncodeV3(rawJson);
@@ -709,12 +586,7 @@
             }
             var leaves = [];
             collectTreeStrings(valueObj, leaves);
-            var lz = lzOps.packV2(leaves.join("\n"));
-            var dictOut = [];
-            if (lz.compressed) {
-              var sep = lz.body.indexOf(String.fromCharCode(30));
-              dictOut = (((sep >= 0) && lz.body.slice(0, sep)) ? lz.body.slice(0, sep).split(String.fromCharCode(31)) : []);
-            }
+            var dictOut = extractLzDict(lzOps.packV2(leaves.join("\n")));
             var treeStrMapped = ((dictOut.length > 0) ? compressTreeStrings(valueObj, dictOut) : valueObj);
             var packedTree = ((keyTable.length > 0) ? internTreeKeys(treeStrMapped, keyMap) : treeStrMapped);
             var bundle = { "v": 2, "tag16": tag16, "rawB": rawU8.length, "k": keyTable, "d": dictOut, "t": packedTree };
@@ -723,11 +595,11 @@
               return pack(valueObj);
             }
             bundle.packB = packB;
-            bundle.savedBps = ((rawU8.length > packB) ? truncDivV3((((rawU8.length - packB) * 10000) + cleanZero(Math.trunc((rawU8.length) / 2))), rawU8.length) : 0);
+            bundle.savedBps = calcSavedBps(rawU8.length, packB);
             return bundle;
           }
           function unpack(bundle) {
-            /* @dqf:L635 [= MESH] */
+            /* @dqf:L634 [= MESH] */
             if ((((!bundle) || ((typeof (bundle)) !== "object")) || (bundle.t === undefined))) {
               throw new Error("Invalid DQF-LZ62 bundle descriptor.");
             }
@@ -746,9 +618,10 @@
             return { "value": restored, "tagOk": true, "tag16": expTag, "rawBytes": rawU8.length, "packedBytes": (bundle.packB || rawU8.length), "savedBps": (bundle.savedBps || 0) };
           }
           function decodeBundleValue(b) {
-            /* @dqf:L667 [% LEVER] */
+            /* @dqf:L666 [% LEVER] */
             return unpack(b).value;
           }
+          var CRC16_LUT256 = buildBundleCrc16Lut256();
           function verifyCompiledBrick() {
             var sampleObj = { "t1": { "title": "Syracuse L02 Gate", "eq": "Chiral16 == CRC16 ^ Fermat65537", "note": "Syracuse L02 Gate bijective contraction walk" }, "t2": { "title": "NafRho Sparse Shell", "eq": "Chiral16 == CRC16 ^ Fermat65537", "note": "Syracuse L02 Gate non-adjacent shell verify" } };
             var packed = pack(sampleObj);

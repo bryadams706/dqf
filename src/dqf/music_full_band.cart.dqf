@@ -114,6 +114,11 @@ CARTRIDGE dqf.full_band_kit (layer: 2, kind: "codec", inPin: "xx1_spec", outPin:
       spec: { guitarWallMode: 3, snareFlamRoom: 3, hatArticMode: 1, rideWashMode: 3, tomKickWeight: 2, roomGlueLevel: 3 }
     },
     {
+      id: "dry_four_piece",
+      label: "Dry 4-Piece Reference (True L/R Guitars, Dry Single Snare, Tight Kick/Toms & 0% Room)",
+      spec: { guitarWallMode: 2, snareFlamRoom: 0, hatArticMode: 1, rideWashMode: 1, tomKickWeight: 1, roomGlueLevel: 0 }
+    },
+    {
       id: "classic_dry_bypass",
       label: "Classic Dry Single-Track Kit (Legacy Pre-KX1 Voicing)",
       spec: { guitarWallMode: 0, snareFlamRoom: 0, hatArticMode: 0, rideWashMode: 0, tomKickWeight: 0, roomGlueLevel: 0 }
@@ -424,5 +429,5 @@ CARTRIDGE dqf.full_band_kit (layer: 2, kind: "codec", inPin: "xx1_spec", outPin:
       ASSERT((diverged && (CEIL_SQ53 == 94906265)));
     }
   }
-  SEAL LEN:20610 | BLK:256 | CRC16:0x8D1D | F257:198 | F65537:33554 | ECC62:Ao439hGYzGQA4g182D4iUGtFCvaEUi0n9C2U8yh7kM5Gp487CaP1pWFVO57fARj53wDk0BoTG83DSeFEbEUs2IS5m20xj7CK4Mb6YxA8UDBQ8fx1JmFCt1Wz9qyE9I8Wn45g3ENAYW9nd2q95HVAIl7ne8DI9TQAWDCkM3gG7uk6VHGGM5MYBam5rU3S4Fr15Du08dEa11RDAlwCma7cq59w1vMDIT21xDbgBFp8WbDTpCjU83c
+  SEAL LEN:20875 | BLK:256 | CRC16:0xDD28 | F257:156 | F65537:44110 | ECC62:Ao439hGYzGQA4g182D4iUGtFCvaEUi0n9C2U8yh7kM5Gp487CaP1pWFVO57fEOU04c1gH35WBXe2i06gkBKM4dF7Zp3PHBrN1VEGae3FN2ur6nR5PD3DrBw39518cP0wqDU08FY41SGoR3waATtGAW0KC40fGzT6i80ZlDyv8sy5wWA6K9MbBAMFQqC0jEFcBqI5uNCsPDPk6LLCclADsDOT9JAFjy0M8Ezn2qE4f110PDyP10H8Xe
 }

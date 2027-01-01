@@ -8,130 +8,21 @@
   "use strict";
 
   function install_music_distortion(DQF) {
-    function cleanZero(x) {
-      return x === 0 ? 0 : x;
-    }
-    var assertOrbitalPort = DQF.assertOrbitalPort;
-
-    function floorShr1(x) {
-      return ((x - (x & 1)) / 2) || 0;
-    }
-
-    function floorDivPow2V3(num, scalePow2) {
-      var rem = scalePow2 <= 1073741824 ? (num & (scalePow2 - 1)) : (((num % scalePow2) + scalePow2) % scalePow2);
-      return ((num - rem) / scalePow2) || 0;
-    }
-
-    function floorDivPosV3(num, divPos) {
-      if (divPos <= 0) throw new RangeError('dqfc.v3 FLOOR_DIV requires positive divisor, got ' + divPos);
-      var rem = num % divPos;
-      if (rem < 0) rem += divPos;
-      return ((num - rem) / divPos) || 0;
-    }
-
-    function truncDivV3(a, b) {
-      if (b === 0) throw new RangeError('dqfc.v3 TRUNC_DIV division by zero');
-      return cleanZero(Math.trunc(a / b));
-    }
-
-    function euclidModV3(a, m) {
-      if (m <= 0) throw new RangeError('dqfc.v3 EUCLID_MOD requires positive modulus');
-      if (m <= 1073741824 && (m & (m - 1)) === 0) return a & (m - 1);
-      var r = a % m;
-      return (r < 0 ? (r + m) : r) || 0;
-    }
-
-    function clampIntV3(v, lo, hi) {
-      var n = Math.trunc(v || 0);
-      return cleanZero(n < lo ? lo : (n > hi ? hi : n));
-    }
-
-    function isSafeIntV3(val) {
-      return typeof val === "number" && Number.isSafeInteger(val) && !Object.is(val, -0);
-    }
-
-    function assertSafeNonNegZeroInt(val, label) {
-      if (typeof val !== "number" || !Number.isSafeInteger(val) || Object.is(val, -0)) {
-        throw new RangeError(label + ": expected safe non-(-0) integer, got " + String(val) + " (CLASS-39).");
-      }
-      return cleanZero(val);
-    }
-
-    function copyIntArray(vec) {
-      var out = [];
-      for (var i = 0; i < vec.length; i++) {
-        out.push(assertSafeNonNegZeroInt(vec[i], "dqf vector[" + i + "]"));
-      }
-      return out;
-    }
-
-    function utf8EncodeV3(s) {
-      var str = String(s === undefined || s === null ? "" : s);
-      if (typeof TextEncoder !== "undefined") { return new TextEncoder().encode(str); }
-      var bytes = [];
-      for (var i = 0; i < str.length; i++) {
-        var c = str.charCodeAt(i);
-        if (c < 128) { bytes.push(c); }
-        else if (c < 2048) { bytes.push(192 | (c >>> 6), 128 | (c & 63)); }
-        else if (c >= 55296 && c <= 56319 && i + 1 < str.length) {
-          var c2 = str.charCodeAt(i + 1);
-          if (c2 >= 56320 && c2 <= 57343) {
-            var cp = 65536 + ((c - 55296) << 10) + (c2 - 56320);
-            bytes.push(240 | (cp >>> 18), 128 | ((cp >>> 12) & 63), 128 | ((cp >>> 6) & 63), 128 | (cp & 63));
-            i++;
-          } else { bytes.push(239, 191, 189); }
-        } else if (c >= 56320 && c <= 57343) { bytes.push(239, 191, 189); }
-        else { bytes.push(224 | (c >>> 12), 128 | ((c >>> 6) & 63), 128 | (c & 63)); }
-      }
-      return new Uint8Array(bytes);
-    }
-    function utf8DecodeV3(u8, strict) {
-      if (typeof TextDecoder !== "undefined") {
-        return strict ? new TextDecoder("utf-8", { fatal: true }).decode(u8) : new TextDecoder("utf-8").decode(u8);
-      }
-      var out = "";
-      var len = u8 ? u8.length : 0;
-      var i = 0;
-      while (i < len) {
-        var b0 = u8[i] & 255;
-        if (b0 < 128) { out += String.fromCharCode(b0); i++; }
-        else if (b0 >= 194 && b0 <= 223) {
-          if (i + 1 >= len || (u8[i + 1] & 192) !== 128) {
-            if (strict) throw new TypeError("Invalid 2-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 31) << 6) | (u8[i + 1] & 63)); i += 2; }
-        } else if (b0 >= 224 && b0 <= 239) {
-          var b1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var b2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          if (i + 2 >= len || (b1 & 192) !== 128 || (b2 & 192) !== 128 || (b0 === 224 && b1 < 160) || (b0 === 237 && b1 >= 160)) {
-            if (strict) throw new TypeError("Invalid 3-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else { out += String.fromCharCode(((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)); i += 3; }
-        } else if (b0 >= 240 && b0 <= 244) {
-          var q1 = i + 1 < len ? (u8[i + 1] & 255) : 0;
-          var q2 = i + 2 < len ? (u8[i + 2] & 255) : 0;
-          var q3 = i + 3 < len ? (u8[i + 3] & 255) : 0;
-          if (i + 3 >= len || (q1 & 192) !== 128 || (q2 & 192) !== 128 || (q3 & 192) !== 128 || (b0 === 240 && q1 < 144) || (b0 === 244 && q1 >= 144)) {
-            if (strict) throw new TypeError("Invalid 4-byte UTF-8 sequence.");
-            out += "\uFFFD"; i++;
-          } else {
-            var cp4 = (((b0 & 7) << 18) | ((q1 & 63) << 12) | ((q2 & 63) << 6) | (q3 & 63)) - 65536;
-            out += String.fromCharCode(55296 + (cp4 >>> 10), 56320 + (cp4 & 1023)); i += 4;
-          }
-        } else {
-          if (strict) throw new TypeError("Invalid UTF-8 lead byte.");
-          out += "\uFFFD"; i++;
-        }
-      }
-      return out;
-    }
+    var __DQF_AOT_SEAL__ = "SEAL16:0044601:5361:244:21993";
+    var _v3 = DQF._v3;
+    var cleanZero = _v3.cleanZero;
+    var floorShr1 = _v3.floorShr1;
+    var floorDivPow2V3 = _v3.floorDivPow2V3;
+    var truncDivV3 = _v3.truncDivV3;
+    var clampIntV3 = _v3.clampIntV3;
+    var assertSafeNonNegZeroInt = _v3.assertSafeNonNegZeroInt;
 
     (function registerCartridgeScope_0() {
       var _compiledOpsRef = null;
       var _registeredBrick = DQF.defineBrick({
         id: "dqf.distortion_cartridge",
         kind: "codec",
-        requires: ["dqf.dsp_filter"],
+        requires: ["dqf.qsp_filter"],
         legacyAlias: "distortionCartridge",
         pins: { in: "xx1_spec", out: "xx1_code" },
         doc: {
@@ -145,12 +36,12 @@
         uiSpec: {"socketKind": "pcm_insert_int24", "title": "DX1 2x-Oversampled Tube & 4x12 Cab", "patchPrefix": "DX1", "controls": [{"key": "topology", "label": "Amp Topology", "kind": "select", "bits": 3, "min": 0, "max": 7, "def": 2, "options": [[0, "0: Clean Direct"], [1, "1: Silver Class-A"], [2, "2: 39k Cold-Clipper Stack"], [3, "3: Octave Bite"], [4, "4: Siamese Big Wall"], [5, "5: Modern Tight Lead"], [6, "6: S38 Mirror Wavefold"], [7, "7: S49 v_rho Shell Crush"]]}, {"key": "driveIdx", "label": "Preamp Gain", "kind": "range", "bits": 3, "min": 0, "max": 7, "def": 5}, {"key": "midFocus", "label": "Mid Voicing", "kind": "select", "bits": 2, "min": 0, "max": 3, "def": 2, "options": [[0, "0: Scooped V"], [1, "1: Warm Low-Mid"], [2, "2: Focused Rock Mid"], [3, "3: Solo Bark"]]}, {"key": "cabBody", "label": "4x12 Cabinet IR", "kind": "select", "bits": 2, "min": 0, "max": 3, "def": 3, "options": [[0, "0: Direct Combo"], [1, "1: Tight Modern 4x12"], [2, "2: Greenback R-121"], [3, "3: V30 SM57 + Ribbon"]]}, {"key": "sustainComp", "label": "Tube B+ Sag", "kind": "select", "bits": 2, "min": 0, "max": 3, "def": 2, "options": [[0, "0: Stiff Solid"], [1, "1: Subtle Class-AB"], [2, "2: EL34 Bloom"], [3, "3: Singing Sustain"]]}]},
         datum: function () { return {"topology": 2, "driveIdx": 5, "midFocus": 2, "cabBody": 3, "sustainComp": 2}; },
         create: function (ports) {
-          var dspPort = ports["dqf.dsp_filter"];
+          var dspPort = ports["dqf.qsp_filter"];
           var DIST_DRIVE_GEARS_8 = [1200, 1650, 2280, 3150, 4300, 5750, 7650, 10100];
           var DIST_OUT_TRIM_8 = [960, 930, 895, 860, 825, 790, 755, 720];
           var DIST_MID_FQ10_4 = [0, 72, 102, 138];
           var DIST_WG_DAMP_4 = [9948, 9962, 9972, 9980];
-          var DISTORTION_PRESETS_6 = [{"id": "chebyshev_sing", "title": "JCM800 39k Cold-Clipper Singing Lead", "topology": 2, "driveIdx": 5, "midFocus": 1, "cabBody": 2, "sustainComp": 2}, {"id": "silver_tube", "title": "(-1,1) Class-A Tube + EL34 B+ Sag", "topology": 1, "driveIdx": 3, "midFocus": 1, "cabBody": 2, "sustainComp": 1}, {"id": "pell_oct_fuzz", "title": "Pell Asymmetric Tube Octave Push", "topology": 3, "driveIdx": 5, "midFocus": 1, "cabBody": 2, "sustainComp": 1}, {"id": "siamese_lead", "title": "Siamese Op-Amp Big-Muff Wall", "topology": 4, "driveIdx": 7, "midFocus": 1, "cabBody": 1, "sustainComp": 3}, {"id": "tight_modern", "title": "Seattle DS-1 / Rat Grunge Snarl", "topology": 5, "driveIdx": 6, "midFocus": 3, "cabBody": 1, "sustainComp": 2}, {"id": "bypass_native", "title": "Bypass (Genre / Synth Native)", "topology": 0, "driveIdx": 2, "midFocus": 0, "cabBody": 1, "sustainComp": 0}, {"id": "s38_mirror_wavefold", "title": "[S38] Zone-II' Mirror-Wedge Wavefolder", "topology": 6, "driveIdx": 5, "midFocus": 2, "cabBody": 2, "sustainComp": 2}, {"id": "s49_syracuse_crush", "title": "[S49] v_rho Radix-sqrt(2) 3 dB Crush", "topology": 7, "driveIdx": 5, "midFocus": 3, "cabBody": 1, "sustainComp": 1}, {"id": "ultra_lead_400w", "title": "British Ultra-Lead Warm Stack + Oversized 400W 4x12", "topology": 2, "driveIdx": 6, "midFocus": 1, "cabBody": 3, "sustainComp": 2, "ampVoicing": 1}, {"id": "triple_vac_sag", "title": "Triple-Stage Vacuum-Sag Stack + Oversized Heavy 4x12", "topology": 3, "driveIdx": 6, "midFocus": 1, "cabBody": 3, "sustainComp": 3, "ampVoicing": 2}];
+          var DISTORTION_PRESETS_6 = [{"id": "chebyshev_sing", "title": "JCM800 39k Cold-Clipper Singing Lead", "topology": 2, "driveIdx": 5, "midFocus": 1, "cabBody": 2, "sustainComp": 2}, {"id": "silver_tube", "title": "(-1,1) Class-A Tube + EL34 B+ Sag", "topology": 1, "driveIdx": 3, "midFocus": 1, "cabBody": 2, "sustainComp": 1}, {"id": "pell_oct_fuzz", "title": "Pell Asymmetric Tube Octave Push", "topology": 3, "driveIdx": 5, "midFocus": 1, "cabBody": 2, "sustainComp": 1}, {"id": "siamese_lead", "title": "Siamese Op-Amp Big-Muff Wall", "topology": 4, "driveIdx": 7, "midFocus": 1, "cabBody": 1, "sustainComp": 3}, {"id": "tight_modern", "title": "Seattle DS-1 / Rat Grunge Snarl", "topology": 5, "driveIdx": 6, "midFocus": 3, "cabBody": 1, "sustainComp": 2}, {"id": "bypass_native", "title": "Bypass (Genre / Synth Native)", "topology": 0, "driveIdx": 2, "midFocus": 0, "cabBody": 1, "sustainComp": 0}, {"id": "s38_mirror_wavefold", "title": "[S38] Zone-II' Mirror-Wedge Wavefolder", "topology": 6, "driveIdx": 5, "midFocus": 2, "cabBody": 2, "sustainComp": 2}, {"id": "s49_syracuse_crush", "title": "[S49] v_rho Radix-sqrt(2) 3 dB Crush", "topology": 7, "driveIdx": 5, "midFocus": 3, "cabBody": 1, "sustainComp": 1}, {"id": "ultra_lead_400w", "title": "British Ultra-Lead Warm Stack + Oversized 400W 4x12", "topology": 2, "driveIdx": 7, "midFocus": 3, "cabBody": 3, "sustainComp": 2, "ampVoicing": 1}, {"id": "triple_vac_sag", "title": "Triple-Stage Vacuum-Sag Stack + Oversized Heavy 4x12", "topology": 3, "driveIdx": 7, "midFocus": 3, "cabBody": 3, "sustainComp": 3, "ampVoicing": 2}];
           var CAB_FIR128_TIGHT_MODERN_Q14 = new Int16Array([488, 1150, 1687, 1966, 1975, 1768, 1418, 1000, 577, 197, -107, -318, -432, -565, -662, -676, -600, -454, -270, -79, 93, 228, 317, 358, 356, 321, 263, 196, 129, 73, 33, 12, 11, 27, 56, 91, 128, 161, 118, 39, -33, -79, -97, -91, -69, -38, -5, 25, 50, 67, 76, 77, 70, 57, 41, 22, 3, 30, 75, 111, 128, 124, 103, 71, 35, -1, -34, -60, -79, -90, -93, -91, -84, -74, -62, -51, -41, -32, -27, -23, -22, -22, -22, -23, -24, -23, -21, -18, -14, -9, -4, 2, 8, 12, 17, 20, 22, 23, 24, 24, 23, 22, 21, 20, 18, 17, 16, 16, 15, 14, 12, 11, 8, 6, 3, 1, -1, -3, -4, -5, -6, -6, -6, -6, -5, -4, -2, 0]);
           var CAB_FIR128_V30_SM57_Q14 = new Int16Array([351, 867, 1335, 1640, 1747, 1677, 1470, 1175, 838, 499, 188, -72, -267, -390, -443, -517, -578, -590, -540, -437, -298, -144, 5, 133, 231, 294, 320, 314, 281, 229, 167, 103, 43, -5, -39, -57, -58, -44, -19, 15, 51, 88, 120, 145, 162, 169, 110, 16, -77, -148, -189, -201, -190, -161, -120, -74, -28, 14, 49, 75, 91, 96, 92, 80, 62, 72, 96, 116, 124, 118, 100, 76, 48, 20, -5, -25, -41, -50, -54, -54, -50, -44, -37, -29, -23, -17, -13, -11, -11, -13, -15, -18, -22, -25, -27, -29, -29, -28, -26, -23, -20, -16, -12, -8, -5, -2, 0, 2, 3, 3, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
           var CAB_FIR128_GREENBACK_R121_Q14 = new Int16Array([221, 579, 949, 1246, 1429, 1496, 1461, 1347, 1178, 978, 765, 554, 355, 179, 29, -91, -179, -236, -310, -387, -443, -465, -450, -401, -327, -236, -138, -40, 51, 131, 196, 245, 276, 292, 292, 279, 255, 223, 186, 147, 108, 71, 38, 10, -11, -25, -32, -33, -29, -19, -7, 8, 25, 40, 16, -34, -90, -135, -164, -176, -174, -160, -139, -115, -89, -64, -42, -22, -6, 6, 15, 20, 22, 41, 70, 98, 119, 128, 127, 117, 101, 80, 58, 36, 15, -3, -18, -30, -38, -42, -44, -43, -39, -33, -26, -18, -10, -3, 5, 11, 16, 20, 23, 24, 24, 23, 21, 19, 16, 13, 10, 7, 3, 1, 0, 0, -1, -1, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0]);

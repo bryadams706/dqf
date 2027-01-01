@@ -14,6 +14,7 @@ PAGE app.music_lab (deck_slot: true, pg1: "PG17828577C") {
     "dqf.guitar_waveguide",
     "dqf.fourier_synth",
     "dqf.rosetta_synth",
+    "dqf.orbital_stacked_voice",
     "dqf.synchro_gear_frame",
     "dqf.synchro_transmission",
     "dqf.l12_amp_cabinet",
@@ -39,7 +40,7 @@ PAGE app.music_lab (deck_slot: true, pg1: "PG17828577C") {
     forbid_prefilled_inputs: ["inpSx1PatchHex"],
     select_domains: [
       { id: "selDistDrive", values: [0, 1, 2, 3, 4, 5, 6, 7] },
-      { id: "selMusicGtrSourceMode", values: [0, 1, 2, 3] },
+      { id: "selMusicGtrSourceMode", values: [0, 1, 2, 3, 4] },
       { id: "selRoomPlateMode", values: [0, 1, 2] },
       { id: "selTfBodyWood", values: [0, 1, 2, 3, 4, 5, 6, 7] },
       { id: "selTfMidBite", values: [0, 1, 2, 3, 4, 5, 6, 7] },
@@ -51,5 +52,5 @@ PAGE app.music_lab (deck_slot: true, pg1: "PG17828577C") {
       { id: "selIxLearn", values: [0, 1, 2, 3] }
     ]
   }
-  SEAL LEN:1819 | BLK:256 | CRC16:0xFAC6 | F257:115 | F65537:46524 | ECC62:6Qo2uw0Mx45cD3eD202eG8iN
+  SEAL LEN:1855 | BLK:256 | CRC16:0xC2D9 | F257:180 | F65537:50188 | ECC62:6Qo2uw0foGHeGNe4TiGQA08o
 }

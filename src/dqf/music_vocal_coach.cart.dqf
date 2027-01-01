@@ -32,7 +32,7 @@ CARTRIDGE dqf.vocal_coach (
     },
     guards: [
       "Keep all pitch detection (coarse-to-fine AMDF) and SVF posture probes 100% zero-float (0 FFT floats, 0 continuous logs) using dqf.music_lattice.ops.centsTenthsFromRatio.",
-      "Scale Q15 Int16 mic samples down by 16 (-2048..2047) before 2-pole Chamberlin SVF energy sums so multi-slab accumulators stay strictly within 53-bit integer limits.",
+      "Scale Q15 Int16 mic samples down by 16 (-2048..2047) before 2-pole Symplectic [S78]+[S20] QSP split energy sums so multi-slab accumulators stay strictly within 53-bit integer limits.",
       "Enforce the 4-bit observabilityMask4 abstain gate: never emit jaw/mouth posture cues unless SNR, >= 350 ms voiced sustain, personal 'Ahhh' baseline calibration, and target vowel are all observed."
     ]
   }
@@ -161,13 +161,15 @@ CARTRIDGE dqf.vocal_coach (
   > gradient stepSvfQ10Vc (params: ["sigIn", "stObj", "fQ10In", "qQ10In"], role: "diverge_view", export: false) {
     = MESH {
       LET sig = TRUNC_INT(sigIn || 0);
-      LET fQ10 = CLAMP_INT(fQ10In || 128, 8, 420);
-      LET qQ10 = CLAMP_INT(qQ10In || 360, 240, 900);
+      LET g = CLAMP_INT(fQ10In || 128, 8, 420);
+      LET k = CLAMP_INT(qQ10In || 360, 240, 900);
       LET bp0 = TRUNC_INT(stObj.bp || 0);
       LET lp0 = TRUNC_INT(stObj.lp || 0);
-      LET hp = sig - lp0 - FLOOR_DIV_POW2(qQ10 * bp0, 1024);
-      LET bp1 = CLAMP_INT(bp0 + FLOOR_DIV_POW2(fQ10 * hp, 1024), -8192, 8192);
-      LET lp1 = CLAMP_INT(lp0 + FLOOR_DIV_POW2(fQ10 * bp1, 1024), -8192, 8192);
+      LET err = sig - lp0;
+      LET den20 = 1048576 + g * k;
+      LET bp1 = CLAMP_INT(TRUNC_DIV(bp0 * 1048576 + g * 1024 * err, den20), -8192, 8192);
+      LET lp1 = CLAMP_INT(lp0 + TRUNC_DIV(g * bp1, 1024), -8192, 8192);
+      LET hp = sig - lp1 - TRUNC_DIV(k * bp1, 1024);
       SET stObj.hp = CLEAN_ZERO(hp);
       SET stObj.bp = CLEAN_ZERO(bp1);
       SET stObj.lp = CLEAN_ZERO(lp1);
@@ -1290,5 +1292,5 @@ CARTRIDGE dqf.vocal_coach (
       ASSERT(badHex);
     }
   }
-  SEAL LEN:56450 | BLK:256 | CRC16:0x2807 | F257:220 | F65537:53949 | ECC62:76a3LtEYzE355aY6fu2HWCCp8MXBhVGDvCJK73KFHz75A3uq7fcBSFCMhA636dh5MhEbA9ex2b1107EpzFv40DqAzg72Y0zwEGE7CH2ib38t9k9GtPGAe3mz4tyGw5GsnDh2EH6C7ZC3ABGY8hhG72F6nDD7BRRG0YDHV5ik1Ve3QuASO8ZZ5ET8s38QV6UL38U3JzGeVGRQ8Os9x6Fk11MqBhcBwXGei9UAGiC8pG0jAGGzERM0SnGKgBhz7dvDZM64z4lw9aKBMV07N6ip0Xa1tG5ivDjUFNN25z6E44yFAes5EZ22S19I51L7hG22EAAv8QwC3qAveDncEcNAAf3ktGR57sU5dP95AAr34o31Ma1NnDMiGIOGU2Efz06S7vsFf406fBZA18YCyi1c0E8L11Z3j04Mc2i92XZDdjAoc3Pi35B5k8EJxAyJEO00piA3fFofGzk1PhB5l9qhCkU7UgF4iAVQFdDEN37ma0fHG4IE8P23AGv523y0YYB5k3JH2fv7WIET35k53VZEXm4ccDwP13sGHC1UN9DC3YS2CY3cbBHd2y200m9EZEPc16mAMVDUKCYZ3j4E5T86u1EX29L9G851I92AAfx4WlGeZE7M6DcDTe7Hb4272yv7jO6JVALX8o952mEoz5l33wt
+  SEAL LEN:56519 | BLK:256 | CRC16:0xB867 | F257:83 | F65537:5062 | ECC62:76a3LtEYzE355aY6fu2HWCUAAUrGou4jK7ER20sEz3GIT0Hf0kS4d4BmnGrc7qO06U3SL3GBD8QFwI5XhCkF4A837cCfU2L7C7h3eiFOyD6SCY48h24Lk6O42viCHN0LsAdc2hNAeIDUp51c75LGPhDZJBotA5W2Us19eE4P1xVBp3CPj2QnAj20Jk2KKBYR6Ht2N9Emt6PW1hECME7dt1mdBIB6zy7jV4DR4vJ8CK2wz7kpACF5z31mMC4s6IE710DnM6t940R2rY5mbApg5rH4xDBMv0P59FY5HN0M98e27Tp4ubALf5gg00qDGB7PwAaNFcA7L31mhGjV9Qb5v7CovGZh6whCUZ2Lb2un2vb6FDGnaCdVELP4wY9Ce6rN0gtCNACCt71g2PPBiKD581El0GE5Jg2oT9wA6c125R3D2DWz3naFum8cl3UrAxW2nY7tDCHx5ai7TS8m17p3Cuo7vL6ve8x8DVrGn0CzpGot0PI4518oSGhNG1b612DUsGUr9NH3KQD5Y6tA2pE5QW5cd0v84joAEtAMzDszAaH4W769Q4wgCCz9l1CvV1YjAwG1KCDexEiw4ZrDAGD645sf2wg8qJCDiBlsGsHF0f271GSM5gk5j09ElEFeGQfFQJ10X3Cr99JF2o9RV0CV97h
 }

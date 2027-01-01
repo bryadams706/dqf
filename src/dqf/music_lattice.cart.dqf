@@ -32,7 +32,7 @@ CARTRIDGE dqf.music_lattice (
   / wedge l02Port  = bind("dqf.l02_tape");
   / wedge prngPort = bind("dqf.prng_weyl");
   / wedge s20Port  = bind("dqf.s20_damper");
-  / wedge dspPort  = bind("dqf.dsp_filter");
+  / wedge dspPort  = bind("dqf.qsp_filter");
   / wedge distPort   = bind("dqf.distortion_cartridge");
   / wedge cymPort    = bind("dqf.cymbal_cartridge");
   / wedge bronzePort = bind("dqf.bronze_cymbal_l2");
@@ -798,7 +798,7 @@ CARTRIDGE dqf.music_lattice (
           : (mode == "wall_fuzz"
               ? MAX_INT(2, distCfgGtr ? distCfgGtr.sustainComp : 3)
               : (distCfgGtr ? MAX_INT(1, distCfgGtr.sustainComp) : 2));
-        LET isLeadMicGtr = BOOL_VAL(artic.isLeadMic || (!isCleanGtr && !isPalmGtr && nV == 1));
+        LET isLeadMicGtr = BOOL_VAL(artic.isLeadMic);
         LET outGtr = raOps.renderIdealGuitarMikedInt24(freqTenthsArr, durationMs, {
           palmMute: isPalmGtr,
           legatoSlur: isLegatoGtr,
@@ -822,6 +822,7 @@ CARTRIDGE dqf.music_lattice (
           fsCode12: artic.fsCode12,
           vfCode12: artic.vfCode12,
           rsCode12: artic.rsCode12,
+          ovCode12: artic.ovCode12,
           txCode12: artic.txCode12,
           gtrSourceMode: artic.gtrSourceMode
         });
@@ -1950,9 +1951,11 @@ CARTRIDGE dqf.music_lattice (
         LET air24 = CLAMP_INT(hp24 - prevHp24, -2097152, 2097152);
         SET prevHp24 = hp24;
 
-        LET highSvf24 = white24 - lp24 - fsOps.phiCarryDivInto(380 * bp24, 1024, remDrum, 0);
-        SET bp24 = CLAMP_INT(bp24 + fsOps.phiCarryDivInto(svfCut * highSvf24, 1024, remDrum, 1), -3145728, 3145728);
+        LET errDrum24 = white24 - lp24;
+        LET denDrum20 = 1048576 + svfCut * 380;
+        SET bp24 = CLAMP_INT(fsOps.phiCarryDivInto(bp24 * 1048576 + svfCut * 1024 * errDrum24, denDrum20, remDrum, 1), -3145728, 3145728);
         SET lp24 = CLAMP_INT(lp24 + fsOps.phiCarryDivInto(svfCut * bp24, 1024, remDrum, 2), -3145728, 3145728);
+        LET highSvf24 = white24 - lp24 - fsOps.phiCarryDivInto(380 * bp24, 1024, remDrum, 0);
         SET beaterLp24 = beaterLp24 + fsOps.phiCarryDivInto(110 * (lp24 - beaterLp24), 1024, remDrum, 3);
 
         LET eSnap14 = envSnap;
@@ -2037,20 +2040,7 @@ CARTRIDGE dqf.music_lattice (
             LET wiresL24 = kind == "snare_off"
               ? wireBodyL24
               : TRUNC_DIV(TRUNC_DIV(wireBodyL24 * wireMod10, 1024) * eWire14, 16384);
-            SET snareHaasRing[i & 31] = wiresL24;
             LET wiresR24 = wiresL24;
-            IF (!snProf.monoPcm && kind != "ghost" && kind != "snare_off") {
-              LET airDiff24 = TRUNC_DIV(TRUNC_DIV(air24 * eWire14, 16384) * 240, 1024);
-              IF (sIdx == 4) {
-                SET wiresR24 = TRUNC_DIV(snareHaasRing[(i - 17) & 31] * 640 + snareHaasRing[(i - 31) & 31] * 320, 1024) - airDiff24;
-              } ELSE {
-                IF (sIdx == 0) {
-                  SET wiresR24 = TRUNC_DIV(snareHaasRing[(i - 13) & 31] * 680 + snareHaasRing[(i - 29) & 31] * 240, 1024) - airDiff24;
-                } ELSE {
-                  SET wiresR24 = TRUNC_DIV(snareHaasRing[(i - 11) & 31] * 860, 1024) - airDiff24;
-                }
-              }
-            }
             LET stickCrack24 = kind == "ghost"
               ? TRUNC_DIV(TRUNC_DIV(beaterLp24 * 460 + bp24 * 564, 1024) * eSnap14, 16384)
               : TRUNC_DIV(TRUNC_DIV(bp24 * 660 + air24 * 290, 1024) * eSnap14, 16384);
@@ -2058,9 +2048,7 @@ CARTRIDGE dqf.music_lattice (
             LET shWeight = kind == "snare_off" ? 920 : (kind == "ghost" ? 830 : (sIdx == 4 ? 850 : (sIdx == 2 ? 810 : 775)));
             LET ckWeight = kind == "ghost" ? 280 : (sIdx == 1 ? 420 : 385);
             LET mixSL24 = TRUNC_DIV(TRUNC_DIV(shellHit24 * shWeight + wiresL24 * wGain + stickCrack24 * ckWeight, 1024) * sAtk10, 1024);
-            LET mixSR24 = snProf.monoPcm
-              ? mixSL24
-              : TRUNC_DIV(TRUNC_DIV(shellHit24 * shWeight + wiresR24 * wGain + stickCrack24 * (ckWeight - 10), 1024) * sAtk10, 1024);
+            LET mixSR24 = mixSL24;
             IF (kind == "ghost") {
               SET mixSL24 = TRUNC_DIV(mixSL24 * 490, 1024);
               SET mixSR24 = TRUNC_DIV(mixSR24 * 490, 1024);
@@ -2087,14 +2075,7 @@ CARTRIDGE dqf.music_lattice (
             LET tomReso24 = TRUNC_DIV(sin24FromPh24Lat(ph3_24) * TRUNC_DIV(eSnap14 * 520 + eShell14 * 240, 1024), 16384);
             LET stickT24 = TRUNC_DIV(TRUNC_DIV(bp24 * 540 + beaterLp24 * 484, 1024) * eSnap14, 16384);
             LET rawTomL24 = TRUNC_DIV(TRUNC_DIV(tomFund24 * (isBigRoomTom ? 810 : 730) + tomBessel24 * (isBigRoomTom ? 230 : 220) + tomReso24 * (isBigRoomTom ? 160 : 150) + stickT24 * 370, 1024) * tAtk10, 1024);
-            IF (isBigRoomTom) {
-              SET snareHaasRing[i & 31] = rawTomL24;
-            } ELSE {
-              SET snareHaasRing[i & 15] = rawTomL24;
-            }
-            LET rawTomR24 = isBigRoomTom
-              ? (TRUNC_DIV(rawTomL24 * 710, 1024) + TRUNC_DIV(snareHaasRing[(i - 19) & 31] * 210 + snareHaasRing[(i - 29) & 31] * 140, 1024))
-              : (TRUNC_DIV(rawTomL24 * 820, 1024) + TRUNC_DIV(snareHaasRing[(i - 13) & 15] * 204, 1024));
+            LET rawTomR24 = rawTomL24;
             SET sigL24 = TRUNC_DIV(rawTomL24 * 5400000, 1850000 + ABS_INT(rawTomL24));
             SET sigR24 = TRUNC_DIV(rawTomR24 * 5400000, 1850000 + ABS_INT(rawTomR24));
           }
@@ -2682,8 +2663,7 @@ CARTRIDGE dqf.music_lattice (
         LET snOut = synthDrumVoiceInt24("snare", 8600, undefined, spI);
         ASSERT(snOut.pcmL.length > 0 && snOut.pcmL[0] == 0 && snOut.pcmR[0] == 0 && snOut.peak > 1500000 && snOut.peak < INT24_MAX);
         CALL snLens.push(snOut.pcmL.length);
-        IF (spI == 2) { ASSERT(snOut.pcmL[320] == snOut.pcmR[320]); }
-        IF (spI == 0) { ASSERT(snOut.pcmL[480] != snOut.pcmR[480]); }
+        ASSERT(snOut.pcmL[320] == snOut.pcmR[320] && snOut.pcmL[480] == snOut.pcmR[480]);
         LET snLp = 0;
         LET shBodyE = 0;
         LET shFizzE = 0;
@@ -2789,5 +2769,5 @@ CARTRIDGE dqf.music_lattice (
       ASSERT(badRange);
     }
   }
-  SEAL LEN:135165 | BLK:256 | CRC16:0xB2B4 | F257:98 | F65537:62846 | ECC62:FmQ5ovBMjGF2CMV7RY6hV2Sl9cMF14EYk1BZ462BFl6v22d53Tz65OClIGL5A5PDFAAVp5jC0OH17jEYO2hV2ku3pT1qu1B609h9rH0gcF99Bjt9VZ51xBqo22s0E60Eb2HlBEb6KD37S3W07Wx3TuH0s6Lo5Rj37m9KZ9uE0BPGHj0BFGbnC5z1L24faH1v1tjCvOFdp94dFtQ3oW6iL8cGAVuGWz8OK5S0DPt7102zB8Ga4miDwDAKYH0m8uXEOcDNgC3m2k20mB3OK76O2mF9EI9xa4to2duCUY1uS10i5vK3kh6LzB7qGIH3i77Y49fN9SABuzF447nvDmlA3W9e25wYGrO4Dz4PDAWW9ZwCaPG74Abo0Z29JY87U3hX1oBCBv7zO6Ib2gv3ZZD1N5q4C4N3i93buAyMEVg4hN6TzBpv0D640n2o45rZ4ay5MQ9bo1WT7Jn4HC2cbGO01J1Fe30lYFzN1sm4IDAs21RHAyH4e88MPEboEn1AOPFuj4Q1EtS56J89n3w6GbrAN46o6D6nCdUFi725TApW2zS9o16c60id9F7EZx4u7CAVCzG3HW0HJ5R98UuFw6A5y02cB1R4wY9RFBl16LACrp4vW9kCFNF7tm1aPDgz8Sp37xFp5CUUF5N0GD1Zl8I6CHxBk0A5U8bL0MN2PEFdGAuEDzE5Od5317JA9XoGSC2jI8aMEBb7rz1SIFsr88CBp54x55M5Er01r46gw6N51Rh3f04Mx4hU3rgCZcGe9A3p2U79oi8Ec1Ib0QP5JM7Px8VbGutCHM1ap7CJECrGFD7RFEZm92P3IT9ffGtAFXPF7i6EEG3L5la7uOFY6BdvBJX36O6uZEYS35q9KrAr12CtCYc9TI05G28OAHM64GDZ8BK04kD0QK2vc5UdEN54Zj2fRDBP98e7sTF3E63D5Vh9Et7m76Yw8ck0Uj4xx56s5kSGcqCyu9TG5iXFBsDTu60y3oJDnf2oD2khBhHEqbA9zBKsAUHBwk0bJBwX9Jk4W9A503KPCER4sx77v4kN2AeGq7BgbEX2BaB8vrELA8jeEUmALr2Y71bM2jyBoZ5EM2T9GlxBD03r1CxDERVArt8dcF973Lk1p3B3kG9V6QM0JT3m9GneCC9CHaCeIGnY3BC7A0BzP0Hd87K5lR1WaFMT9QDBXJ9Wy88A7Oe1Sr8Ul6a2C3zDqR3jU34z1dj7p17PD372CY004z4coGhIDhtCfaBIn3sSCK81ISF4Z3UtCDm1AP6Cy8Uq0lq5PC3j4AVmH2O9Ka1neFvZFCsEZCGpi5IFD1l189FdT1TPA1qDaz1cP3W73bQ5zf7oM4fdG6xG5G8c973s9Ns6th6qD3IdCiLG1WCFy1um68BA1N4Sh0N3Bw12ld6wdAomE0nFqL2ktBvb7xU4sq3nZ5v1ATC2O6E3l67R0mxEDF5PlAvl1qt8qz0vN4Mi6LhG7J0Hn0naE8k9cUE4tG5b9cj4f93mzC4459i0od6HRC5lDEm5Od1mb3OXDosDov7FP2xfG6d4ZqAdJ4tF2hw9sj3sjCQCEroAQ61uT7UGDKtEjL78JCwQ
+  SEAL LEN:133891 | BLK:256 | CRC16:0x10E2 | F257:256 | F65537:24572 | ECC62:FmQ5ovBMjGF2CMV7RYCqr2Sl9cMF14EYk1BZ462BFl6v22d53Tz65OClIGL5A5PDFAAVp5jC0OH17jEYO2hV2ku3pT1qu1B609h9rH0gcF99Bjt9VZ51xBqo22s0E60Eb2HlBEb6KD37S3W07Wx3TuH0s6Lo5Rj37m9KZ9uE0BPGHj0BFGbnC5z1L24faH1v1tjCvOFdp94dFtQ3oW6iL8cGAVuGWz8OK5S0DPt7102zB8Ga4miDwDAKYH0m8uXEOcDNgC3m2k20mB3OK76O2mF9EI9xa4to2duCUY1uS10i5vK3kh6LzB7qGIH3i77Y49fN9SABuzF447nvDmlA3W9e25wYGrO4Dz4PDAWW9ZwCaPG74Abo0Z29JY87U3hX1oBCBv7zO6Ib2gv3ZZD1N5q4C4N3i93buAyMEVg4hN6Tz1bJGOGEWADkR58l4NWElsFIu9l3Epy5Hx9t5E5wDab0K44Lg5yvBsjFFy8f0CSW7izFNw8YVBCZ77O37M0IkASjBIY1Vj77o4Fu5WW2yr6X50zD0w55B54xKEMV9MrBQV2Uu4knF9h9lqBYXDON0x137dCraDLH2uyAjr1W53vN9wmFXu1FrCVeH10GUOFeH3kS4ee0HN62BFBg91v2mVErf7rl63H8GJCPT5xd2v4Cg0GpYB2cGznCi85AB8bs1mt5j8Dx30DiCzJ9aZ3jo3HzBtKABc0RKFYtBg4FQG3Iv6Rt7n4Ai9D0LBek82MFBF7nC2Bp5z327hAD7ER3DthCwVAmdDYC6MY1RN3Eu3mR2wB3mWDtEEwZ7Ec8Bg7vUAW680U9ovBIG7WSCfG2sQBmnFKH6UFDZI9v95DT62iDJY2aSDyHH1r7ws4FSEEhF42GT8CmW7Br9Hd0nS4QV2bOCTD5juCZc5wN5ax5nv8kqAJyENkGxO9jlCyM9PH23o4VkGNdDm41tK4uMCkLFDx4zt77g4gJ83L9du9gwGLaAV97W01IE9d67a1BaD6HV2GRB1D0T6EEK51cGKHAGp4kW7Cj5ARCku5IfFtE2LADmm3sYFSw7Q9A1h6eC9aD3yU2Z74LG5WZ8vUE7dGfX2Rm90f1tg9ni4MA5dl8ud4Rd54K4XEFOB8Vz3uOF4MAgC1H658fFhD9eU65ABkHA8PG6R7nx44o5N2Cq9Fxj1B97Nw7xk4vH60HF0bEH9FBXGN07c617d6zZEXn3d2DBP3TB5hNCe9BwiDNdCFZ8ZU8sq5IGGj81XgBFH5KfBF292iEwu4jIBP2Dk5B6bC8V9cL5bt8jYC1c06m4L93Lw5hAEGL1TW3p8Ftn7rI3go8I4CcMFYLAn93hfAAG4RD3quBK61RUCRlEv9F0WG625rP3tTEwiCGJ8kl25RDS58WoFIC8MDDfE1kF90BH0nDqM6Up4xXFnXECSDyU5hf1rO5YjFYE2Ya8yx3GmDMl4iz3LXBFA54GF8U9dQ2Zv4NL6Z82Te1Ds3jbEar3aYAOxEux7Np7eNCFdBvy3Mh5xzCqF8JyChQFqU5SvAww7wP6zO3DnGSrCoa8KsDLh6ZK9fu0TO4wBE9I3ZX
 }

@@ -1,27 +1,27 @@
 -- ============================================================================
--- src/dqf/edges/wasm_dsp_int24.edge.dqf — Tier-0 Compiled Byte-Assembled i64
--- WebAssembly Audio DSP Kernel (128-tap Q14 FIR, 53-bit [lo32, hi21] AMDF,
--- 4x4 Hadamard FDN) with Bit-Exact Pure-JS Fallback -> src/wasm_dsp_int24.js
+-- src/dqf/edges/wasm_qsp_int24.edge.dqf — Tier-0 Compiled Byte-Assembled i64
+-- WebAssembly Audio QSP Kernel (128-tap Q14 FIR, 53-bit [lo32, hi21] AMDF,
+-- 4x4 Hadamard FDN) with Bit-Exact Pure-JS Fallback -> src/wasm_qsp_int24.js
 -- ============================================================================
 
-EDGE wasm_dsp_int24 (
-  out: "src/wasm_dsp_int24.js",
-  installer: "install_wasm_dsp_int24",
-  role: "inline_wasm_dsp_microcode",
+EDGE wasm_qsp_int24 (
+  out: "src/wasm_qsp_int24.js",
+  installer: "install_wasm_qsp_int24",
+  role: "inline_wasm_qsp_microcode",
   wasmParity: true,
   rosetta: ["KERNEL", "L01", "S20"]
 ) {
   doc {
-    summary: "Byte-assembled inline WebAssembly i64 128-tap FIR convolver, 53-bit [lo32, hi21] AMDF pitch period detector, 4x4 Hadamard FDN, and 0-LSB pure-JS fallback."
+    summary: "Byte-assembled inline WebAssembly i64 128-tap QSP FIR convolver, 53-bit [lo32, hi21] AMDF pitch period detector, 4x4 Hadamard FDN, and 0-LSB pure-JS fallback."
   }
-  PROVIDES_BRICKS ["dqf.wasm_dsp_int24"];
+  PROVIDES_BRICKS ["dqf.wasm_qsp_int24"];
   CAPABILITIES ["WebAssembly"];
 
   EXTERN_HOST hasHostWebAssembly (params: []) ALLOW ["WebAssembly"] {{{
     return typeof WebAssembly !== "undefined";
   }}}
 
-  EXTERN_HOST instantiateWasmDspBytes (params: ["binBytes"]) ALLOW ["WebAssembly"] {{{
+  EXTERN_HOST instantiateWasmQspBytes (params: ["binBytes"]) ALLOW ["WebAssembly"] {{{
     if (typeof WebAssembly === "undefined") return null;
     try {
       var mod = new WebAssembly.Module(binBytes);
@@ -32,7 +32,7 @@ EDGE wasm_dsp_int24 (
     }
   }}}
 
-  CARTRIDGE dqf.wasm_dsp_int24 (
+  CARTRIDGE dqf.wasm_qsp_int24 (
     layer: 0,
     kind: "codec",
     inPin: "fir128_spec",
@@ -40,7 +40,7 @@ EDGE wasm_dsp_int24 (
     rosetta: ["KERNEL", "L01", "S20"]
   ) {
     doc {
-      summary: "Zero-dependency byte-assembled inline i64 WebAssembly 48 kHz int24 DSP accelerator (128-tap Q14 FIR, integer AMDF pitch period, 4x4 Hadamard FDN) with bit-exact pure-JS fallback.",
+      summary: "Zero-dependency byte-assembled inline i64 WebAssembly 48 kHz int24 QSP accelerator (128-tap Q14 FIR, integer AMDF pitch period, 4x4 Hadamard FDN) with bit-exact pure-JS fallback.",
       in: "{ samples: Int32Array, taps128: Int16Array|Int32Array, normDiv } or AMDF / Hadamard block",
       out: "Int32Array signed int24 [-8388607..+8388607] convolved PCM buffer (0-LSB identical between Wasm i64 and pure JS)",
       guards: [
@@ -117,7 +117,7 @@ EDGE wasm_dsp_int24 (
       }
     }
 
-    > gradient buildWasmDspKernel (params: [], role: "diverge_view", export: false) {
+    > gradient buildWasmQspKernel (params: [], role: "diverge_view", export: false) {
       = MESH {
         IF (!hasHostWebAssembly()) {
           RETURN null;
@@ -325,12 +325,12 @@ EDGE wasm_dsp_int24 (
           encFnWasm([[10, I32], [2, I64]], f2)
         ));
         LET bin = FROM_U8([0, 97, 115, 109, 1, 0, 0, 0].concat(types, funcs, mems, exps, codeSec));
-        RETURN instantiateWasmDspBytes(bin);
+        RETURN instantiateWasmQspBytes(bin);
       }
     }
 
     init {
-      LET wasmState = buildWasmDspKernel();
+      LET wasmState = buildWasmQspKernel();
     }
 
     > gradient hasWasm (params: [], role: "diverge_view") {
@@ -572,7 +572,7 @@ EDGE wasm_dsp_int24 (
       }
     }
 
-    ! breaker wasm_dsp_int24_proofs {
+    ! breaker wasm_qsp_int24_proofs {
       runtime_checks {
         IF (hasHostWebAssembly() && !wasmState) {
           RETURN false;
@@ -602,7 +602,6 @@ EDGE wasm_dsp_int24 (
             RETURN false;
           }
         }
-        -- Verify AMDF 0-LSB Wasm vs JS parity on period-326 (147.2 Hz @ 48 kHz) synthetic integer wave
         LET pWave = NEW_I32(1800);
         FOR p IN 0 ..< 1800 {
           LET ph = EUCLID_MOD(p, 326);
@@ -613,7 +612,6 @@ EDGE wasm_dsp_int24 (
         IF (amW.bestLag != 326 || amW.bestLag != amJ.bestLag || amW.minDiff != amJ.minDiff) {
           RETURN false;
         }
-        -- Verify >31-bit full-scale int24 AMDF accumulator parity (minDiff > 2^31 - 1, CLASS-01/10)
         LET fullWave = NEW_I32(1024);
         LET rngFull = 2654435769;
         FOR fi IN 0 ..< 1024 {
@@ -625,7 +623,6 @@ EDGE wasm_dsp_int24 (
         IF (fwW.bestLag != fwJ.bestLag || fwW.minDiff != fwJ.minDiff || fwW.minDiff <= 2147483647) {
           RETURN false;
         }
-        -- Verify 4x4 Hadamard FDN Wasm vs JS parity & self-inverse property (H4 * H4 == I at gainQ10=1024)
         LET h0W = FROM_I32([4000, -1200]);
         LET h1W = FROM_I32([2000, 3600]);
         LET h2W = FROM_I32([-800, 400]);
@@ -645,5 +642,5 @@ EDGE wasm_dsp_int24 (
     }
   }
 
-  SEAL LEN:24715 | BLK:256 | CRC16:0x5A6F | F257:183 | F65537:7531 | ECC62:9Sb7CIG2jGnq3HZ8l32ZFFFR5Cn03eFRF3s88mBB4A8hVBU62EFEmzAVjEOXC2iAJL6jwAJS2Yx04T3nE8C01SrEVQBhv85P9sT51t0nM1fR0G9GgmG0z7EP49E9X22zp2pyFPd05QFRDBiiCgn49C1wh9HKGHY43sDv2732Dse1Qy55L3lPBmaCrU1wM4zC7Zh2f1Fer0WO79dGo97Vf5pF9pe5ymAFn6heBHg23p0gMBISGX67O2BNMBvF06u9Bo0QsGuuEnlDXy78584aEnFBh1Alv1I47x2
+  SEAL LEN:24406 | BLK:256 | CRC16:0x9C61 | F257:153 | F65537:55010 | ECC62:EBY9jSBooCouEYZ9Jw9zt6M2BFQ0nt877Bua66E26bCLLBVJ3H07heE0L62i8P8D0h4Wo1zxG268XpE4AAo818MFTS5deG8g5UP6e1DVH3h975oELkA9E64e9GcASMFBG5jdGiV4P01Rv1Th6ZY0eb0ytAxTAIO4ZN8qcBi30RA1VRCe6H2248t23R8r28j87qh9FR4Hm3AADsIFvW9Lt3l4Djf2rg0Rf2dw5HxDzC7R1CKh651EDaBLK9R40kE3tUA813EIAc8DZU0zwCOLDwtB2yAjx0uO
 }

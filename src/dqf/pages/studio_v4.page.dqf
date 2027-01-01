@@ -10,6 +10,7 @@ PAGE app.studio_v4 (deck_slot: true, pg1: "PG17828577C") {
     "dqf.ref_amp",
     "dqf.fourier_synth",
     "dqf.rosetta_synth",
+    "dqf.orbital_stacked_voice",
     "dqf.guitar_waveguide",
     "dqf.voice_foundry",
     "dqf.galois_dac",
@@ -32,7 +33,7 @@ PAGE app.studio_v4 (deck_slot: true, pg1: "PG17828577C") {
       { id: "slotTap1Source", socketKind: "pcm_source_int24", defaultBrick: "dqf.fourier_synth" }
     ],
     select_domains: [
-      { id: "selV4Engine", values: [0, 1, 2, 3] },
+      { id: "selV4Engine", values: [0, 1, 2, 3, 4] },
       { id: "selV4Tuning", values: [0, 1, 2, 3] },
       { id: "selV4Gain", values: [0, 1, 2, 3, 4, 5, 6, 7] },
       { id: "selV4Contour", values: [0, 1, 2, 3] },
@@ -40,5 +41,5 @@ PAGE app.studio_v4 (deck_slot: true, pg1: "PG17828577C") {
       { id: "selV4Phrase", values: [0, 1, 2, 3] }
     ]
   }
-  SEAL LEN:1329 | BLK:256 | CRC16:0x1847 | F257:173 | F65537:60971 | ECC62:ETk8Um7jG6ke0SF3od
+  SEAL LEN:1365 | BLK:256 | CRC16:0x1908 | F257:256 | F65537:30229 | ECC62:ETk1yvCO7BmG1C41xm
 }

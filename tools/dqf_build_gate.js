@@ -886,7 +886,7 @@ function runGate2StaticHygiene(jsFiles) {
   if (lookSamples === 256) {
     const lookTargets = [
       mlPath,
-      path.join(REPO_ROOT, "src", "music_dsp_filter.js"),
+      path.join(REPO_ROOT, "src", "music_qsp_filter.js"),
       path.join(REPO_ROOT, "src", "music_distortion.js"),
       path.join(REPO_ROOT, "src", "music_cymbal.js"),
       path.join(REPO_ROOT, "src", "music_lattice.js"),
@@ -896,7 +896,7 @@ function runGate2StaticHygiene(jsFiles) {
       path.join(REPO_ROOT, "src", "music_song_producer.js"),
       path.join(REPO_ROOT, "src", "music_orbital_song.js"),
       path.join(REPO_ROOT, "src", "music_core.js"),
-      path.join(REPO_ROOT, "src", "wasm_dsp_int24.js"),
+      path.join(REPO_ROOT, "src", "wasm_qsp_int24.js"),
       path.join(REPO_ROOT, "src", "music_arrangement.js"),
       path.join(REPO_ROOT, "src", "music_generators.js"),
       path.join(REPO_ROOT, "src", "music_interest.js"),
@@ -913,6 +913,7 @@ function runGate2StaticHygiene(jsFiles) {
       path.join(REPO_ROOT, "src", "music_tone_forge.js"),
       path.join(REPO_ROOT, "src", "music_fourier_synth.js"),
       path.join(REPO_ROOT, "src", "rosetta_synth.js"),
+      path.join(REPO_ROOT, "src", "orbital_stacked_voice.js"),
       path.join(REPO_ROOT, "src", "music_ref_amp.js"),
       path.join(REPO_ROOT, "src", "music_writers_room.js"),
       path.join(REPO_ROOT, "src", "music_style_harvester.js"),
@@ -943,7 +944,7 @@ const CORE_ORDER_NO_ZINT = [
   "../packs/domain_skin_data.pack.js", "../packs/kinematic_lexicon_data.pack.js", "../packs/bare_prose_data.pack.js", "../packs/style_harvester_data.pack.js",
   "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js", "domain_skin.js",
   "csv_cartridge.js", "problem_solver.js", "agent_link.js", "dc_manifold.js", "env_persona.js", "pressure_timelapse.js", "reckless_sculptor.js",
-  "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_dsp_filter.js", "music_distortion.js", "music_fx_rack.js", "music_cymbal.js", "music_lattice.js", "music_gravity.js", "music_chord_progression.js", "music_genre.js", "music_song_producer.js", "music_orbital_song.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "feedback_seal.js", "ui_math_q64.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
+  "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_qsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "orbital_stacked_voice.js", "music_arrangement.js", "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_qsp_filter.js", "music_distortion.js", "music_fx_rack.js", "music_cymbal.js", "music_lattice.js", "music_gravity.js", "music_chord_progression.js", "music_genre.js", "music_song_producer.js", "music_orbital_song.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js", "feedback_seal.js", "ui_math_q64.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
 ];
 
 const CORE_ORDER_FULL = [
@@ -952,8 +953,8 @@ const CORE_ORDER_FULL = [
   "l02_tape.js", "lattice_cover.js", "vec_expr.js", "pll_stencil.js",
   "lz62_bundle.js", "../packs/domain_skin_data.pack.js", "../packs/kinematic_lexicon_data.pack.js", "../packs/bare_prose_data.pack.js", "../packs/style_harvester_data.pack.js", "kinematic_lexicon.js", "variation_gravity.js", "bare_prose.js", "kinematic_twin.js",
   "domain_skin.js", "fermat_ecc48.js", "wire_ecc.js", "csv_cartridge.js",
-  "problem_solver.js", "agent_link.js", "dc_manifold.js", "env_persona.js", "pressure_timelapse.js", "reckless_sculptor.js", "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_dsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "music_arrangement.js",
-  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_dsp_filter.js", "music_distortion.js", "music_fx_rack.js", "music_cymbal.js", "music_lattice.js", "music_gravity.js", "music_chord_progression.js", "music_genre.js", "music_song_producer.js", "music_orbital_song.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js",
+  "problem_solver.js", "agent_link.js", "dc_manifold.js", "env_persona.js", "pressure_timelapse.js", "reckless_sculptor.js", "music_core.js", "rosetta_atoms.js", "synchro_transmission.js", "rosetta_seeds.js", "rosetta_bodies.js", "rosetta_modifiers.js", "wasm_qsp_int24.js", "music_fourier_synth.js", "rosetta_synth.js", "orbital_stacked_voice.js", "music_arrangement.js",
+  "music_generators.js", "music_interest.js", "music_band_field.js", "music_full_band.js", "music_vocal_harmonics.js", "music_acoustic_unplugged.js", "music_chamber_palette.js", "music_harmony_solo.js", "music_lead_vocal.js", "music_guitar_waveguide.js", "music_ref_amp.js", "music_qsp_filter.js", "music_distortion.js", "music_fx_rack.js", "music_cymbal.js", "music_lattice.js", "music_gravity.js", "music_chord_progression.js", "music_genre.js", "music_song_producer.js", "music_orbital_song.js", "music_guitar_tab.js", "music_vocal_coach.js", "music_tone_forge.js", "music_writers_room.js", "music_style_harvester.js",
   "prime_kernel.js", "feedback_seal.js", "ui_math_q64.js", "ui_studio.js", "ui_page_layout.js", "sieve_kitter.js"
 ];
 
@@ -1186,7 +1187,7 @@ function runGate3And4HeadlessFuzz() {
       id: "bad_cab",
       stages: [
         { id: "fir128", role: "cabinet_ir", port: "dqf.distortion_cartridge" },
-        { id: "post_ribbon_lp", role: "cabinet_ir", port: "dqf.dsp_filter" }
+        { id: "post_ribbon_lp", role: "cabinet_ir", port: "dqf.qsp_filter" }
       ]
     }]
   }, true);
@@ -1209,8 +1210,8 @@ function runGate3And4HeadlessFuzz() {
     chains: [{
       id: "bad_bp_stack",
       stages: [
-        { id: "bp1", role: "narrow_bp", port: "dqf.dsp_filter", attenuated: 0 },
-        { id: "bp2", role: "narrow_bp", port: "dqf.dsp_filter", attenuated: 0 },
+        { id: "bp1", role: "narrow_bp", port: "dqf.qsp_filter", attenuated: 0 },
+        { id: "bp2", role: "narrow_bp", port: "dqf.qsp_filter", attenuated: 0 },
         { id: "bp3", role: "narrow_bp", port: "dqf.distortion_cartridge", attenuated: 0 },
         { id: "clip", role: "high_gain_clip", port: "dqf.distortion_cartridge" }
       ]
@@ -1498,13 +1499,13 @@ function runGate3And4HeadlessFuzz() {
       return fwd && fwd.state[0] === 0 && fwd.receipt && fwd.receipt.deltaApplied === -80 && rev[0] === 80 && rev[1] === 4142;
     }
   );
-  // State-coupled delta receipt check on dqf.dsp_filter (forbids full-snapshot receipt bypass)
+  // State-coupled delta receipt check on dqf.qsp_filter (forbids full-snapshot receipt bypass)
   checkStepperRoundTrip(
-    "dqf.dsp_filter",
+    "dqf.qsp_filter",
     { sig: 740, fQ10: 320, qQ10: 360, envMul14: 16320, state: { bp: 112, lp: -245, dcAcc: 4096, env14: 15900 } },
     function (rev, inp, fwd) {
       if (fwd.receipt.bp !== undefined || fwd.receipt.dBp === undefined) return false;
-      const perturbed = DFull.bricks["dqf.dsp_filter"].stepRev({
+      const perturbed = DFull.bricks["dqf.qsp_filter"].stepRev({
         state: { bp: fwd.state.bp, lp: fwd.state.lp + 7, dcAcc: fwd.state.dcAcc, env14: fwd.state.env14 },
         receipt: fwd.receipt
       });
@@ -1640,6 +1641,30 @@ function runGate3And4HeadlessFuzz() {
     DFull.bricks["dqf.rosetta_synth"].datum(),
     function (rev, inp) {
       return DFull.deepEq(rev, inp);
+    }
+  );
+  checkStepperRoundTrip(
+    "dqf.orbital_stacked_voice",
+    {
+      ovCode: 119385,
+      wCar: 967123,
+      xc: 6291456,
+      yc: 0,
+      xb: 0,
+      yb: 0,
+      xm: 3145728,
+      ym: 0,
+      xe: 8388608,
+      ye: 0,
+      gearRem: 0,
+      strikerVel: 0,
+      hitPhase: 0,
+      outL: 0,
+      outR: 0,
+      outMid: 0
+    },
+    function (rev, inp, fwd) {
+      return fwd && (fwd.outL + fwd.outR === 2 * fwd.outMid) && DFull.deepEq(rev, inp);
     }
   );
   checkStepperRoundTrip(
