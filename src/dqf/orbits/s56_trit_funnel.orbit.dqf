@@ -1,0 +1,18 @@
+# Atom 25: [S56]+[S75] Search-Free O(1) Iso-L_rad 4-Gate Trit Funnel (3-In / 2-Out 0-Receipt Bijection)
+ORBIT dqf.orbit.s56_trit_funnel
+  RAIL        u27_mul_rail
+  POLARITY    +1
+  ROSETTA     KERNEL L02 S38 S56 S75 S89
+  DATUM       (54794158, 54794158, 54794158)
+  DATUM_OUT   (54794158, 54794158)
+
+  CLAMP_IN    | Wc: u27, Wd: u27, Wtau: u27 | GROUND R
+  CLAMP_OUT   | Wa: u27, Wb: u27 | GROUND R
+
+  GUARD_FWD   LET Wdc = Wc - R ; LET Wdd = Wd - R ; LET Wdtau = Wtau - R ; LET Wsum = Wdc + Wdd ; LET Wa1 = ((SHL1(SHL2(Wsum)) - 3) + Wdtau) + R ; LET Wb1 = ((SHL2(Wdc) + SHL1(SHL2(Wdd))) - 2) + R ; IN_WINDOW(Wc, R + 1, R + 6849269) && IN_WINDOW(Wd, R + 1, R + 6849269) && Wsum <= 6849270 && IN_WINDOW(Wtau, R - 1, R + 1) && IN_RAIL(Wa1) && IN_RAIL(Wb1) ELSE BREAKER FUSE
+  OP_FWD      LET Wdc = Wc - R ; LET Wdd = Wd - R ; LET Wdtau = Wtau - R ; LET Wsum = Wdc + Wdd ; Wa = ((SHL1(SHL2(Wsum)) - 3) + Wdtau) + R ; Wb = ((SHL2(Wdc) + SHL1(SHL2(Wdd))) - 2) + R
+
+  GUARD_REV   LET WdA = Wa - R ; LET WdB = Wb - R ; LET WaP2 = Wa + 2 ; LET WbP2 = Wb + 2 ; LET Wb0 = PARITY_DELTA(WaP2, R) ; LET Wq1 = SHR1_EXACT(WaP2 - Wb0) ; LET Wb1 = PARITY_DELTA(Wq1, R) ; LET Wq2 = SHR1_EXACT(Wq1 - Wb1) ; LET Wb2 = PARITY_DELTA(Wq2, R) ; LET WremA = (SHL2(Wb2) + SHL1(Wb1)) + Wb0 ; LET Wbb0 = PARITY_DELTA(WbP2, R) ; LET Wqb1 = SHR1_EXACT(WbP2 - Wbb0) ; LET Wbb1 = PARITY_DELTA(Wqb1, R) ; LET WdtauR = WremA - 5 ; LET WnumC = ((WdA - WdtauR) - WdB) + 1 ; LET WnumD = ((SHL1(WdB) - WdA) + WdtauR) + 1 ; WdA >= 12 && WdB >= 10 && IN_WINDOW(WremA, 4, 6) && Wbb0 == 0 && Wbb1 == 1 && WnumC >= 4 && WnumD >= 8 && ((WdA + 3) - WdtauR) <= 54794160 ELSE BREAKER FUSE
+  OP_REV      LET WdA = Wa - R ; LET WdB = Wb - R ; LET WaP2 = Wa + 2 ; LET Wb0 = PARITY_DELTA(WaP2, R) ; LET Wq1 = SHR1_EXACT(WaP2 - Wb0) ; LET Wb1 = PARITY_DELTA(Wq1, R) ; LET Wq2 = SHR1_EXACT(Wq1 - Wb1) ; LET Wb2 = PARITY_DELTA(Wq2, R) ; LET WremA = (SHL2(Wb2) + SHL1(Wb1)) + Wb0 ; LET WdtauR = WremA - 5 ; LET WnumC = ((WdA - WdtauR) - WdB) + 1 ; LET WnumD = ((SHL1(WdB) - WdA) + WdtauR) + 1 ; Wc = SHR1_EXACT(SHR1_EXACT(WnumC)) + R ; Wd = SHR1_EXACT(SHR1_EXACT(SHR1_EXACT(WnumD))) + R ; Wtau = WdtauR + R
+  SEAL LEN:2158 | BLK:256 | CRC16:0xFFAC | F257:186 | F65537:52986 | ECC62:4izC975B05QCE7ABa1Fpj3PDFyn
+END

@@ -1424,7 +1424,64 @@ PACK dqf.pack.domain_skin (out: "packs/domain_skin_data.pack.js", brickId: "wire
     "wire_d8k": 21,
     "wire_d8b": 22,
     "zlq12_bus": 23
-  }
+  },
+  "EX1_CAP_GATE_LABELS_10": [
+    "G1:Power/Feed",
+    "G2:Modular-Splice",
+    "G3:Datum/Ground",
+    "G4:Frame/Torque",
+    "G5:Relief/Vent",
+    "G6:Diag/Inspect",
+    "G7:Drive/Control",
+    "G8:Cargo/Transit",
+    "G9:Weather/Seal",
+    "G10:Spare/Buffer"
+  ],
+  "EX1_PROBLEM_CUE_MASKS": {
+    "power": 1, "feed": 1, "cord": 1, "supply": 1, "voltage": 1, "current": 1,
+    "splice": 2, "connect": 2, "connector": 2, "junction": 2, "terminal": 2, "plug": 2,
+    "ground": 4, "corridor": 4, "trench": 4, "bedplate": 4, "yard": 4, "sprinkler": 4,
+    "weld": 8, "bracket": 8, "torque": 8, "gear": 8, "jam": 8, "mount": 8, "frame": 8,
+    "vent": 16, "drain": 16, "bleed": 16, "heat": 16, "thermal": 16, "pressure": 16, "exhaust": 16,
+    "inspect": 32, "probe": 32, "scope": 32, "measure": 32, "intermittent": 32, "fault": 32,
+    "motor": 64, "stepper": 64, "drive": 64, "speed": 64, "frequency": 64, "servo": 64,
+    "haul": 128, "hitch": 128, "cargo": 128, "camper": 128, "driveway": 128, "mobile": 128,
+    "rain": 256, "weather": 256, "outdoor": 256, "exposed": 256, "seal": 256, "breaker": 256,
+    "spare": 512, "backup": 512, "reserve": 512, "storage": 512, "buffer": 512
+  },
+  "EX1_DEFAULT_NATIVE_OPS_15": {
+    "1": "ground-corridor",
+    "2": "layout-grid",
+    "3": "bench-anchor",
+    "4": "quick-adapter",
+    "5": "load-climb",
+    "6": "line-noise",
+    "7": "feed-line",
+    "8": "safety-breaker",
+    "9": "junction-gate",
+    "10": "relief-drain",
+    "11": "LOCK-IN",
+    "12": "STEP-UP",
+    "13": "ROUTE",
+    "14": "PROBE-CHECK",
+    "15": "ISOLATE-VENT"
+  },
+  "PT_FLAVOR_PILOT_LABELS_6": [
+    "crisp-seared-edge",
+    "chili-jalapeno-heat",
+    "bright-pickled-acid",
+    "sweet-heat-glaze",
+    "savory-herb-umami",
+    "toasted-crunch"
+  ],
+  "PT_BULK_CARRIER_SWAPS_6": [
+    "sheet-pan-roasted-protein-and-root-base",
+    "charred-pepper-and-lean-skillet-bowl",
+    "citrus-slaw-and-grilled-protein-fold",
+    "spiced-honey-mustard-glazed-bake",
+    "garlic-herb-broth-and-legume-skillet",
+    "toasted-seed-and-crisp-veg-bed"
+  ]
 }
-  SEAL LEN:29647 | BLK:256 | CRC16:0x9E3D | F257:27 | F65537:18792 | ECC62:ERC9YwDqq5owDp37xt7C03kc9gs5P3DY3CLhAe27pMDGO3M129y7O05eT7b20Pn50H8LN75U6rb6BU5I33WMBkl2Hb19e8pFGji4hIC2E9VK0X47d66hp4LxAei0KAFWa8mJAGV9trAW37ru9ELCDO0219I799EADU1neF2DD8S0Ez4no6uXCaEGDU8d6GqY0582fL3LGC8rCJ19gJ2j79pPGpS6eLAUFETAFsJ5KUCoEGgP7CA1e64nP1IHBgU7Zg61bAXJG2lBA12YD5RO7r1DTq59Z6fS9jBBuU04bEXf9HJ8JL63B6G3Eng57t8qf9Sc023Bbk2VE3nnCrX5btAP7Fu3
+  SEAL LEN:31711 | BLK:256 | CRC16:0x1C01 | F257:248 | F65537:49672 | ECC62:ERC9YwDqq5owDp37xt7C03kc9gs5P3DY3CLhAe27pMDGO3M129y7O05eT7b20Pn50H8LN75U6rb6BU5I33WMBkl2Hb19e8pFGji4hIC2E9VK0X47d66hp4LxAei0KAFWa8mJAGV9trAW37ru9ELCDO0219I799EADU1neF2DD8S0Ez4no6uXCaEGDU8d6GqY0582fL3LGC8rCJ19gJ2j79pPGpS6eLAUFETAFsJ5KUCoEGgP7CA1e64nP1IHBgU7Zg61bAXJG2lBA12YD5RO7r1DTq59Z6fS9jBBuU04bEXf9HJ8JL63B6G3Eng57t8qf9Sc023Bbk2VE3nnCrX5btAP73QnGGyFvzAX0FGSEHE1WK5jbE0l
 }

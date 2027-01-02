@@ -14,7 +14,7 @@ CARTRIDGE dqf.problem_solver (
   outPin: "z2_pair",
   legacyOpsAlias: "solver",
   legacyCopyBrickProps: ["id", "verify"],
-  rosetta: ["KERNEL", "L01", "L10", "L12", "L12_EXT_4BAND", "S20", "S68", "S73", "S79"]
+  rosetta: ["KERNEL", "L01", "L02", "L10", "L12", "L12_EXT_4BAND", "S20", "S68", "S73", "S79", "S84"]
 ) {
   doc {
     summary: "Dual-Thread Inversion (3:2 -> 4:3) 4-pin kinematic force extractor, 4142 bps DropGate & L12 T0..T3 solver.",
@@ -26,6 +26,7 @@ CARTRIDGE dqf.problem_solver (
   }
 
   / wedge z2Port   = bind("z2.p0_quadrature");
+  / wedge l02Port  = bind("dqf.l02_tape", optional: true);
   / wedge skinPort = bind("dqf.domain_skin", optional: true);
   / wedge wirePort = bind("dqf.wire_ecc", optional: true);
   / wedge r5Port   = bind("wire.radix5_48", optional: true);
@@ -33,6 +34,7 @@ CARTRIDGE dqf.problem_solver (
   / wedge rS68     = rosetta_bind(S68.InverseL12_Sizing);
   / wedge rS73     = rosetta_bind(S73.QuadraticL12_Direct15);
   / wedge rS79     = rosetta_bind(S79.BackwardsPsi_Unlatch);
+  / wedge rS84     = rosetta_bind(S84.UnitCone_DropGate);
 
   @ anchor datum #@(0, 0) [0, 0]
 
@@ -49,50 +51,28 @@ CARTRIDGE dqf.problem_solver (
     "=": 11, "+": 12, "%": 13, "?": 14, "-": 15
   };
 
-  ^ incline CLAUSE_CONJ_WORDS : table = {
-    "while": 1, "whereas": 1, "but": 1, "unless": 1, "although": 1, "though": 1,
-    "because": 1, "when": 1, "if": 1, "after": 1, "before": 1, "and": 1
-  };
-  ^ incline NEG_CUE_WORDS : table = {
-    "lack": 1, "lacks": 1, "lacking": 1, "without": 1, "no": 1, "neither": 1,
-    "nor": 1, "cannot": 1, "cant": 1, "missing": 1, "starved": 1, "single-pipe": 1
-  };
-  ^ incline LOCK_CUE_WORDS : table = {
-    "lock": 1, "locks": 1, "locked": 1, "locking": 1, "lock-in": 1, "deadlock": 1,
-    "contention": 1, "jam": 1, "jammed": 1, "standoff": 1, "clamp": 1, "bottleneck": 1,
-    "blocks": 1, "blocking": 1, "blocked": 1
-  };
-  ^ incline CONTRAST_CUE_WORDS : table = {
-    "while": 1, "whereas": 1, "but": 1, "versus": 1, "vs": 1, "against": 1,
-    "without": 1, "neither": 1, "nor": 1, "cannot": 1, "blocked": 1, "blocking": 1,
-    "deadlock": 1, "contention": 1, "jammed": 1, "standoff": 1, "lock-in": 1,
-    "sole-source": 1, "exclusive": 1, "all-or-nothing": 1
-  };
-  ^ incline URGENCY_CUE_WORDS : table = {
-    "ceiling": 1, "limit": 1, "limits": 1, "deadline": 1, "urgent": 1, "peak": 1,
-    "exceeds": 1, "saturates": 1, "overheating": 1, "starving": 1, "stalling": 1,
-    "redlining": 1, "rapidly": 1, "severe": 1
-  };
-  ^ incline LACKS_PREFIX_WORDS : table = {
-    "lack": 1, "lacks": 1, "lacking": 1, "without": 1, "no": 1, "missing": 1,
-    "starved": 1, "single-pipe": 1
-  };
-  ^ incline LACKS_TARGET_WORDS : table = {
-    "backup": 1, "fallback": 1, "secondary": 1, "relief": 1, "exhaust": 1,
-    "vent": 1, "bleed": 1, "bypass": 1, "drain": 1, "buffer": 1, "channel": 1,
-    "path": 1, "rail": 1
-  };
-  ^ incline BLEED_CUE_WORDS : table = {
-    "stuck-open": 1, "breach": 1, "breached": 1, "leak": 1, "leaks": 1, "leaking": 1,
-    "rupture": 1, "ruptured": 1, "drainage": 1, "loss-of-coolant": 1, "hemorrhage": 1
-  };
-  ^ incline PROXY_CUE_WORDS : table = {
-    "indicator": 1, "indicators": 1, "lamp": 1, "lamps": 1, "misleading": 1,
-    "spoofed": 1, "commanded": 1, "assumed": 1, "cached": 1, "reported": 1
-  };
-  ^ incline PREEMPT_CUE_WORDS : table = {
-    "preempt": 1, "preempts": 1, "preempted": 1, "preemption": 1,
-    "priority-inversion": 1, "inversion": 1, "medium-priority": 1
+  -- 180-deg 10-bit collapsed English cue dictionary (bits 0..9: conj=1, neg=2, lock=4, contrast=8, urgency=16, lacksPfx=32, lacksTgt=64, bleed=128, proxy=256, preempt=512)
+  ^ incline CUE_MASK10 : table = {
+    "while": 9, "whereas": 9, "but": 9, "unless": 1, "although": 1, "though": 1,
+    "because": 1, "when": 1, "if": 1, "after": 1, "before": 1, "and": 1,
+    "lack": 34, "lacks": 34, "lacking": 34, "without": 42, "no": 34, "neither": 10,
+    "nor": 10, "cannot": 10, "cant": 2, "missing": 34, "starved": 34, "single-pipe": 34,
+    "lock": 4, "locks": 4, "locked": 4, "locking": 4, "lock-in": 12, "deadlock": 12,
+    "contention": 12, "jam": 4, "jammed": 12, "standoff": 12, "clamp": 4, "bottleneck": 4,
+    "blocks": 4, "blocking": 12, "blocked": 12,
+    "versus": 8, "vs": 8, "against": 8, "sole-source": 8, "exclusive": 8, "all-or-nothing": 8,
+    "ceiling": 16, "limit": 16, "limits": 16, "deadline": 16, "urgent": 16, "peak": 16,
+    "exceeds": 16, "saturates": 16, "overheating": 16, "starving": 16, "stalling": 16,
+    "redlining": 16, "rapidly": 16, "severe": 16,
+    "backup": 64, "fallback": 64, "secondary": 64, "relief": 64, "exhaust": 64,
+    "vent": 64, "bleed": 64, "bypass": 64, "drain": 64, "buffer": 64, "channel": 64,
+    "path": 64, "rail": 64,
+    "stuck-open": 128, "breach": 128, "breached": 128, "leak": 128, "leaks": 128, "leaking": 128,
+    "rupture": 128, "ruptured": 128, "drainage": 128, "loss-of-coolant": 128, "hemorrhage": 128,
+    "indicator": 256, "indicators": 256, "lamp": 256, "lamps": 256, "misleading": 256,
+    "spoofed": 256, "commanded": 256, "assumed": 256, "cached": 256, "reported": 256,
+    "preempt": 512, "preempts": 512, "preempted": 512, "preemption": 512,
+    "priority-inversion": 512, "inversion": 512, "medium-priority": 512
   };
   ^ incline PIN_ALLOWED_KEYS : table = {
     drive: 1, barrier: 1, coupling: 1, ground: 1, returnGround: 1, clash180: 1,
@@ -225,6 +205,90 @@ CARTRIDGE dqf.problem_solver (
     }
   }
 
+  > gradient cueMask10Solver (params: ["w"], role: "diverge_view", export: false) {
+    = MESH {
+      RETURN HAS_KEY(CUE_MASK10, w) ? CUE_MASK10[w] : 0;
+    }
+  }
+
+  > gradient gcdIntSolver (params: ["aIn", "bIn"], role: "diverge_view", export: false) {
+    = MESH {
+      LET a = ABS_INT(TRUNC_INT(aIn));
+      LET b = ABS_INT(TRUNC_INT(bIn));
+      WHILE_BOUNDED (b != 0, 128) {
+        LET t = a % b;
+        SET a = b;
+        SET b = t;
+      }
+      RETURN a;
+    }
+  }
+
+  -- [S84] Counterfactual Single-Gate Excision Probe on L02 Tape(a, b)
+  > gradient auditDropGateS84 (params: ["pairIn"], exportAs: "auditDropGate", role: "diverge_view") {
+    = MESH {
+      IF (!IS_ARRAY(pairIn) || pairIn.length < 2) {
+        RAISE_TYPE("dqf.problem_solver.auditDropGate expects an [a, b] pair.");
+      }
+      LET rawA = toPlainIntSolver(pairIn[0]);
+      LET rawB = toPlainIntSolver(pairIn[1]);
+      LET g0 = gcdIntSolver(rawA, rawB);
+      IF (g0 <= 0) {
+        RETURN { active: false, tapeLen: 0, basePrimitive: [0, 0], baseAbsNorm: 0, droppedNorms: [], bestGateIdx: -1, minAbsNorm: 0, bestPair: [0, 0] };
+      }
+      LET pA = CLEAN_ZERO(TRUNC_DIV(rawA, g0));
+      LET pB = CLEAN_ZERO(TRUNC_DIV(rawB, g0));
+      LET baseAbsNorm = (ABS_INT(pA) <= 67108863 && ABS_INT(pB) <= 67108863)
+        ? ABS_INT((pA * pA) - (2 * pB * pB))
+        : 0;
+      IF (!l02Port || TYPEOF(l02Port.encode) != "function" || TYPEOF(l02Port.decode) != "function") {
+        RETURN { active: false, tapeLen: 0, basePrimitive: [pA, pB], baseAbsNorm: baseAbsNorm, droppedNorms: [], bestGateIdx: -1, minAbsNorm: baseAbsNorm, bestPair: [pA, pB] };
+      }
+      LET ops = l02Port.encode([pA, pB]);
+      LET gateCount = (IS_ARRAY(ops) && ops.length > 0 && ops[ops.length - 1] == 7) ? (ops.length - 1) : (IS_ARRAY(ops) ? ops.length : 0);
+      IF (gateCount <= 0 || gateCount > 64) {
+        RETURN { active: false, tapeLen: gateCount, basePrimitive: [pA, pB], baseAbsNorm: baseAbsNorm, droppedNorms: [], bestGateIdx: -1, minAbsNorm: baseAbsNorm, bestPair: [pA, pB] };
+      }
+      LET droppedNorms = [];
+      LET bestGateIdx = 0;
+      LET minAbsNorm = -1;
+      LET bestPair = [pA, pB];
+      FOR gi IN 0 ..< gateCount {
+        LET subTape = [];
+        FOR k IN 0 ..< ops.length {
+          IF (k != gi) {
+            CALL subTape.push(ops[k]);
+          }
+        }
+        LET repPair = l02Port.decode(subTape);
+        LET ra = toPlainIntSolver(repPair[0]);
+        LET rb = toPlainIntSolver(repPair[1]);
+        LET rg = gcdIntSolver(ra, rb);
+        LET pa = rg > 0 ? CLEAN_ZERO(TRUNC_DIV(ra, rg)) : 0;
+        LET pb = rg > 0 ? CLEAN_ZERO(TRUNC_DIV(rb, rg)) : 0;
+        LET nAbs = (ABS_INT(pa) <= 67108863 && ABS_INT(pb) <= 67108863)
+          ? ABS_INT((pa * pa) - (2 * pb * pb))
+          : baseAbsNorm;
+        CALL droppedNorms.push(nAbs);
+        IF (minAbsNorm < 0 || nAbs < minAbsNorm) {
+          SET minAbsNorm = nAbs;
+          SET bestGateIdx = gi;
+          SET bestPair = [pa, pb];
+        }
+      }
+      RETURN {
+        active: true,
+        tapeLen: gateCount,
+        basePrimitive: [pA, pB],
+        baseAbsNorm: baseAbsNorm,
+        droppedNorms: droppedNorms,
+        bestGateIdx: bestGateIdx,
+        minAbsNorm: minAbsNorm < 0 ? baseAbsNorm : minAbsNorm,
+        bestPair: bestPair
+      };
+    }
+  }
+
   > gradient isWordCharSolver (params: ["cc"], role: "diverge_view", export: false) {
     = MESH {
       RETURN (cc >= 97 && cc <= 122) || (cc >= 48 && cc <= 57) || cc == 45;
@@ -276,7 +340,7 @@ CARTRIDGE dqf.problem_solver (
             SET i = i + 1;
           }
           LET w = low.slice(s0, i);
-          IF (HAS_KEY(CLAUSE_CONJ_WORDS, w)) {
+          IF ((cueMask10Solver(w) & 1) != 0) {
             IF (curWords.length > 0) {
               CALL clauses.push(curWords);
               SET curWords = [];
@@ -298,7 +362,7 @@ CARTRIDGE dqf.problem_solver (
       LET low = STR_VAL(raw || "").toLowerCase();
       LET spans = tokenizeWordsWithSpans(low);
       FOR i IN 0 ..< spans.length {
-        IF (HAS_KEY(LACKS_PREFIX_WORDS, spans[i].w)) {
+        IF ((cueMask10Solver(spans[i].w) & 32) != 0) {
           LET pEnd = spans[i].end;
           FOR j IN (i + 1) ..< spans.length {
             LET dist = spans[j].start - pEnd;
@@ -309,7 +373,7 @@ CARTRIDGE dqf.problem_solver (
             IF (between.indexOf(".") >= 0 || between.indexOf(";") >= 0 || between.indexOf(",") >= 0) {
               BREAK;
             }
-            IF (HAS_KEY(LACKS_TARGET_WORDS, spans[j].w)) {
+            IF ((cueMask10Solver(spans[j].w) & 64) != 0) {
               RETURN true;
             }
           }
@@ -354,7 +418,7 @@ CARTRIDGE dqf.problem_solver (
           LET scWords = subClauses[sci];
           LET hasNegInClause = false;
           FOR swi IN 0 ..< scWords.length {
-            IF (HAS_KEY(NEG_CUE_WORDS, scWords[swi])) {
+            IF ((cueMask10Solver(scWords[swi]) & 2) != 0) {
               SET hasNegInClause = true;
               BREAK;
             }
@@ -372,7 +436,7 @@ CARTRIDGE dqf.problem_solver (
           LET phraseSpans = tokenizeWordsWithSpans(nn.src);
           LET hasLockWord = false;
           FOR pwi IN 0 ..< phraseSpans.length {
-            IF (HAS_KEY(LOCK_CUE_WORDS, phraseSpans[pwi].w)) {
+            IF ((cueMask10Solver(phraseSpans[pwi].w) & 4) != 0) {
               SET hasLockWord = true;
               BREAK;
             }
@@ -442,20 +506,21 @@ CARTRIDGE dqf.problem_solver (
       LET preemptCues = 0;
       FOR asi IN 0 ..< allSpans.length {
         LET aw = allSpans[asi].w;
+        LET awMask = cueMask10Solver(aw);
         LET nxtW = (asi + 1 < allSpans.length) ? allSpans[asi + 1].w : "";
-        IF (HAS_KEY(CONTRAST_CUE_WORDS, aw)) {
+        IF ((awMask & 8) != 0) {
           SET contrastCues = contrastCues + 1;
         }
-        IF (HAS_KEY(URGENCY_CUE_WORDS, aw)) {
+        IF ((awMask & 16) != 0) {
           SET urgencyCues = urgencyCues + 1;
         }
-        IF (HAS_KEY(BLEED_CUE_WORDS, aw) || (aw == "stuck" && nxtW == "open") || (aw == "failed" && nxtW == "open")) {
+        IF ((awMask & 128) != 0 || (aw == "stuck" && nxtW == "open") || (aw == "failed" && nxtW == "open")) {
           SET bleedCues = bleedCues + 1;
         }
-        IF (HAS_KEY(PROXY_CUE_WORDS, aw)) {
+        IF ((awMask & 256) != 0) {
           SET proxyCues = proxyCues + 1;
         }
-        IF (HAS_KEY(PREEMPT_CUE_WORDS, aw)) {
+        IF ((awMask & 512) != 0) {
           SET preemptCues = preemptCues + 1;
         }
       }
@@ -642,7 +707,6 @@ CARTRIDGE dqf.problem_solver (
     = MESH {
       LET p = normalizePins(pinsIn);
       LET z2Ops = z2Port.ops;
-      LET r5Enc = r5Port.encode;
       LET lFinal = p.drive * 2 + TRUNC_DIV(p.coupling, 6);
       LET kStar4142 = lFinal + z2Ops.isqrt53(2 * lFinal * lFinal) + 1;
       LET kStar2426 = 2 * lFinal + z2Ops.isqrt53(TRUNC_DIV(9 * lFinal * lFinal, 2)) + 1;
@@ -679,7 +743,7 @@ CARTRIDGE dqf.problem_solver (
           code: rs.code,
           pins: decodePinsPair(pair),
           regPair: pair,
-          wire48: TYPEOF(r5Enc) == "function" ? r5Enc(pair) : "",
+          wire48: TYPEOF(r5Port.encode) == "function" ? r5Port.encode(pair) : "",
           preloadBps: ratioBpsExactSolver(ld, cp),
           band: evalL12BandQuadratic(ld, cp)
         });
@@ -735,8 +799,7 @@ CARTRIDGE dqf.problem_solver (
         : ((extracted && TYPEOF(extracted.pinObservedMask) == "number") ? CLAMP_INT(extracted.pinObservedMask, 0, 15) : 15);
       LET observabilityProbe = buildObservabilityProbe(pinObservedMask, pins, skinId);
       LET regPair = encodePinsPair(pins);
-      LET r5Enc = r5Port.encode;
-      LET wire48 = TYPEOF(r5Enc) == "function" ? r5Enc(regPair) : "";
+      LET wire48 = TYPEOF(r5Port.encode) == "function" ? r5Port.encode(regPair) : "";
 
       LET z2Ops = z2Port.ops;
       LET loadBefore = pins.bleedPolarity
@@ -821,6 +884,7 @@ CARTRIDGE dqf.problem_solver (
       }
 
       LET psiTrajectory = planBackwardsTrajectory(pins);
+      LET dropGateAudit = auditDropGateS84(zBefore);
 
       LET tGround = skinNounSolver(1, 0, skinId, "return ground");
       LET tSink = skinNounSolver(10, 0, skinId, "exhaust sink");
@@ -925,6 +989,7 @@ CARTRIDGE dqf.problem_solver (
           pilotDrive: psiTrajectory.pilotDrive
         },
         psiTrajectory: psiTrajectory,
+        dropGateAudit: dropGateAudit,
         steps: steps,
         terminals: terminals
       };
@@ -995,7 +1060,14 @@ CARTRIDGE dqf.problem_solver (
       LET blackout1965 = solveProblem({ drive: 52, barrier: 40, coupling: 50, ground: 14, clash180: 1 });
       ASSERT(blackout1965.setpoints.kStar4142 == 271 && blackout1965.setpoints.minGround4142 == 29);
       ASSERT(blackout1965.psiTrajectory.rungs.length == 4 && blackout1965.psiTrajectory.rungs[3].band <= 2);
+
+      LET dg41 = auditDropGateS84([41, 17]);
+      IF (dg41.active) {
+        ASSERT(dg41.baseAbsNorm == 1103 && dg41.droppedNorms.length == 7);
+        ASSERT(dg41.droppedNorms[0] == 31 && dg41.droppedNorms[1] == 313 && dg41.droppedNorms[2] == 593 && dg41.droppedNorms[3] == 593 && dg41.droppedNorms[4] == 113 && dg41.droppedNorms[5] == 79 && dg41.droppedNorms[6] == 497);
+        ASSERT(dg41.minAbsNorm == 31 && dg41.bestGateIdx == 0);
+      }
     }
   }
-  SEAL LEN:45523 | BLK:256 | CRC16:0x6712 | F257:13 | F65537:13317 | ECC62:DP9BGkG4m4sRFPbAOG3LUFVhF1EBUl1cwEM3GiHEXVDYd9gN4JV1lKFRTAZA5xWEIJ4vA1HB2zn70ADWH5PY6dLBEeAcZ1jk6BJGAbGGW6OsCm1GL47MRFcq95vAUs2131MN9Wq6jnD35AOFBNm9uC4q2GSl4Th4O94LfFUK8TTBRUAPyBBbEIb4db6th0P42NE8kqFZCGzj6ixCcV44K5WsG2s8UrD049NxCAZ9n61fK3PiFEb7fwFDw5L2Gpz4VACH4FphEmw5BQEO94r5GZ463Y9ZlATSASg4UY7y90Hg6yBFMnDxW5yzCN43UFCQDFEa8L819H9NN5Kj7VC9VB5adFS06jLDu3C369RQ9eBGTwEoKFFFB8P9O25ZL7ZD1vAGWwBOy7rX1ZjEu8D4F6LDArODCNBvI5EtGC7Ej32rdF5N2taD0i5xzBg95nHFnk7Ug2xBAAX5kf29g5JhBAX10VBaH9gi2Sa9SVDFiEe5H0H7AF6pVELp2Y3G5wAUNFCc21WGvn9hb7a525rDYj
+  SEAL LEN:49015 | BLK:256 | CRC16:0xE73A | F257:229 | F65537:13567 | ECC62:DP9BGkG4m4fp8TZ49v29q6FpEnd9CRCrV1qC7r60W8DFQBoK3hXEhP7HwB5aA4E5TQA9J4hIAUcEVe8YqG9EEeW4FV9uaCBgCNM77YGcr5r6Fgs2T49gpDIE93LFev5ANGMlAE179VDkz6u34j8CAfFcYCME4tz7Bc7BxAyrGJS9Zy9XA8ogFNuGRc8YfDzPFwrBahGCs1HOFeR27XCsG47EAnS8Im7Cd1iq4giEfzEYr5wqE6sBvzDdW7ejAesDFW2ZN2SL74oFjJ7nSGmhCftB6TEWk2W6FehCGG4k557oDG8BJp5U35Km55O73Z76oCKd9OG8bL15vBhHFEW3go82e8YGG8r0lvA707w4H1301C5ImDN30FpAzy5Hm2yWFaJ5fv1owCZj7vK84QGVK1csD5u3FtBQUEL97O5BzOFD4DNP3ifBUDDnp5I9GhaH09CCZAkx1rW0rd5GF8UR4XQ9vHCBJ7kh1EQAjx5Zz2Wj0mM7IaELO2rb4Mx49MEYY4tG3Fb4rw2Cz1fq8dAF7xEEeASX4Hb5szFReEEN4EJ5O3CQV3x77rOE4PA8950M
 }

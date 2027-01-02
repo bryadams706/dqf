@@ -1,4 +1,4 @@
-CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "writersRoom", rosetta: ["KERNEL", "L01", "L02", "S17", "S23", "S38", "S56"]) {
+CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "writersRoom", rosetta: ["KERNEL", "L01", "L02", "S17", "S23", "S38", "S56", "S75", "S89"]) {
   doc {
     title: "12-Bit Songwriters' Room, 4-Role Band Jam & Melody-First Harmonizer (WX1)",
     summary: "Symbolic < 2 ms Z[sqrt(2)] riff/melody tournament engine (WX1 36864..40959): auditions 4..16 candidate hooks via 4-role Band Coalition voting, harmonizes CX1 chords & call-and-response rhythm pockets around a winning top-line melody, derives Verse DNA via L02 contraction, and exposes Take A..D finalists + Hook/Verse locks.",
@@ -69,6 +69,8 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
     ]
   }
 
+  MOUNT_BASE s56Chamber = "./bases/s56_funnel_chamber.base.dqf";
+
   / wedge z2Port = bind("z2.p0_quadrature");
   / wedge l02Port = bind("dqf.l02_tape");
   / wedge prngPort = bind("dqf.prng_weyl");
@@ -77,12 +79,27 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
   / wedge progPort = bind("dqf.chord_progression");
   / wedge interestPort = bind("dqf.interest_scanner");
   / wedge rxPort = bind("dqf.reckless_sculptor", optional: true);
+  / wedge rS56 = rosetta_bind(S56.IsoLradTritFunnel);
+  / wedge rS75 = rosetta_bind(S75.TritUnpack_RumerSpoof);
+  / wedge rS89 = rosetta_bind(S89.LiftingPole_ShearSVF);
 
   ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
+  ^ incline CEIL_CHAMBER_SUM_WX : int[6849270..6849270] = 6849270;
+  ^ incline CEIL_CHAMBER_R_WX : int[54794158..54794158] = 54794158;
+  ^ incline CEIL_CHAMBER_A8_WX : int[54794160..54794160] = 54794160;
   ^ incline WX_BASE : int[36864..36864] (export: true) = 36864;
   ^ incline WX_SPAN : int[4096..4096] (export: true) = 4096;
   ^ incline WX_LIMIT : int[40960..40960] = 40960;
   ^ incline WX_CRC_XOR : int[39449..39449] = 39449;
+  ^ incline HOOK_METER_MAP_17 : intList = [-1, -1, -1, -1, -1, -1, 11, 5, -1, -1, -1, -1, 11, -1, -1, -1, -1];
+  ^ incline HOOK_CONTOUR_POOL_4 : table = [[0, 1, 2, 3, 4, 7, 8, 9], [1, 7], [6], [10]];
+  ^ incline HOOK_CONTOUR_SHIFT_4 : intList = [4, 3, 0, 0];
+  ^ incline CONTOUR_WEIGHTS_4X5 : table = [
+    [650, 350, 0, 0, 0],
+    [0, 0, 550, 0, 0],
+    [0, 0, -200, 420, 0],
+    [400, 0, 0, 0, 700]
+  ];
   ^ incline WX1_ALLOWED_KEYS : table = {
     code: 1,
     __brickId: 1,
@@ -445,7 +462,7 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
       RAISE_RANGE(("Unrecoverable multi-bit fault in WX1 patch hex: " + hexIn));
     }
   }
-  -- [S56] Search-Free O(1) Iso-(CRC_v2, D_snap, L_rad) Sibling Pool Expander
+  -- [S56] Search-Free O(1) Iso-(CRC_v2, D_snap, L_rad) Sibling Pool Expander & Unwinder
   > gradient expandIsoLradSiblings (params: ["seedPairIn", "depthKIn"], role: "diverge_view") {
     = MESH {
       IF (!IS_ARRAY(seedPairIn) || seedPairIn.length < 2) {
@@ -464,7 +481,11 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
           LET bp = cur[idx];
           LET ca = bp[0];
           LET cb = bp[1];
-          IF ((ca + cb) <= 11863283) {
+          IF ((ca + cb) <= CEIL_CHAMBER_SUM_WX) {
+            CALL nxt.push(STEP_CHAMBER_FWD(s56Chamber, [ca, cb, -1]));
+            CALL nxt.push(STEP_CHAMBER_FWD(s56Chamber, [ca, cb, 0]));
+            CALL nxt.push(STEP_CHAMBER_FWD(s56Chamber, [ca, cb, 1]));
+          } ELIF ((ca + cb) <= 11863283) {
             CALL nxt.push([CLEAN_ZERO(8 * ca + 8 * cb - 4), CLEAN_ZERO(4 * ca + 8 * cb - 2)]);
             CALL nxt.push([CLEAN_ZERO(8 * ca + 8 * cb - 3), CLEAN_ZERO(4 * ca + 8 * cb - 2)]);
             CALL nxt.push([CLEAN_ZERO(8 * ca + 8 * cb - 2), CLEAN_ZERO(4 * ca + 8 * cb - 2)]);
@@ -475,25 +496,42 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
       RETURN cur;
     }
   }
+  > gradient unwindIsoLradSibling (params: ["pairIn"], role: "diverge_view") {
+    = MESH {
+      IF (!IS_ARRAY(pairIn) || pairIn.length < 2) {
+        RAISE_TYPE("dqf.writers_room.unwindIsoLradSibling: expected [A, B] pair.");
+      }
+      LET a = ASSERT_SAFE_INT(pairIn[0], "WX1.unwindA");
+      LET b = ASSERT_SAFE_INT(pairIn[1], "WX1.unwindB");
+      IF (a < 12 || b < 10 || a > CEIL_SQ53 || b > CEIL_SQ53) {
+        RAISE_RANGE("dqf.writers_room.unwindIsoLradSibling: [A, B] outside valid [S56] funnel range.");
+      }
+      LET remA = a % 8;
+      IF (remA < 4 || remA > 6 || (b % 4) != 2) {
+        RAISE_RANGE("dqf.writers_room.unwindIsoLradSibling: [A, B] residue mismatch.");
+      }
+      LET tau = CLEAN_ZERO(remA - 5);
+      LET numC = (a - tau) - b + 1;
+      LET numD = ((2 * b) - a) + tau + 1;
+      IF (numC < 4 || (numC % 4) != 0 || numD < 8 || (numD % 8) != 0) {
+        RAISE_RANGE("dqf.writers_room.unwindIsoLradSibling: non-integral preimage.");
+      }
+      IF (a <= CEIL_CHAMBER_R_WX && b <= CEIL_CHAMBER_R_WX && ((a + 3) - tau) <= CEIL_CHAMBER_A8_WX) {
+        LET rev3 = STEP_CHAMBER_REV(s56Chamber, [a, b]);
+        RETURN { pair: [CLEAN_ZERO(rev3[0]), CLEAN_ZERO(rev3[1])], trit: CLEAN_ZERO(rev3[2]) };
+      }
+      RETURN { pair: [TRUNC_DIV(numC, 4), TRUNC_DIV(numD, 8)], trit: tau };
+    }
+  }
   > gradient selectHookArchetype (params: ["contourBias", "barLen", "seedU32"], role: "diverge_view", export: false) {
     = MESH {
-      IF ((barLen == 7)) {
-        RETURN HARVESTED_HOOK_ARCHETYPES_12[5];
+      LET mIdx = (barLen >= 0 && barLen <= 16) ? HOOK_METER_MAP_17[barLen] : -1;
+      IF (mIdx >= 0) {
+        RETURN HARVESTED_HOOK_ARCHETYPES_12[mIdx];
       }
-      IF (((barLen == 12) || (barLen == 6))) {
-        RETURN HARVESTED_HOOK_ARCHETYPES_12[11];
-      }
-      IF ((contourBias == 1)) {
-        RETURN HARVESTED_HOOK_ARCHETYPES_12[(1 + ((SHR_U32(seedU32, 3) % 2) * 6))];
-      }
-      IF ((contourBias == 2)) {
-        RETURN HARVESTED_HOOK_ARCHETYPES_12[6];
-      }
-      IF ((contourBias == 3)) {
-        RETURN HARVESTED_HOOK_ARCHETYPES_12[10];
-      }
-      LET pool8 = [0, 1, 2, 3, 4, 7, 8, 9];
-      RETURN HARVESTED_HOOK_ARCHETYPES_12[pool8[(SHR_U32(seedU32, 4) % pool8.length)]];
+      LET cb = clampInt(contourBias, 0, 3);
+      LET cPool = HOOK_CONTOUR_POOL_4[cb];
+      RETURN HARVESTED_HOOK_ARCHETYPES_12[cPool[SHR_U32(seedU32, HOOK_CONTOUR_SHIFT_4[cb]) % cPool.length]];
     }
   }
   > gradient getPresetById (params: ["id"], role: "diverge_view") {
@@ -546,21 +584,22 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
         CALL buildCandidatePool__pushUnique(_ctx_buildCandidatePool, baseSeedIn, seen, out);
         CALL buildCandidatePool__pushUnique(_ctx_buildCandidatePool, z2Port.ops.conj(sanitizeCandidatePair(baseSeedIn[0], baseSeedIn[1])), seen, out);
       }
-      LET cur = ((seedU32In == undefined) ? 2654435769 : TO_U32(seedU32In));
-      LET guard = 0;
-      WHILE_BOUNDED (((out.length < poolSize) && (guard < 64)), 1048576) {
-        SET cur = prngPort.stepFwd(cur);
-        LET h = prngPort.ops.mixU32(cur);
-        LET magA = (3 + (h % 47));
-        LET magB = (2 + (SHR_U32(h, 8) % 33));
-        IF ((magA == magB)) {
-          SET magA += 2;
+      LET rootSeed = ((seedU32In == undefined) ? 2654435769 : TO_U32(seedU32In));
+      LET startPair = prngPort.ops.deriveKeystoneSeed(rootSeed, 0, 0) & 15;
+      FOR slot IN 0 ..< 16 {
+        IF (out.length >= poolSize) {
+          BREAK;
         }
-        LET q = ((guard + SHR_U32(h, 16)) & 3);
-        LET sgnA = (((q & 1) == 0) ? 1 : -1);
-        LET sgnB = (((q & 2) == 0) ? 1 : -1);
-        CALL buildCandidatePool__pushUnique(_ctx_buildCandidatePool, [(sgnA * magA), (sgnB * magB)], seen, out);
-        SET guard += 1;
+        LET idx16 = (startPair + (slot * 5)) & 15;
+        LET cSeed = 1 + (idx16 & 3);
+        LET dSeed = 1 + (SHR_U32(idx16, 2) & 3);
+        LET ks = prngPort.ops.deriveKeystoneSeed(rootSeed, (slot & 7), slot);
+        LET sib3 = expandIsoLradSiblings([cSeed, dSeed], 1);
+        LET pickPair = sib3[ks % 3];
+        LET q = (slot + SHR_U32(ks, 4)) & 3;
+        LET sgnA = ((q & 1) == 0) ? 1 : -1;
+        LET sgnB = ((q & 2) == 0) ? 1 : -1;
+        CALL buildCandidatePool__pushUnique(_ctx_buildCandidatePool, [(sgnA * pickPair[0]), (sgnB * pickPair[1])], seen, out);
       }
       RETURN out;
     }
@@ -664,16 +703,8 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
       LET breathPulses = MAX_INT(0, (barLen - activePulses0));
       LET breathScore = (((breathPulses >= 1) && (breathPulses <= 3)) ? 2000 : ((breathPulses == 0) ? 900 : 1300));
       LET archScore = MIN_INT(2800, (((archResolutions * 1200) + (stepCount * 320)) + (MIN_INT(2, leapCount) * 450)));
-      LET contourBonus = 0;
-      IF ((contourBias == 1)) {
-        SET contourBonus = MIN_INT(1600, (leapCount * 550));
-      } ELIF ((contourBias == 2)) {
-        SET contourBonus = MIN_INT(1600, ((stepCount * 420) - (leapCount * 200)));
-      } ELIF ((contourBias == 3)) {
-        SET contourBonus = MIN_INT(1600, ((octavePops * 700) + (archResolutions * 400)));
-      } ELSE {
-        SET contourBonus = MIN_INT(1600, ((archResolutions * 650) + (nonRootLong * 350)));
-      }
+      LET cw = CONTOUR_WEIGHTS_4X5[clampInt(contourBias, 0, 3)];
+      LET contourBonus = MIN_INT(1600, (((archResolutions * cw[0]) + (nonRootLong * cw[1])) + (leapCount * cw[2])) + ((stepCount * cw[3]) + (octavePops * cw[4])));
       LET hookArch = (opts.hookArchetype || HARVESTED_HOOK_ARCHETYPES_12[0]);
       LET archGateMatch = (8 - popcount8(((gate8 ^ hookArch.gateMask8) & 255)));
       LET archFitBonus = MIN_INT(750, (((archGateMatch * 75) + ((leapCount > 0) ? TRUNC_DIV(hookArch.leapBonus, 4) : 0)) + ((stepCount > 0) ? TRUNC_DIV(hookArch.stepBonus, 4) : 0)));
@@ -1039,8 +1070,13 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
       ASSERT(trnOff.bridgeSeed[0] == 17 && trnOff.bridgeSeed[1] == 12);
       LET trn128 = runWritersRoomTournament({ seedU32: 2654435769, writersRoomCode12: sampleCode, genreCode29: gCode, barLen: 12, baseRiffSeed: [7, 5], pocketMask8: 181 });
       ASSERT(trn128.active && trn128.takes.length >= 3);
+      ASSERT(encodeWx12(null) == 37011 && WX_CRC_XOR == 39449);
       LET isoSibs = expandIsoLradSiblings([3, 2], 1);
       ASSERT(isoSibs.length == 3 && isoSibs[0][0] == 36 && isoSibs[1][0] == 37 && isoSibs[2][0] == 38 && isoSibs[0][1] == 26);
+      FOR isi IN 0 ..< 3 {
+        LET unw = unwindIsoLradSibling(isoSibs[isi]);
+        ASSERT(unw.pair[0] == 3 && unw.pair[1] == 2 && unw.trit == (isi - 1));
+      }
       LET mixoHarm = harmonizeMelodyToRoman4([[1, 1], [4, 3], [3, 2], [16, 9]], 10313, 2654435769);
       FOR mhi IN 0 ..< 4 {
         ASSERT(mixoHarm.chorusIndices4[mhi] != 6 && mixoHarm.chorusIndices4[mhi] != 13);
@@ -1054,5 +1090,5 @@ CARTRIDGE dqf.writers_room (layer: 3, kind: "codec", inPin: "xx1_spec", outPin: 
       ASSERT(badWxForeign);
     }
   }
-  SEAL LEN:50647 | BLK:256 | CRC16:0x036D | F257:182 | F65537:19068 | ECC62:59v5OSBI0AMAEYED9OC5q6Bf40P6JXBbb1aTCtp9HN4Bb7kTFv80fP5Pp8qgEOuEsv6rHBJGBhp5gwCZr4jk5TUEIe9de1ha2Cp1f27dp43n7Yx7SjDdy4iG4Xo9lM5D51EAFgEEk39mmApz9QwEHbCNNAlq7qHG5E0i30rADem8ugEMI3101gt26qCS2FKt7hqGTD4hT3yE0olEvyCGR8lM3mo5Cc8kV7iHGQQ6DJ0Bn0Ve4LoAOx14H1QC8r9FqSBANBOg2X4DBhDoxCj72Mj9dvGLk1m61AwBqwE9O5qR78a9pg9DAFjY0et8qF8JZ4uP4BH5Rd1MdEa66M9DNo99x4Ky7cI99m6jOAdS6RYE8JGfAGZfAD67Om8JX6HYAeOAiLBQCAC9C5nDkE7esCgJGr2Ehm2kaH1a4dM8N961kAUDGam8Wl7tCAIh5mi6ChA2tAkwF698xT5cyDkUCBp4xs75M1w0BXsB3EAfdGnVF4y1QuDZMEVTD5PBn422C0EBEqO1tp49854S3x63PRCDREuyDwjB9HBcPACpAMjDkwGS91goDKEBmJFYp7JCF4J78T9v75d17sm02x
+  SEAL LEN:52975 | BLK:256 | CRC16:0xE42B | F257:121 | F65537:46081 | ECC62:4JRARU4ba3bA4CD8Pq1rIGYR5us3RHG0a3aLB4yCCw4X788h9Ky4sk0EMFNiFvyDdW6XW5Wl7VTEHeEV1Gf3G8l8NLDFM9QhB393Kb2LT2JM3Yd9T1E4ZA7fBQW6Hl7o6Ad2Bx20gZCkz20y9Td7ugGFu2py8se12wEtw90q611CUVBnz7zNBcQEa1FI083bF5XGAQAF722C8r58NF0xF5Ov0zo6iAA7J7IHBh88qY9Pd3peDUX2XU9Jl97U3Uv1Eq3yx9dk4qB75JE0P4HeCdaEoe9ji4TLDuk8WzGSm7N1GkJ12PA1d6hh0VQ0CmBLG6R2DhZBar4b24FD3KX3PO9Xo4gk7rl1Yq01LCOd1XOEvAGq77Fm7Xx2lW7O9AtKFhm6nd6wy5bM6jbBE161q04g0bvDuR9MNBql1is3eyDyE2PM7Qg5MMEQF1n62An0pK2wn3pH1Wr9n514n8jd6uu5d6G792XP70LGWS9nl6dYBJ3A1K1ZCDEx03N3cg35F3hH4fK5o78Uw7Re1wbAvJCeR6168oO20o7CvGPy0Tf2imB9ZAxQ3eB9qzDJaDs2Fft7vM74K1YzApY5hY1vbCR676YCNR1uVCUz3Xq7GK8Y2
 }

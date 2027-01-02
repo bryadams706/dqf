@@ -1,4 +1,4 @@
-CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "kinematicTwin", extraOps: { packPatchHex: "packKt1Hex", unpackAndHealPatchHex: "healKt1Hex" }, rosetta: ["KERNEL", "L01", "L02", "S20", "S23", "S38", "S47", "S49"]) {
+CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "kinematicTwin", extraOps: { packPatchHex: "packKt1Hex", unpackAndHealPatchHex: "healKt1Hex" }, rosetta: ["KERNEL", "L01", "L02", "S20", "S23", "S38", "S47", "S49", "S89"]) {
   doc {
     title: "12-Bit Progressive 3-Clue Riddle Stepper & Two-Axis Kinematic Story Twin Matcher (KT1)",
     summary: "Bijective 12-bit KT1 Progressive 3-Clue Riddle Stepper & Two-Axis Kinematic Story/Movie Twin Matcher (45056..49151) with 32/32 1-bit Chiral16 self-healing, Rule-11 trademark-free Public-Domain Classics core index, and external optCatalog support.",
@@ -68,13 +68,15 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
     ]
   }
 
-  / wedge z2Port = bind("z2.p0_quadrature");
-  / wedge bareProsePort = bind("dqf.bare_prose", optional: true);
-  / wedge vxPort = bind("dqf.variation_gravity", optional: true);
+  MOUNT_BASE riddleChamber = "./bases/kt1_riddle_chamber.base.dqf";
+
+  / wedge rL01 = rosetta_bind(L01.Unity4);
   / wedge rS47 = rosetta_bind(S47.EllipticSim2);
   / wedge rS49 = rosetta_bind(S49.LeadP0_O1);
+  / wedge rS89 = rosetta_bind(S89.LiftingPole_ShearSVF);
 
   ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
+  ^ incline KT_SCORE_WEIGHTS_14 : intList = [1800, 700, 1500, 1400, 1300, 450, 200, 300, 12, -1800, 2200, 1900, 300, 500];
   ^ incline KT1_BASE : int[45056..45056] (export: true) = 45056;
   ^ incline KT1_SPAN : int[4096..4096] (export: true) = 4096;
   ^ incline KT1_LIMIT : int[49152..49152] = 49152;
@@ -590,47 +592,48 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
       LET cCode = ((((TYPEOF(candRec.ktCode12) == "number") && (candRec.ktCode12 >= KT1_BASE)) && (candRec.ktCode12 < KT1_LIMIT)) ? TRUNC_INT(candRec.ktCode12) : encodeKtFromRow(candRec));
       LET qDec = decodeKt12(qCode);
       LET cDec = decodeKt12(cCode);
+      LET wKt = KT_SCORE_WEIGHTS_14;
       LET kinBps = 0;
       IF ((qDec.circuit == cDec.circuit)) {
-        SET kinBps += 1800;
+        SET kinBps += wKt[0];
       } ELIF ((ABS_INT((qDec.circuit - cDec.circuit)) == 1)) {
-        SET kinBps += 700;
+        SET kinBps += wKt[1];
       }
       IF ((qDec.vessel == cDec.vessel)) {
-        SET kinBps += 1500;
+        SET kinBps += wKt[2];
       }
       IF ((qDec.castFlag == cDec.castFlag)) {
-        SET kinBps += 1400;
+        SET kinBps += wKt[3];
       }
       IF ((qDec.terminal == cDec.terminal)) {
-        SET kinBps += 1300;
+        SET kinBps += wKt[4];
       }
       LET topoOverlap = popcount8(((queryRec.topoMask || 0) & (candRec.topoMask || 0)));
-      SET kinBps += MIN_INT(900, (topoOverlap * 450));
+      SET kinBps += MIN_INT((2 * wKt[5]), (topoOverlap * wKt[5]));
       LET verbHits = motionOverlapCount(queryRec.motions, candRec.motions);
-      SET kinBps += MIN_INT(600, (verbHits * 200));
+      SET kinBps += MIN_INT((3 * wKt[6]), (verbHits * wKt[6]));
       LET qPol = motionArcPolarity(queryRec.motions);
       LET cPol = motionArcPolarity(candRec.motions);
       IF ((qPol == cPol)) {
-        SET kinBps += 300;
+        SET kinBps += wKt[7];
       } ELIF (((qPol > 0 && cPol < 0) || (qPol < 0 && cPol > 0))) {
-        SET kinBps -= 300;
+        SET kinBps -= wKt[7];
       }
       LET ellBps = twinTensionSim2Bps(queryRec, candRec);
-      SET kinBps += TRUNC_DIV((ellBps * 300), 10000);
+      SET kinBps += TRUNC_DIV((ellBps * wKt[7]), 10000);
       LET dBond = ABS_INT((TRUNC_INT(((queryRec.dcBond == undefined) ? 40 : queryRec.dcBond)) - TRUNC_INT(((candRec.dcBond == undefined) ? 40 : candRec.dcBond))));
       LET dStrain = ABS_INT((TRUNC_INT(((queryRec.dcStrain == undefined) ? 50 : queryRec.dcStrain)) - TRUNC_INT(((candRec.dcStrain == undefined) ? 50 : candRec.dcStrain))));
-      LET s20Penalty = MIN_INT(1400, ((dBond + dStrain) * 12));
+      LET s20Penalty = MIN_INT(1400, ((dBond + dStrain) * wKt[8]));
       SET kinBps = MAX_INT(200, (kinBps - s20Penalty));
       LET sameGenre = (qDec.genreIdx == cDec.genreIdx);
       LET yrGap = ABS_INT((TRUNC_INT((queryRec.year || 1900)) - TRUNC_INT((candRec.year || 1900))));
       LET skinBps = 0;
       IF ((axisMode == "fresh_skin")) {
-        SET skinBps = (sameGenre ? -1800 : 2200);
+        SET skinBps = (sameGenre ? wKt[9] : wKt[10]);
       } ELSE {
-        SET skinBps = (sameGenre ? 1900 : 300);
+        SET skinBps = (sameGenre ? wKt[11] : wKt[12]);
         IF ((yrGap <= 15)) {
-          SET skinBps += 500;
+          SET skinBps += wKt[13];
         }
       }
       RETURN clampInt((kinBps + skinBps), 0, 10000);
@@ -699,7 +702,11 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
       LET clamped = TRUNC_INT((st.clampedTicks || 0));
       LET nextRung = cur;
       LET nextClamped = clamped;
-      IF ((clamped < 0)) {
+      IF (ABS_INT(clamped) <= 54794147 && ((clamped == 0) || (clamped > 0 && cur == 4) || (clamped < 0 && cur == 1))) {
+        LET chF = STEP_CHAMBER_FWD(riddleChamber, [cur - 1, clamped]);
+        SET nextRung = CLEAN_ZERO(chF[0] + 1);
+        SET nextClamped = CLEAN_ZERO(chF[1]);
+      } ELIF ((clamped < 0)) {
         SET nextClamped = CLEAN_ZERO((clamped + 1));
       } ELIF ((cur < 4)) {
         SET nextRung = (cur + 1);
@@ -723,7 +730,11 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
       LET clamped = TRUNC_INT((st.clampedTicks || 0));
       LET prevRung = cur;
       LET prevClamped = clamped;
-      IF ((clamped > 0)) {
+      IF (ABS_INT(clamped) <= 54794147 && ((clamped == 0) || (clamped > 0 && cur == 4) || (clamped < 0 && cur == 1))) {
+        LET chR = STEP_CHAMBER_REV(riddleChamber, [cur - 1, clamped]);
+        SET prevRung = CLEAN_ZERO(chR[0] + 1);
+        SET prevClamped = CLEAN_ZERO(chR[1]);
+      } ELIF ((clamped > 0)) {
         SET prevClamped = CLEAN_ZERO((clamped - 1));
       } ELIF ((cur > 1)) {
         SET prevRung = (cur - 1);
@@ -839,6 +850,14 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
         SET cur = stepClueRev(cur);
       }
       ASSERT(!((JSON_ENCODE(cur) != JSON_ENCODE(s1))));
+      FOR bNeg IN 0 ..< 3 {
+        SET cur = stepClueRev(cur);
+      }
+      ASSERT(cur.rung == 1 && cur.clampedTicks == -3);
+      FOR fNeg IN 0 ..< 3 {
+        SET cur = stepClueFwd(cur);
+      }
+      ASSERT(!((JSON_ENCODE(cur) != JSON_ENCODE(s1))));
       LET card1 = buildClueCard(SEED_CATALOG[0], 1, "Bare prose sample.");
       ASSERT(!(((formatRiddleShareText(card1, "clue2") != "") || (formatRiddleShareText(card1, "clue3") != ""))));
       ASSERT(!((formatRiddleShareText(card1, "clue1").indexOf("Bare prose sample.") < 0)));
@@ -882,5 +901,5 @@ CARTRIDGE dqf.kinematic_twin (layer: 2, kind: "duplex", inPin: "xx1_spec", outPi
       ASSERT(badKtKey);
     }
   }
-  SEAL LEN:39288 | BLK:256 | CRC16:0xD7A2 | F257:208 | F65537:43154 | ECC62:5lz7To3Zq2Xi7LM7x03PkFvzBL62DPCZsFeI9mYDO2GcJ4aVAAzGLw7dQ2Os2np3xdElt8v2CV56kvFMu7Ar0GEAaV0ON48DB3y0Zu3CKFTm8vEG4REBr9Rt3l1A7A4EK4XFFJS7es4QNEAuGkW3Lk9f04NS0hJ2z63lN9yvDYy9Q56H56BaC2c5Ac1yk2Oz81uFYaEnpAucArVGUpGUB86CCnOEQ2EJkGJ1Gv24SY2iQ0JH32l0DpFhSCH38rYCwlGc85eoAO72LZ9RA48o597Dmz1cx1js1XQGqL8DS39i1wkB9X9SJ0Co0jSElLEx949J3Kg5znFet5WVC1UCsyAFF0jj4cy1cWBgs83B3Cp1RR5yc8LI1QfAw62tz9ZZ2fVBa93S6DiF03q8LO3yeEEl5ga1Hv6Xd5Gf85BFd98M2311FW27W3AKHGzUAgTCz79b55D4DUNEmb
+  SEAL LEN:40341 | BLK:256 | CRC16:0x7AB1 | F257:245 | F65537:6447 | ECC62:5lz9B9CY02s2BEK6F6Epn6M2CogGx95SB0LL9Ku1AHG8D2jh9oA5m71ijBWj48nD8oBt1Cyt6y26LPAXVCeD8yV0yX9DM6oo82k8cS9ZxEvz4KB3sL2xMCtu4lx7NYDG5332EC03h87rvDVR9bmEeL28AFExDuQ9y2DL75Nj7Sl2ZU7Ow30q6AeGFNAxR7xT65e3z408R0HL9339zlBC77hK8tMAXf9p6DkTESKEDw6QS7bdERy9cg0KL96v8IfAAsF8uELIFyO8YNCh9CJy9hD5CSDTuAqXBbdBav0E7Ff9DuK5BB6FvEPv39n23o6YD0NMC2k3n74GF8QQAnV73Y8X6BYN7zP7v2D2L6m20u313qAlV8Cu5Ot6Au8Fw0060WUEiJAAuFfSBJmBSA4Mx5zH0eO4xs3nYC9yG6s0IAFMW3kBGsa8Gv6lf6JQCLm0h2Egh5AP6M312PFOtDYtFrTCOY
 }

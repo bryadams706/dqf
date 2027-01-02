@@ -13,10 +13,10 @@ CARTRIDGE dqf.dc_manifold_orbit (
   kind: "stepper",
   out: "src/dc_manifold.js",
   installer: "install_dc_manifold",
-  requires: ["z2.p0_quadrature", "dqf.s20_damper"],
+  requires: [],
   inPin: "dc_manifold_frame",
   outPin: "dc_manifold_frame",
-  rosetta: ["KERNEL", "L04", "L12_EXT_4BAND", "S20", "S38", "S71", "S72", "S77"]
+  rosetta: ["KERNEL", "L01", "L04", "L12_EXT_4BAND", "S20", "S38", "S71", "S72", "S77", "S89"]
 ) {
   doc {
     summary: "Reversible Two-AI DC-Bias Manifold stepper combining [S71] pre-affine Galois F_65537 order-locked 15-Op rotor, [S72] Line-4 u^8=(577,-408) 10-bit infinite-horizon S20 gauge fold, 3-turn phase-lock, Tick-3 (135 deg) commit interlock, and [S77] 2-tick #@(0,0) deadbeat brake.",
@@ -29,13 +29,14 @@ CARTRIDGE dqf.dc_manifold_orbit (
     ]
   }
 
-  / wedge z2Port  = bind("z2.p0_quadrature");
-  / wedge s20Port = bind("dqf.s20_damper");
+  MOUNT_BASE s72Chamber = "./bases/s72_folded_chamber.base.dqf";
+
   / wedge rKernel = rosetta_bind(KERNEL.Ceilings53);
   / wedge rL12    = rosetta_bind(L12_EXT_4BAND.T_k);
   / wedge rS71    = rosetta_bind(S71.PreAffineGalois_0xDB);
   / wedge rS72    = rosetta_bind(S72.ConjugateGaugeFold_577);
   / wedge rS77    = rosetta_bind(S77.BackwardsS20_Mod4Brake);
+  / wedge rS89Dm  = rosetta_bind(S89.LiftingPole_ShearSVF);
 
   ^ incline F4_MOD : int[65537..65537] (export: true) = 65537;
   ^ incline U8_A : int[577..577] (export: true) = 577;
@@ -202,51 +203,6 @@ CARTRIDGE dqf.dc_manifold_orbit (
     }
   }
 
-  -- [S72] Line-4 u^8 = (577, -408) Conjugate-Rail S20 Gauge Fold & 0-LSB Unfold
-  > gradient stepFoldedS20Fwd (params: ["dcAIn", "dcBIn", "ampIn", "foldOnIn"], role: "reversible_fwd") {
-    ? DAMPER {
-      LET dcA = ASSERT_SAFE_INT(dcAIn, "S72.dcA");
-      LET dcB = ASSERT_SAFE_INT(dcBIn, "S72.dcB");
-      LET amp = ASSERT_SAFE_INT(ampIn, "S72.amp");
-      IF (amp < -20 || amp > 20) {
-        RAISE_RANGE("dqf.dc_manifold_orbit.stepFoldedS20Fwd: amp outside [-20..20].");
-      }
-      LET fwd = s20Port.ops.stepDcFwd({ dc: [dcA, dcB], amp: amp });
-      LET na = fwd.dc[0];
-      LET nb = fwd.dc[1];
-      IF (!foldOnIn) {
-        RETURN { dcA: CLEAN_ZERO(na), dcB: CLEAN_ZERO(nb), foldQ: 0 };
-      }
-      LET num = nb + 204;
-      LET flr = num >= 0 ? TRUNC_DIV(num, U8_B_ABS) : (-TRUNC_DIV(407 - num, U8_B_ABS));
-      LET q = CLEAN_ZERO(-flr);
-      IF (q < -5 || q > 5) {
-        RAISE_RANGE("dqf.dc_manifold_orbit.stepFoldedS20Fwd: fold quotient q=" + q + " outside [-5..5] attractor.");
-      }
-      RETURN {
-        dcA: CLEAN_ZERO(na - U8_A * q),
-        dcB: CLEAN_ZERO(nb + U8_B_ABS * q),
-        foldQ: q
-      };
-    }
-  }
-
-  > gradient stepFoldedS20Rev (params: ["dcAIn", "dcBIn", "ampIn", "foldQIn"], role: "reversible_rev") {
-    ? DAMPER {
-      LET dcA = ASSERT_SAFE_INT(dcAIn, "S72Rev.dcA");
-      LET dcB = ASSERT_SAFE_INT(dcBIn, "S72Rev.dcB");
-      LET amp = ASSERT_SAFE_INT(ampIn, "S72Rev.amp");
-      LET q = ASSERT_SAFE_INT(foldQIn, "S72Rev.foldQ");
-      IF (amp < -20 || amp > 20 || q < -5 || q > 5) {
-        RAISE_RANGE("dqf.dc_manifold_orbit.stepFoldedS20Rev: amp or foldQ out of bounds.");
-      }
-      LET na = CLEAN_ZERO(dcA + U8_A * q);
-      LET nb = CLEAN_ZERO(dcB - U8_B_ABS * q);
-      LET rev = s20Port.ops.stepDcRev({ dc: [na, nb], amp: amp });
-      RETURN [CLEAN_ZERO(rev.dc[0]), CLEAN_ZERO(rev.dc[1])];
-    }
-  }
-
   -- [S77] 2-Tick Exact 0-LSB Deadbeat Brake to #@(0,0) & +-7k Two-AI Eigen-Loop
   > gradient computeDeadbeatBrake2 (params: ["dcAIn", "dcBIn"], role: "diverge_view") {
     $ becklin {
@@ -270,8 +226,8 @@ CARTRIDGE dqf.dc_manifold_orbit (
       }
       LET dc0 = [CLEAN_ZERO(sgn * 5 * k), CLEAN_ZERO(-sgn * 4 * k)];
       LET amp = CLEAN_ZERO(sgn * 7 * k);
-      LET nxt = s20Port.ops.stepDcFwd({ dc: dc0, amp: amp });
-      RETURN { dcPrev: dc0, amp: amp, dcNext: [CLEAN_ZERO(nxt.dc[0]), CLEAN_ZERO(nxt.dc[1])] };
+      LET nxt = STEP_CHAMBER_FWD(s72Chamber, [dc0[0], dc0[1], amp, 0]);
+      RETURN { dcPrev: dc0, amp: amp, dcNext: [CLEAN_ZERO(nxt[0]), CLEAN_ZERO(nxt[1])] };
     }
   }
 
@@ -281,7 +237,7 @@ CARTRIDGE dqf.dc_manifold_orbit (
       IF (frameIn.commitAnchor == 0 && frameIn.hop >= 3) {
         RAISE_RANGE("Two-AI DC-Manifold Tick-3 (135 deg) Watchdog Blocked Hop 4 — commitAnchor #@(0,0) or stepRev required.");
       }
-      LET s20Next = stepFoldedS20Fwd(frameIn.dcA, frameIn.dcB, frameIn.nextAmp, frameIn.foldEnabled == 1);
+      LET s20Out = STEP_CHAMBER_FWD(s72Chamber, [frameIn.dcA, frameIn.dcB, frameIn.nextAmp, frameIn.foldEnabled]);
       LET rotNext = stepS71OpFwd(frameIn.rotorA, frameIn.rotorB, frameIn.nextOp, frameIn.nextSubRole);
       LET nextHop = frameIn.commitAnchor == 1 ? 0 : (frameIn.hop + 1);
       LET nextLock = frameIn.commitAnchor == 1 ? 3 : MIN_INT(3, frameIn.phaseLock3 + 1);
@@ -295,8 +251,8 @@ CARTRIDGE dqf.dc_manifold_orbit (
           roleSlot: nextRole,
           hop: nextHop,
           phaseLock3: nextLock,
-          dcA: s20Next.dcA,
-          dcB: s20Next.dcB,
+          dcA: s20Out[0],
+          dcB: s20Out[1],
           rotorA: rotNext[0],
           rotorB: rotNext[1],
           prevTag16: frameIn.nextTag16,
@@ -317,7 +273,7 @@ CARTRIDGE dqf.dc_manifold_orbit (
           dTag16: CLEAN_ZERO(frameIn.nextTag16 - frameIn.prevTag16),
           addedBits: CLEAN_ZERO(nextMask ^ frameIn.gateMask),
           usedAmp: frameIn.nextAmp,
-          foldQ: s20Next.foldQ,
+          foldQ: s20Out[3],
           usedOp: frameIn.nextOp,
           usedSubRole: frameIn.nextSubRole,
           usedCommit: frameIn.commitAnchor
@@ -336,7 +292,7 @@ CARTRIDGE dqf.dc_manifold_orbit (
       IF (st.turnIdx < 1) {
         RAISE_RANGE("dqf.dc_manifold_orbit.stepRev: cannot rewind past turnIdx == 0.");
       }
-      LET prevDc = stepFoldedS20Rev(st.dcA, st.dcB, rc.usedAmp, rc.foldQ);
+      LET prevDc = STEP_CHAMBER_REV(s72Chamber, [st.dcA, st.dcB, rc.usedAmp, rc.foldQ, st.foldEnabled]);
       LET prevRot = stepS71OpRev(st.rotorA, st.rotorB, rc.usedOp, rc.usedSubRole);
       LET prevHop = CLEAN_ZERO(st.hop - rc.dHop);
       LET prevLock = CLEAN_ZERO(st.phaseLock3 - rc.dPhaseLock);
@@ -479,9 +435,9 @@ CARTRIDGE dqf.dc_manifold_orbit (
 
       -- 3. [S77] 2-Tick Deadbeat Brake & +-7k Eigen-Loop + Tick-3 Breaker Firewall
       LET brk = computeDeadbeatBrake2(137, -89);
-      LET b1 = s20Port.ops.stepDcFwd({ dc: [137, -89], amp: brk[0] });
-      LET b2 = s20Port.ops.stepDcFwd({ dc: b1.dc, amp: brk[1] });
-      ASSERT (b2.dc[0] == 0 && b2.dc[1] == 0);
+      LET b1 = STEP_CHAMBER_FWD(s72Chamber, [137, -89, brk[0], 0]);
+      LET b2 = STEP_CHAMBER_FWD(s72Chamber, [b1[0], b1[1], brk[1], 0]);
+      ASSERT (b2[0] == 0 && b2[1] == 0);
       LET eigA = stepEigenLoopPair(2, 1);
       LET eigB = stepEigenLoopPair(2, -1);
       ASSERT (eigA.dcNext[0] == -10 && eigA.dcNext[1] == 8 && eigB.dcNext[0] == 10 && eigB.dcNext[1] == -8);
@@ -513,8 +469,8 @@ CARTRIDGE dqf.dc_manifold (
   presetAlias: "DM_PRESETS_4",
   out: "src/dc_manifold.js",
   installer: "install_dc_manifold",
-  requires: ["z2.p0_quadrature", "dqf.s20_damper", "dqf.dc_manifold_orbit", "dqf.lattice_cover"],
-  optional: ["wire.agent_0xdb", "dqf.wire_ecc", "host.ext_chat_bridge"],
+  requires: ["z2.p0_quadrature", "dqf.dc_manifold_orbit", "dqf.lattice_cover"],
+  optional: ["dqf.wire_ecc", "wire.agent_0xdb", "host.ext_chat_bridge"],
   inPin: "xx1_spec",
   outPin: "xx1_code",
   rosetta: ["KERNEL", "L01", "L12_EXT_4BAND", "S20", "S23", "S47", "S68", "S69", "S71", "S72", "S73", "S74", "S77"]
@@ -554,11 +510,10 @@ CARTRIDGE dqf.dc_manifold (
   }
 
   / wedge z2Port     = bind("z2.p0_quadrature");
-  / wedge s20Port    = bind("dqf.s20_damper");
   / wedge orbitPort  = bind("dqf.dc_manifold_orbit");
   / wedge coverPort  = bind("dqf.lattice_cover");
-  / wedge agentPort  = bind("wire.agent_0xdb", optional: true);
   / wedge wirePort   = bind("dqf.wire_ecc", optional: true);
+  / wedge agentPort  = bind("wire.agent_0xdb", optional: true);
   / wedge bridgePort = bind("host.ext_chat_bridge", optional: true);
   / wedge rL01       = rosetta_bind(L01.Unity4);
   / wedge rS68       = rosetta_bind(S68.InverseL12_Sizing);
@@ -585,14 +540,14 @@ CARTRIDGE dqf.dc_manifold (
       IF (L < 1 || L > CEIL_S68_L || band < 0 || band > 2) {
         RAISE_RANGE("dqf.dc_manifold.sizeManifoldCapacity: load must be in [1..31635421] and targetBand in [0..2].");
       }
-      LET isq = z2Port.ops.isqrt53;
+      LET z2Ops = z2Port.ops;
       LET kMin = 0;
       IF (band == 0) {
-        SET kMin = 2 * L + isq(TRUNC_DIV(9 * L * L, 2)) + 1;
+        SET kMin = 2 * L + z2Ops.isqrt53(TRUNC_DIV(9 * L * L, 2)) + 1;
       } ELIF (band == 1) {
-        SET kMin = TRUNC_DIV(3 * L + isq(8 * L * L) + 2, 2);
+        SET kMin = TRUNC_DIV(3 * L + z2Ops.isqrt53(8 * L * L) + 2, 2);
       } ELSE {
-        SET kMin = L + isq(2 * L * L) + 1;
+        SET kMin = L + z2Ops.isqrt53(2 * L * L) + 1;
       }
       LET coneBand = 0;
       IF (kMin <= CEIL_S73_K && L <= 6 * kMin) {
@@ -604,12 +559,13 @@ CARTRIDGE dqf.dc_manifold (
           SET coneBand = 1;
         }
       }
+      LET rBps = z2Ops.ratioBps(L, kMin);
       RETURN {
         load: CLEAN_ZERO(L),
         targetBand: band,
         minCapacity: CLEAN_ZERO(kMin),
         achievedBand: coneBand,
-        ratioBps: z2Port.ops.ratioBps(L, kMin)
+        ratioBps: rBps
       };
     }
   }
@@ -680,7 +636,7 @@ CARTRIDGE dqf.dc_manifold (
 
       IF (IS_ARRAY(rawTextOrTokens)) {
         SET tokens = rawTextOrTokens;
-      } ELIF (wirePort && wirePort.ops && agentPort && agentPort.ops && TYPEOF(agentPort.ops.extractTokens) == "function") {
+      } ELIF (wirePort.ops && TYPEOF(wirePort.ops.encodeTextToRosetta) == "function" && agentPort && agentPort.ops && TYPEOF(agentPort.ops.extractTokens) == "function") {
         LET ext = agentPort.ops.extractTokens(STR_VAL(rawTextOrTokens || ""));
         SET tokens = ext.tokens;
       }
@@ -706,7 +662,7 @@ CARTRIDGE dqf.dc_manifold (
         }
       }
 
-      IF (wirePort && wirePort.ops && agentPort && agentPort.ops && TYPEOF(agentPort.ops.sendTurn) == "function") {
+      IF (wirePort.ops && TYPEOF(wirePort.ops.encodeTextToRosetta) == "function" && agentPort && agentPort.ops && TYPEOF(agentPort.ops.sendTurn) == "function") {
         LET agTurn = agentPort.ops.sendTurn(
           rawTextOrTokens,
           {
@@ -831,5 +787,5 @@ CARTRIDGE dqf.dc_manifold (
       RETURN true;
     }
   }
-  SEAL LEN:34580 | BLK:256 | CRC16:0x493A | F257:188 | F65537:51467 | ECC62:COWDIG0gSGIa54031eGzu7XuGceCi74f1A1SF0K7IH4St3Uk5ljD4dAPxDp13oaBrI5hTEBq0Bm2y481dAtB6uEECu5zyEs82D22F0Bnn7qVCVN31mEGg7DJ2O49EB6ZEAoL3tb9BjEaNBtP5GFBVEAPnEa94qO5YEC4k2mN1yJ9eFEVN8Jl5ZY4h5Fdn7376S38EZ1Kr0VQ3bwCOa6ykAhJ3mu85a8Eq4Gk0eJEkvG8M7ZcAlUGtg6T88AN5EHBaqF4g6UkAz96ghANf69hGLKA3A0dkGAZ6s72wEFhxEgWCKQ5TnFks9zW8tY9upAfe8Oz08n1rh6ej4hZAk59qkCzzG1y0LB77X0AkE9z90pAHK1ClBJdGWl1ww23t9xD4se0hQDnu1TIGWZ9EoCHd30C
+  SEAL LEN:32828 | BLK:256 | CRC16:0x1F97 | F257:93 | F65537:60500 | ECC62:COWDIG0gS3e5Erh4uj6ZvBVC3lc4sK1W24Q01SABLxGaUAcaCZjBNpBKp35a5ftBey9zn2kBEPG5a31Tz5zrDuV1cQAjs9yPDOy9Mt48e8SW3yD1IG6JR2na5iT9nD91L7dt6qT13cFV16zO8TO7DBFqv0M41thCg244A56aEHEGqpBgFFWSFUP3dy7bFAF23ak5AC4YV9pU2hrBc45ab088BtIDqZAmHFq59EwFT30Ux0db63jFWL59uE4KEWk8ri81sB9t64X3VLCqY1xJ3Q53brDgoEpOETR1wa4j3FzE19IALVFeR2jjBO71qmEhhGZt0MxA7s7eeDgw8RK5Up5FpD521cX1I14yS74v8Jm5Bj6GDDSC4Z8GVpDM5G2E5iJ
 }
