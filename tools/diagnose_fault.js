@@ -67,6 +67,7 @@ const KERNEL_LOAD_ORDER = [
   "music_fourier_synth.js",
   "rosetta_synth.js",
   "orbital_stacked_voice.js",
+  "svt_bass.js",
   "music_arrangement.js",
   "music_generators.js",
   "music_interest.js",

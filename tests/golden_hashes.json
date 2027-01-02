@@ -31,6 +31,7 @@
     "PG1_studio_cockpit": "PG17828577C",
     "RS1_hyper_wall_90s": "RS105A0E3F3",
     "OV1_saturated_wall_stack": "OV10A79D7A9",
+    "SV1_ampeg_8x10_finger": "SV1025835E5",
     "SB1_bench_kitter": "SB10E10FAB4",
     "TX1_auto_synchro_2x": "TX105514173",
     "DM1_infinite_two_ai": "DM1059948D7",
@@ -76,9 +77,9 @@
       "z12Fnv32": "0xA10589D0",
       "audio": {
         "frames": 645600,
-        "peak": 6543106,
-        "hostFp": "48000:645600:36122:213",
-        "exactLsbFnv32": "0xBB162783"
+        "peak": 6543107,
+        "hostFp": "48000:645600:57953:204",
+        "exactLsbFnv32": "0xFA957DA2"
       }
     },
     "pcm_kx1_snare_flam": {

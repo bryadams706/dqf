@@ -16,6 +16,7 @@ PAGE app.music_lab (deck_slot: true, pg1: "PG17828577C") {
     "dqf.fourier_synth",
     "dqf.rosetta_synth",
     "dqf.orbital_stacked_voice",
+    "dqf.svt_bass",
     "dqf.synchro_gear_frame",
     "dqf.synchro_transmission",
     "dqf.l12_amp_cabinet",
@@ -53,5 +54,5 @@ PAGE app.music_lab (deck_slot: true, pg1: "PG17828577C") {
       { id: "selIxLearn", values: [0, 1, 2, 3] }
     ]
   }
-  SEAL LEN:1874 | BLK:256 | CRC16:0x4C44 | F257:256 | F65537:47968 | ECC62:6Qo3zrF1E3tH6yS7UHCsh9Hu
+  SEAL LEN:1894 | BLK:256 | CRC16:0x53F1 | F257:137 | F65537:26115 | ECC62:6Qo3zr4HQ93O1cP4mlEdj95g
 }

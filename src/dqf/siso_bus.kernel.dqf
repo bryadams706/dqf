@@ -54,6 +54,13 @@ KERNEL siso_bus (
     return typeof v.length === "number";
   }}}
 
+  EXTERN_HOST kernSeamTrampoline (params: []) ALLOW [] {{{
+    if (!this.box.active) return this.origFn.apply(this.recv, arguments);
+    var out = this.origFn.apply(this.recv, arguments);
+    this.recordFn(this, arguments, out);
+    return out;
+  }}}
+
   EXTERN_HOST kernSealBricksOnDqf (params: ["bricksMap", "getFn", "setTrap", "delTrap", "defTrap", "ovwTrap"]) ALLOW ["DQF", "Object", "Proxy"] {{{
     var roView = typeof Proxy === "function"
       ? new Proxy(bricksMap, { set: setTrap, deleteProperty: delTrap, defineProperty: defTrap })
@@ -147,7 +154,12 @@ KERNEL siso_bus (
     "S24": 1, "S25": 1, "S26": 1, "S27": 1, "S28": 1, "S29": 1, "S30": 1, "S31": 1,
     "S32": 1, "S33": 1, "S34": 1, "S35": 1, "S36": 1, "S37": 1, "S38": 1, "S39": 1,
     "S40": 1, "S41": 1, "S42": 1, "S43": 1, "S44": 1, "S45": 1, "S46": 1, "S47": 1,
-    "S48": 1, "S49": 1, "S50": 1, "S51": 1
+    "S48": 1, "S49": 1, "S50": 1, "S51": 1, "S52": 1, "S53": 1, "S54": 1, "S55": 1,
+    "S56": 1, "S57": 1, "S58": 1, "S59": 1, "S60": 1, "S61": 1, "S62": 1, "S63": 1,
+    "S64": 1, "S65": 1, "S66": 1, "S67": 1, "S68": 1, "S69": 1, "S70": 1, "S71": 1,
+    "S72": 1, "S73": 1, "S74": 1, "S75": 1, "S76": 1, "S77": 1, "S78": 1, "S79": 1,
+    "S80": 1, "S81": 1, "S82": 1, "S83": 1, "S84": 1, "S85": 1, "S86": 1, "S87": 1,
+    "S88": 1, "S89": 1
   };
 
   ^ incline EXCLUSIVE_WIRING_ROLES : table = {
@@ -231,8 +243,9 @@ KERNEL siso_bus (
     "dqf.tone_forge": ["KERNEL", "L01", "L02", "S20", "S23"],
     "dqf.fourier_synth": ["KERNEL", "L01", "L04_EXT_PROTH_Z2", "S17", "S23", "S27", "S35", "S36"],
     "dqf.voice_foundry": ["KERNEL", "L01", "L12", "S17", "S20", "S36"],
-    "dqf.rosetta_synth": ["KERNEL", "L01", "L02", "L04", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S34", "S36", "S38"],
+    "dqf.rosetta_synth": ["KERNEL", "L01", "L02", "L04", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S34", "S36", "S38", "S44", "S50", "S51", "S66", "S73", "S77", "S78", "S88"],
     "dqf.orbital_stacked_voice": ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S27", "S38", "S44", "S47", "S50", "S51"],
+    "dqf.svt_bass": ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S17", "S27", "S38", "S44", "S47", "S50", "S51", "S66", "S88"],
     "dqf.osc_rotor": ["KERNEL", "S27", "S36", "S38"],
     "dqf.env_s20": ["KERNEL", "L01", "L12_EXT_4BAND", "S19", "S20", "S38"],
     "dqf.air_s17": ["KERNEL", "S17"],
@@ -343,6 +356,7 @@ KERNEL siso_bus (
     "dqf.voice_foundry": { "in": "xx1_spec", "out": "xx1_code" },
     "dqf.rosetta_synth": { "in": "xx1_spec", "out": "xx1_code" },
     "dqf.orbital_stacked_voice": { "in": "xx1_spec", "out": "xx1_code" },
+    "dqf.svt_bass": { "in": "xx1_spec", "out": "xx1_code" },
     "dqf.osc_rotor": { "in": "rotor_state_frame", "out": "rotor_state_frame" },
     "dqf.env_s20": { "in": "env_s20_frame", "out": "env_s20_frame" },
     "dqf.air_s17": { "in": "air_s17_frame", "out": "air_s17_frame" },
@@ -393,6 +407,10 @@ KERNEL siso_bus (
     LET portInstallers = EMPTY_MAP();
     LET facadeCache = EMPTY_MAP();
     LET strictFacadeCache = EMPTY_MAP();
+    LET edgeFacadeCache = EMPTY_MAP();
+    LET seamTraceBox = { active: false };
+    LET seamEdges = EMPTY_MAP();
+    LET seamEdgeOrder = [];
     LET aotSealManifest = EMPTY_MAP();
     LET crc16Lut256 = NEW_U16(256);
     FOR lutIdx IN 0 ..< 256 {
@@ -1128,6 +1146,13 @@ KERNEL siso_bus (
     = MESH {
       CALL DEL_KEY(facadeCache, brick.id);
       CALL DEL_KEY(strictFacadeCache, brick.id);
+      LET efKeys = MAP_KEYS(edgeFacadeCache);
+      LET targetNeedle = "->" + brick.id + ":";
+      FOR efi IN 0 ..< efKeys.length {
+        IF (efKeys[efi].indexOf(targetNeedle) >= 0) {
+          CALL DEL_KEY(edgeFacadeCache, efKeys[efi]);
+        }
+      }
       IF (TYPEOF(optInstallerFn) == "function") {
         SET portInstallers[brick.id] = optInstallerFn;
       }
@@ -1244,6 +1269,337 @@ KERNEL siso_bus (
     }
   }
 
+  > gradient ensureSeamEdgeRecord (params: ["caller", "target", "isPatch", "patchPrefix"], role: "diverge_view") {
+    = MESH {
+      LET eKey = caller + "->" + target;
+      IF (seamEdges[eKey]) {
+        IF (isPatch && !seamEdges[eKey].isPatch) {
+          SET seamEdges[eKey].isPatch = true;
+          SET seamEdges[eKey].patchPrefix = patchPrefix;
+        }
+        RETURN seamEdges[eKey];
+      }
+      LET rec = {
+        edgeKey: eKey,
+        caller: caller,
+        target: target,
+        isPatch: BOOL_VAL(isPatch),
+        patchPrefix: patchPrefix || "",
+        totalPinCalls: 0,
+        totalOpsCalls: 0,
+        chamberFrames: 0,
+        pcmSamples: 0,
+        xx1Decodes: 0,
+        xx1Encodes: 0,
+        lastDecodedCode: -1,
+        lastEncodedCode: -1,
+        pinCalls: EMPTY_MAP(),
+        opsByMethod: EMPTY_MAP()
+      };
+      SET seamEdges[eKey] = rec;
+      CALL seamEdgeOrder.push(eKey);
+      RETURN rec;
+    }
+  }
+
+  > gradient countPcmSamplesInVal (params: ["v"], role: "diverge_view") {
+    = MESH {
+      IF (!v) { RETURN 0; }
+      IF (kernIsTypedIntView(v)) {
+        RETURN v.length >= 32 ? v.length : 0;
+      }
+      IF (TYPEOF(v) == "object") {
+        LET cands = [v.pcmL, v.railA, v.tap1Pcm, v.outL, v.tap1, v.pcm];
+        FOR ci IN 0 ..< cands.length {
+          IF (cands[ci] && kernIsTypedIntView(cands[ci]) && cands[ci].length >= 32) {
+            RETURN cands[ci].length;
+          }
+        }
+      }
+      RETURN 0;
+    }
+  }
+
+  > gradient recordSeamInvocation (params: ["c", "argsLike", "res"], role: "diverge_view") {
+    = MESH {
+      LET rec = ensureSeamEdgeRecord(c.caller, c.target, c.isPatch, c.patchPrefix);
+      IF (c.kind == "pin") {
+        SET rec.totalPinCalls = rec.totalPinCalls + 1;
+        SET rec.pinCalls[c.method] = (rec.pinCalls[c.method] || 0) + 1;
+        IF (c.method == "stepFwd" || c.method == "stepRev") {
+          SET rec.chamberFrames = rec.chamberFrames + 1;
+        }
+      } ELSE {
+        SET rec.totalOpsCalls = rec.totalOpsCalls + 1;
+        SET rec.opsByMethod[c.method] = (rec.opsByMethod[c.method] || 0) + 1;
+        LET smp = countPcmSamplesInVal(res);
+        IF (smp == 0 && argsLike && argsLike.length > 0 && c.method.indexOf("read") != 0 && (c.method.indexOf("Int24") > 0 || c.method.indexOf("Fir128") > 0 || c.method.indexOf("Slab") > 0)) {
+          LET argLim = argsLike.length < 10 ? argsLike.length : 10;
+          FOR ai IN 0 ..< argLim {
+            LET aSmp = countPcmSamplesInVal(argsLike[ai]);
+            IF (aSmp > 0) {
+              SET smp = aSmp;
+              BREAK;
+            }
+          }
+        }
+        IF (smp > 0) {
+          SET rec.pcmSamples = rec.pcmSamples + smp;
+        }
+      }
+      IF (c.isPatch && c.caller != c.target) {
+        LET m = c.method;
+        IF (m == "decode" || m.indexOf("decode") == 0 || m.indexOf("unpack") == 0 || m.indexOf("heal") == 0) {
+          SET rec.xx1Decodes = rec.xx1Decodes + 1;
+          IF (argsLike && argsLike.length > 0 && TYPEOF(argsLike[0]) == "number" && IS_SAFE_INT(argsLike[0])) {
+            SET rec.lastDecodedCode = argsLike[0];
+          } ELIF (res && TYPEOF(res) == "object" && TYPEOF(res.code) == "number" && IS_SAFE_INT(res.code)) {
+            SET rec.lastDecodedCode = res.code;
+          }
+        } ELIF (m == "encode" || m.indexOf("encode") == 0 || m.indexOf("pack") == 0 || m.indexOf("derive") == 0) {
+          SET rec.xx1Encodes = rec.xx1Encodes + 1;
+          IF (TYPEOF(res) == "number" && IS_SAFE_INT(res)) {
+            SET rec.lastEncodedCode = res;
+          }
+        }
+      }
+    }
+  }
+
+  > gradient makeCallerEdgeFacade (params: ["caller", "brick", "isStrict"], role: "diverge_view") {
+    = MESH {
+      LET baseF = isStrict ? makeStrictOrbitalPortFacade(brick) : makeFrozenPortFacade(brick);
+      IF (!caller || caller == brick.id || caller == "dqf.bus") {
+        RETURN baseF;
+      }
+      LET cacheKey = caller + "->" + brick.id + (isStrict ? ":S" : ":F");
+      IF (edgeFacadeCache[cacheKey]) {
+        RETURN edgeFacadeCache[cacheKey];
+      }
+      LET pSpec = (baseF.doc && baseF.doc.patch && TYPEOF(baseF.doc.patch.prefix) == "string") ? baseF.doc.patch : null;
+      LET hasPatch = BOOL_VAL(pSpec && pSpec.prefix);
+      LET pPrefix = hasPatch ? STR_VAL(pSpec.prefix) : "";
+      CALL ensureSeamEdgeRecord(caller, brick.id, hasPatch, pPrefix);
+
+      LET wrapPinEnc = TYPEOF(baseF.encode) == "function"
+        ? kernSeamTrampoline.bind({ box: seamTraceBox, caller: caller, target: brick.id, kind: "pin", method: "encode", isPatch: hasPatch, patchPrefix: pPrefix, origFn: baseF.encode, recv: brick, recordFn: recordSeamInvocation })
+        : null;
+      LET wrapPinDec = TYPEOF(baseF.decode) == "function"
+        ? kernSeamTrampoline.bind({ box: seamTraceBox, caller: caller, target: brick.id, kind: "pin", method: "decode", isPatch: hasPatch, patchPrefix: pPrefix, origFn: baseF.decode, recv: brick, recordFn: recordSeamInvocation })
+        : null;
+      LET wrapPinFwd = TYPEOF(baseF.stepFwd) == "function"
+        ? kernSeamTrampoline.bind({ box: seamTraceBox, caller: caller, target: brick.id, kind: "pin", method: "stepFwd", isPatch: hasPatch, patchPrefix: pPrefix, origFn: baseF.stepFwd, recv: brick, recordFn: recordSeamInvocation })
+        : null;
+      LET wrapPinRev = TYPEOF(baseF.stepRev) == "function"
+        ? kernSeamTrampoline.bind({ box: seamTraceBox, caller: caller, target: brick.id, kind: "pin", method: "stepRev", isPatch: hasPatch, patchPrefix: pPrefix, origFn: baseF.stepRev, recv: brick, recordFn: recordSeamInvocation })
+        : null;
+
+      LET skipHotAluOps = (brick.id == "z2.p0_quadrature" || brick.id == "zint.uleb128");
+      LET wrappedOps = baseF.ops;
+      IF (!skipHotAluOps && baseF.ops && TYPEOF(baseF.ops) == "object") {
+        LET opsMap = EMPTY_MAP();
+        LET oKeys = MAP_KEYS(baseF.ops);
+        FOR oi IN 0 ..< oKeys.length {
+          LET ok = oKeys[oi];
+          LET ov = baseF.ops[ok];
+          IF (TYPEOF(ov) == "function") {
+            SET opsMap[ok] = kernSeamTrampoline.bind({
+              box: seamTraceBox,
+              caller: caller,
+              target: brick.id,
+              kind: "ops",
+              method: ok,
+              isPatch: hasPatch,
+              patchPrefix: pPrefix,
+              origFn: ov,
+              recv: baseF.ops,
+              recordFn: recordSeamInvocation
+            });
+          } ELSE {
+            SET opsMap[ok] = ov;
+          }
+        }
+        SET wrappedOps = kernFreezeShallow(opsMap);
+      }
+
+      LET edgeFacade = kernFreezeShallow({
+        id: baseF.id,
+        kind: baseF.kind,
+        strictOrbital: baseF.strictOrbital,
+        pins: baseF.pins,
+        datum: baseF.datum,
+        encode: wrapPinEnc,
+        decode: wrapPinDec,
+        stepFwd: wrapPinFwd,
+        stepRev: wrapPinRev,
+        ops: wrappedOps,
+        doc: baseF.doc,
+        uiSpec: baseF.uiSpec,
+        verify: baseF.verify
+      });
+      SET edgeFacadeCache[cacheKey] = edgeFacade;
+      RETURN edgeFacade;
+    }
+  }
+
+  > gradient resetSeamTrace (params: [], dqfProp: "resetSeamTrace", role: "diverge_view") {
+    = MESH {
+      FOR i IN 0 ..< seamEdgeOrder.length {
+        LET rec = seamEdges[seamEdgeOrder[i]];
+        IF (rec) {
+          SET rec.totalPinCalls = 0;
+          SET rec.totalOpsCalls = 0;
+          SET rec.chamberFrames = 0;
+          SET rec.pcmSamples = 0;
+          SET rec.xx1Decodes = 0;
+          SET rec.xx1Encodes = 0;
+          SET rec.lastDecodedCode = -1;
+          SET rec.lastEncodedCode = -1;
+          SET rec.pinCalls = EMPTY_MAP();
+          SET rec.opsByMethod = EMPTY_MAP();
+        }
+      }
+      RETURN seamEdgeOrder.length;
+    }
+  }
+
+  > gradient enableSeamTrace (params: ["enableFlag", "optReset"], dqfProp: "enableSeamTrace", role: "diverge_view") {
+    = MESH {
+      IF (optReset === true) {
+        CALL resetSeamTrace();
+      }
+      SET seamTraceBox.active = BOOL_VAL(enableFlag);
+      RETURN { active: seamTraceBox.active, edgeCount: seamEdgeOrder.length };
+    }
+  }
+
+  > gradient getSeamTraceReport (params: ["optScopeId"], dqfProp: "getSeamTraceReport", role: "diverge_view") {
+    = MESH {
+      LET scopeId = TYPEOF(optScopeId) == "string" ? optScopeId.trim() : "";
+      LET reachMap = EMPTY_MAP();
+      LET useScope = BOOL_VAL(scopeId && (apps[scopeId] || bricks[scopeId] || portGraph[scopeId]));
+      IF (useScope) {
+        LET queue = [scopeId];
+        SET reachMap[scopeId] = 1;
+        LET qIdx = 0;
+        WHILE_BOUNDED (qIdx < queue.length, 4096) {
+          LET curId = queue[qIdx];
+          SET qIdx = qIdx + 1;
+          LET pg = portGraph[curId];
+          IF (pg) {
+            FOR hi IN 0 ..< pg.hard.length {
+              LET hT = pg.hard[hi];
+              IF (!reachMap[hT]) { SET reachMap[hT] = 1; CALL queue.push(hT); }
+            }
+            FOR oi IN 0 ..< pg.opt.length {
+              LET oT = pg.opt[oi];
+              IF (!reachMap[oT]) { SET reachMap[oT] = 1; CALL queue.push(oT); }
+            }
+          }
+        }
+      }
+
+      LET totPins = 0;
+      LET totOps = 0;
+      LET totChamber = 0;
+      LET totPcm = 0;
+      LET activeEdges = [];
+      LET ghostPorts = [];
+      LET orb09Alerts = [];
+      LET xx1Lineage = [];
+
+      FOR ei IN 0 ..< seamEdgeOrder.length {
+        LET rec = seamEdges[seamEdgeOrder[ei]];
+        IF (!rec) { CONTINUE; }
+        IF (useScope && !reachMap[rec.caller]) { CONTINUE; }
+        LET edgeTot = rec.totalPinCalls + rec.totalOpsCalls;
+        IF (edgeTot > 0) {
+          SET totPins = totPins + rec.totalPinCalls;
+          SET totOps = totOps + rec.totalOpsCalls;
+          SET totChamber = totChamber + rec.chamberFrames;
+          SET totPcm = totPcm + rec.pcmSamples;
+          LET opTop = [];
+          LET opKeys = MAP_KEYS(rec.opsByMethod);
+          FOR okI IN 0 ..< opKeys.length {
+            LET okNm = opKeys[okI];
+            CALL opTop.push(okNm + ":" + STR_VAL(rec.opsByMethod[okNm]));
+          }
+          LET pinTop = [];
+          LET pKeys = MAP_KEYS(rec.pinCalls);
+          FOR pkI IN 0 ..< pKeys.length {
+            LET pkNm = pKeys[pkI];
+            CALL pinTop.push(pkNm + ":" + STR_VAL(rec.pinCalls[pkNm]));
+          }
+          CALL activeEdges.push({
+            caller: rec.caller,
+            target: rec.target,
+            pinCalls: rec.totalPinCalls,
+            opsCalls: rec.totalOpsCalls,
+            chamberFrames: rec.chamberFrames,
+            pcmSamples: rec.pcmSamples,
+            pinDetail: pinTop.join(","),
+            opsDetail: opTop.slice(0, 6).join(",")
+          });
+          IF (rec.isPatch && (rec.xx1Decodes > 0 || rec.xx1Encodes > 0)) {
+            CALL xx1Lineage.push({
+              caller: rec.caller,
+              target: rec.target,
+              prefix: rec.patchPrefix,
+              decodes: rec.xx1Decodes,
+              encodes: rec.xx1Encodes,
+              lastDecodedCode: rec.lastDecodedCode,
+              lastEncodedCode: rec.lastEncodedCode
+            });
+            IF (rec.caller != rec.target && rec.caller.indexOf("app.") != 0 && rec.caller.indexOf("dqf.ui_") != 0) {
+              IF (rec.xx1Decodes > 0 && rec.xx1Encodes > 0) {
+                CALL orb09Alerts.push({
+                  caller: rec.caller,
+                  target: rec.target,
+                  prefix: rec.patchPrefix,
+                  kind: "ORB09_REWRITE",
+                  decodes: rec.xx1Decodes,
+                  encodes: rec.xx1Encodes
+                });
+              } ELIF (rec.xx1Decodes > 0 && rec.pcmSamples > 0) {
+                CALL orb09Alerts.push({
+                  caller: rec.caller,
+                  target: rec.target,
+                  prefix: rec.patchPrefix,
+                  kind: "FOREIGN_XX1_DECODE_IN_DSP",
+                  decodes: rec.xx1Decodes,
+                  encodes: 0
+                });
+              }
+            }
+          }
+        } ELSE {
+          IF (rec.target != "z2.p0_quadrature" && rec.target != "zint.uleb128") {
+            CALL ghostPorts.push({ caller: rec.caller, target: rec.target });
+          }
+        }
+      }
+
+      LET denomFrames = totChamber + totPcm;
+      LET dutyBps = denomFrames > 0 ? CLEAN_ZERO(TRUNC_DIV(totChamber * 10000, denomFrames)) : 0;
+      RETURN {
+        active: seamTraceBox.active,
+        scopeId: useScope ? scopeId : "all",
+        registeredEdges: seamEdgeOrder.length,
+        activeEdgeCount: activeEdges.length,
+        ghostPortCount: ghostPorts.length,
+        totalPinCalls: CLEAN_ZERO(totPins),
+        totalOpsCalls: CLEAN_ZERO(totOps),
+        totalChamberFrames: CLEAN_ZERO(totChamber),
+        totalPcmSamples: CLEAN_ZERO(totPcm),
+        chamberDutyBps: dutyBps,
+        edges: activeEdges,
+        ghostPorts: ghostPorts,
+        orb09Alerts: orb09Alerts,
+        xx1Lineage: xx1Lineage
+      };
+    }
+  }
+
   > gradient bindPort (params: ["callerId", "targetId", "isOptional"], dqfProp: "bindPort", role: "diverge_view") {
     = MESH {
       LET caller = assertValidCallerId(callerId);
@@ -1257,10 +1613,8 @@ KERNEL siso_bus (
         IF (isOptional) { RETURN null; }
         RAISE_ERR("SISO Interface Fault: '" + caller + "' missing required port '" + targetId + "'.");
       }
-      IF (target.strictOrbital === true && caller != target.id && caller.indexOf("tool.") != 0 && caller.indexOf("test.") != 0) {
-        RETURN makeStrictOrbitalPortFacade(target);
-      }
-      RETURN makeFrozenPortFacade(target);
+      LET isStrict = BOOL_VAL(target.strictOrbital === true && caller != target.id && caller.indexOf("tool.") != 0 && caller.indexOf("test.") != 0);
+      RETURN makeCallerEdgeFacade(caller, target, isStrict);
     }
   }
 
@@ -1281,9 +1635,8 @@ KERNEL siso_bus (
       IF (c.optCache[optId] !== undefined) { RETURN c.optCache[optId]; }
       LET resolved = null;
       IF (bricks[optId]) {
-        SET resolved = (bricks[optId].strictOrbital === true && c.brickId != optId)
-          ? makeStrictOrbitalPortFacade(bricks[optId])
-          : makeFrozenPortFacade(bricks[optId]);
+        LET useStrictOpt = BOOL_VAL(bricks[optId].strictOrbital === true && c.brickId != optId);
+        SET resolved = makeCallerEdgeFacade(c.brickId, bricks[optId], useStrictOpt);
       }
       SET c.optCache[optId] = resolved;
       RETURN resolved;
@@ -3528,9 +3881,19 @@ KERNEL siso_bus (
       IF (!xx1Probe.verifyKeyspace()) { RETURN false; }
       IF (computePackTag16("@dqf/probe-pack", [], ["dqf.probe"]) <= 0) { RETURN false; }
       IF (!verifyInstallerAotSeal("dqf.siso_bus", install_siso_bus)) { RETURN false; }
+      LET wasActive = seamTraceBox.active;
+      IF (!wasActive) {
+        CALL enableSeamTrace(true, true);
+        IF (!getSeamTraceReport("").active) {
+          CALL enableSeamTrace(false, true);
+          RETURN false;
+        }
+        CALL enableSeamTrace(false, true);
+        IF (getSeamTraceReport("").active) { RETURN false; }
+      }
       RETURN true;
     }
   }
 
-  SEAL LEN:154866 | BLK:256 | CRC16:0xDAC7 | F257:223 | F65537:36439 | ECC62:DWN1gA8CDDlc892Dx7A7e4No0YJ4sgDouDRg3jd9Hg0W8Esa7h7En10s32MN3QG2P6Cpa8aF00k3ti51sEgm5qF7t3EVQ7pF5GvGUFFHb96A4IvArF7cUCXE1t6G62Ftw3BY7AMCDwCxE1qM7tMCIYGLm1hD6pq51m8kK4Y4EKcG9mC0QA4yBBJ30S4Wd4wi4jA5HVBndF490ZKDRhDZD2AuDYM3WFG8xEcY1roFCdGEUDD94HcCjFGCF1122o78Fu1wt6ODCVF8O08lMA3t8i51BdFffCUM0d48XG5lG1lh7w0FCiDoe3eJ9794j9F6y56xDsCAkGGLd9Ne3VuEo3CQUFQn8yI9MYGur6R90UCCHFD0b7t8960G1IBqzAJW63ODEi1T1GG37a66MA2yv5zu7qnEBqFVp4R86TlFeKFpYA5mFHeD6w6RP0zYCFlC52Bk32YwE6nAeH4yO2acAE2Fkk70O51hELEGiRFDR9dD3110x87X81i62G1B1iBRY4gIBgN133EmfCmX2Eg0sZ8epB7vGe3FVd6eA0af35G0yK01j8Ug6J59KS0QaG6qA7nER2GLW2Cc4qlBxDGdzA6uEZz22T7mHBIlGTO4UPEVf3e4Fra6yIDqL8LOBkv1wGDEr7nc3lYDrf6jz4iODFiBkyEPo9qi2sx98q1bLGko14Z1wZD3wA2e5o94pF1CH42i2Jw8ZA1xlEWVGA319sAAW8MwGUt4Il8rOCxa73W7dY0q10AO1slGZn3SYEUC3zs9e67yk6pn0ew2fu5I25Mg82k9pH1OV201FBZ4Ty8njEfv8r226n8ku33TGQa23vGRn17fCCkEzhG9l2O9EW1BKw9I5AXiFA73FHF7vGzGBzNFgaBkOAkJGZh5B8DI0GRRDsnDwvFeQFWQ7irBxcC2LCwiBLL3sCBvI03dBDNEbJFIkFce6Di3Rw0iT58X1dM6D27iuEp3CXwFap1NL5A9BdXAbp51LE3J4CVDJz15u6Cg3Y9BXSC4Q5edCSiBN0EMj6ye8S18LSAFp7Bw4YhGAP8EVBKJ73aG5H00f1GWA0a4wZFSl3zI9Xc0wd2FTBHE29lGJnGZz0BH0v78CTBnJDvoEjRG7vA1B9BuByY6aD8emF07Ehx4YJ03c4BS4BVFpk5OFCl2BjP3GM4s5AUVAZs6fm0oS45Z09R2UFE9m33NFsG2RMD7tBC36Km1Lc57P3Od0Mm18ZCp1Ds7GnNBsy2SN7EJ8H47FjCZQ9baA5w8kJ5Rz75XDvmBabDOEAC70D3BuA1mE0IK8Nv5p64ZZ0eI35s5NICsqAUfFAp8SJB3JCQ37DyBPn2lq2lp7r41otGLBERwCzt0vl5sK7kd4ZB6G64ZmG2T5yd02r2uRFVXBYcB8DBQk59nEd22VXDpj6kT3Va5JE8sQCXv1M21kh0FVGDp8gYAM78o60rj37N6Fr0kN95t6Yb2kODmf4FHGqlBAU7eaBbKERSDvZ4MVEOCFHD1Vw7ts60EDbUFAa92PCgI3wE7ZQ2owBoqGp11F91KQ8jvBXZE0tCSzFDlBoJBvVGMJ41r12nGaj1LOCc49I96ND46v7Fp8xG8u30RCGw6CcCAy1BJf5vX5qWF6q9Sl8xdDCo6X9GW82rI3enGmK4WXB575MMCwQGdp94kDgtGhs52c35b5VkD7J6Iq81j6gE4g84OmBQJ4U47TXGjXAdS7Lk6x6GczFnUBrBAk1CMv3Eg279EXi1uQ3nP92VFo0CmeClIFpn3He00U8m0GLP876A64EVV9r843SE4y8KIDwg2EmBzXEsk85H
+  SEAL LEN:169304 | BLK:256 | CRC16:0x8F1A | F257:19 | F65537:33103 | ECC62:DWN1gA8CDDlc892Dx7A7e4No0YJ4sgF5Y56l8TL27wGpZAJs8ik92YAQi8iyAFt6mb6I79NW6VW0HT3Ew0PJFw9DfHDUiEtz5m0BfRCo47ZR92m2Sj21NEPo29nB2x5H05kg8bj0uo7rjAQqCub3EuBxb5loFQc9Nj8ipCH75MS0Tb444BvNGDoDrg92NH1j7VO8Fa3D1FWFE2b8ohEMuAl49qyEyP2tG1IO4Ov2uo8EQCDuCkk301Gqi1APCBR8WACRqCck3u7BRN4NO9fx0Fe7uO81IGRMBwG9x6EI0AeK6kE85K87J015Clz6IL1ZQ3ciAsn3VmFkKFxd3Q71iz1N0DLOFgc7xpCJ3DGhGjk9I76ct9rN4z0H2ACDy9AO1Kh9V82pOGeDAa4EfPF0b9MV2wjBfeCGh01SGGC4sf0dA3mqDyN5xK3ceGyPBCxGswDc1BSD1He7ZbAfR8Rg2O96gW8DV69R2e06nf9to9On5LH5na083GL52sKCAbAjzEY35HNALH2JpFVKFQ7Ap2Df006zBHp3CE6pdAzcAlU7JfDgw5AU7GbDYnEEoELH0pB30m6Yk67H5J41q50ecAI76LXDVc8DGAMQ8JIEWvDCi6WB6X9Bcs6A2GOG97NG3x6Bw7GcFXb9ITGz39Sz9rX0XpBvd9yp15s9M624QA4PF5J7BS9HD6FU1wz3ts3MDFAr1955LBFrDDNvF3p7yk24QDDG6c4DqL7eg1bP8ePGy89QE6SZ0InCxc8VV4nKADm7ZVG8FH2n1k55QtGna30o3LRDk55AN4PICWdESw5XL4et7di2F14Mh2sf34S7aj5nf7TRCot6JdCGF5TS2rc8PE9Nk8kYFGP7AAAPL7rXGFC6VNFJ613y8DABdd0Ha992CP8EWyBvH4Gk63O3bz5dF0HBBOZBFxDH01TbC0kG218424zA6N03Z1EPlDs9FiW5Cn20P574F8KCfHDV72if2j47LLFJ4GrE25ABdNCJgENaBWHDcGAkmCQ49bE5C3DZs1un6GdBPU5658NL9Oj1vB6vq1rNC59ExN51cCPf1dJ7Pa3u233e1qh4270qmEFm0RR1tV28yBAoAiC2Mk7SFAdW2CWASL1t0Dwt3r4Fk9DDKF3i2QUE6V8hKGQlBLT9JkCqd2Yt2dv64H5634lHA8a9f6BfVERF0uN35r0k949791d3ffEA5ES14ES1Cf7zUA7YCSv4UB6SC0gu9zM0CzCxDGE31rp8gv9zB40ZBJRBybAPSEGiAXr73s3avEbv20D8LgDWO19m8go3pr1GP1QQ5D85rAFe70d55n47no5KOBVHBFE25jCUPA4aEhjFr8BRx5mME4OE31FvQCVOEOlBlE0V4BP63TP7eS9s70Na3rFGEi48oAg45sS9vr6Fh20fCNU1ayCv00JgG7iBPx7Vc1IJ7ta0hC3HjFU41I86OeGGSEYkG4JFiS1rkEeM0W34z1FUeFdW5ti96PGQTCiy6kb44CDRN9Nv8hpGWsB4u6XiEs62EiBaV1k41qMAbS89J03zCxD33s6XtGzV4ox3jm12o9gdA60FzjGWQ1y75hbEZP7OxAL74ntAeO7kZAw04QD6lgB9w8wg8ej29p6gMGkADkE8c4Gbi8vu6Hg3hL9FsGVE6OdEesBWO7q34xGGHn4G92jM5HG51f4CIGgL9ux9PtCwu7OFDupDqr5nKBxV28w6oU9vwGUSD10COmGDaBx48A53TC1460Ht4wnF5gDafAGQ21J4mQGxcANP68AFz6Bt47CSBZpBmZDfXGPx72Q5kmDLS9aCFgA6pkGeS5SfFwl0JQAwAEds8EZD2A6n9CwU2O88oL1XNANE60DFUhD5o1xl82jGu64LXEJ23OQDST4zPETSB7lAlV7UZDrRDk0Djv3L38t4EXA2gl8lEES11Uv2zP6QZ3aH5spEqoFm98wB5Vu6SIFkK29J0cF5p2C4zCNM8732FN
 }

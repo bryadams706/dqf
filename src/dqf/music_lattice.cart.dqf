@@ -37,11 +37,9 @@ CARTRIDGE dqf.music_lattice (
   / wedge cymPort    = bind("dqf.cymbal_cartridge");
   / wedge bronzePort = bind("dqf.bronze_cymbal_l2");
   / wedge dacPort    = bind("dqf.galois_dac");
-  / wedge gwPort     = bind("dqf.guitar_waveguide");
   / wedge fsPort   = bind("dqf.fourier_synth");
   / wedge raPort   = bind("dqf.ref_amp");
   / wedge lexPort  = bind("dqf.kinematic_lexicon", optional: true);
-  / wedge r5Port   = bind("wire.radix5_48", optional: true);
   / wedge tfPort   = bind("dqf.tone_forge", optional: true);
   / wedge rL01Lat  = rosetta_bind(L01.Unity4);
 
@@ -531,140 +529,6 @@ CARTRIDGE dqf.music_lattice (
     }
   }
 
-  > gradient createPickupWaveguide256 (params: ["voiceIdx", "pickupModeIn", "optPickAngle", "optPickPosDelta"], role: "diverge_view") {
-    = MESH {
-      LET prngOps = prngPort.ops;
-      LET pickupMode = CLAMP_INT(TRUNC_INT(pickupModeIn == undefined ? 1 : pickupModeIn), 0, 2);
-      LET isUpstroke = TRUNC_INT(optPickAngle || 0) == 1;
-      LET pickDelta = CLAMP_INT(TRUNC_INT(optPickPosDelta || 0), -3, 3) * 3;
-      LET basePickPos = pickupMode == 1 ? 42 : (pickupMode == 2 ? 36 : 30);
-      LET pickPos = CLAMP_INT(basePickPos + (isUpstroke ? 6 : 0) + ((voiceIdx & 3) * 2) + pickDelta, 16, 78);
-      LET tri = NEW_I32(256);
-      FOR m IN 0 ..< 256 {
-        IF (m <= pickPos) {
-          SET tri[m] = -1024 + TRUNC_DIV(m * 2048, pickPos);
-        } ELSE {
-          SET tri[m] = 1024 - TRUNC_DIV((m - pickPos) * 2048, 256 - pickPos);
-        }
-      }
-      LET disp = NEW_I32(256);
-      FOR b IN 0 ..< 256 {
-        LET bm2 = tri[(b + 254) & 255];
-        LET bm1 = tri[(b + 255) & 255];
-        LET b0 = tri[b];
-        LET bp1 = tri[(b + 1) & 255];
-        LET bp2 = tri[(b + 2) & 255];
-        SET disp[b] = isUpstroke
-          ? TRUNC_DIV(bm2 + bm1 * 3 + b0 * 4 + bp1 * 3 + bp2, 12)
-          : FLOOR_DIV_POW2(bm1 + b0 * 2 + bp1, 4);
-      }
-      LET tbl = NEW_I32(256);
-      LET rawBuf = NEW_I32(256);
-      LET sumDC = 0;
-      FOR n IN 0 ..< 256 {
-        LET edgeVel = 0;
-        LET bodyFlux = disp[n] - disp[(n + 128) & 255];
-        IF (pickupMode == 1) {
-          LET cNeck = disp[n] - disp[(n + 192) & 255];
-          SET edgeVel = TRUNC_DIV(cNeck * 680 + bodyFlux * 344, 1024);
-        } ELSE {
-          IF (pickupMode == 2) {
-            LET cN = disp[n] - disp[(n + 192) & 255];
-            LET cM = disp[n] - disp[(n + 214) & 255];
-            SET edgeVel = TRUNC_DIV(FLOOR_SHR1(cN + cM) * 760 + bodyFlux * 264, 1024);
-          } ELSE {
-            LET bA = disp[n] - disp[(n + 222) & 255];
-            LET bB = disp[(n + 240) & 255] - disp[(n + 206) & 255];
-            SET edgeVel = TRUNC_DIV(FLOOR_SHR1(bA + bB) * 640 + bodyFlux * 384, 1024);
-          }
-        }
-        LET scaled = TRUNC_DIV(edgeVel * 620, 1024);
-        LET asym = scaled + TRUNC_DIV(scaled * scaled, 3584);
-        LET windJit = TRUNC_DIV(prngOps.weyl2378(257 + voiceIdx * 73, n) - 1189, 32);
-        LET wSample = asym + windJit;
-        SET rawBuf[n] = wSample;
-        SET sumDC = sumDC + wSample;
-      }
-      LET meanDC = TRUNC_DIV(sumDC, 256);
-      LET maxAbs = 1;
-      FOR c IN 0 ..< 256 {
-        SET rawBuf[c] = rawBuf[c] - meanDC;
-        LET aVal = ABS_INT(rawBuf[c]);
-        IF (aVal > maxAbs) { SET maxAbs = aVal; }
-      }
-      FOR k IN 0 ..< 256 {
-        SET tbl[k] = CLAMP_INT(TRUNC_DIV(rawBuf[k] * 940, maxAbs), -1024, 1024);
-      }
-      RETURN tbl;
-    }
-  }
-
-  > gradient stepSteelGuitarCycle (params: ["srcTbl", "dstTbl", "dampBps", "brightAlpha10", "optStiffQ10"], role: "diverge_view", export: false) {
-    = MESH {
-      LET damp = TRUNC_INT(dampBps || 9958);
-      LET alpha = CLAMP_INT(TRUNC_INT(brightAlpha10 || 128), 24, 360);
-      LET stiff = CLAMP_INT(TRUNC_INT(optStiffQ10 == undefined ? 28 : optStiffQ10), 0, 72);
-      LET stiffQ = stiff > 0 ? MAX_INT(2, FLOOR_DIV_POW2(stiff * stiff, 64)) : 0;
-      LET sumOut = 0;
-      FOR m IN 0 ..< 256 {
-        LET um2 = srcTbl[(m + 254) & 255];
-        LET um1 = srcTbl[(m + 255) & 255];
-        LET u0 = srcTbl[m];
-        LET up1 = srcTbl[(m + 1) & 255];
-        LET up2 = srcTbl[(m + 2) & 255];
-        LET disp = u0 + TRUNC_DIV((um1 + up1 - SHL_I32(u0, 1)) * alpha, 2048);
-        IF (stiff > 0) {
-          LET d3 = up2 - SHL_I32(up1, 1) + SHL_I32(um1, 1) - um2;
-          LET d4 = up2 - SHL_I32(up1, 2) + 6 * u0 - SHL_I32(um1, 2) + um2;
-          SET disp = disp + TRUNC_DIV(d3 * stiff - d4 * stiffQ, 1024);
-        }
-        LET y = TRUNC_DIV(disp * damp, 10000);
-        SET dstTbl[m] = y;
-        SET sumOut = sumOut + y;
-      }
-      LET meanShift = TRUNC_DIV(sumOut, 256);
-      IF (meanShift != 0) {
-        FOR z IN 0 ..< 256 {
-          SET dstTbl[z] = dstTbl[z] - meanShift;
-        }
-      }
-      RETURN dstTbl;
-    }
-  }
-
-  > gradient createBassWaveguide256 (params: ["freqTenthsIn"], role: "diverge_view") {
-    = MESH {
-      LET fT = CLAMP_INT(TRUNC_INT(freqTenthsIn || 734), 320, 2400);
-      LET tiltQ10 = CLAMP_INT(TRUNC_DIV((fT - 412) * 1024, 568), 0, 1024);
-      LET h1 = 680 - TRUNC_DIV(140 * tiltQ10, 1024);
-      LET h2 = 310 + TRUNC_DIV(130 * tiltQ10, 1024);
-      LET h3 = 180 + TRUNC_DIV(90 * tiltQ10, 1024);
-      LET h4 = 95 + TRUNC_DIV(35 * tiltQ10, 1024);
-      LET h5 = 36;
-      LET tbl = NEW_I32(256);
-      LET rawBuf = NEW_I32(256);
-      LET sumDC = 0;
-      FOR m IN 0 ..< 256 {
-        LET p = m * 64;
-        LET sig = TRUNC_DIV(
-          sin16384(p) * h1 +
-          sin16384((p * 2) & 16383) * h2 +
-          sin16384((p * 3) & 16383) * h3 +
-          sin16384((p * 4) & 16383) * h4 +
-          sin16384((p * 5) & 16383) * h5,
-          1448
-        );
-        SET rawBuf[m] = sig;
-        SET sumDC = sumDC + sig;
-      }
-      LET meanDC = TRUNC_DIV(sumDC, 256);
-      FOR k IN 0 ..< 256 {
-        SET tbl[k] = CLAMP_INT(rawBuf[k] - meanDC, -1024, 1024);
-      }
-      RETURN tbl;
-    }
-  }
-
   > gradient createVocalGlottal256 (params: [], role: "diverge_view", export: false) {
     = MESH {
       LET tbl = NEW_I32(256);
@@ -691,18 +555,6 @@ CARTRIDGE dqf.music_lattice (
         SET tbl[k] = CLAMP_INT(rawBuf[k] - meanDC, -1024, 1024);
       }
       RETURN tbl;
-    }
-  }
-
-  > gradient resolveAutoPickupModeLat (params: ["distCfg", "waveMode"], role: "diverge_view", export: false) {
-    = MESH {
-      IF (distCfg) {
-        IF (distCfg.topology == 1 && distCfg.driveIdx <= 3) { RETURN 1; }
-        RETURN 0;
-      }
-      IF (waveMode == "chorus") { RETURN 2; }
-      IF (waveMode == "tube") { RETURN 1; }
-      RETURN 0;
     }
   }
 
@@ -752,10 +604,22 @@ CARTRIDGE dqf.music_lattice (
     }
   }
 
+  > gradient readDx1RigFieldsLat (params: ["distCodeIn", "mode"], role: "diverge_view", export: false) {
+    = MESH {
+      LET hasCode = (TYPEOF(distCodeIn) == "number" && distCodeIn >= 4096 && distCodeIn < 8192);
+      IF (hasCode) {
+        RETURN distPort.ops.decodeDist13(TRUNC_INT(distCodeIn));
+      }
+      IF (mode == "dqf_dist") {
+        RETURN distPort.datum();
+      }
+      RETURN null;
+    }
+  }
+
   > gradient renderStudioInstrumentInt24 (params: ["freqTenthsArr", "durationMs", "mode", "gainBps", "panBias", "optArtic"], role: "diverge_view", export: false) {
     = MESH {
       LET dspOps = dspPort.ops;
-      LET distOps = distPort.ops;
       LET raOps = raPort.ops;
       LET prngOps = prngPort.ops;
       LET nSamples = MAX_INT(256, TRUNC_DIV(SAMPLE_RATE * durationMs, 1000));
@@ -768,36 +632,23 @@ CARTRIDGE dqf.music_lattice (
         LET isPalmGtr = BOOL_VAL(mode == "palm" || artic.palmMute);
         LET isLegatoGtr = BOOL_VAL(!isPalmGtr && artic.legatoSlur);
         LET isWahGtr = (mode == "wah");
-        LET hasExplicitDist = (artic.distCode != undefined && artic.distCode > 0);
-        LET distCfgGtr = (mode == "dqf_dist" || hasExplicitDist)
-          ? distOps.decodeDist13(artic.distCode || distOps.encodeDist13(distOps.DISTORTION_PRESETS_6[0]))
-          : null;
-        LET isCleanGtr = BOOL_VAL(!isPalmGtr && !isWahGtr && (mode == "chorus" || (mode == "dqf_dist" && distCfgGtr && (distCfgGtr.topology == 0 || (distCfgGtr.topology == 1 && distCfgGtr.driveIdx <= 2)))));
+        LET distCfgGtr = readDx1RigFieldsLat(artic.distCode, mode);
+        LET isCleanGtr = BOOL_VAL(!isPalmGtr && !isWahGtr && (mode == "chorus" || (distCfgGtr && distCfgGtr.topology == 0)));
         LET effTopo = isCleanGtr
           ? 0
-          : (mode == "wall_fuzz"
-              ? ((distCfgGtr && distCfgGtr.topology >= 1) ? distCfgGtr.topology : 4)
-              : (mode == "fuzz"
-                  ? ((distCfgGtr && distCfgGtr.topology >= 1) ? distCfgGtr.topology : 5)
-                  : (mode == "tube"
-                      ? ((distCfgGtr && distCfgGtr.topology >= 1) ? distCfgGtr.topology : 1)
-                      : ((distCfgGtr && distCfgGtr.topology >= 1) ? distCfgGtr.topology : 2))));
+          : (distCfgGtr
+              ? distCfgGtr.topology
+              : (mode == "wall_fuzz" ? 4 : (mode == "fuzz" ? 5 : (mode == "tube" ? 1 : 2))));
         LET effDriveIdx = isCleanGtr
           ? (distCfgGtr ? MIN_INT(2, distCfgGtr.driveIdx) : 1)
-          : (mode == "wall_fuzz"
-              ? MAX_INT(6, distCfgGtr ? distCfgGtr.driveIdx : 6)
-              : (mode == "fuzz"
-                  ? MAX_INT(5, distCfgGtr ? distCfgGtr.driveIdx : 5)
-                  : (mode == "tube"
-                      ? (distCfgGtr ? MAX_INT(3, distCfgGtr.driveIdx) : 4)
-                      : (distCfgGtr ? distCfgGtr.driveIdx : 5))));
+          : (distCfgGtr
+              ? distCfgGtr.driveIdx
+              : (mode == "wall_fuzz" ? 6 : (mode == "tube" ? 4 : 5)));
         LET effMidFocus = distCfgGtr ? distCfgGtr.midFocus : (mode == "wall_fuzz" ? 1 : (mode == "fuzz" ? 2 : 1));
         LET effCabBody = distCfgGtr ? distCfgGtr.cabBody : (mode == "wall_fuzz" ? 1 : (mode == "tube" ? 2 : 3));
         LET effSustainComp = isCleanGtr
           ? 0
-          : (mode == "wall_fuzz"
-              ? MAX_INT(2, distCfgGtr ? distCfgGtr.sustainComp : 3)
-              : (distCfgGtr ? MAX_INT(1, distCfgGtr.sustainComp) : 2));
+          : (distCfgGtr ? distCfgGtr.sustainComp : (mode == "wall_fuzz" ? 3 : 2));
         LET isLeadMicGtr = BOOL_VAL(artic.isLeadMic);
         LET outGtr = raOps.renderIdealGuitarMikedInt24(freqTenthsArr, durationMs, {
           palmMute: isPalmGtr,
@@ -1078,15 +929,13 @@ CARTRIDGE dqf.music_lattice (
   > gradient renderVoicesInt24 (params: ["freqTenthsArr", "durationMs", "waveMode", "gainBps", "panBias", "optArtic"], role: "diverge_view") {
     = MESH {
       LET raOps = raPort.ops;
-      LET dspOps = dspPort.ops;
-      LET distOps = distPort.ops;
-      LET prngOps = prngPort.ops;
       IF (waveMode == "bass_svt") {
         RETURN raOps.renderIdealBassSvtInt24(freqTenthsArr, durationMs, {
           gainBps: gainBps,
           velQ10: optArtic && optArtic.velQ10,
           articMode: optArtic && optArtic.bassArticMode,
-          vfCode12: optArtic && optArtic.bassVfCode12
+          vfCode12: optArtic && optArtic.bassVfCode12,
+          svCode12: optArtic && optArtic.svCode12
         });
       }
       IF (
@@ -1098,6 +947,8 @@ CARTRIDGE dqf.music_lattice (
         RETURN renderStudioInstrumentInt24(freqTenthsArr, durationMs, waveMode, gainBps, panBias, optArtic);
       }
 
+      -- Lightweight 8-mode non-amp oscillator & clave engine:
+      -- "s20", "sine", "saw", "detune_saw" (fDiv=257), "pulse25", "fir8", "perc_crest", "perc_ret"
       LET nSamples = MAX_INT(256, TRUNC_DIV(SAMPLE_RATE * durationMs, 1000));
       LET pcmL = NEW_I32(nSamples);
       LET pcmR = NEW_I32(nSamples);
@@ -1111,33 +962,16 @@ CARTRIDGE dqf.music_lattice (
         ? MIN_INT(TRUNC_DIV(nSamples * (isObliqueBendV ? 3 : 1), isObliqueBendV ? 5 : 3), TRUNC_DIV(SAMPLE_RATE * (isObliqueBendV ? 112 : 52), 1000))
         : 0;
 
-      LET isPalm = waveMode == "palm";
-      LET isBass = waveMode == "bass_svt";
-      LET isWah = waveMode == "wah";
-      LET isFuzz = waveMode == "fuzz";
-      LET isWallFuzz = waveMode == "wall_fuzz";
-      LET isTube = waveMode == "tube";
-      LET isHighGain = isFuzz || isWallFuzz || isPalm || isWah;
-      LET isWg = waveMode == "s20" || isHighGain || waveMode == "chorus" || isTube || isBass;
-      LET isStereoDetune = waveMode == "chorus" || waveMode == "detune_saw" || isWallFuzz || isPalm;
-      LET wgDamp = isPalm ? 9680 : (isBass ? 9870 : (isHighGain ? 9948 : 9920));
-
+      LET isWg = (waveMode == "s20");
+      LET isDetuneSaw = (waveMode == "detune_saw");
       LET phases = NEW_I32(nV);
-      LET phases2 = isStereoDetune ? NEW_I32(nV) : null;
-      LET phases3 = isWallFuzz ? NEW_I32(nV) : null;
+      LET phases2 = isDetuneSaw ? NEW_I32(nV) : null;
       LET inc = NEW_I32(nV);
       LET incStart = slideSamples > 0 ? NEW_I32(nV) : null;
-      LET inc2 = isStereoDetune ? NEW_I32(nV) : null;
-      LET inc3 = isWallFuzz ? NEW_I32(nV) : null;
+      LET inc2 = isDetuneSaw ? NEW_I32(nV) : null;
       LET wgA = [];
       LET wgB = [];
       LET wgFlip = NEW_U8(nV);
-      LET wgAR = (isWallFuzz || isPalm) ? [] : null;
-      LET wgBR = (isWallFuzz || isPalm) ? [] : null;
-      LET wgFlipR = (isWallFuzz || isPalm) ? NEW_U8(nV) : null;
-      LET wgAC = isWallFuzz ? [] : null;
-      LET wgBC = isWallFuzz ? [] : null;
-      LET wgFlipC = isWallFuzz ? NEW_U8(nV) : null;
 
       FOR v IN 0 ..< nV {
         LET stepInc = TRUNC_DIV(freqTenthsArr[v] * 16777216, SAMPLE_RATE * 10);
@@ -1148,87 +982,29 @@ CARTRIDGE dqf.music_lattice (
             : (isObliqueBendV ? freqTenthsArr[v] : MAX_INT(80, TRUNC_DIV(freqTenthsArr[v] * slideFromT, MAX_INT(1, freqTenthsArr[0]))));
           SET incStart[v] = TRUNC_DIV(sTenths * 16777216, SAMPLE_RATE * 10);
         }
-        IF (isStereoDetune) {
-          LET fDiv = isWallFuzz ? 341 : (isPalm ? 513 : 257);
-          SET inc2[v] = stepInc + MAX_INT(1, TRUNC_DIV(stepInc, fDiv));
+        IF (isDetuneSaw) {
+          SET inc2[v] = stepInc + MAX_INT(1, TRUNC_DIV(stepInc, 257));
           SET phases2[v] = ((v + 1) * 3145728) & 16777215;
-          IF (isWallFuzz) {
-            SET inc3[v] = MAX_INT(1, stepInc - MAX_INT(1, TRUNC_DIV(stepInc, 341)));
-            SET phases3[v] = ((v + 2) * 5242880) & 16777215;
-          }
         }
         IF (isWg) {
-          LET gPick = (artic && artic.pickupMode != undefined && artic.pickupMode >= 0)
-            ? TRUNC_INT(artic.pickupMode)
-            : resolveAutoPickupModeLat(null, waveMode);
-          IF (isBass) {
-            CALL wgA.push(createBassWaveguide256(freqTenthsArr[v]));
-          } ELSE {
-            IF (waveMode == "s20") {
-              CALL wgA.push(createPluckedWaveguide256(v));
-            } ELSE {
-              CALL wgA.push(createPickupWaveguide256(v, gPick));
-            }
-          }
+          CALL wgA.push(createPluckedWaveguide256(v));
           CALL wgB.push(NEW_I32(256));
-          IF (isWallFuzz || isPalm) {
-            CALL wgAR.push(createPickupWaveguide256(v + 5, gPick));
-            CALL wgBR.push(NEW_I32(256));
-            IF (isWallFuzz) {
-              CALL wgAC.push(createPickupWaveguide256(v + 11, gPick));
-              CALL wgBC.push(NEW_I32(256));
-            }
-          }
         }
       }
 
-      LET atk = MAX_INT(16, TRUNC_DIV(SAMPLE_RATE * (isPalm ? 2 : (isBass ? 4 : 6)), 1000));
+      LET atk = MAX_INT(16, TRUNC_DIV(SAMPLE_RATE * 6, 1000));
       LET relStart = TRUNC_DIV(nSamples * 76, 100);
       LET tailFade = MAX_INT(96, TRUNC_DIV(SAMPLE_RATE * 16, 1000));
       LET velQ10 = (artic && artic.velQ10 != undefined) ? CLAMP_INT(TRUNC_INT(artic.velQ10), 256, 1024) : 960;
-      LET palmDecayMul = 16356 + MIN_INT(18, MAX_INT(0, FLOOR_DIV_POW2(velQ10 - 780, 16)));
-      LET palmEnv14 = 16384;
-      LET bassEnv20 = 1048576;
       LET wgEnv20 = 1048576;
       LET wgPunch14 = 16384;
-      LET wgTauSamples = isHighGain ? 28000 : 42000;
-      LET wgRakeStep = (isWg && !isBass && nV > 1 && slideSamples == 0)
+      LET wgRakeStep = (isWg && nV > 1 && slideSamples == 0)
         ? MIN_INT(340, MAX_INT(0, TRUNC_DIV(TRUNC_DIV(nSamples, 5), nV - 1)))
         : 0;
-      LET bassPickLp = 0;
-      LET pickSnap14 = 16384;
-      LET wahEnv14 = 16384;
-      LET normDiv = nV <= 1 ? 1024 : (nV == 2 ? 1448 : (nV == 3 ? 1774 : 2048));
-      LET preLpL = 0;
-      LET preLpR = 0;
-      LET preLpC = 0;
-      LET dcAccL = 0;
-      LET dcAccR = 0;
-      LET dcAccC = 0;
-      LET tubeBPlusQ16 = 65536;
-      LET muffState = { muffLpL: 0, muffHpLpL: 0, muffLpR: 0, muffHpLpR: 0 };
-      LET wahSvfL = { bp: 0, lp: 0, hp: 0 };
-      LET wahSvfR = { bp: 0, lp: 0, hp: 0 };
-      LET thBpL = 0;
-      LET thLpL = 0;
-      LET thBpR = 0;
-      LET thLpR = 0;
-      LET prBpL = 0;
-      LET prLpL = 0;
-      LET prBpR = 0;
-      LET prLpR = 0;
-      LET cone1L = 0;
-      LET cone2L = 0;
-      LET cone1R = 0;
-      LET cone2R = 0;
-      LET hgCabRingL = isHighGain ? NEW_I32(256) : null;
-      LET hgCabRingR = isHighGain ? NEW_I32(256) : null;
-      LET hgCabPtr = 0;
       LET firRing = NEW_I32(8);
       LET firPtr = 0;
       LET dcA = 0;
       LET dcB = 0;
-      LET rngPick = 2271560481;
       LET peak = 0;
       LET panL = panBias < 0 ? 1024 : (panBias > 0 ? 780 : 960);
       LET panR = panBias > 0 ? 1024 : (panBias < 0 ? 780 : 960);
@@ -1240,51 +1016,18 @@ CARTRIDGE dqf.music_lattice (
         LET envQ10 = 1024;
         IF (i < atk) {
           SET envQ10 = TRUNC_DIV(i * 1024, atk);
-        } ELSE {
-          IF (isPalm) {
-            SET palmEnv14 = FLOOR_DIV_POW2(palmEnv14 * palmDecayMul, 16384);
-            SET envQ10 = FLOOR_DIV_POW2(palmEnv14, 16);
-            IF (nSamples - i < tailFade) { SET envQ10 = TRUNC_DIV(envQ10 * (nSamples - i), tailFade); }
-          } ELSE {
-            IF (isBass) {
-              IF (bassEnv20 > 450560) { SET bassEnv20 = bassEnv20 - FLOOR_DIV_POW2(bassEnv20 - 450560, 4096); }
-              SET bassEnv20 = bassEnv20 - FLOOR_DIV_POW2(bassEnv20, 65536);
-              SET envQ10 = FLOOR_DIV_POW2(bassEnv20, 1024);
-              IF (nSamples - i < tailFade) { SET envQ10 = TRUNC_DIV(envQ10 * (nSamples - i), tailFade); }
-            } ELSE {
-              IF (isWg) {
-                SET wgEnv20 = MAX_INT(0, wgEnv20 - MAX_INT(1, TRUNC_DIV(wgEnv20, wgTauSamples)));
-                LET wgBase10 = 330 + FLOOR_DIV_POW2(FLOOR_DIV_POW2(wgEnv20, 1024) * 694, 1024) + FLOOR_DIV_POW2(FLOOR_DIV_POW2(wgPunch14, 16) * 185, 1024);
-                IF (wgPunch14 > 32) { SET wgPunch14 = FLOOR_DIV_POW2(wgPunch14 * 16170, 16384); }
-                SET envQ10 = MIN_INT(1120, wgBase10);
-                IF (nSamples - i < tailFade) { SET envQ10 = TRUNC_DIV(envQ10 * (nSamples - i), tailFade); }
-              } ELSE {
-                IF (waveMode == "fir8") {
-                  LET remP = nSamples - i;
-                  LET linP = TRUNC_DIV(remP * 1024, MAX_INT(1, nSamples - atk));
-                  SET envQ10 = TRUNC_DIV(linP * linP, 1024);
-                } ELSE {
-                  IF (i > relStart) {
-                    SET envQ10 = TRUNC_DIV((nSamples - i) * 1024, MAX_INT(1, nSamples - relStart));
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        LET pickQ10 = 0;
-        IF ((isHighGain || isTube || isBass) && pickSnap14 > 64) {
-          SET rngPick = prngPort.stepFwd(rngPick);
-          LET mixedPickV = prngOps.mixU32(rngPick);
-          SET pickQ10 = FLOOR_DIV_POW2(((mixedPickV & 1023) - 512) * FLOOR_DIV_POW2(pickSnap14, 16), 1024);
-          LET snapMulV = isBass ? 15600 : (isTube ? 15880 : 16260);
-          SET pickSnap14 = FLOOR_DIV_POW2(pickSnap14 * snapMulV, 16384);
-        }
-        LET effPickQ10 = pickQ10;
-        IF (isBass) {
-          SET bassPickLp = bassPickLp + FLOOR_DIV_POW2(pickQ10 - bassPickLp, 4);
-          SET effPickQ10 = bassPickLp;
+        } ELIF (isWg) {
+          SET wgEnv20 = MAX_INT(0, wgEnv20 - MAX_INT(1, TRUNC_DIV(wgEnv20, 42000)));
+          LET wgBase10 = 330 + FLOOR_DIV_POW2(FLOOR_DIV_POW2(wgEnv20, 1024) * 694, 1024) + FLOOR_DIV_POW2(FLOOR_DIV_POW2(wgPunch14, 16) * 185, 1024);
+          IF (wgPunch14 > 32) { SET wgPunch14 = FLOOR_DIV_POW2(wgPunch14 * 16170, 16384); }
+          SET envQ10 = MIN_INT(1120, wgBase10);
+          IF (nSamples - i < tailFade) { SET envQ10 = TRUNC_DIV(envQ10 * (nSamples - i), tailFade); }
+        } ELIF (waveMode == "fir8") {
+          LET remP = nSamples - i;
+          LET linP = TRUNC_DIV(remP * 1024, MAX_INT(1, nSamples - atk));
+          SET envQ10 = TRUNC_DIV(linP * linP, 1024);
+        } ELIF (i > relStart) {
+          SET envQ10 = TRUNC_DIV((nSamples - i) * 1024, MAX_INT(1, nSamples - relStart));
         }
 
         LET slidePermil = 1000;
@@ -1294,7 +1037,7 @@ CARTRIDGE dqf.music_lattice (
           SET slidePermil = 1000 - TRUNC_DIV(remPct * remPct * remPct, 1000);
         }
         LET vibPpm = 0;
-        IF (allowVoiceVib && !isPalm && !isBass && nV == 1 && i > vibDelay) {
+        IF (allowVoiceVib && nV == 1 && i > vibDelay) {
           LET vibAgeV = i - vibDelay;
           LET vibScaleV = vibAgeV < vibRampV ? TRUNC_DIV(vibAgeV * 1024, vibRampV) : 1024;
           LET vibStep = TRUNC_DIV(vibAgeV * 1280, SAMPLE_RATE) & 255;
@@ -1303,13 +1046,8 @@ CARTRIDGE dqf.music_lattice (
 
         LET sumL = 0;
         LET sumR = 0;
-        LET sumC = 0;
-        LET wgDriveEnv10 = 260 + FLOOR_DIV_POW2(FLOOR_DIV_POW2(wgEnv20, 1024) * 764, 1024);
         FOR k IN 0 ..< nV {
           IF (!(wgRakeStep > 0 && i < k * wgRakeStep)) {
-            IF (wgRakeStep > 0 && i == k * wgRakeStep && k > 0) {
-              SET pickSnap14 = MAX_INT(pickSnap14, 7200);
-            }
             LET curInc = inc[k];
             IF (incStart && slidePermil < 1000) {
               SET curInc = incStart[k] + TRUNC_DIV((inc[k] - incStart[k]) * slidePermil, 1000);
@@ -1321,7 +1059,6 @@ CARTRIDGE dqf.music_lattice (
             LET p14 = SHR_U32(ph24, 10) & 16383;
             LET sigL = 0;
             LET sigR = 0;
-            LET sigC = 0;
 
             IF (isWg) {
               LET curTbl = wgFlip[k] == 0 ? wgA[k] : wgB[k];
@@ -1330,143 +1067,49 @@ CARTRIDGE dqf.music_lattice (
               LET y0 = curTbl[idxW];
               LET y1 = curTbl[(idxW + 1) & 255];
               SET sigL = y0 + TRUNC_DIV((y1 - y0) * fracW, 64);
-              IF (waveMode == "chorus") {
-                LET p14b = SHR_U32(phases2[k], 10) & 16383;
-                LET idxB = SHR_U32(p14b, 6);
-                LET fracB = p14b & 63;
-                LET b0 = curTbl[idxB];
-                LET b1 = curTbl[(idxB + 1) & 255];
-                LET detuned = b0 + TRUNC_DIV((b1 - b0) * fracB, 64);
-                SET sigR = TRUNC_DIV(sigL * 360 + detuned * 664, 1024);
-                SET sigL = TRUNC_DIV(sigL * 664 + detuned * 360, 1024);
-                SET phases2[k] = (phases2[k] + inc2[k]) & 16777215;
-              } ELSE {
-                IF (isWallFuzz || isPalm) {
-                  LET curTblR = wgFlipR[k] == 0 ? wgAR[k] : wgBR[k];
-                  LET p14w = SHR_U32(phases2[k], 10) & 16383;
-                  LET idxWR = SHR_U32(p14w, 6);
-                  LET fracWR = p14w & 63;
-                  LET r0 = curTblR[idxWR];
-                  LET r1 = curTblR[(idxWR + 1) & 255];
-                  LET rawR2 = r0 + TRUNC_DIV((r1 - r0) * fracWR, 64);
-                  LET biteWeight10 = FLOOR_DIV_POW2(165 * FLOOR_DIV_POW2(wgEnv20, 1024), 1024);
-                  LET wgWeight10 = 1024 - biteWeight10;
-                  LET biteL = sin16384((p14 * 2) & 16383);
-                  LET biteR = sin16384((p14w * 2) & 16383);
-                  IF (isWallFuzz) {
-                    SET sigC = TRUNC_DIV(FLOOR_DIV_POW2(sigL * wgWeight10 + biteL * biteWeight10, 1024) * wgDriveEnv10, 1024);
-                    LET curTblL3 = wgFlipC[k] == 0 ? wgAC[k] : wgBC[k];
-                    LET p14l3 = SHR_U32(phases3[k], 10) & 16383;
-                    LET idxWL3 = SHR_U32(p14l3, 6);
-                    LET fracWL3 = p14l3 & 63;
-                    LET l0 = curTblL3[idxWL3];
-                    LET l1 = curTblL3[(idxWL3 + 1) & 255];
-                    LET rawL3 = l0 + TRUNC_DIV((l1 - l0) * fracWL3, 64);
-                    LET biteL3 = sin16384((p14l3 * 2) & 16383);
-                    SET sigL = TRUNC_DIV(FLOOR_DIV_POW2(rawL3 * wgWeight10 + biteL3 * biteWeight10, 1024) * wgDriveEnv10, 1024);
-                    SET sigR = TRUNC_DIV(FLOOR_DIV_POW2(rawR2 * wgWeight10 + biteR * biteWeight10, 1024) * wgDriveEnv10, 1024);
-                    LET curInc3 = inc3[k];
-                    IF (incStart && slidePermil < 1000) {
-                      SET curInc3 = MAX_INT(1, curInc - MAX_INT(1, TRUNC_DIV(curInc, 341)));
-                    }
-                    LET nxtPh3 = phases3[k] + curInc3;
-                    IF (nxtPh3 >= 16777216) {
-                      IF (wgFlipC[k] == 0) {
-                        CALL stepWaveguideIntoL01(wgAC[k], wgBC[k], wgDamp);
-                        SET wgFlipC[k] = 1;
-                      } ELSE {
-                        CALL stepWaveguideIntoL01(wgBC[k], wgAC[k], wgDamp);
-                        SET wgFlipC[k] = 0;
-                      }
-                    }
-                    SET phases3[k] = nxtPh3 & 16777215;
-                  } ELSE {
-                    SET sigL = TRUNC_DIV(FLOOR_DIV_POW2(sigL * wgWeight10 + biteL * biteWeight10, 1024) * wgDriveEnv10, 1024);
-                    SET sigR = TRUNC_DIV(FLOOR_DIV_POW2(rawR2 * wgWeight10 + biteR * biteWeight10, 1024) * wgDriveEnv10, 1024);
-                  }
-                  LET curInc2 = inc2[k];
-                  IF (incStart && slidePermil < 1000) {
-                    SET curInc2 = curInc + MAX_INT(1, TRUNC_DIV(curInc, isWallFuzz ? 341 : 513));
-                  }
-                  LET nxtPh2 = phases2[k] + curInc2;
-                  IF (nxtPh2 >= 16777216) {
-                    IF (wgFlipR[k] == 0) {
-                      CALL stepWaveguideIntoL01(wgAR[k], wgBR[k], wgDamp);
-                      SET wgFlipR[k] = 1;
-                    } ELSE {
-                      CALL stepWaveguideIntoL01(wgBR[k], wgAR[k], wgDamp);
-                      SET wgFlipR[k] = 0;
-                    }
-                  }
-                  SET phases2[k] = nxtPh2 & 16777215;
-                } ELSE {
-                  IF (isBass) {
-                    SET sigR = sigL;
-                  } ELSE {
-                    IF (isFuzz || isWah) {
-                      LET biteF10 = FLOOR_DIV_POW2(155 * FLOOR_DIV_POW2(wgEnv20, 1024), 1024);
-                      LET bite = sin16384((p14 * 2) & 16383);
-                      SET sigL = TRUNC_DIV(FLOOR_DIV_POW2(sigL * (1024 - biteF10) + bite * biteF10, 1024) * wgDriveEnv10, 1024);
-                    } ELSE {
-                      IF (isTube) { SET sigL = FLOOR_DIV_POW2(sigL * wgDriveEnv10, 1024); }
-                    }
-                    SET sigR = sigL;
-                  }
-                }
-              }
+              SET sigR = sigL;
+            } ELIF (waveMode == "pulse25") {
+              LET c1 = sin16384((p14 + 4096) & 16383);
+              LET c2 = sin16384(((p14 * 2) + 4096) & 16383);
+              LET c3 = sin16384(((p14 * 3) + 4096) & 16383);
+              LET c5 = sin16384(((p14 * 5) + 4096) & 16383);
+              LET c6 = sin16384(((p14 * 6) + 4096) & 16383);
+              LET c7 = sin16384(((p14 * 7) + 4096) & 16383);
+              SET sigL = TRUNC_DIV(c1 * 504 + c2 * 356 + c3 * 168 - c5 * 101 - c6 * 119 - c7 * 72, 1024);
+              SET sigR = sigL;
+            } ELIF (isDetuneSaw) {
+              LET hs1 = TRUNC_DIV(sin16384(p14) * 520 + sin16384((p14 * 2) & 16383) * 250 + sin16384((p14 * 3) & 16383) * 140 + sin16384((p14 * 4) & 16383) * 114, 1024);
+              LET p14s = SHR_U32(phases2[k], 10) & 16383;
+              LET hs2 = TRUNC_DIV(sin16384(p14s) * 520 + sin16384((p14s * 2) & 16383) * 250 + sin16384((p14s * 3) & 16383) * 140 + sin16384((p14s * 4) & 16383) * 114, 1024);
+              SET sigL = TRUNC_DIV(hs1 * 680 + hs2 * 344, 1024);
+              SET sigR = TRUNC_DIV(hs1 * 344 + hs2 * 680, 1024);
+              SET phases2[k] = (phases2[k] + inc2[k]) & 16777215;
             } ELSE {
-              IF (waveMode == "pulse25") {
-                LET c1 = sin16384((p14 + 4096) & 16383);
-                LET c2 = sin16384(((p14 * 2) + 4096) & 16383);
-                LET c3 = sin16384(((p14 * 3) + 4096) & 16383);
-                LET c5 = sin16384(((p14 * 5) + 4096) & 16383);
-                LET c6 = sin16384(((p14 * 6) + 4096) & 16383);
-                LET c7 = sin16384(((p14 * 7) + 4096) & 16383);
-                SET sigL = TRUNC_DIV(c1 * 504 + c2 * 356 + c3 * 168 - c5 * 101 - c6 * 119 - c7 * 72, 1024);
-                SET sigR = sigL;
-              } ELSE {
-                IF (waveMode == "detune_saw") {
-                  LET hs1 = TRUNC_DIV(sin16384(p14) * 520 + sin16384((p14 * 2) & 16383) * 250 + sin16384((p14 * 3) & 16383) * 140 + sin16384((p14 * 4) & 16383) * 114, 1024);
-                  LET p14s = SHR_U32(phases2[k], 10) & 16383;
-                  LET hs2 = TRUNC_DIV(sin16384(p14s) * 520 + sin16384((p14s * 2) & 16383) * 250 + sin16384((p14s * 3) & 16383) * 140 + sin16384((p14s * 4) & 16383) * 114, 1024);
-                  SET sigL = TRUNC_DIV(hs1 * 680 + hs2 * 344, 1024);
-                  SET sigR = TRUNC_DIV(hs1 * 344 + hs2 * 680, 1024);
-                  SET phases2[k] = (phases2[k] + inc2[k]) & 16777215;
-                } ELSE {
-                  LET h1 = sin16384(p14);
-                  SET sigL = h1;
-                  IF (waveMode == "saw") {
-                    SET sigL = TRUNC_DIV(h1 * 540 + sin16384((p14 * 2) & 16383) * 240 + sin16384((p14 * 3) & 16383) * 130 + sin16384((p14 * 4) & 16383) * 70 + sin16384((p14 * 5) & 16383) * 44, 1024);
-                  } ELSE {
-                    IF (waveMode == "fir8") {
-                      LET sawQ10 = (SHR_U32(p14, 3) & 2047) - 1024;
-                      SET sigL = TRUNC_DIV(h1 * 560 + TRUNC_DIV(sawQ10 * envQ10, 1024) * 464, 1024);
-                    } ELSE {
-                      IF (waveMode == "perc_crest") {
-                        SET sigL = sin16384((p14 + TRUNC_DIV(envQ10 * 900, 1024)) & 16383);
-                      } ELSE {
-                        IF (waveMode == "perc_ret") {
-                          LET tri = (SHR_U32(p14, 2) & 2047) - 1024;
-                          SET sigL = TRUNC_DIV(tri * 500 + sin16384((p14 * 3) & 16383) * 524, 1024);
-                        }
-                      }
-                    }
-                  }
-                  SET sigR = sigL;
-                }
+              LET h1 = sin16384(p14);
+              SET sigL = h1;
+              IF (waveMode == "saw") {
+                SET sigL = TRUNC_DIV(h1 * 540 + sin16384((p14 * 2) & 16383) * 240 + sin16384((p14 * 3) & 16383) * 130 + sin16384((p14 * 4) & 16383) * 70 + sin16384((p14 * 5) & 16383) * 44, 1024);
+              } ELIF (waveMode == "fir8") {
+                LET sawQ10 = (SHR_U32(p14, 3) & 2047) - 1024;
+                SET sigL = TRUNC_DIV(h1 * 560 + TRUNC_DIV(sawQ10 * envQ10, 1024) * 464, 1024);
+              } ELIF (waveMode == "perc_crest") {
+                SET sigL = sin16384((p14 + TRUNC_DIV(envQ10 * 900, 1024)) & 16383);
+              } ELIF (waveMode == "perc_ret") {
+                LET tri = (SHR_U32(p14, 2) & 2047) - 1024;
+                SET sigL = TRUNC_DIV(tri * 500 + sin16384((p14 * 3) & 16383) * 524, 1024);
               }
+              SET sigR = sigL;
             }
 
             SET sumL = sumL + sigL;
             SET sumR = sumR + sigR;
-            IF (isWallFuzz) { SET sumC = sumC + sigC; }
             LET nxtPh = ph24 + curInc;
             IF (isWg && nxtPh >= 16777216) {
               IF (wgFlip[k] == 0) {
-                CALL stepWaveguideIntoL01(wgA[k], wgB[k], wgDamp);
+                CALL stepWaveguideIntoL01(wgA[k], wgB[k], 9920);
                 SET wgFlip[k] = 1;
               } ELSE {
-                CALL stepWaveguideIntoL01(wgB[k], wgA[k], wgDamp);
+                CALL stepWaveguideIntoL01(wgB[k], wgA[k], 9920);
                 SET wgFlip[k] = 0;
               }
             }
@@ -1474,209 +1117,24 @@ CARTRIDGE dqf.music_lattice (
           }
         }
 
-        LET avgL = isHighGain ? (TRUNC_DIV(sumL * 1024, normDiv) + FLOOR_DIV_POW2(pickQ10 * 320, 1024))
-          : (isTube ? TRUNC_DIV(sumL * 1024, normDiv) : TRUNC_DIV(sumL, nV));
-        LET avgR = isHighGain ? (TRUNC_DIV(sumR * 1024, normDiv) - FLOOR_DIV_POW2(pickQ10 * 280, 1024))
-          : (isTube ? TRUNC_DIV(sumR * 1024, normDiv) : TRUNC_DIV(sumR, nV));
-        LET avgC = isWallFuzz ? (TRUNC_DIV(sumC * 1024, normDiv) + FLOOR_DIV_POW2(pickQ10 * 140, 1024)) : 0;
-
-        IF (isWah) {
-          LET wahLfo = sin256(TRUNC_DIV(i * 880, SAMPLE_RATE) & 255);
-          LET wahFreqQ10 = 68 + TRUNC_DIV(FLOOR_DIV_POW2(wahEnv14, 16) * 230, 1024) + TRUNC_DIV((wahLfo + 1024) * 44, 1024);
-          CALL dspOps.stepSvfQ10(avgL, wahSvfL, wahFreqQ10, 280);
-          CALL dspOps.stepSvfQ10(avgR, wahSvfR, wahFreqQ10 + 12, 280);
-          SET avgL = TRUNC_DIV(avgL * 260 + wahSvfL.bp * 960, 1024);
-          SET avgR = TRUNC_DIV(avgR * 260 + wahSvfR.bp * 960, 1024);
-          SET wahEnv14 = FLOOR_DIV_POW2(wahEnv14 * 16379, 16384);
-        }
-
-        IF (isHighGain) {
-          LET acL = 0;
-          LET acR = 0;
-          IF (isWallFuzz) {
-            SET preLpL = preLpL + FLOOR_DIV_POW2(avgL - preLpL, 64);
-            SET preLpR = preLpR + FLOOR_DIV_POW2(avgR - preLpR, 64);
-            SET preLpC = preLpC + FLOOR_DIV_POW2(avgC - preLpC, 64);
-            LET mInL = avgL - FLOOR_DIV_POW2(preLpL * 380, 1024);
-            LET mInR = avgR - FLOOR_DIV_POW2(preLpR * 380, 1024);
-            LET mInC = avgC - FLOOR_DIV_POW2(preLpC * 380, 1024);
-            LET mSatL = distOps.shapeOpAmpMuff3StageQ10(mInL, 16800);
-            LET mSatR = distOps.shapeOpAmpMuff3StageQ10(mInR, 16800);
-            LET mSatC = distOps.shapeOpAmpMuff3StageQ10(mInC, 15200);
-            LET dcML = dspOps.stepDcBlockQ18(mSatL, dcAccL);
-            LET dcMR = dspOps.stepDcBlockQ18(mSatR, dcAccR);
-            LET dcMC = dspOps.stepDcBlockQ18(mSatC, dcAccC);
-            SET dcAccL = dcML[1];
-            SET dcAccR = dcMR[1];
-            SET dcAccC = dcMC[1];
-            LET wallMixL = TRUNC_DIV(dcML[0] * 780 + dcMC[0] * 380, 1024);
-            LET wallMixR = TRUNC_DIV(dcMR[0] * 780 + dcMC[0] * 380, 1024);
-            SET acL = distOps.stepBigMuffToneStackQ10(wallMixL, muffState, false, 1);
-            SET acR = distOps.stepBigMuffToneStackQ10(wallMixR, muffState, true, 1);
+        LET avgL = TRUNC_DIV(sumL, nV);
+        LET avgR = TRUNC_DIV(sumR, nV);
+        IF (isWg || waveMode == "fir8") {
+          LET mono20 = CLAMP_INT(TRUNC_DIV(avgL + avgR, 88), -20, 20);
+          LET old20 = firRing[firPtr];
+          SET firRing[firPtr] = mono20;
+          SET firPtr = (firPtr + 1) & 7;
+          LET na = 4 * dcB - 2 * dcA + 3 * mono20 - 860928 * old20;
+          LET nb = 2 * dcA - 2 * dcB - 2 * mono20 + 608768 * old20;
+          SET dcA = na;
+          SET dcB = nb;
+          LET bodyQ10 = projectDc8PellQ10([dcA, dcB], 44);
+          IF (waveMode == "fir8") {
+            SET avgL = bodyQ10;
+            SET avgR = bodyQ10;
           } ELSE {
-            IF (isFuzz) {
-              SET preLpL = preLpL + FLOOR_DIV_POW2(avgL - preLpL, 32);
-              SET preLpR = preLpR + FLOOR_DIV_POW2(avgR - preLpR, 32);
-              LET gInL = avgL - FLOOR_DIV_POW2(preLpL * 850, 1024);
-              LET gInR = avgR - FLOOR_DIV_POW2(preLpR * 850, 1024);
-              LET gSatL = distOps.shapeSeattleGrungeAsymQ10(gInL, 10800);
-              LET gSatR = distOps.shapeSeattleGrungeAsymQ10(gInR, 10800);
-              LET dcGL = dspOps.stepDcBlockQ18(gSatL, dcAccL);
-              LET dcGR = dspOps.stepDcBlockQ18(gSatR, dcAccR);
-              SET dcAccL = dcGL[1];
-              SET dcAccR = dcGR[1];
-              SET acL = dcGL[0];
-              SET acR = dcGR[0];
-            } ELSE {
-              IF (isPalm) {
-                SET preLpL = preLpL + FLOOR_DIV_POW2(avgL - preLpL, 32);
-                SET preLpR = preLpR + FLOOR_DIV_POW2(avgR - preLpR, 32);
-                LET pInL = avgL - FLOOR_DIV_POW2(preLpL * 820, 1024);
-                LET pInR = avgR - FLOOR_DIV_POW2(preLpR * 820, 1024);
-                LET palmDrive = 7400 + MAX_INT(0, (velQ10 - 680) * 14);
-                LET pSatL = distOps.shapeSeattleGrungeAsymQ10(pInL, palmDrive);
-                LET pSatR = distOps.shapeSeattleGrungeAsymQ10(pInR, palmDrive);
-                LET dcPLm = dspOps.stepDcBlockQ18(pSatL, dcAccL);
-                LET dcPRm = dspOps.stepDcBlockQ18(pSatR, dcAccR);
-                SET dcAccL = dcPLm[1];
-                SET dcAccR = dcPRm[1];
-                SET acL = dcPLm[0];
-                SET acR = dcPRm[0];
-              } ELSE {
-                SET preLpL = preLpL + FLOOR_DIV_POW2(avgL - preLpL, 64);
-                SET preLpR = preLpR + FLOOR_DIV_POW2(avgR - preLpR, 64);
-                LET tightL = avgL - FLOOR_DIV_POW2(preLpL * 740, 1024);
-                LET tightR = avgR - FLOOR_DIV_POW2(preLpR * 740, 1024);
-                LET u1L = TRUNC_DIV(tightL * 1980, 1024) + 64;
-                LET u1R = TRUNC_DIV(tightR * 1980, 1024) + 64;
-                LET st1L = TRUNC_DIV(u1L * 1664, 768 + ABS_INT(u1L)) - 128;
-                LET st1R = TRUNC_DIV(u1R * 1664, 768 + ABS_INT(u1R)) - 128;
-                LET st2L = TRUNC_DIV(st1L * 1760, 768 + ABS_INT(st1L));
-                LET st2R = TRUNC_DIV(st1R * 1760, 768 + ABS_INT(st1R));
-                LET dcPL = dspOps.stepDcBlockQ18(st2L, dcAccL);
-                LET dcPR = dspOps.stepDcBlockQ18(st2R, dcAccR);
-                SET dcAccL = dcPL[1];
-                SET dcAccR = dcPR[1];
-                SET acL = dcPL[0];
-                SET acR = dcPR[0];
-              }
-            }
-          }
-
-          LET thHiL = acL - thLpL - FLOOR_DIV_POW2(420 * thBpL, 1024);
-          SET thBpL = thBpL + FLOOR_DIV_POW2(15 * thHiL, 1024);
-          SET thLpL = thLpL + FLOOR_DIV_POW2(15 * thBpL, 1024);
-          LET thHiR = acR - thLpR - FLOOR_DIV_POW2(420 * thBpR, 1024);
-          SET thBpR = thBpR + FLOOR_DIV_POW2(15 * thHiR, 1024);
-          SET thLpR = thLpR + FLOOR_DIV_POW2(15 * thBpR, 1024);
-
-          LET prF = (isFuzz || isPalm) ? 215 : 295;
-          LET prHiL = acL - prLpL - FLOOR_DIV_POW2(560 * prBpL, 1024);
-          SET prBpL = prBpL + FLOOR_DIV_POW2(prF * prHiL, 1024);
-          SET prLpL = prLpL + FLOOR_DIV_POW2(prF * prBpL, 1024);
-          LET prHiR = acR - prLpR - FLOOR_DIV_POW2(560 * prBpR, 1024);
-          SET prBpR = prBpR + FLOOR_DIV_POW2(prF * prHiR, 1024);
-          SET prLpR = prLpR + FLOOR_DIV_POW2(prF * prBpR, 1024);
-
-          LET useFirCabHere = BOOL_VAL(isWallFuzz || isFuzz || isPalm);
-          LET thGain = useFirCabHere ? (isPalm ? 260 : 185) : 410;
-          LET prGainV = useFirCabHere ? 0 : 340;
-          LET cabInL = acL + FLOOR_DIV_POW2(thBpL * thGain + prBpL * prGainV, 1024);
-          LET cabInR = acR + FLOOR_DIV_POW2(thBpR * thGain + prBpR * prGainV, 1024);
-          LET cAlpha = isWallFuzz ? 430 : 420;
-          IF (useFirCabHere) {
-            LET hgTapsL = isPalm ? distOps.CAB_FIR128_TIGHT_MODERN_Q14 : distOps.CAB_FIR128_V30_SM57_Q14;
-            LET hgTapsR = isWallFuzz ? distOps.CAB_FIR128_GREENBACK_R121_Q14 : hgTapsL;
-            LET hgCab = distOps.convolveCabFir128Stereo(cabInL, cabInR, hgCabRingL, hgCabRingR, hgCabPtr, hgTapsL, hgTapsR);
-            SET hgCabPtr = hgCab[2];
-            LET wTrim = isWallFuzz ? 790 : (isPalm ? 810 : 760);
-            LET wRawL = TRUNC_DIV(hgCab[0] * wTrim, 1024);
-            LET wRawR = TRUNC_DIV(hgCab[1] * wTrim, 1024);
-            SET avgL = ABS_INT(wRawL) > 940 ? TRUNC_DIV(wRawL * 1130, 300 + ABS_INT(wRawL)) : wRawL;
-            SET avgR = ABS_INT(wRawR) > 940 ? TRUNC_DIV(wRawR * 1130, 300 + ABS_INT(wRawR)) : wRawR;
-          } ELSE {
-            SET cone1L = cone1L + FLOOR_DIV_POW2((cabInL - cone1L) * cAlpha, 1024);
-            SET cone2L = cone2L + FLOOR_DIV_POW2((cone1L - cone2L) * cAlpha, 1024);
-            SET cone1R = cone1R + FLOOR_DIV_POW2((cabInR - cone1R) * cAlpha, 1024);
-            SET cone2R = cone2R + FLOOR_DIV_POW2((cone1R - cone2R) * cAlpha, 1024);
-            SET avgL = TRUNC_DIV(cone2L * 820, 1024);
-            SET avgR = TRUNC_DIV(cone2R * 820, 1024);
-          }
-        } ELSE {
-          IF (isTube) {
-            SET preLpL = preLpL + FLOOR_DIV_POW2(avgL - preLpL, 32);
-            SET preLpR = preLpR + FLOOR_DIV_POW2(avgR - preLpR, 32);
-            LET tInL = avgL - FLOOR_DIV_POW2(preLpL * 420, 1024) + FLOOR_DIV_POW2(effPickQ10 * 115, 1024);
-            LET tInR = avgR - FLOOR_DIV_POW2(preLpR * 420, 1024) - FLOOR_DIV_POW2(effPickQ10 * 95, 1024);
-            LET ccTL = distOps.shapeColdClipper39kQ10(TRUNC_DIV(tInL * 1580, 1024));
-            LET ccTR = distOps.shapeColdClipper39kQ10(TRUNC_DIV(tInR * 1580, 1024));
-            LET dcTL = dspOps.stepDcBlockQ18(ccTL, dcAccL);
-            LET dcTR = dspOps.stepDcBlockQ18(ccTR, dcAccR);
-            SET dcAccL = dcTL[1];
-            SET dcAccR = dcTR[1];
-            LET pwrDrawT = MAX_INT(ABS_INT(dcTL[0]), ABS_INT(dcTR[0]));
-            LET wantRailT16 = SHL_I32(pwrDrawT > 260 ? MAX_INT(750, 1024 - TRUNC_DIV((pwrDrawT - 260) * 190, 1024)) : 1024, 6);
-            IF (wantRailT16 < tubeBPlusQ16) {
-              SET tubeBPlusQ16 = MAX_INT(48000, tubeBPlusQ16 - MAX_INT(1, FLOOR_DIV_POW2(tubeBPlusQ16 - wantRailT16, 512)));
-            } ELSE {
-              IF (tubeBPlusQ16 < 65536) {
-                SET tubeBPlusQ16 = MIN_INT(65536, tubeBPlusQ16 + MAX_INT(1, FLOOR_DIV_POW2(wantRailT16 - tubeBPlusQ16, 2048)));
-              }
-            }
-            LET ppTL = distOps.stepPushPullPowerAmpQ10(dcTL[0], 1160, FLOOR_DIV_POW2(tubeBPlusQ16, 64));
-            LET ppTR = distOps.stepPushPullPowerAmpQ10(dcTR[0], 1160, FLOOR_DIV_POW2(tubeBPlusQ16, 64));
-            LET thHiTL = ppTL - thLpL - FLOOR_DIV_POW2(440 * thBpL, 1024);
-            SET thBpL = thBpL + FLOOR_DIV_POW2(15 * thHiTL, 1024);
-            SET thLpL = thLpL + FLOOR_DIV_POW2(15 * thBpL, 1024);
-            LET thHiTR = ppTR - thLpR - FLOOR_DIV_POW2(440 * thBpR, 1024);
-            SET thBpR = thBpR + FLOOR_DIV_POW2(15 * thHiTR, 1024);
-            SET thLpR = thLpR + FLOOR_DIV_POW2(15 * thBpR, 1024);
-            LET cabTL = ppTL + FLOOR_DIV_POW2(thBpL * 320, 1024);
-            LET cabTR = ppTR + FLOOR_DIV_POW2(thBpR * 320, 1024);
-            SET cone1L = cone1L + FLOOR_DIV_POW2((cabTL - cone1L) * 440, 1024);
-            SET cone2L = cone2L + FLOOR_DIV_POW2((cone1L - cone2L) * 460, 1024);
-            SET cone1R = cone1R + FLOOR_DIV_POW2((cabTR - cone1R) * 440, 1024);
-            SET cone2R = cone2R + FLOOR_DIV_POW2((cone1R - cone2R) * 460, 1024);
-            LET tRawL = TRUNC_DIV(cone2L * 840, 1024);
-            LET tRawR = TRUNC_DIV(cone2R * 840, 1024);
-            SET avgL = ABS_INT(tRawL) > 940 ? TRUNC_DIV(tRawL * 1130, 300 + ABS_INT(tRawL)) : tRawL;
-            SET avgR = ABS_INT(tRawR) > 940 ? TRUNC_DIV(tRawR * 1130, 300 + ABS_INT(tRawR)) : tRawR;
-          } ELSE {
-            IF (isBass) {
-              LET inBL = avgL + FLOOR_DIV_POW2(effPickQ10 * 96, 1024);
-              LET inBR = avgR + FLOOR_DIV_POW2(effPickQ10 * 96, 1024);
-              LET satL = TRUNC_DIV(inBL * 1320, 1024 + ABS_INT(inBL));
-              LET satR = TRUNC_DIV(inBR * 1320, 1024 + ABS_INT(inBR));
-              SET cone1L = cone1L + FLOOR_DIV_POW2((satL - cone1L) * 185, 1024);
-              SET cone1R = cone1R + FLOOR_DIV_POW2((satR - cone1R) * 185, 1024);
-              SET cone2L = cone2L + FLOOR_DIV_POW2((cone1L - cone2L) * 185, 1024);
-              SET cone2R = cone2R + FLOOR_DIV_POW2((cone1R - cone2R) * 185, 1024);
-              LET dcBL = dspOps.stepDcBlockQ18(cone2L, dcAccL);
-              LET dcBR = dspOps.stepDcBlockQ18(cone2R, dcAccR);
-              SET dcAccL = dcBL[1];
-              SET dcAccR = dcBR[1];
-              SET avgL = TRUNC_DIV(dcBL[0] * 1060, 1024);
-              SET avgR = TRUNC_DIV(dcBR[0] * 1060, 1024);
-            } ELSE {
-              IF (isWg || waveMode == "fir8") {
-                LET mono20 = CLAMP_INT(TRUNC_DIV(avgL + avgR, 88), -20, 20);
-                LET old20 = firRing[firPtr];
-                SET firRing[firPtr] = mono20;
-                SET firPtr = (firPtr + 1) & 7;
-                LET na = 4 * dcB - 2 * dcA + 3 * mono20 - 860928 * old20;
-                LET nb = 2 * dcA - 2 * dcB - 2 * mono20 + 608768 * old20;
-                SET dcA = na;
-                SET dcB = nb;
-                LET bodyQ10 = projectDc8PellQ10([dcA, dcB], 44);
-                IF (waveMode == "fir8") {
-                  SET avgL = bodyQ10;
-                  SET avgR = bodyQ10;
-                } ELSE {
-                  SET avgL = TRUNC_DIV(avgL * 640 + bodyQ10 * 384, 1024);
-                  SET avgR = TRUNC_DIV(avgR * 640 + bodyQ10 * 384, 1024);
-                }
-              }
-            }
+            SET avgL = TRUNC_DIV(avgL * 640 + bodyQ10 * 384, 1024);
+            SET avgR = TRUNC_DIV(avgR * 640 + bodyQ10 * 384, 1024);
           }
         }
 
@@ -1721,9 +1179,6 @@ CARTRIDGE dqf.music_lattice (
 
   > gradient synthBronzeDrumVoiceInt24 (params: ["kind", "gBps", "baseCyCode", "varSlot"], role: "diverge_view", export: false) {
     = MESH {
-      LET cymOps = cymPort.ops;
-      LET cyCfg = cymOps.decodeCymbal12(baseCyCode);
-      LET alloy = cymOps.ALLOY_SPECS_8[cyCfg.alloyDiameter] || cymOps.ALLOY_SPECS_8[1];
       LET durMs = kind == "crash_elec" ? 920
         : (kind == "ride_shoulder" ? 920
         : (kind == "ride" ? 780
@@ -1764,9 +1219,7 @@ CARTRIDGE dqf.music_lattice (
         : (kind == "crash_elec" ? 21000
         : (kind == "ride_bell" ? 22000
         : (kind == "ride" ? 24000 : 34000))))))))));
-      LET nomSize = kind == "hat_15_warm" ? 920 : (isAnyHat ? 820 : (kind == "crash_elec" ? 1024 : 1140));
-      LET cyPitchBlend = isAnyHat ? TRUNC_DIV(alloy.pitchScale + 1024, 2) : alloy.pitchScale;
-      LET sizeQ10 = CLAMP_INT(TRUNC_DIV(nomSize * 1024, cyPitchBlend), 512, 1536);
+      LET sizeQ10 = kind == "hat_15_warm" ? 920 : (isAnyHat ? 820 : (kind == "crash_elec" ? 1024 : 1140));
       LET sizzleQ10 = kind == "hat_sizzle" ? 900
         : (isOpenHat ? 740
         : (kind == "hat_pedal" ? 660
@@ -1781,7 +1234,7 @@ CARTRIDGE dqf.music_lattice (
         : (kind == "ride_shoulder" ? 64
         : (kind == "hat_sizzle" ? 36
         : (isOpenHat ? 20 : 8)));
-      LET airDarkenQ10 = CLAMP_INT((isClosedHat ? 180 : 320) - (cyCfg.shimmerCut - 1) * 60, 80, 720);
+      LET airDarkenQ10 = isClosedHat ? 180 : 320;
       LET kindHash = 2166136261;
       FOR kc IN 0 ..< kind.length {
         SET kindHash = TO_U32(IMUL32(kindHash ^ kind.charCodeAt(kc), 16777619));
@@ -1852,8 +1305,8 @@ CARTRIDGE dqf.music_lattice (
         ? TRUNC_INT(optCymbalCode)
         : 12969;
       IF (kind == "crash" || kind == "crash_accent" || kind == "crash_ride") {
-        LET effCyCode = kind == "crash_accent" ? cymOps.deriveAccentCode12(baseCyCode) : baseCyCode;
-        RETURN cymOps.renderCrashInt24(effCyCode, gBps, kind == "crash_ride");
+        LET effCrashGain = kind == "crash_accent" ? MIN_INT(9800, TRUNC_DIV(gBps * 108, 100)) : gBps;
+        RETURN cymOps.renderCrashInt24(baseCyCode, effCrashGain, kind == "crash_ride");
       }
       IF (kind == "cymbal_roll") {
         RETURN cymOps.renderCymbalRollInt24(baseCyCode, gBps, 1280);
@@ -2583,7 +2036,6 @@ CARTRIDGE dqf.music_lattice (
   ! breaker music_lattice_cents_drums_and_voices_proofs {
     runtime_checks {
       LET s20Ops = s20Port.ops;
-      LET distOps = distPort.ops;
       ASSERT(ABS_INT(centsTenthsFromRatio(3, 2) - 7020) <= 2);
       ASSERT(ABS_INT(centsTenthsFromRatio(5, 4) - 3863) <= 2);
       LET o5 = pairToRatioInfo(3, 2);
@@ -2681,41 +2133,14 @@ CARTRIDGE dqf.music_lattice (
       ASSERT(snLens[0] > snLens[1] && snLens[1] > snLens[3] && snLens[3] > snLens[2]);
       ASSERT(resolveGenreSnareStyle("grunge_seattle", null, 118) == 0 && resolveGenreSnareStyle("alt_indie90s", null, 126) == 1 && resolveGenreSnareStyle("synth_outrun", null, 122) == 2 && resolveGenreSnareStyle("modal_funk_jazz", null, 116) == 3);
 
-      FOR pmChk IN 0 ..= 2 {
-        LET pkTbl = createPickupWaveguide256(0, pmChk);
-        ASSERT(pkTbl.length == 256);
-        LET pkSum = 0;
-        LET earlySlope = 0;
-        LET initEnergy = 0;
-        FOR pki IN 0 ..< 256 {
-          SET pkSum = pkSum + pkTbl[pki];
-          SET earlySlope = earlySlope + ABS_INT(pkTbl[(pki + 1) & 255] - pkTbl[pki]);
-          SET initEnergy = initEnergy + ABS_INT(pkTbl[pki]);
+      LET oscModes8 = ["s20", "sine", "saw", "detune_saw", "pulse25", "fir8", "perc_crest", "perc_ret"];
+      FOR omI IN 0 ..< oscModes8.length {
+        LET omRes = renderVoicesInt24([2200], 80, oscModes8[omI], 7800, 0);
+        ASSERT(omRes.pcmL.length > 0 && omRes.peak > 100000 && omRes.peak <= INT24_MAX);
+        IF (oscModes8[omI] == "detune_saw") {
+          ASSERT(omRes.pcmL[640] != omRes.pcmR[640]);
         }
-        ASSERT(ABS_INT(pkSum) <= 512);
-        LET wCur = NEW_I32(256);
-        CALL wCur.set(pkTbl);
-        LET wNxt = NEW_I32(256);
-        FOR cyc IN 0 ..< 120 {
-          CALL stepSteelGuitarCycle(wCur, wNxt, 9958, 128, 36);
-          LET tmpW = wCur;
-          SET wCur = wNxt;
-          SET wNxt = tmpW;
-        }
-        LET lateSlope = 0;
-        LET lateEnergy = 0;
-        LET lateDcSum = 0;
-        FOR pkj IN 0 ..< 256 {
-          SET lateSlope = lateSlope + ABS_INT(wCur[(pkj + 1) & 255] - wCur[pkj]);
-          SET lateEnergy = lateEnergy + ABS_INT(wCur[pkj]);
-          SET lateDcSum = lateDcSum + wCur[pkj];
-        }
-        ASSERT(earlySlope > lateSlope && lateEnergy > 0 && lateEnergy < initEnergy && ABS_INT(lateDcSum) < 256);
       }
-
-      LET bassLow = createBassWaveguide256(412);
-      LET bassHigh = createBassWaveguide256(980);
-      ASSERT(bassLow.length == 256 && bassHigh.length == 256);
       LET pnoChk = renderVoicesInt24([1470, 1837, 2205], 120, "piano_grand", 8200, -1);
       LET pnoLoud4 = renderVoicesInt24([1320, 1650, 1980, 2640], 120, "piano_grand", 8500, -1, { velQ10: 1024 });
       ASSERT(pnoLoud4.peak > 0 && pnoLoud4.peak < INT24_MAX);
@@ -2729,7 +2154,7 @@ CARTRIDGE dqf.music_lattice (
       LET tubeChord4 = renderVoicesInt24([1470, 1837, 2205, 2940], 120, "tube", 9200, 0);
       ASSERT(tubeChord4.peak > 0 && tubeChord4.peak < INT24_MAX);
       LET dstChk = renderVoicesInt24([2940], 120, "dqf_dist", 8500, -900, { pickupMode: 1 });
-      LET moltenCode = distOps.encodeDist13({ topology: 4, driveIdx: 7, midFocus: 2, cabBody: 3, sustainComp: 3 });
+      LET moltenCode = 8124;
       LET dstHiChk = renderVoicesInt24([2940], 120, "wall_fuzz", 8500, 900, { distCode: moltenCode, pickupMode: 0 });
       LET clnGtrChk = renderVoicesInt24([2940], 120, "chorus", 8500, 0, { pickupMode: 1, allowVibrato: false });
       LET clnAbs = 0;
@@ -2751,6 +2176,8 @@ CARTRIDGE dqf.music_lattice (
       ASSERT(drvAbs >= clnAbs && mufAbs >= clnAbs && topoDiff > 0 && wallSideAbs * 100 >= wallMidAbs * 40);
       ASSERT(pnoChk.peak > 0 && pnoChk.peak < INT24_MAX && rhoChk.peak > 0 && rhoChk.peak < INT24_MAX && dstChk.peak > 0 && dstChk.peak < INT24_MAX && dstHiChk.peak > 0 && dstHiChk.peak < INT24_MAX);
       LET svtChk = renderVoicesInt24([550], 120, "bass_svt", 8200, 0);
+      LET sv1Chk = renderVoicesInt24([550], 120, "bass_svt", 8200, 0, { svCode12: 344709 });
+      ASSERT(sv1Chk.peak > 200000 && sv1Chk.peak < INT24_MAX);
       LET wahChk = renderVoicesInt24([2940], 120, "wah", 8200, 0, { slideFromTenths: 2640 });
       ASSERT(svtChk.peak > 0 && svtChk.peak < INT24_MAX && wahChk.peak > 0 && wahChk.peak < INT24_MAX);
       LET canonChk = renderIsoLradCanonInt24(147, 90, "s20", 7800);
@@ -2769,5 +2196,5 @@ CARTRIDGE dqf.music_lattice (
       ASSERT(badRange);
     }
   }
-  SEAL LEN:133891 | BLK:256 | CRC16:0x10E2 | F257:256 | F65537:24572 | ECC62:FmQ5ovBMjGF2CMV7RYCqr2Sl9cMF14EYk1BZ462BFl6v22d53Tz65OClIGL5A5PDFAAVp5jC0OH17jEYO2hV2ku3pT1qu1B609h9rH0gcF99Bjt9VZ51xBqo22s0E60Eb2HlBEb6KD37S3W07Wx3TuH0s6Lo5Rj37m9KZ9uE0BPGHj0BFGbnC5z1L24faH1v1tjCvOFdp94dFtQ3oW6iL8cGAVuGWz8OK5S0DPt7102zB8Ga4miDwDAKYH0m8uXEOcDNgC3m2k20mB3OK76O2mF9EI9xa4to2duCUY1uS10i5vK3kh6LzB7qGIH3i77Y49fN9SABuzF447nvDmlA3W9e25wYGrO4Dz4PDAWW9ZwCaPG74Abo0Z29JY87U3hX1oBCBv7zO6Ib2gv3ZZD1N5q4C4N3i93buAyMEVg4hN6Tz1bJGOGEWADkR58l4NWElsFIu9l3Epy5Hx9t5E5wDab0K44Lg5yvBsjFFy8f0CSW7izFNw8YVBCZ77O37M0IkASjBIY1Vj77o4Fu5WW2yr6X50zD0w55B54xKEMV9MrBQV2Uu4knF9h9lqBYXDON0x137dCraDLH2uyAjr1W53vN9wmFXu1FrCVeH10GUOFeH3kS4ee0HN62BFBg91v2mVErf7rl63H8GJCPT5xd2v4Cg0GpYB2cGznCi85AB8bs1mt5j8Dx30DiCzJ9aZ3jo3HzBtKABc0RKFYtBg4FQG3Iv6Rt7n4Ai9D0LBek82MFBF7nC2Bp5z327hAD7ER3DthCwVAmdDYC6MY1RN3Eu3mR2wB3mWDtEEwZ7Ec8Bg7vUAW680U9ovBIG7WSCfG2sQBmnFKH6UFDZI9v95DT62iDJY2aSDyHH1r7ws4FSEEhF42GT8CmW7Br9Hd0nS4QV2bOCTD5juCZc5wN5ax5nv8kqAJyENkGxO9jlCyM9PH23o4VkGNdDm41tK4uMCkLFDx4zt77g4gJ83L9du9gwGLaAV97W01IE9d67a1BaD6HV2GRB1D0T6EEK51cGKHAGp4kW7Cj5ARCku5IfFtE2LADmm3sYFSw7Q9A1h6eC9aD3yU2Z74LG5WZ8vUE7dGfX2Rm90f1tg9ni4MA5dl8ud4Rd54K4XEFOB8Vz3uOF4MAgC1H658fFhD9eU65ABkHA8PG6R7nx44o5N2Cq9Fxj1B97Nw7xk4vH60HF0bEH9FBXGN07c617d6zZEXn3d2DBP3TB5hNCe9BwiDNdCFZ8ZU8sq5IGGj81XgBFH5KfBF292iEwu4jIBP2Dk5B6bC8V9cL5bt8jYC1c06m4L93Lw5hAEGL1TW3p8Ftn7rI3go8I4CcMFYLAn93hfAAG4RD3quBK61RUCRlEv9F0WG625rP3tTEwiCGJ8kl25RDS58WoFIC8MDDfE1kF90BH0nDqM6Up4xXFnXECSDyU5hf1rO5YjFYE2Ya8yx3GmDMl4iz3LXBFA54GF8U9dQ2Zv4NL6Z82Te1Ds3jbEar3aYAOxEux7Np7eNCFdBvy3Mh5xzCqF8JyChQFqU5SvAww7wP6zO3DnGSrCoa8KsDLh6ZK9fu0TO4wBE9I3ZX
+  SEAL LEN:105198 | BLK:256 | CRC16:0xAA25 | F257:31 | F65537:32514 | ECC62:FmQ5ovBMjGF2CMV7RYCqrFkA4KuFYI6Im9Vs2aAEZfBY6B3d3HE2CW6VK05AA2oCZn6PX3kmFkqBcv2hK0CAEeL95gDHq0ol32G93uBbnEaWCZT9616u96g8Ep6DlVDbN0lN7EaGOm27GC0Y5mD5QkG4r7303WF5bjFlUBHWD711s06Gg92RCJxAu30Ac30VBy010iEYeGIc2xc7Bs2So9G5G0PGul30X4neGP6BpBDu8Gx79IqANsFiMA2JGkzCX20cNBeD30u5rOElgAXvGMFGo5D633ra5qa78I83q1BC0OyCec8y6GQ9BYn7EK2iu8ZE4Xe1OC3tLARLGRNDz1CdV6016XQDIr2LSF0WDMk0R9DuSCsd0bs87IEnoDOoDx79i0AlRFEUA8YBYEFIvGcs0ZH1R06K93IkDkNBv2AuFAlj6eR7bh6Ff5N99AE3Zq4kp6CVAMl8K0AhDAUY3wn8Qu6bwBah9k0EIp5Yf9SU6YJH0q4U02LZ6hp521A0PAy79hT6XsFmUEkZA9ZDl62zsEuKClC25U7Ab4jl3pK3CnG201274OK0rA7vzDeu9eTCiY7Xk5mN8m2Esf47N5LO29V9Tg5uVEOX4Ub4W3Ank2RFDJNB3i5PKD0F6pE1kI0g03yKCvE1JBGfxCtJ1YjCDhAYD0pnBIz0hC7PL1cbDY45VaCFJ0Mi8TN95X9z50zR8IBCKL9UFA962y72lO9Ki60o2ds3mwGv77ep263BtcBAl27C9Rx0DwDeeDRu7Vx9Lf79GF7sFj97EZFX9Bi9BMG79bGkw9SJAQe6QA94jEXx43yBvl6HD6U0BsmCv5DfW9ruBqeFBB5Js6RACTs77u7Gg4ph6HZ4O89p42Fd1vg28o5wD8UK7x9H2YDCxE4g7C271HAME94M4l81TkAFJCDv5pEAbJ4Vd82mCRVE7z2Ff4El6lv4YkB2OBRUGDzGtq00b93L3o70mQ5xU9xq00R8yL9voBVI1So11YDpcEYxGHP77Q6J76Uf92y5AZCXp9661n089k0ncEF33Tf8cf6PW3FlEWF7oe3Ko2mEEwzEeHAmC8yw4LDBwn29QCAn7k82fJ1sp2ETBc398BB7Q0a48R4AUa9na1gS6RECO0D58AhHFHxFBqChEFQm4vdGO6GBoFFK905DXyBZ0CoI6wc8rZ9JxGS99TTCch4Us4JQ97S5vk9ZQCqQD8X8P2B3IGPV9oV4RNGtU
 }

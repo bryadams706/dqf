@@ -45,6 +45,7 @@
 /* @dqf-import src/music_fourier_synth.js */
 /* @dqf-import src/rosetta_synth.js */
 /* @dqf-import src/orbital_stacked_voice.js */
+/* @dqf-import src/svt_bass.js */
 /* @dqf-import src/music_arrangement.js */
 /* @dqf-import src/music_generators.js */
 /* @dqf-import src/music_interest.js */

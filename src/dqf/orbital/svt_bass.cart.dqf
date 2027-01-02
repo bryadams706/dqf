@@ -1,0 +1,600 @@
+-- ============================================================================
+-- src/dqf/orbital/svt_bass.cart.dqf — Clean-Room Stacked-Orbit SVT 8x10 Bass (SV1)
+-- Keyway: SV1 (344064..348159, 12-bit 4,096-state Chiral16, mask: 38261) -> src/svt_bass.js
+-- Architecture: strictOrbital: true (<= 350 gradient lines, ORB-01..09 debt == 0,
+-- 0 LUTs, 0 FIRs, 0 1-pole IIRs, 0 .ops DSP side-doors, 0 domain nouns).
+-- 3-Shell Sub-Mass Stack: [S50]/[S51] Prime-Geared Telescope > 4 [L01] Anchors +
+-- Sealed 8x10 Symplectic Recoil > [S38]/[S88] Cubic Bernstein Clank Cooling +
+-- [S17] Pick/Finger Air + Comb Null > [S44] Enclosed Base-Chamber Elastic Striker.
+-- ============================================================================
+
+CARTRIDGE dqf.svt_bass (
+  layer: 1,
+  kind: "duplex",
+  strictOrbital: true,
+  socket: "pcm_source_int24",
+  pack: "studio_v4",
+  uiTitle: "SV1 Clean-Room Stacked-Orbit SVT 8x10 Bass",
+  out: "src/svt_bass.js",
+  installer: "install_svt_bass",
+  inPin: "xx1_spec",
+  outPin: "xx1_code",
+  orbitalSeeds: {
+    seedA: {
+      svCode: 344709,
+      wCar: 147120,
+      xc: 6291456,
+      yc: 0,
+      xb: 0,
+      yb: 0,
+      xm: 2621440,
+      ym: 0,
+      xe: 8388608,
+      ye: 0,
+      gearRem: 0,
+      strikerVel: 0,
+      hitPhase: 0,
+      ageTicks: 24,
+      tapLinear: 0,
+      outL: 0,
+      outR: 0,
+      outMid: 0
+    },
+    seedB: {
+      svCode: 345830,
+      wCar: 220680,
+      xc: 5242880,
+      yc: 0,
+      xb: 1048576,
+      yb: 0,
+      xm: 2097152,
+      ym: 0,
+      xe: 8388608,
+      ye: 0,
+      gearRem: 7,
+      strikerVel: 0,
+      hitPhase: 1,
+      ageTicks: 48,
+      tapLinear: 0,
+      outL: 0,
+      outR: 0,
+      outMid: 0
+    }
+  },
+  rosetta: ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S17", "S27", "S38", "S44", "S47", "S50", "S51", "S66", "S88"]
+) {
+  doc {
+    summary: "Clean-room strictOrbital 3-shell sub-mass bass voice (SV1 344064..348159): [S50]/[S51] Quadrant-I prime-geared telescope, sealed 8x10 symplectic cavity recoil, [S88] Cubic Bernstein clank cooling, <4 ms [S17] Weyl(-1,1) pick/finger air, comb-null microcode, enclosed [S44] striker chamber, and Band-0 tapLinear handoff.",
+    in: "12-bit SV1 spec/code/hex on encode/decode, or SV1_ORBIT_STATE frame on stepFwd/stepRev",
+    out: "SV1 Chiral16 patch code, or 0-LSB reversible SV1_ORBIT_STATE (0 coast receipt bits; 1 packed onset receipt integer on striker collision ticks)",
+    guards: [
+      "Obey ORB-01..09 with 0 legacy debt: pin-only external facade (ops == {} plus XX1 preset/hex helpers), 0 1-pole IIRs, 0 LUTs/FIRs, and 4,096-step True Orbit Persistence + 0-LSB LIFO rewind.",
+      "Decode all 6 orthogonal 2-bit SV1 axes + comb/cooling spans through 180-deg bit-packed integer microcode tables, holding mono-locked Anchor 0 sub, earlyHfBps >= 2 * lateHfBps, and outL + outR === 2 * outMid across tapLinear 0..1."
+    ]
+  }
+
+  MOUNT_BASE bassChamber = "../bases/sv1_bass_chamber.base.dqf";
+  UI_LAYOUT L01_4TAP [5858, 2426, 1005, 711] BG #050912FF FG #E2E8F0FF
+
+  # lattice SV1 keyway(344064..348159, mask: 38261) {
+    / ampTopology : u2 = 0 "SVT Sub-Mass Topology" options: [[0, "0: SVT Dual-Rail 8x10"], [1, "1: Picked Clank Shear"], [2, "2: Sub-Harmonic 1:2 Mass"], [3, "3: Fuzz Bass Wall"]]
+    / cabRecoil   : u2 = 2 "8x10 Cavity Recoil" options: [[0, "0: Direct DI Wire (k=0)"], [1, "1: Sealed 4x10 Tight"], [2, "2: Sealed 8x10 Fridge"], [3, "3: Deep Sub-Port Cavity"]]
+    / pickClank   : u2 = 1 "Roundwound Clank Bite" options: [[0, "0: Warm Finger Sub"], [1, "1: Roundwound Presence"], [2, "2: Hard Pick Grind"], [3, "3: Aggressive Fret Bite"]]
+    / sustainGear : u2 = 1 "Penning Sustain Gear" options: [[0, "0: 17:29 Tight Mute"], [1, "1: 29:41 Pocket Sustain"], [2, "2: 41:70 Open Ring"], [3, "3: 70:99 Drone Hold"]]
+    / tubeCushion : u2 = 2 "300W Tube Cushion" options: [[0, "0: Band 0 Clean DI"], [1, "1: Band 1 Warm B15"], [2, "2: Band 2 SVT 300W Tube"], [3, "3: Band 3 [S38] Grit Fold"]]
+    / stereoField : u2 = 0 "Mono-Sub / Upper Presence" options: [[0, "0: Mono Center (a, 0)"], [1, "1: Tight Upper-Clank Double"], [2, "2: Galois Upper Presence"], [3, "3: Sub-Locked Wide Clank"]]
+
+    @ preset sv_ampeg_8x10_finger "SVT 300W + Sealed 8x10 Finger Pocket (Mono Sub)" {
+      ampTopology: 0, cabRecoil: 2, pickClank: 1, sustainGear: 1, tubeCushion: 2, stereoField: 0
+    }
+    @ preset sv_picked_grunge_clank "Picked Roundwound Clank + Sealed 8x10 Grind" {
+      ampTopology: 1, cabRecoil: 2, pickClank: 2, sustainGear: 1, tubeCushion: 2, stereoField: 1
+    }
+    @ preset sv_sub_octave_fridge "1:2 Sub-Mass Foundation + Deep Cavity" {
+      ampTopology: 2, cabRecoil: 3, pickClank: 1, sustainGear: 2, tubeCushion: 1, stereoField: 0
+    }
+    @ preset sv_fuzz_wall_300w "Fuzz Bass Wall ([S38] Grit Fold + Fret Bite)" {
+      ampTopology: 3, cabRecoil: 2, pickClank: 3, sustainGear: 2, tubeCushion: 3, stereoField: 2
+    }
+    @ preset sv_b15_studio_warm "Studio B15 Flip-Top Warm Finger Sub (Band 1)" {
+      ampTopology: 0, cabRecoil: 1, pickClank: 0, sustainGear: 1, tubeCushion: 1, stereoField: 0
+    }
+    @ preset sv_muted_pocket_chug "Palm-Muted Pick Chug (17:29 Tight Gate)" {
+      ampTopology: 1, cabRecoil: 1, pickClank: 2, sustainGear: 0, tubeCushion: 2, stereoField: 0
+    }
+  }
+
+  -- 180-deg bit-packed integer microcode tables (0 procedural IF/ELIF ladders):
+  -- TOPO_MICRO4[t] = clankNum4 | (clankDen4 << 4) | (cabNum4 << 8) | (cabDen4 << 12) | (fmEnable1 << 16)
+  -- COMB_MICRO4[c] = wH2_10 | (wH3_10 << 10) | (wH4_10 << 20) (scoops boxy low-mid while preserving H2 weight & H3/H4 clank)
+  ^ incline TOPO_MICRO4  : intList = [8978, 79123, 13347, 83732];
+  ^ incline COMB_MICRO4  : intList = [336199400, 720, 470286992, 262880];
+  ^ incline COOL_TICKS4  : intList = [1800, 3400, 5600, 8800];
+  ^ incline SUS_HALF4    : intList = [22000, 56000, 92000, 144000];
+  ^ incline AIR_Q10_4    : intList = [96, 288, 576, 864];
+  ^ incline RECOIL_K4    : intList = [0, 112, 256, 416];
+  ^ incline CLANK_Q14_4  : intList = [128, 448, 960, 1472];
+  ^ incline GEAR_P4      : intList = [17, 29, 41, 70];
+  ^ incline GEAR_Q4      : intList = [29, 41, 70, 99];
+  ^ incline L12_KNEE4    : intList = [8388607, 3800000, 2150000, 1350000];
+  ^ incline L12_GAIN10_4 : intList = [1024, 1312, 1792, 2304];
+  ^ incline STEREO_Q10_4 : intList = [0, 224, 416, 512];
+  ^ incline ONE_Q24      : int[16777216..16777216] = 16777216;
+  ^ incline MAX_W_Q24    : int[26000000..26000000] = 26000000;
+  ^ incline FULL_24      : int[8388607..8388607] = 8388607;
+  ^ incline AGE_MASK24   : int[16777215..16777215] = 16777215;
+  ^ incline REB_BIAS27   : int[134217728..134217728] = 134217728;
+  ^ incline REB_SPAN28   : int[268435456..268435456] = 268435456;
+
+  @ anchor sv1OrbitDatum #@(0, 0) {
+    svCode: 346144,
+    wCar: 147120,
+    xc: 0,
+    yc: 0,
+    xb: 0,
+    yb: 0,
+    xm: 0,
+    ym: 0,
+    xe: 0,
+    ye: 0,
+    gearRem: 0,
+    strikerVel: 0,
+    hitPhase: 0,
+    ageTicks: 0,
+    tapLinear: 0,
+    outL: 0,
+    outR: 0,
+    outMid: 0
+  }
+
+  ~ spectrum SV1_ORBIT_SCHEMA (tag: "SV1_ORBIT_STATE") {
+    svCode     : int[344064..348159] (required),
+    wCar       : int[16..26000000] (required),
+    xc         : int[-33554432..33554432] (required),
+    yc         : int[-33554432..33554432] (required),
+    xb         : int[-33554432..33554432] (required),
+    yb         : int[-33554432..33554432] (required),
+    xm         : int[-33554432..33554432] (required),
+    ym         : int[-33554432..33554432] (required),
+    xe         : int[-33554432..33554432] (required),
+    ye         : int[-33554432..33554432] (required),
+    gearRem    : int[0..127] (required),
+    strikerVel : int[-16777216..16777216] (required),
+    hitPhase   : int[0..3] (required),
+    ageTicks   : int[0..16777215] (optional),
+    tapLinear  : int[0..1] (optional),
+    outL       : int[-8388607..8388607] (required),
+    outR       : int[-8388607..8388607] (required),
+    outMid     : int[-8388607..8388607] (required)
+  }
+
+  > gradient cushionSvtTubeC1 (params: ["xIn", "knee", "gain10"], role: "diverge_view", export: false) {
+    = MESH {
+      LET x = FLOOR_DIV_POW2(xIn * gain10, 1024);
+      LET ax = ABS_INT(x);
+      IF (ax <= knee) { RETURN CLEAN_ZERO(x); }
+      LET over = ax - knee;
+      -- Warm 300W push-pull SVT compression above knee with mild 5:4 tube asymmetry
+      LET compDen = x >= 0 ? 4 : 5;
+      LET folded = knee + TRUNC_DIV(over, compDen);
+      LET capped = MIN_INT(FULL_24, folded);
+      RETURN CLEAN_ZERO(x >= 0 ? capped : -capped);
+    }
+  }
+
+  > gradient projectSv1Stereo (params: ["svCode", "xc", "yc", "xb", "yb", "xm", "ym", "xe", "ye", "ageTicks", "tapLinear"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (yc == 0 && yb == 0 && ym == 0) {
+        RETURN [0, 0, 0];
+      }
+      LET rel = decodeSV1Strict(svCode);
+      LET gIdx = rel.sustainGear & 3;
+      LET cIdx = rel.pickClank & 3;
+      LET l12Idx = rel.tubeCushion & 3;
+      LET stIdx = rel.stereoField & 3;
+      LET combWord = COMB_MICRO4[rel.cabRecoil & 3];
+      LET wH2 = combWord & 1023;
+      LET wH3 = SHR_U32(combWord, 10) & 1023;
+      LET wH4 = SHR_U32(combWord, 20) & 1023;
+      LET clankQ14 = CLANK_Q14_4[cIdx];
+
+      -- Monotonic Quadrant-I [S88] Cubic Bernstein cooling (u + v)^3 == 2^30 (melts pick clank into deep sub)
+      LET coolSpan = COOL_TICKS4[gIdx];
+      LET penArc = CLAMP_INT(FLOOR_DIV_POW2(MAX_INT(0, ye), 65536), 0, 128);
+      LET v10 = CLAMP_INT(TRUNC_DIV(ageTicks * 1024, coolSpan) + penArc, 0, 1024);
+      LET u10 = 1024 - v10;
+      LET b0 = FLOOR_DIV_POW2(u10 * u10 * u10, 1048576);
+      LET b1 = FLOOR_DIV_POW2(3 * u10 * u10 * v10, 1048576);
+      LET b2 = FLOOR_DIV_POW2(3 * u10 * v10 * v10, 1048576);
+      LET b3 = 1024 - b0 - b1 - b2;
+
+      -- Exact zero-leakage rational [S27]+[S38] harmonics H2..H5 via constant r2 = x^2 + y^2 invariant
+      LET x11 = FLOOR_DIV_POW2(xc, 2048);
+      LET y11 = FLOOR_DIV_POW2(yc, 2048);
+      LET r2 = MAX_INT(64, x11 * x11 + y11 * y11);
+      LET kBit = SHR_U32(31 - CLZ32(r2), 1);
+      LET g0 = MAX_INT(8, SHL_I32(1, kBit));
+      LET g1 = FLOOR_DIV_POW2(g0 + TRUNC_DIV(r2, g0), 2);
+      LET rHalf = FLOOR_DIV_POW2(g1 + TRUNC_DIV(r2, MAX_INT(1, g1)), 2) * 1024;
+      LET cos2 = TRUNC_DIV((x11 * x11 - y11 * y11) * 1024, r2);
+      LET sin2 = TRUNC_DIV(2 * x11 * y11 * 1024, r2);
+      LET cos4 = TRUNC_DIV(cos2 * cos2 - sin2 * sin2, 1024);
+      LET sin4 = TRUNC_DIV(2 * sin2 * cos2, 1024);
+      LET xcHalf = FLOOR_DIV_POW2(xc, 2);
+      LET ycHalf = FLOOR_DIV_POW2(yc, 2);
+      LET combH2 = TRUNC_DIV(TRUNC_DIV(rHalf * sin2, 1024) * wH2, 1024);
+      LET combH3 = TRUNC_DIV(TRUNC_DIV(ycHalf * cos2 + xcHalf * sin2, 1024) * wH3, 1024);
+      LET combH4 = TRUNC_DIV(TRUNC_DIV(rHalf * sin4, 1024) * wH4, 1024);
+      LET sigH5 = TRUNC_DIV(ycHalf * cos4 + xcHalf * sin4, 1024);
+
+      -- Finite-support < 4 ms (ageTicks < 144) [S17] Weyl(-1,1) + Word_239 zero-DC pick/finger air
+      LET pickAir = 0;
+      IF (ageTicks < 144) {
+        LET ampRef = FLOOR_DIV_POW2(rHalf, 2) + FLOOR_DIV_POW2(ABS_INT(yb), 4);
+        LET wCur = ((985 * ageTicks + 408) % 2378) - 1189;
+        LET wNxt = ((985 * (ageTicks + 1) + 408) % 2378) - 1189;
+        LET sgn239 = ((ageTicks * 140 + 70) % 239) < 140 ? 1 : -1;
+        LET airEnv = 144 - ageTicks;
+        SET pickAir = TRUNC_DIV(TRUNC_DIV(ampRef * (wCur - wNxt) * sgn239, 1024) * airEnv * AIR_Q10_4[cIdx], 65536);
+      }
+
+      -- 4 [L01] [5858, 2426, 1005, 711] bps taps: Anchor 0 Sub + Anchor 1 8x10 Body + Anchors 2..3 Roundwound Clank
+      LET spinY = TRUNC_DIV(x11 * FLOOR_DIV_POW2(ym, 2048) + y11 * FLOOR_DIV_POW2(xm, 2048), 2048);
+      LET hotMid10 = b0 + b1 + FLOOR_DIV_POW2(b2, 4);
+      LET hotHi10 = b0 + FLOOR_DIV_POW2(b1, 2);
+      LET a0 = ycHalf + FLOOR_DIV_POW2(yb, 3) + TRUNC_DIV(combH2 * (540 - FLOOR_DIV_POW2(b3, 4)), 1024);
+      LET a1 = FLOOR_DIV_POW2(yb, 2) + TRUNC_DIV(combH2 * (b0 + b1 + b2), 2048);
+      LET a2 = TRUNC_DIV((combH3 * 3 + FLOOR_DIV_POW2(spinY * clankQ14, 8)) * hotMid10, 1024);
+      LET clankHi = combH4 * 4 + TRUNC_DIV(sigH5 * clankQ14, 512) + FLOOR_DIV_POW2(ym * clankQ14, 512);
+      LET a3 = TRUNC_DIV(clankHi * hotHi10, 1024) + pickAir;
+
+      LET susHalf = SUS_HALF4[gIdx];
+      LET susGain10 = TRUNC_DIV(1024 * susHalf, susHalf + ageTicks);
+      LET dryTap = TRUNC_DIV(a0 * 5858 + a1 * 2426 + a2 * 1005 + a3 * 711, 10000);
+      LET rawMid = TRUNC_DIV(dryTap * susGain10, 1024);
+      LET mid = tapLinear == 1
+        ? CLEAN_ZERO(CLAMP_INT(rawMid, -FULL_24, FULL_24))
+        : cushionSvtTubeC1(rawMid, L12_KNEE4[l12Idx], L12_GAIN10_4[l12Idx]);
+
+      -- Side rail strictly excludes Anchor 0 Sub & Anchor 1 low body so sub-bass is 100% mono-locked (outL + outR === 2 * outMid)
+      LET sideSrc = TRUNC_DIV((a3 - a2) * susGain10, 1024);
+      LET rawSide = TRUNC_DIV(sideSrc * STEREO_Q10_4[stIdx], 2048);
+      LET bSqrt2 = FLOOR_DIV_POW2(rawSide * 92682, 65536);
+      LET headroom = MAX_INT(0, FULL_24 - ABS_INT(mid));
+      LET sideClamped = CLAMP_INT(bSqrt2, -headroom, headroom);
+      RETURN [CLEAN_ZERO(mid + sideClamped), CLEAN_ZERO(mid - sideClamped), mid];
+    }
+  }
+
+  > gradient decodeSv1Velocities (params: ["svCode", "wCar"], role: "diverge_view", export: false) {
+    = MESH {
+      LET sp = decodeSV1Strict(svCode);
+      LET micro = TOPO_MICRO4[sp.ampTopology & 3];
+      LET mNum = micro & 15;
+      LET mDen = MAX_INT(1, SHR_U32(micro, 4) & 15);
+      LET bNum = SHR_U32(micro, 8) & 15;
+      LET bDen = MAX_INT(1, SHR_U32(micro, 12) & 15);
+      LET fmOn = SHR_U32(micro, 16) & 1;
+      LET wClank = CLAMP_INT(TRUNC_DIV(wCar * mNum, mDen), 16, MAX_W_Q24);
+      LET wBody = CLAMP_INT(TRUNC_DIV(wCar * bNum, bDen) + 8192, 16, MAX_W_Q24);
+      LET rawFm = fmOn * CLANK_Q14_4[sp.pickClank & 3] * 18;
+      LET fmDepth = MIN_INT(rawFm, TRUNC_DIV(wCar, 6));
+      LET rawK = RECOIL_K4[sp.cabRecoil & 3];
+      LET kRec = MIN_INT(rawK, TRUNC_DIV(wCar * rawK, 967123));
+      LET gIdx = sp.sustainGear & 3;
+      RETURN [wClank, wBody, fmDepth, kRec, GEAR_P4[gIdx], GEAR_Q4[gIdx]];
+    }
+  }
+
+  > gradient stepSv1Fwd (inParam: "st", schema: "SV1_ORBIT_SCHEMA", tag: "SV1_ORBIT_STATE", primary: "stepFwd", role: "reversible_fwd") {
+    + TORQUE {
+      LET cfg = decodeSv1Velocities(st.svCode, st.wCar);
+      LET wClank = cfg[0];
+      LET wBody = cfg[1];
+      LET fmDepth = cfg[2];
+      LET kRec = cfg[3];
+      LET pTeeth = cfg[4];
+      LET qTeeth = cfg[5];
+
+      LET inAge = st.ageTicks == undefined ? 0 : st.ageTicks;
+      LET inTapLin = st.tapLinear == undefined ? 0 : st.tapLinear;
+      LET ycWork = st.yc;
+      LET ybWork = st.yb;
+      LET ymWork = st.ym;
+      LET nextHitPhase = st.hitPhase;
+      LET hadStrike = st.strikerVel != 0;
+      LET reboundReceipt = 0;
+
+      IF (hadStrike) {
+        LET t3 = st.hitPhase & 3;
+        LET hOut = STEP_CHAMBER_FWD(bassChamber, [ycWork, ybWork, ymWork, st.strikerVel, t3]);
+        SET ycWork = hOut[0];
+        SET ybWork = hOut[1];
+        SET ymWork = hOut[2];
+        SET reboundReceipt = hOut[3];
+        SET nextHitPhase = (t3 + 1) & 3;
+      }
+
+      -- 1. Step inner Roundwound Clank rotor
+      LET xm1 = CLEAN_ZERO(st.xm - FLOOR_DIV_POW2(wClank * ymWork, ONE_Q24));
+      LET ym1 = CLEAN_ZERO(ymWork + FLOOR_DIV_POW2(wClank * xm1, ONE_Q24));
+
+      -- 2. Triangular FM tension shear onto Fundamental Sub Carrier rotor
+      LET wCarEff = CLAMP_INT(st.wCar + FLOOR_DIV_POW2(fmDepth * ym1, ONE_Q24), 16, MAX_W_Q24);
+      LET xc1 = CLEAN_ZERO(st.xc - FLOOR_DIV_POW2(wCarEff * ycWork, ONE_Q24));
+      LET yc1 = CLEAN_ZERO(ycWork + FLOOR_DIV_POW2(wCarEff * xc1, ONE_Q24));
+
+      -- 3. Outer [S50]/[S51] Prime-Geared Penning Telescope escapement on Carrier Seam_rise
+      LET nextRem = st.gearRem % qTeeth;
+      LET xe1 = st.xe;
+      LET ye1 = st.ye;
+      IF (ycWork < 0 && yc1 >= 0) {
+        LET sumR = nextRem + pTeeth;
+        IF (sumR >= qTeeth) {
+          SET nextRem = sumR - qTeeth;
+          LET wEnv = 32768;
+          SET xe1 = CLEAN_ZERO(st.xe - FLOOR_DIV_POW2(wEnv * st.ye, ONE_Q24));
+          SET ye1 = CLEAN_ZERO(st.ye + FLOOR_DIV_POW2(wEnv * xe1, ONE_Q24));
+        } ELSE {
+          SET nextRem = sumR;
+        }
+      }
+
+      -- 4. Step 8x10 Sub-Cavity rotor + 5. Position-only symplectic recoil kick (0 coast receipt bits)
+      LET xb1 = CLEAN_ZERO(st.xb - FLOOR_DIV_POW2(wBody * ybWork, ONE_Q24));
+      LET yb1 = CLEAN_ZERO(ybWork + FLOOR_DIV_POW2(wBody * xb1, ONE_Q24));
+      LET yc2 = CLEAN_ZERO(yc1 - FLOOR_DIV_POW2(kRec * xb1, 16384));
+      LET yb2 = CLEAN_ZERO(yb1 - FLOOR_DIV_POW2(kRec * xc1, 16384));
+
+      LET hasEnergy = (xc1 != 0 || yc2 != 0 || xb1 != 0 || yb2 != 0 || xm1 != 0 || ym1 != 0 || xe1 != 0 || ye1 != 0);
+      LET nextAge = hadStrike ? 0 : (hasEnergy ? ((inAge + 1) & AGE_MASK24) : inAge);
+      LET proj = projectSv1Stereo(st.svCode, xc1, yc2, xb1, yb2, xm1, ym1, xe1, ye1, nextAge, inTapLin);
+      LET nextState = {
+        svCode: st.svCode,
+        wCar: st.wCar,
+        xc: xc1,
+        yc: yc2,
+        xb: xb1,
+        yb: yb2,
+        xm: xm1,
+        ym: ym1,
+        xe: xe1,
+        ye: ye1,
+        gearRem: CLEAN_ZERO(nextRem),
+        strikerVel: 0,
+        hitPhase: nextHitPhase,
+        ageTicks: CLEAN_ZERO(nextAge),
+        tapLinear: CLEAN_ZERO(inTapLin),
+        outL: proj[0],
+        outR: proj[1],
+        outMid: proj[2]
+      };
+      IF (hadStrike) {
+        LET packedReceipt = inAge * REB_SPAN28 + (reboundReceipt + REB_BIAS27);
+        RETURN { state: nextState, receipt: packedReceipt };
+      }
+      RETURN nextState;
+    }
+  }
+
+  > gradient stepSv1Rev (inParam: "argIn", primary: "stepRev", role: "reversible_rev") {
+    + TORQUE {
+      LET hasBundle = BOOL_VAL(argIn && TYPEOF(argIn) == "object" && argIn.state != undefined && TYPEOF(argIn.receipt) == "number");
+      LET stNext = hasBundle ? argIn.state : argIn;
+      CALL ASSERT_PORT(stNext, "SV1_ORBIT_STATE", SV1_ORBIT_SCHEMA);
+      LET cfg = decodeSv1Velocities(stNext.svCode, stNext.wCar);
+      LET wClank = cfg[0];
+      LET wBody = cfg[1];
+      LET fmDepth = cfg[2];
+      LET kRec = cfg[3];
+      LET pTeeth = cfg[4];
+      LET qTeeth = cfg[5];
+      LET inNextAge = stNext.ageTicks == undefined ? 0 : stNext.ageTicks;
+      LET inTapLin = stNext.tapLinear == undefined ? 0 : stNext.tapLinear;
+      LET hasEnergyNext = (stNext.xc != 0 || stNext.yc != 0 || stNext.xb != 0 || stNext.yb != 0 || stNext.xm != 0 || stNext.ym != 0 || stNext.xe != 0 || stNext.ye != 0);
+      LET prevAge = hasEnergyNext ? ((inNextAge + AGE_MASK24) & AGE_MASK24) : inNextAge;
+
+      -- 5^-1. Undo position-only symplectic recoil kick
+      LET yc1 = CLEAN_ZERO(stNext.yc + FLOOR_DIV_POW2(kRec * stNext.xb, 16384));
+      LET yb1 = CLEAN_ZERO(stNext.yb + FLOOR_DIV_POW2(kRec * stNext.xc, 16384));
+
+      -- 4^-1. Unwind 8x10 Sub-Cavity rotor
+      LET ybWork = CLEAN_ZERO(yb1 - FLOOR_DIV_POW2(wBody * stNext.xb, ONE_Q24));
+      LET xb0 = CLEAN_ZERO(stNext.xb + FLOOR_DIV_POW2(wBody * ybWork, ONE_Q24));
+
+      -- 3^-1. Unwind Fundamental Sub Carrier rotor
+      LET wCarEff = CLAMP_INT(stNext.wCar + FLOOR_DIV_POW2(fmDepth * stNext.ym, ONE_Q24), 16, MAX_W_Q24);
+      LET ycWork = CLEAN_ZERO(yc1 - FLOOR_DIV_POW2(wCarEff * stNext.xc, ONE_Q24));
+      LET xc0 = CLEAN_ZERO(stNext.xc + FLOOR_DIV_POW2(wCarEff * ycWork, ONE_Q24));
+
+      -- 2^-1. Unwind Prime-Geared Penning Telescope on exact ycWork < 0 <= yc1 Seam_rise
+      LET prevRem = stNext.gearRem % qTeeth;
+      LET xe0 = stNext.xe;
+      LET ye0 = stNext.ye;
+      IF (ycWork < 0 && yc1 >= 0) {
+        IF (prevRem < pTeeth) {
+          SET prevRem = prevRem + qTeeth - pTeeth;
+          LET wEnv = 32768;
+          SET ye0 = CLEAN_ZERO(stNext.ye - FLOOR_DIV_POW2(wEnv * stNext.xe, ONE_Q24));
+          SET xe0 = CLEAN_ZERO(stNext.xe + FLOOR_DIV_POW2(wEnv * ye0, ONE_Q24));
+        } ELSE {
+          SET prevRem = prevRem - pTeeth;
+        }
+      }
+
+      -- 1^-1. Unwind inner Roundwound Clank rotor
+      LET ymWork = CLEAN_ZERO(stNext.ym - FLOOR_DIV_POW2(wClank * stNext.xm, ONE_Q24));
+      LET xm0 = CLEAN_ZERO(stNext.xm + FLOOR_DIV_POW2(wClank * ymWork, ONE_Q24));
+
+      LET prevStrike = 0;
+      LET prevHitPhase = stNext.hitPhase;
+      IF (hasBundle) {
+        SET prevHitPhase = (stNext.hitPhase + 3) & 3;
+        LET rawRec = TRUNC_INT(argIn.receipt);
+        LET rebU28 = EUCLID_MOD(rawRec, REB_SPAN28);
+        LET reb = rebU28 - REB_BIAS27;
+        SET prevAge = CLAMP_INT(TRUNC_DIV(rawRec - rebU28, REB_SPAN28), 0, AGE_MASK24);
+        LET hPrev = STEP_CHAMBER_REV(bassChamber, [ycWork, ybWork, ymWork, reb, prevHitPhase]);
+        SET ycWork = hPrev[0];
+        SET ybWork = hPrev[1];
+        SET ymWork = hPrev[2];
+        SET prevStrike = hPrev[3];
+      }
+
+      LET projPrev = projectSv1Stereo(stNext.svCode, xc0, ycWork, xb0, ybWork, xm0, ymWork, xe0, ye0, prevAge, inTapLin);
+      RETURN {
+        svCode: stNext.svCode,
+        wCar: stNext.wCar,
+        xc: xc0,
+        yc: ycWork,
+        xb: xb0,
+        yb: ybWork,
+        xm: xm0,
+        ym: ymWork,
+        xe: xe0,
+        ye: ye0,
+        gearRem: CLEAN_ZERO(prevRem),
+        strikerVel: prevStrike,
+        hitPhase: prevHitPhase,
+        ageTicks: CLEAN_ZERO(prevAge),
+        tapLinear: CLEAN_ZERO(inTapLin),
+        outL: projPrev[0],
+        outR: projPrev[1],
+        outMid: projPrev[2]
+      };
+    }
+  }
+
+  ! breaker sv1_svt_bass_orbital_proofs {
+    runtime_checks {
+      -- 1. 4-hit [S44] picked bass re-strike riff on live vibrating 8x10 orbit + 1-int/hit 0-LSB LIFO rewind
+      LET base = {
+        svCode: 344709,
+        wCar: 147120,
+        xc: 0,
+        yc: 0,
+        xb: 0,
+        yb: 0,
+        xm: 2097152,
+        ym: 0,
+        xe: 8388608,
+        ye: 0,
+        gearRem: 0,
+        strikerVel: 0,
+        hitPhase: 0,
+        ageTicks: 0,
+        tapLinear: 0,
+        outL: 0,
+        outR: 0,
+        outMid: 0
+      };
+      LET cur = base;
+      LET hitReceipts = [];
+      LET hitPeaks = [];
+      FOR h IN 0 ..< 4 {
+        LET struckIn = {
+          svCode: cur.svCode, wCar: cur.wCar,
+          xc: cur.xc, yc: cur.yc, xb: cur.xb, yb: cur.yb,
+          xm: cur.xm, ym: cur.ym, xe: cur.xe, ye: cur.ye,
+          gearRem: cur.gearRem, strikerVel: 4400000, hitPhase: cur.hitPhase,
+          ageTicks: cur.ageTicks, tapLinear: cur.tapLinear,
+          outL: cur.outL, outR: cur.outR, outMid: cur.outMid
+        };
+        LET hitOut = stepSv1Fwd(struckIn);
+        CALL hitReceipts.push(hitOut.receipt);
+        SET cur = hitOut.state;
+        ASSERT (cur.ageTicks == 0);
+        CALL hitPeaks.push(cur.yc);
+        FOR t IN 0 ..< 64 {
+          SET cur = stepSv1Fwd(cur);
+          ASSERT ((cur.outL + cur.outR) == (2 * cur.outMid));
+        }
+        ASSERT (cur.ageTicks == 64);
+      }
+      ASSERT (hitPeaks[0] != hitPeaks[1] || hitPeaks[1] != hitPeaks[2]);
+      ASSERT (ABS_INT(cur.xb) > 200 || ABS_INT(cur.yb) > 200);
+      FOR rh DOWN 3 ..= 0 {
+        FOR rt IN 0 ..< 64 {
+          SET cur = stepSv1Rev(cur);
+        }
+        LET unwoundHit = stepSv1Rev({ state: cur, receipt: hitReceipts[rh] });
+        ASSERT (unwoundHit.strikerVel == 4400000);
+        SET cur = {
+          svCode: unwoundHit.svCode, wCar: unwoundHit.wCar,
+          xc: unwoundHit.xc, yc: unwoundHit.yc, xb: unwoundHit.xb, yb: unwoundHit.yb,
+          xm: unwoundHit.xm, ym: unwoundHit.ym, xe: unwoundHit.xe, ye: unwoundHit.ye,
+          gearRem: unwoundHit.gearRem, strikerVel: 0, hitPhase: unwoundHit.hitPhase,
+          ageTicks: unwoundHit.ageTicks, tapLinear: unwoundHit.tapLinear,
+          outL: unwoundHit.outL, outR: unwoundHit.outR, outMid: unwoundHit.outMid
+        };
+      }
+      ASSERT (DEEP_EQ(cur, base));
+
+      -- 2. Low-E1 / Drop-Db1 sub-register (wCar = 121140, stereoField = 0) 4,096-tick 0-LSB LIFO rewind
+      LET monoCode = encodeSV1Strict({
+        ampTopology: 0, cabRecoil: 2, pickClank: 1, sustainGear: 1, tubeCushion: 2, stereoField: 0
+      });
+      LET lowInit = {
+        svCode: monoCode, wCar: 121140,
+        xc: 0, yc: 0, xb: 0, yb: 0, xm: 2621440, ym: 0, xe: 8388608, ye: 0,
+        gearRem: 0, strikerVel: 4600000, hitPhase: 0, ageTicks: 0, tapLinear: 0, outL: 0, outR: 0, outMid: 0
+      };
+      LET lowHit = stepSv1Fwd(lowInit);
+      LET lowCur = lowHit.state;
+      FOR lt IN 0 ..< 4096 {
+        SET lowCur = stepSv1Fwd(lowCur);
+        ASSERT (lowCur.outL == lowCur.outR);
+      }
+      FOR lr IN 0 ..< 4096 {
+        SET lowCur = stepSv1Rev(lowCur);
+      }
+      LET lowUnwound = stepSv1Rev({ state: lowCur, receipt: lowHit.receipt });
+      ASSERT (DEEP_EQ(lowUnwound, lowInit));
+
+      -- 3. [S88] Cubic Bernstein clank cooling + <4 ms [S17] pick air: earlyHfBps >= 2 * lateHfBps & tapLinear Band-0 parity
+      LET clankCode = encodeSV1Strict({
+        ampTopology: 1, cabRecoil: 2, pickClank: 3, sustainGear: 0, tubeCushion: 2, stereoField: 2
+      });
+      LET coolSt = stepSv1Fwd({
+        svCode: clankCode, wCar: 256000,
+        xc: 0, yc: 0, xb: 0, yb: 0, xm: 3145728, ym: 0, xe: 8388608, ye: 0,
+        gearRem: 0, strikerVel: 5200000, hitPhase: 0, ageTicks: 0, tapLinear: 0, outL: 0, outR: 0, outMid: 0
+      }).state;
+      LET linSt = stepSv1Fwd({
+        svCode: clankCode, wCar: 256000,
+        xc: 0, yc: 0, xb: 0, yb: 0, xm: 3145728, ym: 0, xe: 8388608, ye: 0,
+        gearRem: 0, strikerVel: 5200000, hitPhase: 0, ageTicks: 0, tapLinear: 1, outL: 0, outR: 0, outMid: 0
+      }).state;
+      LET linDiffCnt = 0;
+      LET eEarlyDiff = 1;
+      LET eEarlySig = 1;
+      LET eLateDiff = 1;
+      LET eLateSig = 1;
+      LET prevSmp = coolSt.outMid;
+      FOR ct IN 0 ..< 4200 {
+        IF (ct < 128) {
+          ASSERT ((linSt.outL + linSt.outR) == (2 * linSt.outMid));
+          IF (linSt.outMid != coolSt.outMid) { SET linDiffCnt = linDiffCnt + 1; }
+          SET linSt = stepSv1Fwd(linSt);
+        }
+        LET sNow = coolSt.outMid;
+        LET d8 = TRUNC_DIV(sNow - prevSmp, 256);
+        LET s8 = TRUNC_DIV(sNow, 256);
+        IF (ct < 384) {
+          SET eEarlyDiff = eEarlyDiff + d8 * d8;
+          SET eEarlySig = eEarlySig + s8 * s8;
+        } ELIF (ct >= 3400) {
+          SET eLateDiff = eLateDiff + d8 * d8;
+          SET eLateSig = eLateSig + s8 * s8;
+        }
+        SET prevSmp = sNow;
+        SET coolSt = stepSv1Fwd(coolSt);
+      }
+      LET earlyHfBps = TRUNC_DIV(eEarlyDiff * 10000, eEarlySig);
+      LET lateHfBps = MAX_INT(1, TRUNC_DIV(eLateDiff * 10000, eLateSig));
+      ASSERT (earlyHfBps >= 2 * lateHfBps);
+      ASSERT (linDiffCnt >= 8);
+    }
+  }
+  SEAL LEN:26487 | BLK:256 | CRC16:0x11F2 | F257:213 | F65537:16672 | ECC62:17X6j56KhBQ82qaDY05fa4pABGyEDOE231k8CjB7krCp421Q7pF1Kl28u6XhE0l4Ge93h1Df4I5AC37qJATiFoV1MS7rmFY96BODD31GJ41O2J17P66MI3fCCh5GRM6K1BTmExx9o54RKFdA3XQAmh0ji2Mv7t112WGcS7HdAKK7sd2ofF3n7yA1KVDRM2gmFG229RAeGEwZ8vRDhBGd8EH2CYE8vr2S3FU07MX1D3BICDs2AwU1VJCJG48DDsZ2XZ70U4sn5fq4ta03lAddFX7BkM87l88G9DaBqBFjFBr25mc5q1FDy7xp
+}

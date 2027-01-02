@@ -65,6 +65,20 @@ EDGE ui_studio (
     return (targetId && typeof DQF.formatWiringMapAscii === "function") ? DQF.formatWiringMapAscii(targetId) : "";
   }}}
 
+  EXTERN_HOST uiBusEnableSeamTrace (params: ["enableFlag", "optReset"]) ALLOW ["DQF"] {{{
+    if (typeof DQF.enableSeamTrace === "function") return DQF.enableSeamTrace(Boolean(enableFlag), Boolean(optReset));
+    return { active: false, edgeCount: 0 };
+  }}}
+
+  EXTERN_HOST uiBusResetSeamTrace (params: []) ALLOW ["DQF"] {{{
+    return typeof DQF.resetSeamTrace === "function" ? DQF.resetSeamTrace() : 0;
+  }}}
+
+  EXTERN_HOST uiBusGetSeamTrace (params: ["optScopeId"]) ALLOW ["DQF"] {{{
+    if (typeof DQF.getSeamTraceReport === "function") return DQF.getSeamTraceReport(optScopeId || "");
+    return { active: false, scopeId: "all", registeredEdges: 0, activeEdgeCount: 0, ghostPortCount: 0, totalPinCalls: 0, totalOpsCalls: 0, totalChamberFrames: 0, totalPcmSamples: 0, chamberDutyBps: 0, edges: [], ghostPorts: [], orb09Alerts: [], xx1Lineage: [] };
+  }}}
+
   EXTERN_HOST uiNowMs (params: []) ALLOW ["Date"] {{{
     return Date.now();
   }}}
@@ -4504,6 +4518,46 @@ EDGE ui_studio (
         IF (sealSpan) { SET sealSpan.textContent = dbgComputeCurrentSealCtx(c, diffs); }
       }
     }
+    > gradient dbgBuildXrayPacketCtx (params: ["c", "xr"], role: "diverge_view", export: false) {
+      = MESH {
+        LET lines = [
+          "[DQF SISO WIRING & CHEAT X-RAY \u2022 Rule 14 / ORB-01..10]",
+          "Scope       : " + STR_VAL(xr.scopeId) + " (trace=" + (xr.active ? "ON" : "OFF") + ", edges=" + STR_VAL(xr.activeEdgeCount) + "/" + STR_VAL(xr.registeredEdges) + ", ghosts=" + STR_VAL(xr.ghostPortCount) + ")",
+          "Pin vs .ops : pinCalls=" + STR_VAL(xr.totalPinCalls) + " vs opsCalls=" + STR_VAL(xr.totalOpsCalls),
+          "Duty Cycle  : chamberFrames=" + STR_VAL(xr.totalChamberFrames) + " : pcmSamples=" + STR_VAL(xr.totalPcmSamples) + " (" + STR_VAL(xr.chamberDutyBps) + " / 10000 bps orbital)"
+        ];
+        IF (xr.orb09Alerts && xr.orb09Alerts.length > 0) {
+          CALL lines.push("ORB-09 Foreign XX1 Alerts (" + STR_VAL(xr.orb09Alerts.length) + "):");
+          FOR ai IN 0 ..< xr.orb09Alerts.length {
+            LET al = xr.orb09Alerts[ai];
+            CALL lines.push("  - [" + al.kind + "] " + al.caller + " -> " + al.target + " (" + al.prefix + " dec=" + STR_VAL(al.decodes) + ", enc=" + STR_VAL(al.encodes) + ")");
+          }
+        }
+        IF (xr.xx1Lineage && xr.xx1Lineage.length > 0) {
+          CALL lines.push("XX1 Patch Lineage (" + STR_VAL(xr.xx1Lineage.length) + "):");
+          FOR xi IN 0 ..< xr.xx1Lineage.length {
+            LET xl = xr.xx1Lineage[xi];
+            CALL lines.push("  - " + xl.caller + " -> " + xl.prefix + " (" + xl.target + "): dec=" + STR_VAL(xl.decodes) + " (last=" + STR_VAL(xl.lastDecodedCode) + "), enc=" + STR_VAL(xl.encodes) + " (last=" + STR_VAL(xl.lastEncodedCode) + ")");
+          }
+        }
+        IF (xr.edges && xr.edges.length > 0) {
+          CALL lines.push("Active Seam Traffic (" + STR_VAL(xr.edges.length) + "):");
+          FOR ei IN 0 ..< xr.edges.length {
+            LET ed = xr.edges[ei];
+            CALL lines.push("  - " + ed.caller + " -> " + ed.target + " | pins=" + STR_VAL(ed.pinCalls) + " (" + ed.pinDetail + ") | ops=" + STR_VAL(ed.opsCalls) + " (" + ed.opsDetail + ") | chmb=" + STR_VAL(ed.chamberFrames) + " : pcm=" + STR_VAL(ed.pcmSamples));
+          }
+        }
+        IF (xr.ghostPorts && xr.ghostPorts.length > 0) {
+          LET gSample = [];
+          LET gLim = xr.ghostPorts.length < 18 ? xr.ghostPorts.length : 18;
+          FOR gi IN 0 ..< gLim {
+            CALL gSample.push(xr.ghostPorts[gi].caller + "->" + xr.ghostPorts[gi].target);
+          }
+          CALL lines.push("Zero-Traffic Declared Ports (" + STR_VAL(xr.ghostPorts.length) + "): " + gSample.join(", "));
+        }
+        RETURN lines.join("\n");
+      }
+    }
     > gradient dbgRenderDrawerBodyCtx (params: ["c"], role: "diverge_view", export: false) {
       = MESH {
         IF (!c.drawerEl || !c.drawerEl.querySelector) { RETURN; }
@@ -4520,6 +4574,122 @@ EDGE ui_studio (
         LET appName = (actApp && actApp.id) ? actApp.id : "standalone";
         IF (subEl) {
           SET subEl.textContent = appName + " \u2022 " + dbgGetActiveContextSummary() + " \u2022 " + STR_VAL(diffs.length) + " changed";
+        }
+        IF (c.activeTab == "xray") {
+          LET scopeTarget = c.cfg.appId || (appName != "standalone" ? appName : "");
+          LET xr = uiBusGetSeamTrace(scopeTarget);
+          LET xHtml = [];
+          LET trBadge = xr.active
+            ? "<span class=\"badge b-em\">LIVE SEAM TRACE ON</span>"
+            : "<span class=\"badge b-amb\">SEAM TRACE PAUSED (0-Overhead)</span>";
+          LET dutyPct = TRUNC_DIV(xr.chamberDutyBps, 100);
+          CALL xHtml.push(
+            "<div class=\"dqf-dbg-box\" style=\"border-color:#c084fc88;\">" +
+              "<div style=\"display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;\">" +
+                "<div style=\"display:flex;gap:5px;align-items:center;flex-wrap:wrap;\">" +
+                  trBadge +
+                  "<span class=\"badge b-cyan\">Pins: " + STR_VAL(xr.totalPinCalls) + " vs .ops: " + STR_VAL(xr.totalOpsCalls) + "</span>" +
+                  "<span class=\"badge " + (xr.orb09Alerts.length == 0 ? "b-em" : "b-rose") + "\">ORB-09 Alerts: " + STR_VAL(xr.orb09Alerts.length) + "</span>" +
+                "</div>" +
+                "<div style=\"display:flex;gap:4px;flex-wrap:wrap;\">" +
+                  "<button type=\"button\" class=\"btn-pri mono\" data-dbg-act=\"xray-toggle\" style=\"padding:3px 9px;font-size:10px;\">" + (xr.active ? "\u23f8 Pause Trace" : "\u25b6 Enable Trace") + "</button>" +
+                  "<button type=\"button\" class=\"btn-sec mono\" data-dbg-act=\"xray-reset\" style=\"padding:3px 8px;font-size:10px;\">Reset</button>" +
+                  "<button type=\"button\" class=\"btn-sec mono\" data-dbg-act=\"xray-copy\" style=\"padding:3px 8px;font-size:10px;color:var(--cyan);\">Copy X-Ray</button>" +
+                "</div>" +
+              "</div>" +
+              "<div style=\"font-size:10px;color:var(--text);line-height:150%;margin-top:4px;\">" +
+                "<div><strong style=\"color:var(--violet);\">Chamber : PCM Duty Cycle:</strong> <strong>" + STR_VAL(xr.totalChamberFrames) + "</strong> stepFwd/Rev ticks : <strong>" + STR_VAL(xr.totalPcmSamples) + "</strong> .ops PCM samples (<strong>" + STR_VAL(xr.chamberDutyBps) + " bps</strong> / " + STR_VAL(dutyPct) + "% orbital)</div>" +
+                "<div><strong style=\"color:var(--cyan);\">Declared vs Actual Edges:</strong> <strong>" + STR_VAL(xr.activeEdgeCount) + "</strong> active / <strong>" + STR_VAL(xr.registeredEdges) + "</strong> bound \u2022 <strong>" + STR_VAL(xr.ghostPortCount) + "</strong> zero-traffic ghost edges</div>" +
+              "</div>" +
+            "</div>"
+          );
+          IF (!xr.active && xr.activeEdgeCount == 0) {
+            CALL xHtml.push(
+              "<div class=\"dqf-dbg-box\" style=\"font-size:10px;color:var(--muted);\">" +
+                "Click <strong style=\"color:var(--cyan);\">Enable Trace</strong> above, then trigger audio/transduction to X-Ray live SISO pin traffic vs. <code>.ops.*</code> procedural side-doors, <code>chamberFrames : pcmSamples</code> duty cycle, <code>0</code>-traffic ghost ports, and <code>XX1</code> patch lineage." +
+              "</div>"
+            );
+          }
+          IF (xr.orb09Alerts && xr.orb09Alerts.length > 0) {
+            LET aRows = [];
+            FOR ai IN 0 ..< xr.orb09Alerts.length {
+              LET al = xr.orb09Alerts[ai];
+              CALL aRows.push(
+                "<div style=\"font-size:9px;padding:3px 6px;background:var(--deep);border:1px solid #fb718588;border-radius:5px;\">" +
+                  "<strong style=\"color:var(--rose);\">[" + escUiHtml(al.kind) + "]</strong> " +
+                  escUiHtml(al.caller) + " \u2192 <strong>" + escUiHtml(al.target) + "</strong> (" + escUiHtml(al.prefix) + ": dec=" + STR_VAL(al.decodes) + ", enc=" + STR_VAL(al.encodes) + ")" +
+                "</div>"
+              );
+            }
+            CALL xHtml.push(
+              "<div class=\"dqf-dbg-box\" style=\"border-color:#fb718588;\">" +
+                "<div style=\"font-size:10px;font-weight:700;color:var(--rose);\">ORB-09 / Foreign XX1 Decode-in-DSP Alerts (" + STR_VAL(xr.orb09Alerts.length) + ")</div>" +
+                aRows.join("") +
+              "</div>"
+            );
+          }
+          IF (xr.xx1Lineage && xr.xx1Lineage.length > 0) {
+            LET xRows = [];
+            FOR xi IN 0 ..< xr.xx1Lineage.length {
+              LET xl = xr.xx1Lineage[xi];
+              CALL xRows.push(
+                "<div style=\"font-size:9px;padding:3px 6px;background:var(--deep);border:1px solid var(--border);border-radius:5px;\">" +
+                  "<span class=\"badge b-vio\" style=\"font-size:9px;padding:1px 5px;\">" + escUiHtml(xl.prefix) + "</span> " +
+                  escUiHtml(xl.caller) + " \u2192 <strong>" + escUiHtml(xl.target) + "</strong> \u2022 dec=" + STR_VAL(xl.decodes) +
+                  (xl.lastDecodedCode >= 0 ? (" (#" + STR_VAL(xl.lastDecodedCode) + ")") : "") +
+                  " \u2022 enc=" + STR_VAL(xl.encodes) +
+                  (xl.lastEncodedCode >= 0 ? (" (#" + STR_VAL(xl.lastEncodedCode) + ")") : "") +
+                "</div>"
+              );
+            }
+            CALL xHtml.push(
+              "<div class=\"dqf-dbg-box\" style=\"border-color:#22d3ee66;\">" +
+                "<div style=\"font-size:10px;font-weight:700;color:var(--cyan);\">Live XX1 Patch-Token Lineage (" + STR_VAL(xr.xx1Lineage.length) + ")</div>" +
+                xRows.join("") +
+              "</div>"
+            );
+          }
+          IF (xr.edges && xr.edges.length > 0) {
+            LET eRows = [];
+            FOR ei IN 0 ..< xr.edges.length {
+              LET ed = xr.edges[ei];
+              LET purePin = ed.opsCalls == 0 && ed.pinCalls > 0;
+              LET bdr = purePin ? "#34d39966" : "#fbbf2466";
+              LET tagClr = purePin ? "var(--emerald)" : "var(--amber)";
+              CALL eRows.push(
+                "<div style=\"font-size:9px;padding:4px 6px;background:var(--deep);border:1px solid " + bdr + ";border-radius:6px;line-height:145%;\">" +
+                  "<div style=\"display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;\">" +
+                    "<span><strong>" + escUiHtml(ed.caller) + "</strong> \u2192 <strong style=\"color:" + tagClr + ";\">" + escUiHtml(ed.target) + "</strong></span>" +
+                    "<span style=\"color:" + tagClr + ";\">pins=" + STR_VAL(ed.pinCalls) + " | .ops=" + STR_VAL(ed.opsCalls) + " | chmb=" + STR_VAL(ed.chamberFrames) + ":pcm=" + STR_VAL(ed.pcmSamples) + "</span>" +
+                  "</div>" +
+                  (ed.pinDetail ? ("<div style=\"color:var(--emerald);\">pins: " + escUiHtml(ed.pinDetail) + "</div>") : "") +
+                  (ed.opsDetail ? ("<div style=\"color:var(--amber);\">.ops: " + escUiHtml(ed.opsDetail) + "</div>") : "") +
+                "</div>"
+              );
+            }
+            CALL xHtml.push(
+              "<div class=\"dqf-dbg-box\" style=\"border-color:#34d39966;\">" +
+                "<div style=\"font-size:10px;font-weight:700;color:var(--emerald);\">Active SISO Edge Traffic (" + STR_VAL(xr.edges.length) + ")</div>" +
+                eRows.join("") +
+              "</div>"
+            );
+          }
+          IF (xr.ghostPorts && xr.ghostPorts.length > 0) {
+            LET gChips = [];
+            LET gMax = xr.ghostPorts.length < 24 ? xr.ghostPorts.length : 24;
+            FOR gi IN 0 ..< gMax {
+              LET gp = xr.ghostPorts[gi];
+              CALL gChips.push("<span class=\"badge mono\" style=\"font-size:9px;background:var(--deep);border:1px solid var(--border);color:var(--muted);\">" + escUiHtml(gp.caller) + "\u2192" + escUiHtml(gp.target) + "</span>");
+            }
+            CALL xHtml.push(
+              "<div class=\"dqf-dbg-box\">" +
+                "<div style=\"font-size:10px;font-weight:700;color:var(--muted);\">Zero-Traffic Ghost Edges (" + STR_VAL(xr.ghostPorts.length) + ")</div>" +
+                "<div style=\"display:flex;gap:4px;flex-wrap:wrap;\">" + gChips.join("") + "</div>" +
+              "</div>"
+            );
+          }
+          CALL uiDomSetHtml(bodyEl, xHtml.join(""));
+          RETURN;
         }
         IF (c.activeTab == "wiring") {
           LET snap = c.lastWiringSnap || inspectWiringTopology(c.cfg.appId, undefined);
@@ -4812,7 +4982,7 @@ EDGE ui_studio (
     > gradient dbgOpenInspectorCtx (params: ["c", "optTab"], role: "diverge_view", export: false) {
       = MESH {
         IF (c.baselineOrder.length == 0) { CALL dbgCaptureBaselineCtx(c); }
-        IF (optTab == "wiring" || optTab == "tweaks") { SET c.activeTab = optTab; }
+        IF (optTab == "wiring" || optTab == "tweaks" || optTab == "xray") { SET c.activeTab = optTab; }
         IF (c.activeTab == "wiring") { SET c.lastWiringSnap = inspectWiringTopology(c.cfg.appId, undefined); }
         CALL dbgEnsureDrawerDomCtx(c);
         IF (!c.drawerEl) { RETURN; }
@@ -4920,6 +5090,21 @@ EDGE ui_studio (
         } ELIF (act == "copy-packet") {
           LET pkt = dbgBuildRevisionPacketCtx(c);
           CALL dbgCopyViaHostCtx(c, pkt, "Copied Sealed Revision Packet \u2713");
+        } ELIF (act == "xray-toggle") {
+          LET curXr = uiBusGetSeamTrace("");
+          LET nextOn = !curXr.active;
+          CALL uiBusEnableSeamTrace(nextOn, false);
+          CALL dbgRenderDrawerBodyCtx(c);
+          CALL dbgCopyViaHostCtx(c, "", nextOn ? "Live Seam Trace ENABLED" : "Live Seam Trace PAUSED");
+        } ELIF (act == "xray-reset") {
+          CALL uiBusResetSeamTrace();
+          CALL dbgRenderDrawerBodyCtx(c);
+          CALL dbgCopyViaHostCtx(c, "", "Seam Trace Counters Reset");
+        } ELIF (act == "xray-copy") {
+          LET actAppX = uiBusActiveApp();
+          LET scId = c.cfg.appId || ((actAppX && actAppX.id) ? actAppX.id : "");
+          LET xrSnap = uiBusGetSeamTrace(scId);
+          CALL dbgCopyViaHostCtx(c, dbgBuildXrayPacketCtx(c, xrSnap), "Copied SISO Cheat X-Ray \u2713");
         }
       }
     }
@@ -4967,6 +5152,7 @@ EDGE ui_studio (
           "<div class=\"dqf-dbg-tabs\">" +
             "<button type=\"button\" class=\"dqf-dbg-tab active\" data-dbg-tab=\"tweaks\">1. Tweaks &amp; Defaults</button>" +
             "<button type=\"button\" class=\"dqf-dbg-tab\" data-dbg-tab=\"wiring\">2. Cartridge Wiring</button>" +
+            "<button type=\"button\" class=\"dqf-dbg-tab\" data-dbg-tab=\"xray\">3. Cheat X-Ray</button>" +
           "</div>" +
           "<div class=\"dqf-dbg-body\" data-dbg-role=\"body\"></div>" +
           "<div class=\"dqf-dbg-ftr\">" +
@@ -7247,5 +7433,5 @@ EDGE ui_studio (
     }
   }
 
-  SEAL LEN:343039 | BLK:256 | CRC16:0xFEA4 | F257:78 | F65537:29206 | ECC62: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
+  SEAL LEN:355667 | BLK:256 | CRC16:0x923C | F257:227 | F65537:5436 | ECC62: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
 }

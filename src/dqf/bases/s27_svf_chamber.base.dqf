@@ -1,0 +1,19 @@
+# Tier-3 Enclosing b3 Chamber: [S27]+[S38]+[S89] 3-Shear Lower-Triangular Lifting SVF Resonator Chamber (R = 54794158)
+BASE dqf.base.s27_svf_chamber
+  MOUNT_BASE    ROOT
+  RAIL          u27_mul_rail
+  POLARITY      +1
+  ROSETTA       L01 L02 S27 S38 S89
+  DATUM         (54794158, 54794158, 54794158, 54794158, 54794158, 54794158, 54794158, 54794158)
+  LATTICE       1 : 1
+
+  BULKHEAD_IN   svf_in  | Wx: u27, Wbp: u27, Wlp: u27, WrD: u27, WrBp: u27, WrLp: u27, Wf: u27, Wq: u27 | POLARITY +1
+  BULKHEAD_OUT  svf_out | Whp: u27, WbpO: u27, WlpO: u27, WrDO: u27, WrBpO: u27, WrLpO: u27, WfO: u27, WqO: u27 | POLARITY +1
+
+  REF_ORBIT     s1 = "../orbits/svf_damp_drive.orbit.dqf"
+  REF_ORBIT     s2 = "../orbits/svf_vel_shear.orbit.dqf"
+  REF_ORBIT     s3 = "../orbits/svf_pos_shear.orbit.dqf"
+
+  CLAMP_CHAIN   SELF.svf_in -> s1 -> s2 -> s3 -> SELF.svf_out
+  SEAL LEN:858 | BLK:256 | CRC16:0xD9CC | F257:180 | F65537:63058 | ECC62:G5m1ab0g99Hz
+END

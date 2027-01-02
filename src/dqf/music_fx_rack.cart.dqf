@@ -12,7 +12,7 @@ CARTRIDGE dqf.fx_rack (
   inPin: "xx1_spec",
   outPin: "xx1_code",
   legacyAlias: "fxRack",
-  rosetta: ["KERNEL", "L01", "S17", "S20", "S23", "S26", "S41", "S44", "S78"]
+  rosetta: ["KERNEL", "L01", "L02", "S17", "S20", "S23", "S26", "S38", "S41", "S44", "S66", "S78", "S89"]
 ) {
   doc {
     summary: "Bijective 12-bit (2048-state) zero-float Studio QSP Rack: [S78] Symplectic Quadrature Chorus & Phaser (opt-in, default Off), Band-Passed & Chord-Quenched Z[sqrt(2)] Stereo Delay (opt-in, default Off), [S44]+[S26]+[S41] Stateless Sum-Conserving Z^4 Householder Plate & Gated Room (opt-in, default Dry), 256-Sample 32x16 Block-Slope Brickwall Limiter & 32-bit FX1 Chiral16 patch healer.",
@@ -49,11 +49,14 @@ CARTRIDGE dqf.fx_rack (
     ]
   }
 
+  MOUNT_BASE plateChamber = "./bases/fx1_plate_chamber.base.dqf";
+
   / wedge dspPort = bind("dqf.qsp_filter");
   / wedge rS17Fx  = rosetta_bind(S17.Pell9_Cycle2378);
   / wedge rS20Fx  = rosetta_bind(S20.Window8_Cancel);
   / wedge rS26Fx  = rosetta_bind(S26.Combs);
   / wedge rS78Fx  = rosetta_bind(S78.ZeroFloor_L01Rotor24);
+  / wedge rS89Fx  = rosetta_bind(S89.LiftingPole_ShearSVF);
 
   @ anchor datum #@(0, 0) {
     chorusMode: 0,
@@ -67,7 +70,6 @@ CARTRIDGE dqf.fx_rack (
   ^ incline INT24_MAX : int[8388607..8388607] = 8388607;
   ^ incline LOOK : int[256..256] = 256;
   ^ incline S26_PLATE_CAVITIES_4 : intList (export: true) = [226, 416, 626, 761];
-  ^ incline S44_DELTA_4 : intList = [1, 1, 0, 0];
 
   ^ incline FX_DELAY_RATIOS_8 : table (export: true) = [
     [0, 1],
@@ -346,6 +348,40 @@ CARTRIDGE dqf.fx_rack (
     }
   }
 
+  > gradient stepS89PoleInto (params: ["xIn", "lpArr", "remArr", "slot", "alphaIn"], role: "reversible_fwd", export: false) {
+    + TORQUE {
+      LET x = TRUNC_INT(xIn || 0);
+      LET lp = lpArr[slot];
+      LET r = remArr[slot];
+      LET alpha = CLAMP_INT(TRUNC_INT(alphaIn || 0), 0, 1024);
+      LET e = x - lp;
+      LET eH = FLOOR_DIV_POW2(e, 1024);
+      LET eL = e - (eH * 1024);
+      LET s = (alpha * eL) + r;
+      LET qL = FLOOR_DIV_POW2(s, 1024);
+      SET remArr[slot] = CLEAN_ZERO(s - (qL * 1024));
+      SET lpArr[slot] = CLEAN_ZERO(lp + (alpha * eH) + qL);
+      RETURN CLEAN_ZERO(e);
+    }
+  }
+
+  > gradient stepS89PoleRevInto (params: ["eIn", "lpArr", "remArr", "slot", "alphaIn"], role: "reversible_rev", export: false) {
+    + TORQUE {
+      LET e = TRUNC_INT(eIn || 0);
+      LET lpOut = lpArr[slot];
+      LET rOut = remArr[slot];
+      LET alpha = CLAMP_INT(TRUNC_INT(alphaIn || 0), 0, 1024);
+      LET eH = FLOOR_DIV_POW2(e, 1024);
+      LET eL = e - (eH * 1024);
+      LET pL = alpha * eL;
+      LET qL = FLOOR_DIV_POW2((pL + 1023) - rOut, 1024);
+      SET remArr[slot] = CLEAN_ZERO(((qL * 1024) + rOut) - pL);
+      LET lpPrev = (lpOut - (alpha * eH)) - qL;
+      SET lpArr[slot] = CLEAN_ZERO(lpPrev);
+      RETURN CLEAN_ZERO(lpPrev + e);
+    }
+  }
+
   > gradient processChorusStereoInt24 (params: ["bufL", "bufR", "chorusModeIn", "optBypassMap"], role: "diverge_view") {
     = MESH {
       LET mode = CLAMP_INT(TRUNC_INT(chorusModeIn || 0), 0, 3);
@@ -360,8 +396,8 @@ CARTRIDGE dqf.fx_rack (
       LET rotSh = mode == 1 ? 14 : (mode == 2 ? 13 : 12);
       LET depthQ6 = mode == 1 ? (6 * 64) : (mode == 2 ? (10 * 64) : (15 * 64));
       LET wetQ10 = mode == 1 ? 176 : (mode == 2 ? 244 : 312);
-      LET lpWetL = 0;
-      LET lpWetR = 0;
+      LET choLp = [0, 0];
+      LET choRem = [0, 0];
       LET lpCut = mode == 3 ? 340 : 430;
       LET baseLQ6 = 288 * 64;
       LET baseRQ6 = 376 * 64;
@@ -410,8 +446,10 @@ CARTRIDGE dqf.fx_rack (
             SET tapL = FLOOR_SHR1(tapL + tapL2);
             SET tapR = FLOOR_SHR1(tapR + tapR2);
           }
-          SET lpWetL = lpWetL + TRUNC_DIV((tapL - lpWetL) * lpCut, 1024);
-          SET lpWetR = lpWetR + TRUNC_DIV((tapR - lpWetR) * lpCut, 1024);
+          CALL stepS89PoleInto(tapL, choLp, choRem, 0, lpCut);
+          CALL stepS89PoleInto(tapR, choLp, choRem, 1, lpCut);
+          LET lpWetL = choLp[0];
+          LET lpWetR = choLp[1];
           LET dimL = lpWetL - FLOOR_DIV_POW2(lpWetR, 4);
           LET dimR = lpWetR - FLOOR_DIV_POW2(lpWetL, 4);
           LET effWet = FLOOR_DIV_POW2(wetQ10 * choEnv10, 1024);
@@ -649,13 +687,10 @@ CARTRIDGE dqf.fx_rack (
       LET chList = (optChordChangeSamples && optChordChangeSamples.length > 0) ? optChordChangeSamples : null;
       LET chLen = chList ? chList.length : 0;
       LET chPtr = 0;
-      LET lpL = 0;
-      LET lpR = 0;
-      LET hpLpL = 0;
-      LET hpLpR = 0;
+      LET dlyLp = [0, 0, 0, 0, 0];
+      LET dlyRem = [0, 0, 0, 0, 0];
       LET dcAccL = 0;
       LET dcAccR = 0;
-      LET envIn = 0;
       LET feedGate10 = hMap ? 0 : 1024;
       LET targetFeed10 = 1024;
       LET wetGateL10 = hMap ? 0 : 1024;
@@ -673,21 +708,23 @@ CARTRIDGE dqf.fx_rack (
         LET dryL = bufL[i] || 0;
         LET dryR = bufR[i] || 0;
         LET magIn = MAX_INT(ABS_INT(dryL), ABS_INT(dryR));
-        IF (magIn > envIn) {
-          SET envIn = envIn + TRUNC_DIV(magIn - envIn, 16);
+        IF (magIn > dlyLp[0]) {
+          CALL stepS89PoleInto(magIn, dlyLp, dlyRem, 0, 64);
         } ELSE {
-          SET envIn = envIn - TRUNC_DIV(envIn, 16384);
+          SET dlyLp[0] = dlyLp[0] - TRUNC_DIV(dlyLp[0], 16384);
+          SET dlyRem[0] = 0;
         }
+        LET envIn = dlyLp[0];
         LET rawEchoR = ringL[ptrL];
         LET rawEchoL = ringR[ptrR];
         LET echoPitchForR = pitchRingL ? pitchRingL[ptrL] : -1;
         LET echoPitchForL = pitchRingR ? pitchRingR[ptrR] : -1;
-        SET lpR = lpR + TRUNC_DIV((rawEchoR - lpR) * cutQ10, 1024);
-        SET lpL = lpL + TRUNC_DIV((rawEchoL - lpL) * cutQ10, 1024);
-        SET hpLpR = hpLpR + TRUNC_DIV((lpR - hpLpR) * 54, 1024);
-        SET hpLpL = hpLpL + TRUNC_DIV((lpL - hpLpL) * 54, 1024);
-        LET bandEchoR = lpR - hpLpR;
-        LET bandEchoL = lpL - hpLpL;
+        CALL stepS89PoleInto(rawEchoR, dlyLp, dlyRem, 1, cutQ10);
+        CALL stepS89PoleInto(rawEchoL, dlyLp, dlyRem, 2, cutQ10);
+        CALL stepS89PoleInto(dlyLp[1], dlyLp, dlyRem, 3, 54);
+        CALL stepS89PoleInto(dlyLp[2], dlyLp, dlyRem, 4, 54);
+        LET bandEchoR = dlyLp[1] - dlyLp[3];
+        LET bandEchoL = dlyLp[2] - dlyLp[4];
         LET dcOutR = dspOps.stepDcBlockQ18(bandEchoR, dcAccR);
         LET dcOutL = dspOps.stepDcBlockQ18(bandEchoL, dcAccL);
         SET dcAccR = dcOutR[1];
@@ -841,137 +878,34 @@ CARTRIDGE dqf.fx_rack (
     }
   }
 
-  > gradient limitMasterBusInt24 (params: ["mixL", "mixR", "gainBps", "limiterModeIn"], role: "diverge_view") {
-    = MESH {
-      LET mode = CLAMP_INT(limiterModeIn == undefined ? 2 : TRUNC_INT(limiterModeIn), 0, 3);
-      LET n = mixL ? mixL.length : 0;
-      IF (n == 0) {
-        RETURN { peak: 0, minGain14: 16384, grTenthsDb: 0 };
-      }
-      IF (mode == 0) {
-        LET legPeak = dspPort.ops.finalizeMasterBusInt24(mixL, mixR, gainBps);
-        RETURN { peak: legPeak, minGain14: 16384, grTenthsDb: 0 };
-      }
-      LET gBps = CLAMP_INT(TRUNC_INT(gainBps || 7800), 500, 9900);
-      LET targetPeak = TRUNC_DIV(INT24_MAX * gBps, 10000);
-      LET pkInfo = measureBlockPeak92(mixL, mixR);
-      LET rawPeak = pkInfo[0];
-      LET bodyPeak = pkInfo[1];
-      IF (rawPeak == 0) {
-        RETURN { peak: 0, minGain14: 16384, grTenthsDb: 0 };
-      }
-      LET bodyMul = mode == 1 ? 1040 : (mode == 2 ? 1140 : 1280);
-      LET maxGrMul = mode == 1 ? 1450 : (mode == 2 ? 1720 : 2050);
-      LET crestPermil = TRUNC_DIV(rawPeak * 1000, MAX_INT(1, bodyPeak));
-      LET effBodyMul = crestPermil < 1350
-        ? (1000 + TRUNC_DIV((bodyMul - 1000) * MAX_INT(0, crestPermil - 1050), 300))
-        : bodyMul;
-      LET wantGain14 = TRUNC_DIV(TRUNC_DIV(targetPeak * effBodyMul, 1000) * 16384, bodyPeak);
-      LET capGain14 = TRUNC_DIV(TRUNC_DIV(targetPeak * maxGrMul, 1000) * 16384, rawPeak);
-      LET floorGain14 = MAX_INT(1, TRUNC_DIV(targetPeak * 16384, rawPeak));
-      LET preGain14 = MIN_INT(262144, MAX_INT(floorGain14, MIN_INT(wantGain14, capGain14)));
-      LET HOLD_SAMPLES = 680;
-      LET dlyL = NEW_I32(512);
-      LET dlyR = NEW_I32(512);
-      LET ringReq = NEW_I32(512);
-      LET bMin = NEW_I32(32);
-      FOR k IN 0 ..< 512 { SET ringReq[k] = 16384; }
-      FOR b IN 0 ..< 32 { SET bMin[b] = 16384; }
-      LET gain14 = 16384;
-      LET holdLeft = 0;
-      LET minGainSeen = 16384;
-      LET outPeak = 0;
-      LET totalSteps = n + LOOK;
-      FOR t IN 0 ..< totalSteps {
-        LET xL = 0;
-        LET xR = 0;
-        LET req14 = 16384;
-        IF (t < n) {
-          SET xL = TRUNC_DIV(mixL[t] * preGain14, 16384);
-          SET xR = TRUNC_DIV(mixR[t] * preGain14, 16384);
-          LET mag = MAX_INT(ABS_INT(xL), ABS_INT(xR));
-          SET req14 = mag > targetPeak ? MAX_INT(256, TRUNC_DIV(targetPeak * 16384, mag)) : 16384;
-        }
-        LET wIdx = t & 511;
-        SET dlyL[wIdx] = xL;
-        SET dlyR[wIdx] = xR;
-        SET ringReq[wIdx] = req14;
-        LET bIn = SHR_U32(t, 4) & 31;
-        IF ((t & 15) == 0 || req14 < bMin[bIn]) { SET bMin[bIn] = req14; }
-
-        LET outIdx = t - LOOK;
-        LET s0 = outIdx > 0 ? outIdx : 0;
-        LET frontEnd = MIN_INT(t, s0 | 15);
-        LET winMin14 = 16384;
-        LET maxStepDn = 0;
-
-        FOR f IN s0 ..= frontEnd {
-          LET rf = ringReq[f & 511];
-          IF (rf < winMin14) { SET winMin14 = rf; }
-          IF (rf < gain14) {
-            LET remF = MAX_INT(1, f - outIdx + 1);
-            LET stF = TRUNC_DIV(gain14 - rf + remF - 1, remF);
-            IF (stF > maxStepDn) { SET maxStepDn = stF; }
-          }
-        }
-        FOR blk IN (frontEnd + 1) ..= t STEP 16 {
-          LET rb = bMin[SHR_U32(blk, 4) & 31];
-          IF (rb < winMin14) { SET winMin14 = rb; }
-          IF (rb < gain14) {
-            LET remB = MAX_INT(1, blk - outIdx + 1);
-            LET stB = TRUNC_DIV(gain14 - rb + remB - 1, remB);
-            IF (stB > maxStepDn) { SET maxStepDn = stB; }
-          }
-        }
-
-        IF (maxStepDn > 0) {
-          SET gain14 = MAX_INT(winMin14, gain14 - maxStepDn);
-          SET holdLeft = HOLD_SAMPLES;
-        } ELSE {
-          IF (winMin14 <= gain14 + 32 && gain14 < 16384) {
-            SET holdLeft = HOLD_SAMPLES;
-          } ELSE {
-            IF (holdLeft > 0) {
-              SET holdLeft = holdLeft - 1;
-            } ELSE {
-              IF (gain14 < 16384) {
-                LET relDiv = mode == 3 ? 2048 : 4096;
-                LET stepUp = MAX_INT(1, FLOOR_DIV_POW2(16384 - gain14, relDiv));
-                SET gain14 = MIN_INT(winMin14, MIN_INT(16384, gain14 + stepUp));
-              }
-            }
-          }
-        }
-
-        IF (outIdx >= 0) {
-          LET rIdx = outIdx & 511;
-          LET oldReq = ringReq[rIdx];
-          LET eff14 = gain14 <= oldReq ? gain14 : oldReq;
-          IF (eff14 < minGainSeen) { SET minGainSeen = eff14; }
-          LET yL = CLAMP_INT(TRUNC_DIV(dlyL[rIdx] * eff14, 16384), -targetPeak, targetPeak);
-          LET yR = CLAMP_INT(TRUNC_DIV(dlyR[rIdx] * eff14, 16384), -targetPeak, targetPeak);
-          SET mixL[outIdx] = yL;
-          SET mixR[outIdx] = yR;
-          LET ym = MAX_INT(ABS_INT(yL), ABS_INT(yR));
-          IF (ym > outPeak) { SET outPeak = ym; }
-        }
-      }
-      RETURN { peak: CLEAN_ZERO(outPeak), minGain14: CLEAN_ZERO(minGainSeen), grTenthsDb: gain14ToGrTenthsDb(minGainSeen) };
-    }
-  }
-
   > gradient stepHouseholder4InvInto (params: ["vec4", "rotPhaseIn"], role: "reversible_fwd") {
-    = MESH {
+    + TORQUE {
       LET t = TRUNC_INT(rotPhaseIn || 0) & 3;
       LET d0 = TRUNC_INT(vec4[0] || 0);
       LET d1 = TRUNC_INT(vec4[1] || 0);
       LET d2 = TRUNC_INT(vec4[2] || 0);
       LET d3 = TRUNC_INT(vec4[3] || 0);
-      LET s = d0 + d1 + d2 + d3;
-      SET vec4[0] = CLEAN_ZERO(FLOOR_SHR1(s + S44_DELTA_4[t & 3]) - d0);
-      SET vec4[1] = CLEAN_ZERO(FLOOR_SHR1(s + S44_DELTA_4[(t + 1) & 3]) - d1);
-      SET vec4[2] = CLEAN_ZERO(FLOOR_SHR1(s + S44_DELTA_4[(t + 2) & 3]) - d2);
-      SET vec4[3] = CLEAN_ZERO(FLOOR_SHR1(s + S44_DELTA_4[(t + 3) & 3]) - d3);
+      LET hOut = STEP_CHAMBER_FWD(plateChamber, [d0, d1, d2, d3, t]);
+      SET vec4[0] = hOut[0];
+      SET vec4[1] = hOut[1];
+      SET vec4[2] = hOut[2];
+      SET vec4[3] = hOut[3];
+      RETURN vec4;
+    }
+  }
+
+  > gradient stepHouseholder4RevInto (params: ["vec4", "rotPhaseIn"], role: "reversible_rev") {
+    + TORQUE {
+      LET t = TRUNC_INT(rotPhaseIn || 0) & 3;
+      LET y0 = TRUNC_INT(vec4[0] || 0);
+      LET y1 = TRUNC_INT(vec4[1] || 0);
+      LET y2 = TRUNC_INT(vec4[2] || 0);
+      LET y3 = TRUNC_INT(vec4[3] || 0);
+      LET hPrev = STEP_CHAMBER_REV(plateChamber, [y0, y1, y2, y3, t]);
+      SET vec4[0] = hPrev[0];
+      SET vec4[1] = hPrev[1];
+      SET vec4[2] = hPrev[2];
+      SET vec4[3] = hPrev[3];
       RETURN vec4;
     }
   }
@@ -998,292 +932,7 @@ CARTRIDGE dqf.fx_rack (
     }
   }
 
-  > gradient processHouseholderPlateInt24 (params: ["bufL", "bufR", "wetBpsIn", "optGatedMode"], role: "diverge_view") {
-    = MESH {
-      LET wet = CLAMP_INT(wetBpsIn == undefined ? 1450 : TRUNC_INT(wetBpsIn), 0, 4000);
-      LET n = bufL ? bufL.length : 0;
-      IF (wet == 0 || n == 0) { RETURN false; }
-      LET isGated = BOOL_VAL(optGatedMode && TRUNC_INT(optGatedMode) > 0);
-      LET ring0 = NEW_I32(4096);
-      LET ring1 = NEW_I32(4096);
-      LET ring2 = NEW_I32(4096);
-      LET ring3 = NEW_I32(4096);
-      LET d0Len = S26_PLATE_CAVITIES_4[0] * 3;
-      LET d1Len = S26_PLATE_CAVITIES_4[1] * 3;
-      LET d2Len = S26_PLATE_CAVITIES_4[2] * 3;
-      LET d3Len = S26_PLATE_CAVITIES_4[3] * 3;
-      LET wPtr = 0;
-      LET hpLpL = 0;
-      LET hpLpR = 0;
-      LET damp4 = NEW_I32(4);
-      LET hVec4 = NEW_I32(4);
-      LET kv2 = [17, 29];
-      LET wordIdx = 0;
-      LET gateEnv10 = isGated ? 0 : 1024;
-      LET gateHold = 0;
-      LET decayPermil = isGated ? 760 : 812;
-
-      FOR i IN 0 ..< n {
-        LET dL = bufL[i] || 0;
-        LET dR = bufR[i] || 0;
-        SET hpLpL = hpLpL + TRUNC_DIV((dL - hpLpL) * 29, 1024);
-        SET hpLpR = hpLpR + TRUNC_DIV((dR - hpLpR) * 29, 1024);
-        LET inHpL = dL - hpLpL;
-        LET inHpR = dR - hpLpR;
-
-        IF (isGated) {
-          LET pkDry = MAX_INT(ABS_INT(inHpL), ABS_INT(inHpR));
-          IF (pkDry > 96000) {
-            SET gateEnv10 = MIN_INT(1024, gateEnv10 + 64);
-            SET gateHold = 5400;
-          } ELSE {
-            IF (gateHold > 0) {
-              SET gateHold = gateHold - 1;
-            } ELSE {
-              IF (gateEnv10 > 0) { SET gateEnv10 = MAX_INT(0, gateEnv10 - 3); }
-            }
-          }
-        }
-
-        CALL stepParabolicWeylFwdInto(kv2);
-        SET wordIdx = (wordIdx + 1) % ROSETTA_S17_WORD_LEN;
-        LET modA = TRUNC_DIV(kv2[0] * 6, ROSETTA_S17_MOD);
-        LET modB = TRUNC_DIV(((kv2[1] + wordIdx * 9) % ROSETTA_S17_MOD) * 6, ROSETTA_S17_MOD);
-
-        LET r0 = ring0[(wPtr - d0Len - modA + 4096) & 4095];
-        LET r1 = ring1[(wPtr - d1Len - modB + 4096) & 4095];
-        LET r2 = ring2[(wPtr - d2Len - (5 - modA) + 4096) & 4095];
-        LET r3 = ring3[(wPtr - d3Len - (5 - modB) + 4096) & 4095];
-
-        SET damp4[0] = TRUNC_DIV(damp4[0] * 620 + r0 * 404, 1024);
-        SET damp4[1] = TRUNC_DIV(damp4[1] * 620 + r1 * 404, 1024);
-        SET damp4[2] = TRUNC_DIV(damp4[2] * 620 + r2 * 404, 1024);
-        SET damp4[3] = TRUNC_DIV(damp4[3] * 620 + r3 * 404, 1024);
-
-        SET hVec4[0] = damp4[0];
-        SET hVec4[1] = damp4[1];
-        SET hVec4[2] = damp4[2];
-        SET hVec4[3] = damp4[3];
-        CALL stepHouseholder4InvInto(hVec4, i & 3);
-
-        LET injL = TRUNC_DIV(inHpL, 2);
-        LET injR = TRUNC_DIV(inHpR, 2);
-        SET ring0[wPtr] = CLAMP_INT(TRUNC_DIV(hVec4[0] * decayPermil, 1000) + injL, -16000000, 16000000);
-        SET ring1[wPtr] = CLAMP_INT(TRUNC_DIV(hVec4[1] * decayPermil, 1000) + injR, -16000000, 16000000);
-        SET ring2[wPtr] = CLAMP_INT(TRUNC_DIV(hVec4[2] * decayPermil, 1000) - injL, -16000000, 16000000);
-        SET ring3[wPtr] = CLAMP_INT(TRUNC_DIV(hVec4[3] * decayPermil, 1000) - injR, -16000000, 16000000);
-
-        LET wetOutL = TRUNC_DIV(hVec4[0] * 5858 + hVec4[2] * 2426 - hVec4[1] * 1005 - hVec4[3] * 711, 10000);
-        LET wetOutR = TRUNC_DIV(hVec4[1] * 5858 + hVec4[3] * 2426 - hVec4[0] * 1005 - hVec4[2] * 711, 10000);
-        LET effWet = isGated ? TRUNC_DIV(wet * gateEnv10, 1024) : wet;
-        SET bufL[i] = dL + TRUNC_DIV(wetOutL * effWet, 10000);
-        SET bufR[i] = dR + TRUNC_DIV(wetOutR * effWet, 10000);
-        SET wPtr = (wPtr + 1) & 4095;
-      }
-      RETURN true;
-    }
-  }
-
-  > gradient processRoomStereoInt24 (params: ["bufL", "bufR", "wetBpsIn", "optPlateMode"], role: "diverge_view") {
-    = MESH {
-      IF (optPlateMode && TRUNC_INT(optPlateMode) >= 1) {
-        RETURN processHouseholderPlateInt24(bufL, bufR, wetBpsIn, TRUNC_INT(optPlateMode) >= 2 ? 1 : 0);
-      }
-      LET wet = CLAMP_INT(wetBpsIn == undefined ? 1450 : TRUNC_INT(wetBpsIn), 0, 4000);
-      LET n = bufL ? bufL.length : 0;
-      IF (wet == 0 || n == 0) { RETURN false; }
-      LET ringL = NEW_I32(2048);
-      LET ringR = NEW_I32(2048);
-      LET wPtr = 0;
-      LET hpLpL = 0;
-      LET hpLpR = 0;
-      LET dampL = 0;
-      LET dampR = 0;
-      FOR i IN 0 ..< n {
-        LET dL = bufL[i] || 0;
-        LET dR = bufR[i] || 0;
-        SET hpLpL = hpLpL + TRUNC_DIV((dL - hpLpL) * 29, 1024);
-        SET hpLpR = hpLpR + TRUNC_DIV((dR - hpLpR) * 29, 1024);
-        SET ringL[wPtr] = dL - hpLpL;
-        SET ringR[wPtr] = dR - hpLpR;
-        LET t1L = ringL[(wPtr - 1153 + 2048) & 2047];
-        LET t2R = ringR[(wPtr - 1697 + 2048) & 2047];
-        LET t3L = ringL[(wPtr - 1993 + 2048) & 2047];
-        LET t4R = ringR[(wPtr - 1399 + 2048) & 2047];
-        LET erL = TRUNC_DIV(t1L * 5858 + t2R * 2426 - t3L * 1005 - t4R * 711, 10000);
-        LET erR = TRUNC_DIV(t4R * 5858 + t3L * 2426 - t1L * 1005 - t2R * 711, 10000);
-        SET dampL = TRUNC_DIV(dampL * 680 + erL * 344, 1024);
-        SET dampR = TRUNC_DIV(dampR * 680 + erR * 344, 1024);
-        SET bufL[i] = dL + TRUNC_DIV(dampL * wet, 10000);
-        SET bufR[i] = dR + TRUNC_DIV(dampR * wet, 10000);
-        SET wPtr = (wPtr + 1) & 2047;
-      }
-      RETURN true;
-    }
-  }
-
-  > gradient processStudioConsoleEqAndTapeInt24 (params: ["mixL", "mixR", "consoleModeIn"], role: "diverge_view") {
-    = MESH {
-      LET mode = CLAMP_INT(consoleModeIn == undefined ? 0 : TRUNC_INT(consoleModeIn), 0, 3);
-      LET n = mixL ? mixL.length : 0;
-      IF (mode == 0 || n == 0) { RETURN false; }
-      LET pkInfo = measureBlockPeak92(mixL, mixR);
-      IF (pkInfo[0] == 0) { RETURN false; }
-      LET lowMidW = mode == 1 ? 1012 : (mode == 2 ? 1028 : 1038);
-      LET upMidW = mode == 1 ? 1028 : (mode == 2 ? 1042 : 1056);
-      LET airW = mode == 1 ? 1024 : (mode == 2 ? 1034 : 1046);
-      LET ultraW = mode == 1 ? 520 : 410;
-      LET lp1L = 0;
-      LET lp2L = 0;
-      LET lp3L = 0;
-      LET lp4L = 0;
-      LET prevTpL = 0;
-      LET dcLpL = 0;
-      LET lp1R = 0;
-      LET lp2R = 0;
-      LET lp3R = 0;
-      LET lp4R = 0;
-      LET prevTpR = 0;
-      LET dcLpR = 0;
-      LET bodyRef = MAX_INT(250000, pkInfo[1]);
-      LET tapeKnee = MAX_INT(600000, TRUNC_DIV(bodyRef * (mode == 1 ? 2200 : (mode == 2 ? 1650 : 1350)), 1000));
-      LET tapeNumScale = tapeKnee + TRUNC_DIV(bodyRef * 940, 1000);
-      LET tapeEnv = 0;
-      FOR i IN 0 ..< n {
-        LET xL = mixL[i] || 0;
-        LET xR = mixR[i] || 0;
-        SET lp1L = lp1L + TRUNC_DIV((xL - lp1L) * 24, 1024);
-        SET lp2L = lp2L + TRUNC_DIV((xL - lp2L) * 96, 1024);
-        SET lp3L = lp3L + TRUNC_DIV((xL - lp3L) * 365, 1024);
-        SET lp4L = lp4L + TRUNC_DIV((xL - lp4L) * 680, 1024);
-        SET lp1R = lp1R + TRUNC_DIV((xR - lp1R) * 24, 1024);
-        SET lp2R = lp2R + TRUNC_DIV((xR - lp2R) * 96, 1024);
-        SET lp3R = lp3R + TRUNC_DIV((xR - lp3R) * 365, 1024);
-        SET lp4R = lp4R + TRUNC_DIV((xR - lp4R) * 680, 1024);
-        LET lmL = lp2L - lp1L;
-        LET umL = lp3L - lp2L;
-        LET arL = lp4L - lp3L;
-        LET usL = xL - lp4L;
-        LET lmR = lp2R - lp1R;
-        LET umR = lp3R - lp2R;
-        LET arR = lp4R - lp3R;
-        LET usR = xR - lp4R;
-        LET eqL = lp1L + TRUNC_DIV(lmL * lowMidW + umL * upMidW + arL * airW + usL * ultraW, 1024);
-        LET eqR = lp1R + TRUNC_DIV(lmR * lowMidW + umR * upMidW + arR * airW + usR * ultraW, 1024);
-        LET magEq = MAX_INT(ABS_INT(eqL), ABS_INT(eqR));
-        IF (magEq > tapeEnv) {
-          SET tapeEnv = tapeEnv + MAX_INT(1, TRUNC_DIV(magEq - tapeEnv, 16));
-        } ELSE {
-          IF (tapeEnv > 0) {
-            SET tapeEnv = MAX_INT(0, tapeEnv - MAX_INT(1, TRUNC_DIV(tapeEnv, 256)));
-          }
-        }
-        LET tapeGain14 = CLAMP_INT(TRUNC_DIV(tapeNumScale * 16384, tapeKnee + tapeEnv), 2048, 26624);
-        LET tpL = TRUNC_DIV(eqL * tapeGain14, 16384);
-        LET tpR = TRUNC_DIV(eqR * tapeGain14, 16384);
-        LET hdOutL = TRUNC_DIV(tpL + prevTpL, 2);
-        LET hdOutR = TRUNC_DIV(tpR + prevTpR, 2);
-        SET prevTpL = tpL;
-        SET prevTpR = tpR;
-        LET diffDcL = hdOutL - dcLpL;
-        LET stepDcL = TRUNC_DIV(diffDcL, 1024);
-        IF (stepDcL == 0 && diffDcL != 0) { SET stepDcL = diffDcL > 0 ? 1 : -1; }
-        SET dcLpL = dcLpL + stepDcL;
-        LET diffDcR = hdOutR - dcLpR;
-        LET stepDcR = TRUNC_DIV(diffDcR, 1024);
-        IF (stepDcR == 0 && diffDcR != 0) { SET stepDcR = diffDcR > 0 ? 1 : -1; }
-        SET dcLpR = dcLpR + stepDcR;
-        SET mixL[i] = hdOutL - dcLpL;
-        SET mixR[i] = hdOutR - dcLpR;
-      }
-      RETURN true;
-    }
-  }
-
-  > gradient processBusCompressorStereoInt24 (params: ["mixL", "mixR", "compModeIn"], role: "diverge_view") {
-    = MESH {
-      LET mode = CLAMP_INT(compModeIn == undefined ? 0 : TRUNC_INT(compModeIn), 0, 3);
-      LET n = mixL ? mixL.length : 0;
-      IF (mode == 0 || n == 0) {
-        RETURN { minGain14: 16384, grTenthsDb: 0 };
-      }
-      LET pkInfo = measureBlockPeak92(mixL, mixR);
-      LET rawPeak = pkInfo[0];
-      LET bodyPeak = pkInfo[1];
-      IF (rawPeak == 0) {
-        RETURN { minGain14: 16384, grTenthsDb: 0 };
-      }
-      LET slopePermil = mode == 1 ? 500 : (mode == 2 ? 680 : 800);
-      LET threshPermil = mode == 1 ? 540 : (mode == 2 ? 460 : 380);
-      LET atkDiv = mode == 1 ? 1280 : (mode == 2 ? 1024 : 640);
-      LET relDiv = mode == 1 ? 5600 : (mode == 2 ? 4800 : 3600);
-      LET makeupPermil = mode == 1 ? 1050 : (mode == 2 ? 1090 : 1140);
-      LET thresh = MAX_INT(120000, TRUNC_DIV(bodyPeak * threshPermil, 1000));
-      LET scLpL = 0;
-      LET scLpR = 0;
-      LET envDet = 0;
-      LET gain14 = 16384;
-      LET minGainSeen = 16384;
-      FOR i IN 0 ..< n {
-        LET inL = mixL[i] || 0;
-        LET inR = mixR[i] || 0;
-        SET scLpL = scLpL + TRUNC_DIV((inL - scLpL) * 18, 1024);
-        SET scLpR = scLpR + TRUNC_DIV((inR - scLpR) * 18, 1024);
-        LET det = MAX_INT(ABS_INT(inL - scLpL), ABS_INT(inR - scLpR));
-        IF (det > envDet) {
-          SET envDet = envDet + MAX_INT(1, TRUNC_DIV(det - envDet, atkDiv));
-        } ELSE {
-          IF (envDet > 0) {
-            SET envDet = MAX_INT(0, envDet - MAX_INT(1, TRUNC_DIV(envDet, relDiv)));
-          }
-        }
-        LET wantGain14 = 16384;
-        IF (envDet > thresh) {
-          LET over = envDet - thresh;
-          LET targetOut = thresh + TRUNC_DIV(over * (1000 - slopePermil), 1000);
-          SET wantGain14 = CLAMP_INT(TRUNC_DIV(targetOut * 16384, envDet), 5400, 16384);
-        }
-        IF (wantGain14 != gain14) {
-          LET dG = wantGain14 - gain14;
-          LET stepG = TRUNC_DIV(dG, 64);
-          IF (stepG == 0) { SET stepG = dG > 0 ? 1 : -1; }
-          SET gain14 = gain14 + stepG;
-        }
-        IF (gain14 < minGainSeen) { SET minGainSeen = gain14; }
-        LET effGain14 = TRUNC_DIV(gain14 * makeupPermil, 1000);
-        SET mixL[i] = TRUNC_DIV(inL * effGain14, 16384);
-        SET mixR[i] = TRUNC_DIV(inR * effGain14, 16384);
-      }
-      RETURN { minGain14: CLEAN_ZERO(minGainSeen), grTenthsDb: gain14ToGrTenthsDb(minGainSeen) };
-    }
-  }
-
-  > gradient applyInsertChainInt24 (params: ["pcmL", "pcmR", "fxCodeIn", "pulseSamplesIn", "gainBpsIn", "optPhaserMode", "optCompMode"], role: "diverge_view") {
-    = MESH {
-      LET cfg = decodeFx12(fxCodeIn || 8869);
-      LET phMode = CLAMP_INT(TRUNC_INT(optPhaserMode || 0), 0, 3);
-      LET outL = pcmL;
-      LET outR = pcmR;
-      IF (cfg.delaySubdiv > 0) {
-        LET extraS = MIN_INT(48000, MAX_INT(12000, TRUNC_INT((pulseSamplesIn || 11000) * 2)));
-        SET outL = NEW_I32(pcmL.length + extraS);
-        SET outR = NEW_I32(pcmR.length + extraS);
-        FOR cpI IN 0 ..< pcmL.length {
-          SET outL[cpI] = pcmL[cpI];
-          SET outR[cpI] = pcmR[cpI];
-        }
-      }
-      IF (phMode > 0) { CALL processPhaserStereoInt24(outL, outR, phMode); }
-      IF (cfg.chorusMode > 0) { CALL processChorusStereoInt24(outL, outR, cfg.chorusMode); }
-      IF (cfg.delaySubdiv > 0) { CALL processDelayStereoInt24(outL, outR, cfg.delaySubdiv, cfg.delayMix, pulseSamplesIn || 11000); }
-      IF (cfg.limiterMode > 0) { CALL processRoomStereoInt24(outL, outR, 1200); }
-      IF (optCompMode && optCompMode > 0) { CALL processBusCompressorStereoInt24(outL, outR, optCompMode); }
-      LET lim = limitMasterBusInt24(outL, outR, gainBpsIn || 7800, cfg.limiterMode);
-      RETURN { pcmL: outL, pcmR: outR, peak: lim.peak, grTenthsDb: lim.grTenthsDb };
-    }
-  }
-
-  > gradient createLiveBusState (params: ["optRefBodyPeak"], role: "diverge_view") {
+  > gradient createLiveBusState (params: ["optRefBodyPeak", "optBodyFloor"], role: "diverge_view") {
     = MESH {
       LET limReq = NEW_I32(512);
       LET limBMin = NEW_I32(32);
@@ -1291,31 +940,37 @@ CARTRIDGE dqf.fx_rack (
       FOR b IN 0 ..< 32 { SET limBMin[b] = 16384; }
       LET stemG = NEW_I32(8);
       FOR sg IN 0 ..< 8 { SET stemG[sg] = 16384; }
+      LET floorRef = optBodyFloor != undefined ? MAX_INT(1, TRUNC_INT(optBodyFloor)) : 400000;
       RETURN {
-        refBodyPeak: MAX_INT(400000, TRUNC_INT(optRefBodyPeak || 2600000)),
+        refBodyPeak: MAX_INT(floorRef, TRUNC_INT(optRefBodyPeak || 2600000)),
         roomRingL: NEW_I32(2048),
         roomRingR: NEW_I32(2048),
         roomPtr: 0,
-        roomHpLpL: 0, roomHpLpR: 0,
-        roomDampL: 0, roomDampR: 0,
+        busLp: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        busRem: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        slabL256: NEW_I32(256),
+        slabR256: NEW_I32(256),
+        bSlabL256: NEW_I32(256),
+        bSlabR256: NEW_I32(256),
+        flush256: NEW_I32(256),
         plateRing0: NEW_I32(4096),
         plateRing1: NEW_I32(4096),
         plateRing2: NEW_I32(4096),
         plateRing3: NEW_I32(4096),
         platePtr: 0,
         plateRot: 0,
-        plateDamp4: NEW_I32(4),
-        plateVec4: NEW_I32(4),
+        plateBlk5: NEW_I32(5),
         plateKv2: [17, 29],
         plateWordIdx: 0,
         plateGate10: 1024,
         plateHold: 0,
         prevPlateMode: -1,
         prevRoomWet: -1,
-        lp1L: 0, lp2L: 0, lp3L: 0, lp4L: 0, prevTpL: 0, dcLpL: 0,
-        lp1R: 0, lp2R: 0, lp3R: 0, lp4R: 0, prevTpR: 0, dcLpR: 0,
+        prevTpL: 0, dcLpL: 0,
+        prevTpR: 0, dcLpR: 0,
         tapeEnv: 0,
-        scLpL: 0, scLpR: 0, envDet: 0, compGain14: 16384,
+        envDet: 0, compGain14: 16384,
+        minComp14Seen: 16384,
         limDlyL: NEW_I32(512),
         limDlyR: NEW_I32(512),
         limReq: limReq,
@@ -1323,6 +978,7 @@ CARTRIDGE dqf.fx_rack (
         limStep: 0,
         limGain14: 16384,
         limHold: 0,
+        minLim14Seen: 16384,
         stemGain14: stemG
       };
     }
@@ -1331,16 +987,18 @@ CARTRIDGE dqf.fx_rack (
   > gradient stepBusSlabInt24 (params: ["busSt", "preRoomL", "preRoomR", "bassSlabL", "bassSlabR", "liveOpts"], role: "diverge_view") {
     = MESH {
       LET st = busSt || createLiveBusState();
-      LET n = preRoomL ? preRoomL.length : 0;
+      LET o = liveOpts || {};
+      LET rawN = preRoomL ? preRoomL.length : 0;
+      LET n = (o.slabLen != undefined && TRUNC_INT(o.slabLen) >= 0 && TRUNC_INT(o.slabLen) <= rawN) ? TRUNC_INT(o.slabLen) : rawN;
       LET outL = NEW_I32(n);
       LET outR = NEW_I32(n);
       IF (n == 0) {
         RETURN { pcmL: outL, pcmR: outR, peak: 0, grTenthsDb: 0 };
       }
-      LET o = liveOpts || {};
+      LET isFlushOnly = BOOL_VAL(o.limFlushOnly);
       LET targRoomWet = CLAMP_INT(o.roomWetBps == undefined ? 0 : TRUNC_INT(o.roomWetBps), 0, 4000);
       LET plateModeLive = CLAMP_INT(o.roomPlateMode == undefined ? 0 : TRUNC_INT(o.roomPlateMode), 0, 2);
-      IF (st.prevPlateMode != plateModeLive) {
+      IF (!isFlushOnly && st.prevPlateMode != plateModeLive) {
         IF (plateModeLive >= 2 && st.prevPlateMode < 2) {
           SET st.plateGate10 = 0;
           SET st.plateHold = 0;
@@ -1350,185 +1008,214 @@ CARTRIDGE dqf.fx_rack (
         SET st.prevPlateMode = plateModeLive;
       }
       LET prevRoomWet = st.prevRoomWet < 0 ? targRoomWet : st.prevRoomWet;
-      SET st.prevRoomWet = targRoomWet;
-      LET mode = CLAMP_INT(o.busCompMode == undefined ? 0 : TRUNC_INT(o.busCompMode), 0, 3);
+      IF (!isFlushOnly) {
+        SET st.prevRoomWet = targRoomWet;
+      }
+      LET busModeDef = o.busCompMode == undefined ? 0 : TRUNC_INT(o.busCompMode);
+      LET conMode = CLAMP_INT(o.consoleMode == undefined ? busModeDef : TRUNC_INT(o.consoleMode), 0, 3);
+      LET cmpMode = CLAMP_INT(o.compMode == undefined ? busModeDef : TRUNC_INT(o.compMode), 0, 3);
       LET limMode = CLAMP_INT(o.limiterMode == undefined ? 1 : TRUNC_INT(o.limiterMode), 0, 3);
-      LET gBps = CLAMP_INT(TRUNC_INT(o.gainBps || 7800), 1000, 9800);
+      LET clampUnlim = o.clampUnlim == undefined ? 1 : TRUNC_INT(o.clampUnlim);
+      LET preGain14 = o.preGain14 == undefined ? 16384 : MAX_INT(1, TRUNC_INT(o.preGain14));
+      LET gBps = CLAMP_INT(TRUNC_INT(o.gainBps || 7800), 500, 9900);
       LET targetPeak = TRUNC_DIV(INT24_MAX * gBps, 10000);
       LET bodyRef = st.refBodyPeak;
-      LET lowMidW = mode == 1 ? 1012 : (mode == 2 ? 1028 : 1038);
-      LET upMidW = mode == 1 ? 1028 : (mode == 2 ? 1042 : 1056);
-      LET airW = mode == 1 ? 1024 : (mode == 2 ? 1034 : 1046);
-      LET ultraW = mode == 1 ? 520 : 410;
-      LET tapeKnee = MAX_INT(600000, TRUNC_DIV(bodyRef * (mode == 1 ? 2200 : (mode == 2 ? 1650 : 1350)), 1000));
+      LET lowMidW = conMode == 1 ? 1012 : (conMode == 2 ? 1028 : 1038);
+      LET upMidW = conMode == 1 ? 1028 : (conMode == 2 ? 1042 : 1056);
+      LET airW = conMode == 1 ? 1024 : (conMode == 2 ? 1034 : 1046);
+      LET ultraW = conMode == 1 ? 520 : 410;
+      LET tapeKnee = MAX_INT(600000, TRUNC_DIV(bodyRef * (conMode == 1 ? 2200 : (conMode == 2 ? 1650 : 1350)), 1000));
       LET tapeNumScale = tapeKnee + TRUNC_DIV(bodyRef * 940, 1000);
-      LET slopePermil = mode == 1 ? 500 : (mode == 2 ? 680 : 800);
-      LET threshPermil = mode == 1 ? 540 : (mode == 2 ? 460 : 380);
-      LET atkDiv = mode == 1 ? 1280 : (mode == 2 ? 1024 : 640);
-      LET relDiv = mode == 1 ? 5600 : (mode == 2 ? 4800 : 3600);
-      LET makeupPermil = mode == 1 ? 1050 : (mode == 2 ? 1090 : 1140);
+      LET slopePermil = cmpMode == 1 ? 500 : (cmpMode == 2 ? 680 : 800);
+      LET threshPermil = cmpMode == 1 ? 540 : (cmpMode == 2 ? 460 : 380);
+      LET atkDiv = cmpMode == 1 ? 1280 : (cmpMode == 2 ? 1024 : 640);
+      LET relDiv = cmpMode == 1 ? 5600 : (cmpMode == 2 ? 4800 : 3600);
+      LET makeupPermil = cmpMode == 1 ? 1050 : (cmpMode == 2 ? 1090 : 1140);
       LET thresh = MAX_INT(120000, TRUNC_DIV(bodyRef * threshPermil, 1000));
+      LET d0Len = S26_PLATE_CAVITIES_4[0] * 3;
+      LET d1Len = S26_PLATE_CAVITIES_4[1] * 3;
+      LET d2Len = S26_PLATE_CAVITIES_4[2] * 3;
+      LET d3Len = S26_PLATE_CAVITIES_4[3] * 3;
       LET rampLen = MIN_INT(n, 384);
       LET minComp14 = 16384;
       LET minLim14 = 16384;
       LET outPeak = 0;
+      LET bLp = st.busLp;
+      LET bRem = st.busRem;
+      LET pBlk5 = st.plateBlk5;
 
       FOR i IN 0 ..< n {
-        LET dL = preRoomL[i] || 0;
-        LET dR = (preRoomR && preRoomR.length == n) ? (preRoomR[i] || 0) : dL;
-        LET curWet = (i < rampLen && prevRoomWet != targRoomWet)
-          ? (prevRoomWet + TRUNC_DIV((targRoomWet - prevRoomWet) * i, rampLen))
-          : targRoomWet;
-        SET st.roomHpLpL = st.roomHpLpL + TRUNC_DIV((dL - st.roomHpLpL) * 29, 1024);
-        SET st.roomHpLpR = st.roomHpLpR + TRUNC_DIV((dR - st.roomHpLpR) * 29, 1024);
-        LET inHpLiveL = dL - st.roomHpLpL;
-        LET inHpLiveR = dR - st.roomHpLpR;
-        LET roomOutL = 0;
-        LET roomOutR = 0;
-        IF (plateModeLive >= 1) {
-          LET pPtr = st.platePtr;
-          LET isGatedLive = plateModeLive >= 2;
-          IF (isGatedLive) {
-            LET pkDryLive = MAX_INT(ABS_INT(inHpLiveL), ABS_INT(inHpLiveR));
-            IF (pkDryLive > 96000) {
-              SET st.plateGate10 = MIN_INT(1024, st.plateGate10 + 64);
-              SET st.plateHold = 5400;
-            } ELSE {
-              IF (st.plateHold > 0) {
-                SET st.plateHold = st.plateHold - 1;
+        LET xL = 0;
+        LET xR = 0;
+        IF (!isFlushOnly) {
+          LET dL = preRoomL[i] || 0;
+          LET dR = (preRoomR && preRoomR.length >= n) ? (preRoomR[i] || 0) : dL;
+          LET curWet = (i < rampLen && prevRoomWet != targRoomWet)
+            ? (prevRoomWet + TRUNC_DIV((targRoomWet - prevRoomWet) * i, rampLen))
+            : targRoomWet;
+          CALL stepS89PoleInto(dL, bLp, bRem, 0, 29);
+          CALL stepS89PoleInto(dR, bLp, bRem, 1, 29);
+          LET inHpLiveL = dL - bLp[0];
+          LET inHpLiveR = dR - bLp[1];
+          LET roomOutL = 0;
+          LET roomOutR = 0;
+          IF (plateModeLive >= 1) {
+            LET pPtr = st.platePtr;
+            LET isGatedLive = plateModeLive >= 2;
+            IF (isGatedLive) {
+              LET pkDryLive = MAX_INT(ABS_INT(inHpLiveL), ABS_INT(inHpLiveR));
+              IF (pkDryLive > 96000) {
+                SET st.plateGate10 = MIN_INT(1024, st.plateGate10 + 64);
+                SET st.plateHold = 5400;
               } ELSE {
-                IF (st.plateGate10 > 0) { SET st.plateGate10 = MAX_INT(0, st.plateGate10 - 3); }
+                IF (st.plateHold > 0) {
+                  SET st.plateHold = st.plateHold - 1;
+                } ELSE {
+                  IF (st.plateGate10 > 0) { SET st.plateGate10 = MAX_INT(0, st.plateGate10 - 3); }
+                }
               }
             }
-          }
-          CALL stepParabolicWeylFwdInto(st.plateKv2);
-          SET st.plateWordIdx = (st.plateWordIdx + 1) % ROSETTA_S17_WORD_LEN;
-          LET mLA = TRUNC_DIV(st.plateKv2[0] * 6, ROSETTA_S17_MOD);
-          LET mLB = TRUNC_DIV(((st.plateKv2[1] + st.plateWordIdx * 9) % ROSETTA_S17_MOD) * 6, ROSETTA_S17_MOD);
-          LET pr0 = st.plateRing0[(pPtr - 678 - mLA + 4096) & 4095];
-          LET pr1 = st.plateRing1[(pPtr - 1248 - mLB + 4096) & 4095];
-          LET pr2 = st.plateRing2[(pPtr - 1878 - (5 - mLA) + 4096) & 4095];
-          LET pr3 = st.plateRing3[(pPtr - 2283 - (5 - mLB) + 4096) & 4095];
-          SET st.plateDamp4[0] = TRUNC_DIV(st.plateDamp4[0] * 620 + pr0 * 404, 1024);
-          SET st.plateDamp4[1] = TRUNC_DIV(st.plateDamp4[1] * 620 + pr1 * 404, 1024);
-          SET st.plateDamp4[2] = TRUNC_DIV(st.plateDamp4[2] * 620 + pr2 * 404, 1024);
-          SET st.plateDamp4[3] = TRUNC_DIV(st.plateDamp4[3] * 620 + pr3 * 404, 1024);
-          SET st.plateVec4[0] = st.plateDamp4[0];
-          SET st.plateVec4[1] = st.plateDamp4[1];
-          SET st.plateVec4[2] = st.plateDamp4[2];
-          SET st.plateVec4[3] = st.plateDamp4[3];
-          CALL stepHouseholder4InvInto(st.plateVec4, st.plateRot);
-          SET st.plateRot = (st.plateRot + 1) & 3;
-          LET decLive = isGatedLive ? 760 : 812;
-          LET pInjL = TRUNC_DIV(inHpLiveL, 2);
-          LET pInjR = TRUNC_DIV(inHpLiveR, 2);
-          SET st.plateRing0[pPtr] = CLAMP_INT(TRUNC_DIV(st.plateVec4[0] * decLive, 1000) + pInjL, -16000000, 16000000);
-          SET st.plateRing1[pPtr] = CLAMP_INT(TRUNC_DIV(st.plateVec4[1] * decLive, 1000) + pInjR, -16000000, 16000000);
-          SET st.plateRing2[pPtr] = CLAMP_INT(TRUNC_DIV(st.plateVec4[2] * decLive, 1000) - pInjL, -16000000, 16000000);
-          SET st.plateRing3[pPtr] = CLAMP_INT(TRUNC_DIV(st.plateVec4[3] * decLive, 1000) - pInjR, -16000000, 16000000);
-          SET st.platePtr = (pPtr + 1) & 4095;
-          LET pOutL = TRUNC_DIV(st.plateVec4[0] * 5858 + st.plateVec4[2] * 2426 - st.plateVec4[1] * 1005 - st.plateVec4[3] * 711, 10000);
-          LET pOutR = TRUNC_DIV(st.plateVec4[1] * 5858 + st.plateVec4[3] * 2426 - st.plateVec4[0] * 1005 - st.plateVec4[2] * 711, 10000);
-          LET gMult = isGatedLive ? st.plateGate10 : 1024;
-          SET roomOutL = TRUNC_DIV(pOutL * gMult, 1024);
-          SET roomOutR = TRUNC_DIV(pOutR * gMult, 1024);
-        } ELSE {
-          LET wPtr = st.roomPtr;
-          SET st.roomRingL[wPtr] = inHpLiveL;
-          SET st.roomRingR[wPtr] = inHpLiveR;
-          LET t1L = st.roomRingL[(wPtr - 1153 + 2048) & 2047];
-          LET t2R = st.roomRingR[(wPtr - 1697 + 2048) & 2047];
-          LET t3L = st.roomRingL[(wPtr - 1993 + 2048) & 2047];
-          LET t4R = st.roomRingR[(wPtr - 1399 + 2048) & 2047];
-          LET erL = TRUNC_DIV(t1L * 5858 + t2R * 2426 - t3L * 1005 - t4R * 711, 10000);
-          LET erR = TRUNC_DIV(t4R * 5858 + t3L * 2426 - t1L * 1005 - t2R * 711, 10000);
-          SET st.roomDampL = TRUNC_DIV(st.roomDampL * 680 + erL * 344, 1024);
-          SET st.roomDampR = TRUNC_DIV(st.roomDampR * 680 + erR * 344, 1024);
-          SET st.roomPtr = (wPtr + 1) & 2047;
-          SET roomOutL = st.roomDampL;
-          SET roomOutR = st.roomDampR;
-        }
-        LET xL = dL + (curWet > 0 ? TRUNC_DIV(roomOutL * curWet, 10000) : 0) + (bassSlabL ? (bassSlabL[i] || 0) : 0);
-        LET xR = dR + (curWet > 0 ? TRUNC_DIV(roomOutR * curWet, 10000) : 0) + (bassSlabR ? (bassSlabR[i] || 0) : 0);
-
-        IF (mode > 0) {
-          SET st.lp1L = st.lp1L + TRUNC_DIV((xL - st.lp1L) * 24, 1024);
-          SET st.lp2L = st.lp2L + TRUNC_DIV((xL - st.lp2L) * 96, 1024);
-          SET st.lp3L = st.lp3L + TRUNC_DIV((xL - st.lp3L) * 365, 1024);
-          SET st.lp4L = st.lp4L + TRUNC_DIV((xL - st.lp4L) * 680, 1024);
-          SET st.lp1R = st.lp1R + TRUNC_DIV((xR - st.lp1R) * 24, 1024);
-          SET st.lp2R = st.lp2R + TRUNC_DIV((xR - st.lp2R) * 96, 1024);
-          SET st.lp3R = st.lp3R + TRUNC_DIV((xR - st.lp3R) * 365, 1024);
-          SET st.lp4R = st.lp4R + TRUNC_DIV((xR - st.lp4R) * 680, 1024);
-          LET eqL = st.lp1L + TRUNC_DIV((st.lp2L - st.lp1L) * lowMidW + (st.lp3L - st.lp2L) * upMidW + (st.lp4L - st.lp3L) * airW + (xL - st.lp4L) * ultraW, 1024);
-          LET eqR = st.lp1R + TRUNC_DIV((st.lp2R - st.lp1R) * lowMidW + (st.lp3R - st.lp2R) * upMidW + (st.lp4R - st.lp3R) * airW + (xR - st.lp4R) * ultraW, 1024);
-          LET magEq = MAX_INT(ABS_INT(eqL), ABS_INT(eqR));
-          IF (magEq > st.tapeEnv) {
-            SET st.tapeEnv = st.tapeEnv + MAX_INT(1, TRUNC_DIV(magEq - st.tapeEnv, 16));
+            CALL stepParabolicWeylFwdInto(st.plateKv2);
+            SET st.plateWordIdx = (st.plateWordIdx + 1) % ROSETTA_S17_WORD_LEN;
+            LET mLA = TRUNC_DIV(st.plateKv2[0] * 6, ROSETTA_S17_MOD);
+            LET mLB = TRUNC_DIV(((st.plateKv2[1] + st.plateWordIdx * 9) % ROSETTA_S17_MOD) * 6, ROSETTA_S17_MOD);
+            LET pr0 = st.plateRing0[(pPtr - d0Len - mLA + 4096) & 4095];
+            LET pr1 = st.plateRing1[(pPtr - d1Len - mLB + 4096) & 4095];
+            LET pr2 = st.plateRing2[(pPtr - d2Len - (5 - mLA) + 4096) & 4095];
+            LET pr3 = st.plateRing3[(pPtr - d3Len - (5 - mLB) + 4096) & 4095];
+            CALL stepS89PoleInto(pr0, bLp, bRem, 2, 404);
+            CALL stepS89PoleInto(pr1, bLp, bRem, 3, 404);
+            CALL stepS89PoleInto(pr2, bLp, bRem, 4, 404);
+            CALL stepS89PoleInto(pr3, bLp, bRem, 5, 404);
+            SET pBlk5[0] = bLp[2];
+            SET pBlk5[1] = bLp[3];
+            SET pBlk5[2] = bLp[4];
+            SET pBlk5[3] = bLp[5];
+            SET pBlk5[4] = st.plateRot;
+            CALL CHAMBER_BLOCK_FWD(plateChamber, pBlk5, pBlk5, 1);
+            SET st.plateRot = (st.plateRot + 1) & 3;
+            LET decLive = isGatedLive ? 760 : 812;
+            LET pInjL = TRUNC_DIV(inHpLiveL, 2);
+            LET pInjR = TRUNC_DIV(inHpLiveR, 2);
+            SET st.plateRing0[pPtr] = CLAMP_INT(TRUNC_DIV(pBlk5[0] * decLive, 1000) + pInjL, -16000000, 16000000);
+            SET st.plateRing1[pPtr] = CLAMP_INT(TRUNC_DIV(pBlk5[1] * decLive, 1000) + pInjR, -16000000, 16000000);
+            SET st.plateRing2[pPtr] = CLAMP_INT(TRUNC_DIV(pBlk5[2] * decLive, 1000) - pInjL, -16000000, 16000000);
+            SET st.plateRing3[pPtr] = CLAMP_INT(TRUNC_DIV(pBlk5[3] * decLive, 1000) - pInjR, -16000000, 16000000);
+            SET st.platePtr = (pPtr + 1) & 4095;
+            LET pOutL = TRUNC_DIV(pBlk5[0] * 5858 + pBlk5[2] * 2426 - pBlk5[1] * 1005 - pBlk5[3] * 711, 10000);
+            LET pOutR = TRUNC_DIV(pBlk5[1] * 5858 + pBlk5[3] * 2426 - pBlk5[0] * 1005 - pBlk5[2] * 711, 10000);
+            LET gMult = isGatedLive ? st.plateGate10 : 1024;
+            SET roomOutL = TRUNC_DIV(pOutL * gMult, 1024);
+            SET roomOutR = TRUNC_DIV(pOutR * gMult, 1024);
           } ELSE {
-            IF (st.tapeEnv > 0) {
-              SET st.tapeEnv = MAX_INT(0, st.tapeEnv - MAX_INT(1, TRUNC_DIV(st.tapeEnv, 256)));
-            }
+            LET wPtr = st.roomPtr;
+            SET st.roomRingL[wPtr] = inHpLiveL;
+            SET st.roomRingR[wPtr] = inHpLiveR;
+            LET t1L = st.roomRingL[(wPtr - 1153 + 2048) & 2047];
+            LET t2R = st.roomRingR[(wPtr - 1697 + 2048) & 2047];
+            LET t3L = st.roomRingL[(wPtr - 1993 + 2048) & 2047];
+            LET t4R = st.roomRingR[(wPtr - 1399 + 2048) & 2047];
+            LET erL = TRUNC_DIV(t1L * 5858 + t2R * 2426 - t3L * 1005 - t4R * 711, 10000);
+            LET erR = TRUNC_DIV(t4R * 5858 + t3L * 2426 - t1L * 1005 - t2R * 711, 10000);
+            CALL stepS89PoleInto(erL, bLp, bRem, 6, 344);
+            CALL stepS89PoleInto(erR, bLp, bRem, 7, 344);
+            SET st.roomPtr = (wPtr + 1) & 2047;
+            SET roomOutL = bLp[6];
+            SET roomOutR = bLp[7];
           }
-          LET tapeGain14 = CLAMP_INT(TRUNC_DIV(tapeNumScale * 16384, tapeKnee + st.tapeEnv), 2048, 26624);
-          LET tpL = TRUNC_DIV(eqL * tapeGain14, 16384);
-          LET tpR = TRUNC_DIV(eqR * tapeGain14, 16384);
-          LET hdOutL = TRUNC_DIV(tpL + st.prevTpL, 2);
-          LET hdOutR = TRUNC_DIV(tpR + st.prevTpR, 2);
-          SET st.prevTpL = tpL;
-          SET st.prevTpR = tpR;
-          LET diffDcSL = hdOutL - st.dcLpL;
-          LET stepDcSL = TRUNC_DIV(diffDcSL, 1024);
-          IF (stepDcSL == 0 && diffDcSL != 0) { SET stepDcSL = diffDcSL > 0 ? 1 : -1; }
-          SET st.dcLpL = st.dcLpL + stepDcSL;
-          LET diffDcSR = hdOutR - st.dcLpR;
-          LET stepDcSR = TRUNC_DIV(diffDcSR, 1024);
-          IF (stepDcSR == 0 && diffDcSR != 0) { SET stepDcSR = diffDcSR > 0 ? 1 : -1; }
-          SET st.dcLpR = st.dcLpR + stepDcSR;
-          SET xL = hdOutL - st.dcLpL;
-          SET xR = hdOutR - st.dcLpR;
+          SET xL = dL + (curWet > 0 ? TRUNC_DIV(roomOutL * curWet, 10000) : 0) + (bassSlabL ? (bassSlabL[i] || 0) : 0);
+          SET xR = dR + (curWet > 0 ? TRUNC_DIV(roomOutR * curWet, 10000) : 0) + (bassSlabR ? (bassSlabR[i] || 0) : 0);
 
-          SET st.scLpL = st.scLpL + TRUNC_DIV((xL - st.scLpL) * 18, 1024);
-          SET st.scLpR = st.scLpR + TRUNC_DIV((xR - st.scLpR) * 18, 1024);
-          LET det = MAX_INT(ABS_INT(xL - st.scLpL), ABS_INT(xR - st.scLpR));
-          IF (det > st.envDet) {
-            SET st.envDet = st.envDet + MAX_INT(1, TRUNC_DIV(det - st.envDet, atkDiv));
-          } ELSE {
-            IF (st.envDet > 0) {
-              SET st.envDet = MAX_INT(0, st.envDet - MAX_INT(1, TRUNC_DIV(st.envDet, relDiv)));
+          IF (conMode > 0) {
+            CALL stepS89PoleInto(xL, bLp, bRem, 8, 24);
+            CALL stepS89PoleInto(xL, bLp, bRem, 9, 96);
+            CALL stepS89PoleInto(xL, bLp, bRem, 10, 365);
+            CALL stepS89PoleInto(xL, bLp, bRem, 11, 680);
+            CALL stepS89PoleInto(xR, bLp, bRem, 12, 24);
+            CALL stepS89PoleInto(xR, bLp, bRem, 13, 96);
+            CALL stepS89PoleInto(xR, bLp, bRem, 14, 365);
+            CALL stepS89PoleInto(xR, bLp, bRem, 15, 680);
+            LET eqL = bLp[8] + TRUNC_DIV((bLp[9] - bLp[8]) * lowMidW + (bLp[10] - bLp[9]) * upMidW + (bLp[11] - bLp[10]) * airW + (xL - bLp[11]) * ultraW, 1024);
+            LET eqR = bLp[12] + TRUNC_DIV((bLp[13] - bLp[12]) * lowMidW + (bLp[14] - bLp[13]) * upMidW + (bLp[15] - bLp[14]) * airW + (xR - bLp[15]) * ultraW, 1024);
+            LET magEq = MAX_INT(ABS_INT(eqL), ABS_INT(eqR));
+            IF (magEq > st.tapeEnv) {
+              SET st.tapeEnv = st.tapeEnv + MAX_INT(1, TRUNC_DIV(magEq - st.tapeEnv, 16));
+            } ELSE {
+              IF (st.tapeEnv > 0) {
+                SET st.tapeEnv = MAX_INT(0, st.tapeEnv - MAX_INT(1, TRUNC_DIV(st.tapeEnv, 256)));
+              }
             }
+            LET tapeGain14 = CLAMP_INT(TRUNC_DIV(tapeNumScale * 16384, tapeKnee + st.tapeEnv), 2048, 26624);
+            LET tpL = TRUNC_DIV(eqL * tapeGain14, 16384);
+            LET tpR = TRUNC_DIV(eqR * tapeGain14, 16384);
+            LET hdOutL = TRUNC_DIV(tpL + st.prevTpL, 2);
+            LET hdOutR = TRUNC_DIV(tpR + st.prevTpR, 2);
+            SET st.prevTpL = tpL;
+            SET st.prevTpR = tpR;
+            LET diffDcSL = hdOutL - st.dcLpL;
+            LET stepDcSL = TRUNC_DIV(diffDcSL, 1024);
+            IF (stepDcSL == 0 && diffDcSL != 0) { SET stepDcSL = diffDcSL > 0 ? 1 : -1; }
+            SET st.dcLpL = st.dcLpL + stepDcSL;
+            LET diffDcSR = hdOutR - st.dcLpR;
+            LET stepDcSR = TRUNC_DIV(diffDcSR, 1024);
+            IF (stepDcSR == 0 && diffDcSR != 0) { SET stepDcSR = diffDcSR > 0 ? 1 : -1; }
+            SET st.dcLpR = st.dcLpR + stepDcSR;
+            SET xL = hdOutL - st.dcLpL;
+            SET xR = hdOutR - st.dcLpR;
           }
-          LET wantComp14 = 16384;
-          IF (st.envDet > thresh) {
-            LET over = st.envDet - thresh;
-            LET targetOut = thresh + TRUNC_DIV(over * (1000 - slopePermil), 1000);
-            SET wantComp14 = CLAMP_INT(TRUNC_DIV(targetOut * 16384, st.envDet), 5400, 16384);
+
+          IF (cmpMode > 0) {
+            CALL stepS89PoleInto(xL, bLp, bRem, 16, 18);
+            CALL stepS89PoleInto(xR, bLp, bRem, 17, 18);
+            LET det = MAX_INT(ABS_INT(xL - bLp[16]), ABS_INT(xR - bLp[17]));
+            IF (det > st.envDet) {
+              SET st.envDet = st.envDet + MAX_INT(1, TRUNC_DIV(det - st.envDet, atkDiv));
+            } ELSE {
+              IF (st.envDet > 0) {
+                SET st.envDet = MAX_INT(0, st.envDet - MAX_INT(1, TRUNC_DIV(st.envDet, relDiv)));
+              }
+            }
+            LET wantComp14 = 16384;
+            IF (st.envDet > thresh) {
+              LET over = st.envDet - thresh;
+              LET targetOut = thresh + TRUNC_DIV(over * (1000 - slopePermil), 1000);
+              SET wantComp14 = CLAMP_INT(TRUNC_DIV(targetOut * 16384, st.envDet), 5400, 16384);
+            }
+            IF (wantComp14 != st.compGain14) {
+              LET dG = wantComp14 - st.compGain14;
+              LET stepG = TRUNC_DIV(dG, 64);
+              IF (stepG == 0) { SET stepG = dG > 0 ? 1 : -1; }
+              SET st.compGain14 = st.compGain14 + stepG;
+            }
+            IF (st.compGain14 < minComp14) { SET minComp14 = st.compGain14; }
+            IF (st.compGain14 < st.minComp14Seen) { SET st.minComp14Seen = st.compGain14; }
+            LET effComp14 = TRUNC_DIV(st.compGain14 * makeupPermil, 1000);
+            SET xL = TRUNC_DIV(xL * effComp14, 16384);
+            SET xR = TRUNC_DIV(xR * effComp14, 16384);
           }
-          IF (wantComp14 != st.compGain14) {
-            LET dG = wantComp14 - st.compGain14;
-            LET stepG = TRUNC_DIV(dG, 64);
-            IF (stepG == 0) { SET stepG = dG > 0 ? 1 : -1; }
-            SET st.compGain14 = st.compGain14 + stepG;
+
+          IF (preGain14 != 16384) {
+            SET xL = TRUNC_DIV(xL * preGain14, 16384);
+            SET xR = TRUNC_DIV(xR * preGain14, 16384);
           }
-          IF (st.compGain14 < minComp14) { SET minComp14 = st.compGain14; }
-          LET effComp14 = TRUNC_DIV(st.compGain14 * makeupPermil, 1000);
-          SET xL = TRUNC_DIV(xL * effComp14, 16384);
-          SET xR = TRUNC_DIV(xR * effComp14, 16384);
         }
 
         IF (limMode == 0) {
-          LET y0L = CLAMP_INT(xL, -INT24_MAX, INT24_MAX);
-          LET y0R = CLAMP_INT(xR, -INT24_MAX, INT24_MAX);
+          LET y0L = clampUnlim != 0 ? CLAMP_INT(xL, -INT24_MAX, INT24_MAX) : CLEAN_ZERO(xL);
+          LET y0R = clampUnlim != 0 ? CLAMP_INT(xR, -INT24_MAX, INT24_MAX) : CLEAN_ZERO(xR);
           SET outL[i] = y0L;
           SET outR[i] = y0R;
           LET m0 = MAX_INT(ABS_INT(y0L), ABS_INT(y0R));
           IF (m0 > outPeak) { SET outPeak = m0; }
         } ELSE {
           LET tStep = st.limStep;
-          LET magL = MAX_INT(ABS_INT(xL), ABS_INT(xR));
-          LET req14 = magL > targetPeak ? MAX_INT(256, TRUNC_DIV(targetPeak * 16384, magL)) : 16384;
+          LET req14 = 16384;
+          IF (!isFlushOnly) {
+            LET magL = MAX_INT(ABS_INT(xL), ABS_INT(xR));
+            SET req14 = magL > targetPeak ? MAX_INT(256, TRUNC_DIV(targetPeak * 16384, magL)) : 16384;
+          }
           LET wIdx = tStep & 511;
-          LET outIdx = tStep - 256;
+          LET outIdx = tStep - LOOK;
           LET rIdx = outIdx & 511;
           LET outSmpL = outIdx >= 0 ? st.limDlyL[rIdx] : 0;
           LET outSmpR = outIdx >= 0 ? st.limDlyR[rIdx] : 0;
@@ -1573,7 +1260,8 @@ CARTRIDGE dqf.fx_rack (
                 SET st.limHold = st.limHold - 1;
               } ELSE {
                 IF (st.limGain14 < 16384) {
-                  LET stepUpL = MAX_INT(1, FLOOR_DIV_POW2(16384 - st.limGain14, 2048));
+                  LET relDivL = limMode == 3 ? 2048 : 4096;
+                  LET stepUpL = MAX_INT(1, FLOOR_DIV_POW2(16384 - st.limGain14, relDivL));
                   SET st.limGain14 = MIN_INT(winMin14, MIN_INT(16384, st.limGain14 + stepUpL));
                 }
               }
@@ -1582,6 +1270,7 @@ CARTRIDGE dqf.fx_rack (
           IF (outIdx >= 0) {
             LET effLim14 = st.limGain14 <= oldReq ? st.limGain14 : oldReq;
             IF (effLim14 < minLim14) { SET minLim14 = effLim14; }
+            IF (effLim14 < st.minLim14Seen) { SET st.minLim14Seen = effLim14; }
             LET yL = CLAMP_INT(TRUNC_DIV(outSmpL * effLim14, 16384), -targetPeak, targetPeak);
             LET yR = CLAMP_INT(TRUNC_DIV(outSmpR * effLim14, 16384), -targetPeak, targetPeak);
             SET outL[i] = yL;
@@ -1593,6 +1282,276 @@ CARTRIDGE dqf.fx_rack (
       }
       LET totGr = MIN_INT(120, gain14ToGrTenthsDb(minComp14) + gain14ToGrTenthsDb(minLim14));
       RETURN { pcmL: outL, pcmR: outR, peak: CLEAN_ZERO(outPeak), grTenthsDb: CLEAN_ZERO(totGr) };
+    }
+  }
+
+  > gradient computeLimiterPreGain14Fx (params: ["rawPeak", "bodyPeak", "targetPeak", "mode"], role: "diverge_view", export: false) {
+    = MESH {
+      IF (rawPeak <= 0 || mode <= 0) { RETURN 16384; }
+      LET bodyMul = mode == 1 ? 1040 : (mode == 2 ? 1140 : 1280);
+      LET maxGrMul = mode == 1 ? 1450 : (mode == 2 ? 1720 : 2050);
+      LET crestPermil = TRUNC_DIV(rawPeak * 1000, MAX_INT(1, bodyPeak));
+      LET effBodyMul = crestPermil < 1350
+        ? (1000 + TRUNC_DIV((bodyMul - 1000) * MAX_INT(0, crestPermil - 1050), 300))
+        : bodyMul;
+      LET wantGain14 = TRUNC_DIV(TRUNC_DIV(targetPeak * effBodyMul, 1000) * 16384, MAX_INT(1, bodyPeak));
+      LET capGain14 = TRUNC_DIV(TRUNC_DIV(targetPeak * maxGrMul, 1000) * 16384, rawPeak);
+      LET floorGain14 = MAX_INT(1, TRUNC_DIV(targetPeak * 16384, rawPeak));
+      RETURN MIN_INT(262144, MAX_INT(floorGain14, MIN_INT(wantGain14, capGain14)));
+    }
+  }
+
+  > gradient runChunkedBusInPlaceInt24 (params: ["mixL", "mixR", "bassL", "bassR", "busSt", "opts"], role: "diverge_view", export: false) {
+    = MESH {
+      LET n = mixL ? mixL.length : 0;
+      IF (n == 0) {
+        RETURN { peak: 0, minComp14: 16384, minLim14: 16384, grTenthsDb: 0 };
+      }
+      LET st = busSt || createLiveBusState();
+      LET o = opts || {};
+      LET limMode = CLAMP_INT(o.limiterMode == undefined ? 0 : TRUNC_INT(o.limiterMode), 0, 3);
+      LET slabL = st.slabL256;
+      LET slabR = st.slabR256;
+      LET hasBass = BOOL_VAL(bassL && bassL.length >= n);
+      LET bSlabL = hasBass ? st.bSlabL256 : null;
+      LET bSlabR = hasBass ? st.bSlabR256 : null;
+      LET outPeak = 0;
+
+      FOR off IN 0 ..< n STEP 256 {
+        LET cLen = MIN_INT(256, n - off);
+        FOR k IN 0 ..< cLen {
+          SET slabL[k] = mixL[off + k] || 0;
+          SET slabR[k] = (mixR && mixR.length == n) ? (mixR[off + k] || 0) : slabL[k];
+          IF (hasBass) {
+            SET bSlabL[k] = bassL[off + k] || 0;
+            SET bSlabR[k] = (bassR && bassR.length >= n) ? (bassR[off + k] || 0) : bSlabL[k];
+          }
+        }
+        LET stepOpts = cLen == 256 ? o : {
+          roomWetBps: o.roomWetBps,
+          roomPlateMode: o.roomPlateMode,
+          consoleMode: o.consoleMode,
+          compMode: o.compMode,
+          busCompMode: o.busCompMode,
+          limiterMode: o.limiterMode,
+          clampUnlim: o.clampUnlim,
+          gainBps: o.gainBps,
+          preGain14: o.preGain14,
+          slabLen: cLen
+        };
+        LET res = stepBusSlabInt24(st, slabL, slabR, bSlabL, bSlabR, stepOpts);
+        IF (limMode == 0) {
+          FOR w0 IN 0 ..< cLen {
+            SET mixL[off + w0] = res.pcmL[w0];
+            IF (mixR && mixR.length == n) { SET mixR[off + w0] = res.pcmR[w0]; }
+          }
+          IF (res.peak > outPeak) { SET outPeak = res.peak; }
+        } ELSE {
+          FOR w1 IN 0 ..< cLen {
+            LET dstIdx = off + w1 - LOOK;
+            IF (dstIdx >= 0) {
+              LET yL = res.pcmL[w1];
+              LET yR = res.pcmR[w1];
+              SET mixL[dstIdx] = yL;
+              IF (mixR && mixR.length == n) { SET mixR[dstIdx] = yR; }
+              LET ym = MAX_INT(ABS_INT(yL), ABS_INT(yR));
+              IF (ym > outPeak) { SET outPeak = ym; }
+            }
+          }
+        }
+      }
+
+      IF (limMode > 0) {
+        LET flushOpts = {
+          roomWetBps: o.roomWetBps,
+          roomPlateMode: o.roomPlateMode,
+          consoleMode: o.consoleMode,
+          compMode: o.compMode,
+          busCompMode: o.busCompMode,
+          limiterMode: limMode,
+          gainBps: o.gainBps,
+          preGain14: o.preGain14,
+          limFlushOnly: 1
+        };
+        LET fRes = stepBusSlabInt24(st, st.flush256, st.flush256, null, null, flushOpts);
+        FOR fk IN 0 ..< LOOK {
+          LET fDst = (n - LOOK) + fk;
+          IF (fDst >= 0 && fDst < n) {
+            LET fyL = fRes.pcmL[fk];
+            LET fyR = fRes.pcmR[fk];
+            SET mixL[fDst] = fyL;
+            IF (mixR && mixR.length == n) { SET mixR[fDst] = fyR; }
+            LET fym = MAX_INT(ABS_INT(fyL), ABS_INT(fyR));
+            IF (fym > outPeak) { SET outPeak = fym; }
+          }
+        }
+      }
+
+      LET totGr = MIN_INT(120, gain14ToGrTenthsDb(st.minComp14Seen) + gain14ToGrTenthsDb(st.minLim14Seen));
+      RETURN {
+        peak: CLEAN_ZERO(outPeak),
+        minComp14: CLEAN_ZERO(st.minComp14Seen),
+        minLim14: CLEAN_ZERO(st.minLim14Seen),
+        grTenthsDb: CLEAN_ZERO(totGr)
+      };
+    }
+  }
+
+  > gradient processFxRackInt24 (params: ["mixL", "mixR", "bassL", "bassR", "fxOpts"], role: "diverge_view") {
+    = MESH {
+      LET n = mixL ? mixL.length : 0;
+      IF (n == 0) {
+        RETURN { peak: 0, minComp14: 16384, minLim14: 16384, grTenthsDb: 0 };
+      }
+      LET o = fxOpts || {};
+      LET refBody = o.refBodyPeak == undefined ? 2600000 : TRUNC_INT(o.refBodyPeak);
+      LET bs = createLiveBusState(refBody);
+      RETURN runChunkedBusInPlaceInt24(mixL, mixR, bassL, bassR, bs, o);
+    }
+  }
+
+  > gradient processHouseholderPlateInt24 (params: ["bufL", "bufR", "wetBpsIn", "optGatedMode"], role: "diverge_view") {
+    = MESH {
+      LET wet = CLAMP_INT(wetBpsIn == undefined ? 1450 : TRUNC_INT(wetBpsIn), 0, 4000);
+      LET n = bufL ? bufL.length : 0;
+      IF (wet == 0 || n == 0) { RETURN false; }
+      LET isGated = BOOL_VAL(optGatedMode && TRUNC_INT(optGatedMode) > 0);
+      LET bs = createLiveBusState(2600000);
+      CALL runChunkedBusInPlaceInt24(bufL, bufR, null, null, bs, {
+        roomWetBps: wet,
+        roomPlateMode: isGated ? 2 : 1,
+        consoleMode: 0,
+        compMode: 0,
+        limiterMode: 0,
+        clampUnlim: 0
+      });
+      RETURN true;
+    }
+  }
+
+  > gradient processRoomStereoInt24 (params: ["bufL", "bufR", "wetBpsIn", "optPlateMode"], role: "diverge_view") {
+    = MESH {
+      IF (optPlateMode && TRUNC_INT(optPlateMode) >= 1) {
+        RETURN processHouseholderPlateInt24(bufL, bufR, wetBpsIn, TRUNC_INT(optPlateMode) >= 2 ? 1 : 0);
+      }
+      LET wet = CLAMP_INT(wetBpsIn == undefined ? 1450 : TRUNC_INT(wetBpsIn), 0, 4000);
+      LET n = bufL ? bufL.length : 0;
+      IF (wet == 0 || n == 0) { RETURN false; }
+      LET bs = createLiveBusState(2600000);
+      CALL runChunkedBusInPlaceInt24(bufL, bufR, null, null, bs, {
+        roomWetBps: wet,
+        roomPlateMode: 0,
+        consoleMode: 0,
+        compMode: 0,
+        limiterMode: 0,
+        clampUnlim: 0
+      });
+      RETURN true;
+    }
+  }
+
+  > gradient processStudioConsoleEqAndTapeInt24 (params: ["mixL", "mixR", "consoleModeIn"], role: "diverge_view") {
+    = MESH {
+      LET mode = CLAMP_INT(consoleModeIn == undefined ? 0 : TRUNC_INT(consoleModeIn), 0, 3);
+      LET n = mixL ? mixL.length : 0;
+      IF (mode == 0 || n == 0) { RETURN false; }
+      LET pkInfo = measureBlockPeak92(mixL, mixR);
+      IF (pkInfo[0] == 0) { RETURN false; }
+      LET bs = createLiveBusState(pkInfo[1], 250000);
+      CALL runChunkedBusInPlaceInt24(mixL, mixR, null, null, bs, {
+        roomWetBps: 0,
+        roomPlateMode: 0,
+        consoleMode: mode,
+        compMode: 0,
+        limiterMode: 0,
+        clampUnlim: 0
+      });
+      RETURN true;
+    }
+  }
+
+  > gradient processBusCompressorStereoInt24 (params: ["mixL", "mixR", "compModeIn"], role: "diverge_view") {
+    = MESH {
+      LET mode = CLAMP_INT(compModeIn == undefined ? 0 : TRUNC_INT(compModeIn), 0, 3);
+      LET n = mixL ? mixL.length : 0;
+      IF (mode == 0 || n == 0) {
+        RETURN { minGain14: 16384, grTenthsDb: 0 };
+      }
+      LET pkInfo = measureBlockPeak92(mixL, mixR);
+      LET rawPeak = pkInfo[0];
+      LET bodyPeak = pkInfo[1];
+      IF (rawPeak == 0) {
+        RETURN { minGain14: 16384, grTenthsDb: 0 };
+      }
+      LET bs = createLiveBusState(bodyPeak, 1);
+      LET res = runChunkedBusInPlaceInt24(mixL, mixR, null, null, bs, {
+        roomWetBps: 0,
+        roomPlateMode: 0,
+        consoleMode: 0,
+        compMode: mode,
+        limiterMode: 0,
+        clampUnlim: 0
+      });
+      RETURN { minGain14: res.minComp14, grTenthsDb: gain14ToGrTenthsDb(res.minComp14) };
+    }
+  }
+
+  > gradient limitMasterBusInt24 (params: ["mixL", "mixR", "gainBps", "limiterModeIn"], role: "diverge_view") {
+    = MESH {
+      LET mode = CLAMP_INT(limiterModeIn == undefined ? 2 : TRUNC_INT(limiterModeIn), 0, 3);
+      LET n = mixL ? mixL.length : 0;
+      IF (n == 0) {
+        RETURN { peak: 0, minGain14: 16384, grTenthsDb: 0 };
+      }
+      IF (mode == 0) {
+        LET legPeak = dspPort.ops.finalizeMasterBusInt24(mixL, mixR, gainBps);
+        RETURN { peak: legPeak, minGain14: 16384, grTenthsDb: 0 };
+      }
+      LET gBps = CLAMP_INT(TRUNC_INT(gainBps || 7800), 500, 9900);
+      LET targetPeak = TRUNC_DIV(INT24_MAX * gBps, 10000);
+      LET pkInfo = measureBlockPeak92(mixL, mixR);
+      LET rawPeak = pkInfo[0];
+      LET bodyPeak = pkInfo[1];
+      IF (rawPeak == 0) {
+        RETURN { peak: 0, minGain14: 16384, grTenthsDb: 0 };
+      }
+      LET preGain14 = computeLimiterPreGain14Fx(rawPeak, bodyPeak, targetPeak, mode);
+      LET bs = createLiveBusState(bodyPeak, 1);
+      LET res = runChunkedBusInPlaceInt24(mixL, mixR, null, null, bs, {
+        roomWetBps: 0,
+        roomPlateMode: 0,
+        consoleMode: 0,
+        compMode: 0,
+        limiterMode: mode,
+        gainBps: gBps,
+        preGain14: preGain14
+      });
+      RETURN { peak: res.peak, minGain14: res.minLim14, grTenthsDb: gain14ToGrTenthsDb(res.minLim14) };
+    }
+  }
+
+  > gradient applyInsertChainInt24 (params: ["pcmL", "pcmR", "fxCodeIn", "pulseSamplesIn", "gainBpsIn", "optPhaserMode", "optCompMode"], role: "diverge_view") {
+    = MESH {
+      LET cfg = decodeFx12(fxCodeIn || 8869);
+      LET phMode = CLAMP_INT(TRUNC_INT(optPhaserMode || 0), 0, 3);
+      LET outL = pcmL;
+      LET outR = pcmR;
+      IF (cfg.delaySubdiv > 0) {
+        LET extraS = MIN_INT(48000, MAX_INT(12000, TRUNC_INT((pulseSamplesIn || 11000) * 2)));
+        SET outL = NEW_I32(pcmL.length + extraS);
+        SET outR = NEW_I32(pcmR.length + extraS);
+        FOR cpI IN 0 ..< pcmL.length {
+          SET outL[cpI] = pcmL[cpI];
+          SET outR[cpI] = pcmR[cpI];
+        }
+      }
+      IF (phMode > 0) { CALL processPhaserStereoInt24(outL, outR, phMode); }
+      IF (cfg.chorusMode > 0) { CALL processChorusStereoInt24(outL, outR, cfg.chorusMode); }
+      IF (cfg.delaySubdiv > 0) { CALL processDelayStereoInt24(outL, outR, cfg.delaySubdiv, cfg.delayMix, pulseSamplesIn || 11000); }
+      IF (cfg.limiterMode > 0) { CALL processRoomStereoInt24(outL, outR, 1200); }
+      IF (optCompMode && optCompMode > 0) { CALL processBusCompressorStereoInt24(outL, outR, optCompMode); }
+      LET lim = limitMasterBusInt24(outL, outR, gainBpsIn || 7800, cfg.limiterMode);
+      RETURN { pcmL: outL, pcmR: outR, peak: lim.peak, grTenthsDb: lim.grTenthsDb };
     }
   }
 
@@ -1673,10 +1632,28 @@ CARTRIDGE dqf.fx_rack (
           LET work4 = [tv[0], tv[1], tv[2], tv[3]];
           CALL stepHouseholder4InvInto(work4, rotT);
           ASSERT((work4[0] + work4[1] + work4[2] + work4[3]) == sumOrig);
+          LET rev4 = [work4[0], work4[1], work4[2], work4[3]];
+          CALL stepHouseholder4RevInto(rev4, rotT);
+          ASSERT(rev4[0] == tv[0] && rev4[1] == tv[1] && rev4[2] == tv[2] && rev4[3] == tv[3]);
           CALL stepHouseholder4InvInto(work4, rotT);
           ASSERT(work4[0] == tv[0] && work4[1] == tv[1] && work4[2] == tv[2] && work4[3] == tv[3]);
         }
       }
+      -- [S89] Staged L02 lifting pole 0-LSB reversibility check
+      LET poleLpChk = NEW_I32(1);
+      LET poleRemChk = NEW_I32(1);
+      LET poleErrHist = NEW_I32(32);
+      FOR pti IN 0 ..< 32 {
+        LET xPole = ((pti * 7919) % 16777215) - 8388607;
+        SET poleErrHist[pti] = stepS89PoleInto(xPole, poleLpChk, poleRemChk, 0, 365);
+      }
+      FOR ptr IN 0 ..< 32 {
+        LET revIdx = 31 - ptr;
+        LET expXPole = ((revIdx * 7919) % 16777215) - 8388607;
+        LET gotXPole = stepS89PoleRevInto(poleErrHist[revIdx], poleLpChk, poleRemChk, 0, 365);
+        ASSERT(gotXPole == expXPole);
+      }
+      ASSERT(poleLpChk[0] == 0 && poleRemChk[0] == 0);
       LET kv0 = [17, 29];
       LET kvCur = [17, 29];
       FOR pwF IN 0 ..< 512 { CALL stepParabolicWeylFwdInto(kvCur); }
@@ -1802,8 +1779,49 @@ CARTRIDGE dqf.fx_rack (
       FOR gpj IN 500 ..< 2500 {
         SET maxGpOff = MAX_INT(maxGpOff, ABS_INT(gpOffL[gpj]));
         SET maxGpLive = MAX_INT(maxGpLive, ABS_INT(gpWetRes.pcmL[gpj] - gpDryRes.pcmL[gpj]));
+        ASSERT(gpOffL[gpj] == gpWetRes.pcmL[gpj] && gpOffR[gpj] == gpWetRes.pcmR[gpj]);
       }
-      ASSERT(maxGpOff > 1000 && ABS_INT(maxGpLive - maxGpOff) <= 64);
+      ASSERT(maxGpOff > 1000 && maxGpLive == maxGpOff);
+
+      -- 1-pass offline processFxRackInt24 === 256-sample chunked stepBusSlabInt24 (+ 256-sample zero flush) to 0 LSB across roomPlateMode in {0, 1, 2}
+      FOR rpm IN 0 ..= 2 {
+        LET nParity = 3100;
+        LET offBufL = NEW_I32(nParity);
+        LET offBufR = NEW_I32(nParity);
+        LET offBasL = NEW_I32(nParity);
+        LET offBasR = NEW_I32(nParity);
+        FOR pi IN 0 ..< nParity {
+          LET sigP = triWave16384Fx((pi * 211) & 16383) * 1950;
+          SET offBufL[pi] = sigP;
+          SET offBufR[pi] = triWave16384Fx((pi * 337) & 16383) * 1850;
+          SET offBasL[pi] = triWave16384Fx((pi * 53) & 16383) * 1300;
+          SET offBasR[pi] = offBasL[pi];
+        }
+        LET oneInL = FROM_I32(offBufL);
+        LET oneInR = FROM_I32(offBufR);
+        LET oneBsL = FROM_I32(offBasL);
+        LET oneBsR = FROM_I32(offBasR);
+        LET pOpts = { roomWetBps: 1550, roomPlateMode: rpm, busCompMode: 2, limiterMode: 2, gainBps: 7800, refBodyPeak: 2400000 };
+        LET offResP = processFxRackInt24(oneInL, oneInR, oneBsL, oneBsR, pOpts);
+        LET bsOneP = createLiveBusState(2400000);
+        LET oneSlabP = stepBusSlabInt24(bsOneP, offBufL, offBufR, offBasL, offBasR, pOpts);
+        LET zFlL = NEW_I32(256);
+        LET zFlR = NEW_I32(256);
+        LET flSlabP = stepBusSlabInt24(bsOneP, zFlL, zFlR, null, null, {
+          roomWetBps: 1550,
+          roomPlateMode: rpm,
+          busCompMode: 2,
+          limiterMode: 2,
+          gainBps: 7800,
+          limFlushOnly: 1
+        });
+        ASSERT(offResP.peak > 0 && offResP.grTenthsDb == MIN_INT(120, gain14ToGrTenthsDb(bsOneP.minComp14Seen) + gain14ToGrTenthsDb(bsOneP.minLim14Seen)));
+        FOR pk IN 0 ..< nParity {
+          LET exp1L = (pk + 256) < nParity ? oneSlabP.pcmL[pk + 256] : flSlabP.pcmL[(pk + 256) - nParity];
+          LET exp1R = (pk + 256) < nParity ? oneSlabP.pcmR[pk + 256] : flSlabP.pcmR[(pk + 256) - nParity];
+          ASSERT(oneInL[pk] == exp1L && oneInR[pk] == exp1R);
+        }
+      }
 
       LET dcTailL = NEW_I32(12000);
       LET dcTailR = NEW_I32(12000);
@@ -1833,5 +1851,5 @@ CARTRIDGE dqf.fx_rack (
       ASSERT(badHex);
     }
   }
-  SEAL LEN:77886 | BLK:256 | CRC16:0x8454 | F257:108 | F65537:15352 | ECC62:4qR60V01v3W93lM4usCbpC7EEMJFrF0RI4xkB8I9uQE8i8WY6m52Dl8fHAWg7yMCW6CW0FRQCD61HI8PO0ZmDBrGUE7NRA3IB7Q8pEBa8EOfG8I0577BH9Zh2IoDis2EpCGlBbkFr36vtB8h5aJ4f92NY7MhChADqmAe78io7n74uq6xr852DLw97U261891EvN5lSANf1PrCX1GkDFeK0Gm8uiH1ZCcd9Yx3P1FhnFcoGCo3TjAK43N251Y3cC7QLElhAHG2i68ey2M65WW2qW5ToGv033X9tV09O6k3DGj5AlD9b7dQ6OgDEC4Re5RP3ULAgn5TbH1OBh0FpXGi5B2cFq54DBAPt2X4CdS2aPCYm7DM3Tb85H19jBDz8xp31c9V58coDBq9vMErUGycAMQ4B9EZqDVtGRU4DC2YcE0XCVQ7nI5IJ7PG3pp437CJRBFH0yt04G3U8Edw8mRAO054QFMyEqd9rg52R2eZBwB6GB0FN8Xn4qkGvIA8D1VY5LICQJ3Zg6Y09SL7Eo5fUCbXADF7mjGA1AMJFGkFlb9KI0SB0xAB4o6McCkJ33V574EG5Cgo5ckG4rAyX5YuAyWCE8E674h2Flw18b1jE6tX1bmApXDib7czBrUFRT6g990lFpR4G967A9tw14D8aj6af9H3D0bERk1SBGuXEiXGsrBGA1u9ATADGBFM17IBEO19MOEp40lf08A26I6d96p81Nr2tzBTOCpb8YKCJB0XS5mG7ie6fU57kCiV9KMEED3IYDry0gyEaa7TH1PZEUk3K5DmNEO98EdBQeFrj8bv5Jg9fwCdG7UMDwL8Zk49ABhi7OMF1iEtiC0n7oFDv16gx3u6CJg3Lj231EdJ7fi1tY23z71U8ifEGbDKBBZ8560442EvFBu6F280V8
+  SEAL LEN:77670 | BLK:256 | CRC16:0x14F0 | F257:228 | F65537:4014 | ECC62:4qR60VCNABvZA0lB1KEGW0BvAfw3Vz36W41I2GGAD12ax1kbGKuGusC1Z9JW8PyEKF5Go7J89et3fiGlf3F6DZqE3RERdDeN96oCVM9UoEaj5zh7dEF1g26f4Zr1x3A7S59V0Bg6UR1lT6IVCyp2667Q81k6EGu8DV3YCBfq02UGmgFqSD8J5Ps3aDDB10iiGkT2S64wf7OLFFj5EpD5i8Bw3dD06KDDK7be8v0ArI4Ls3PO97lFx1Dt0BK92aU91339o5VR0kZDbn48ZCCH7so7ap8qb9K7FBm83v0f9AzrGAoAsu4YKDK1F4A3rp6wp6dL5d992P9nU6ih1P54HO6xp62o5Z3AgA2JuDpy9CI5zSFDs4A6DAw0gHBLBD9r4kz8sX79N4MKAkU2IQGpr0cm5uJ55I1SREaK4KEGgB9nSFVUDBJ7An9u8E2r9VQ6Q69HDAuh7yQ5eb6SkEXn7pcEehED671P0V0AOS5n2A0GH0a99d4TYCIV2ZU2Jv70UA9j1gP6NWEvt6qJ9bICwgAU24KF1Z44SZ4pw8AFE8NFDHCO70Rf0ja3wYG502NR5IqBicDMYD1F1HJ5dZ0Sc2LEDhSCjdAIL45kAWzD2pAhn6uE4uy5AE73V69i0fE1fC1aXEcx6GK3js23i41kDKi7KnDf7GnC34cFpdER8BbfBKD6zK5DS0dN92tGibCohGfEBO19n2GMN7gT6XLEnvAVNBB4A3y4cD4V94EX2w85rY6CK1QLEE25G6Bl70lr5kk4T67bkGllG0KFIjFlp9ML0123ud7hB12o0AlFTkAUD4xA6bTGcb2sFCXIEm64Wl38i0iG7XwH1tAAK3wu7O922YDzPC8o5Vo3l41jNAt5DkZAMK01R0lx5LZGgb3KAF4i8IdGz1FBcCJD
 }

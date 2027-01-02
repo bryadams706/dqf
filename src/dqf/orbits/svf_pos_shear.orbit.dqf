@@ -1,0 +1,17 @@
+# Atom 23: [S89] SVF Lower-Triangular Shear 3/3 — Low-Pass Position Shear (det == +1, 0-Snapshot Exact Bijection)
+ORBIT dqf.orbit.svf_pos_shear
+  RAIL        u27_mul_rail
+  POLARITY    +1
+  ROSETTA     L01 L02 S27 S38 S89
+  DATUM       (54794158, 54794158, 54794158, 54794158, 54794158, 54794158, 54794158, 54794158)
+
+  CLAMP_IN    | Whp2: u27, Wbp2: u27, Wlp2: u27, WrD2: u27, WrBp2: u27, WrLp2: u27, Wf2: u27, Wq2: u27 | GROUND R
+  CLAMP_OUT   | WhpO: u27, WbpO: u27, WlpO: u27, WrDO: u27, WrBpO: u27, WrLpO: u27, WfO: u27, WqO: u27 | GROUND R
+
+  GUARD_FWD   LET Wbp2H = PHI_Q_Q10(Wbp2, R) ; LET Wbp2L = PHI_REM_Q10(Wbp2, R) ; LET WsLp = (MUL_GROUND(Wf2, Wbp2L, R) + WrLp2) - R ; LET WqLpL = PHI_Q_Q10(WsLp, R) ; LET WdLpH = MUL_GROUND(Wf2, Wbp2H, R) ; LET WlpNext = ((Wlp2 + WdLpH) - R) + (WqLpL - R) ; IN_WINDOW(WrLp2, R, R + 1023) && IN_WINDOW(Wf2, R, R + 1024) && IN_RAIL(WlpNext) ELSE BREAKER FUSE
+  OP_FWD      LET Wbp2H = PHI_Q_Q10(Wbp2, R) ; LET Wbp2L = PHI_REM_Q10(Wbp2, R) ; LET WsLp = (MUL_GROUND(Wf2, Wbp2L, R) + WrLp2) - R ; LET WqLpL = PHI_Q_Q10(WsLp, R) ; LET WrLpNext = PHI_REM_Q10(WsLp, R) ; LET WdLpH = MUL_GROUND(Wf2, Wbp2H, R) ; WhpO = Whp2 ; WbpO = Wbp2 ; WlpO = ((Wlp2 + WdLpH) - R) + (WqLpL - R) ; WrDO = WrD2 ; WrBpO = WrBp2 ; WrLpO = WrLpNext ; WfO = Wf2 ; WqO = Wq2
+
+  GUARD_REV   LET WbpOHR = PHI_Q_Q10(WbpO, R) ; LET WbpOLR = PHI_REM_Q10(WbpO, R) ; LET WpLpLR = MUL_GROUND(WfO, WbpOLR, R) ; LET WnumLpR = ((WpLpLR + 1023) - WrLpO) + R ; LET WqLpLR = PHI_Q_Q10(WnumLpR, R) ; LET WdLpHR = MUL_GROUND(WfO, WbpOHR, R) ; LET WlpPrev = ((WlpO - WdLpHR) + R) - (WqLpLR - R) ; IN_WINDOW(WrLpO, R, R + 1023) && IN_WINDOW(WfO, R, R + 1024) && IN_RAIL(WlpPrev) ELSE BREAKER FUSE
+  OP_REV      LET WbpOHR = PHI_Q_Q10(WbpO, R) ; LET WbpOLR = PHI_REM_Q10(WbpO, R) ; LET WpLpLR = MUL_GROUND(WfO, WbpOLR, R) ; LET WnumLpR = ((WpLpLR + 1023) - WrLpO) + R ; LET WqLpLR = PHI_Q_Q10(WnumLpR, R) ; LET WrLpPrev = (MUL_Q10_ADD_GROUND(WqLpLR, WrLpO, R) - WpLpLR) + R ; LET WdLpHR = MUL_GROUND(WfO, WbpOHR, R) ; Whp2 = WhpO ; Wbp2 = WbpO ; Wlp2 = ((WlpO - WdLpHR) + R) - (WqLpLR - R) ; WrD2 = WrDO ; WrBp2 = WrBpO ; WrLp2 = WrLpPrev ; Wf2 = WfO ; Wq2 = WqO
+  SEAL LEN:2169 | BLK:256 | CRC16:0xCB93 | F257:77 | F65537:48187 | ECC62:AsO3Ug57N7GwFoH3iVAF487w8xp
+END

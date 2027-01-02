@@ -1,0 +1,17 @@
+# Atom 21: [S89] SVF Lower-Triangular Shear 1/3 — Damped High-Pass Drive (det == +1, 0-Snapshot Exact Bijection)
+ORBIT dqf.orbit.svf_damp_drive
+  RAIL        u27_mul_rail
+  POLARITY    +1
+  ROSETTA     L01 L02 S27 S38 S89
+  DATUM       (54794158, 54794158, 54794158, 54794158, 54794158, 54794158, 54794158, 54794158)
+
+  CLAMP_IN    | Wx: u27, Wbp: u27, Wlp: u27, WrD: u27, WrBp: u27, WrLp: u27, Wf: u27, Wq: u27 | GROUND R
+  CLAMP_OUT   | Whp: u27, Wbp1: u27, Wlp1: u27, WrD1: u27, WrBp1: u27, WrLp1: u27, Wf1: u27, Wq1: u27 | GROUND R
+
+  GUARD_FWD   LET WbpH = PHI_Q_Q10(Wbp, R) ; LET WbpL = PHI_REM_Q10(Wbp, R) ; LET WsD = (MUL_GROUND(Wq, WbpL, R) + WrD) - R ; LET WqDL = PHI_Q_Q10(WsD, R) ; LET WdH = MUL_GROUND(Wq, WbpH, R) ; LET Wdamp = (WdH + WqDL) - R ; LET Whp0 = ((Wx - Wlp) + R) - (Wdamp - R) ; IN_WINDOW(WrD, R, R + 1023) && IN_WINDOW(Wq, R, R + 1024) && IN_RAIL(Whp0) ELSE BREAKER FUSE
+  OP_FWD      LET WbpH = PHI_Q_Q10(Wbp, R) ; LET WbpL = PHI_REM_Q10(Wbp, R) ; LET WsD = (MUL_GROUND(Wq, WbpL, R) + WrD) - R ; LET WqDL = PHI_Q_Q10(WsD, R) ; LET WrDNext = PHI_REM_Q10(WsD, R) ; LET WdH = MUL_GROUND(Wq, WbpH, R) ; LET Wdamp = (WdH + WqDL) - R ; Whp = ((Wx - Wlp) + R) - (Wdamp - R) ; Wbp1 = Wbp ; Wlp1 = Wlp ; WrD1 = WrDNext ; WrBp1 = WrBp ; WrLp1 = WrLp ; Wf1 = Wf ; Wq1 = Wq
+
+  GUARD_REV   LET WbpHR = PHI_Q_Q10(Wbp1, R) ; LET WbpLR = PHI_REM_Q10(Wbp1, R) ; LET WpLR = MUL_GROUND(Wq1, WbpLR, R) ; LET WnumR = ((WpLR + 1023) - WrD1) + R ; LET WqDLR = PHI_Q_Q10(WnumR, R) ; LET WdHR = MUL_GROUND(Wq1, WbpHR, R) ; LET WdampR = (WdHR + WqDLR) - R ; LET WxPrev = ((Whp + Wlp1) - R) + (WdampR - R) ; IN_WINDOW(WrD1, R, R + 1023) && IN_WINDOW(Wq1, R, R + 1024) && IN_RAIL(WxPrev) ELSE BREAKER FUSE
+  OP_REV      LET WbpHR = PHI_Q_Q10(Wbp1, R) ; LET WbpLR = PHI_REM_Q10(Wbp1, R) ; LET WpLR = MUL_GROUND(Wq1, WbpLR, R) ; LET WnumR = ((WpLR + 1023) - WrD1) + R ; LET WqDLR = PHI_Q_Q10(WnumR, R) ; LET WrDPrev = (MUL_Q10_ADD_GROUND(WqDLR, WrD1, R) - WpLR) + R ; LET WdHR = MUL_GROUND(Wq1, WbpHR, R) ; LET WdampR = (WdHR + WqDLR) - R ; Wx = ((Whp + Wlp1) - R) + (WdampR - R) ; Wbp = Wbp1 ; Wlp = Wlp1 ; WrD = WrDPrev ; WrBp = WrBp1 ; WrLp = WrLp1 ; Wf = Wf1 ; Wq = Wq1
+  SEAL LEN:2178 | BLK:256 | CRC16:0xD3DA | F257:78 | F65537:54076 | ECC62:2PrGcI3lU66T3y7FvVEnX93a7Xj
+END

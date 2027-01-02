@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 "use strict";
 /* ============================================================================
- * tests/verify_rosetta_spec.js — Executable Rosetta.txt [L01..L12] & [S08..S39]
+ * tests/verify_rosetta_spec.js — Executable Rosetta.txt [L01..L12] & [S08..S89]
  * Constructive Golden Proof Suite (ROS-08 / ROS-07).
  *
- * Parses `docs/DQF - Rosetta.txt` (`_dqf 6.2`) directly and constructively proves
+ * Parses `docs/DQF - Rosetta.txt` (`_dqf 7_1`) directly and constructively proves
  * the algebraic identities, canonical L02 tapes, multi-limb Elliptic Lemniscate
  * dual-prime towers (E_3, E_7, E_23, E_25 via zint.uleb128, 0 BigInt), cyclotomic
  * superhighways, L05 2-adic Montgomery inverses, N=82 isotone plateau, 136-e
@@ -1294,9 +1294,438 @@ function main() {
   }
   proofs++;
 
+  // 15. [KERNEL Ceilings53 + S80..S88] Sqrt_Pell + Hensel XOR, NAF_rho Wronskian, 3D Split-Quat M_2(Z), Inert Pell-LL + GLV, DropGate(1103), Keystone/PLL_64/SL2, 6-Ring Primorial + Sext_0x56, Canonical Chiral16 + Phi_40 + S71_Basis15, & 2^30 Cubic Bernstein 4-Shell Cascade
+  {
+    assert(
+      rosettaTxt.includes("Ceilings53: (CEIL_SQ53, CEIL_B_NORM53, CEIL_MUL53) == (94906265, 67108863, 54794158)"),
+      "Rosetta.txt [KERNEL] missing Ceilings53"
+    );
+    for (const secTag of ["[S80 ::", "[S81 ::", "[S82 ::", "[S83 ::", "[S84 ::", "[S85 ::", "[S86 ::", "[S87 ::", "[S88 ::", "[S89 ::"]) {
+      assert(rosettaTxt.includes(secTag), "Rosetta.txt missing section " + secTag);
+    }
+
+    function toNum(v) {
+      return typeof v === "number" ? v : v.toNumber();
+    }
+    function gcd53(xIn, yIn) {
+      let x = Math.abs(xIn), y = Math.abs(yIn);
+      while (y !== 0) { const t = x % y; x = y; y = t; }
+      return x;
+    }
+    function rhoPow(exp) {
+      let cur = [1, 0];
+      for (let i = 0; i < exp; i++) cur = [2 * cur[1], cur[0]];
+      return cur;
+    }
+
+    // [KERNEL] Ceilings53 exact IEEE-754 53-bit boundaries
+    assert(z2.CEIL_SQ53 === 94906265 && z2.CEIL_B_NORM53 === 67108863 && z2.CEIL_MUL53 === 54794158, "KERNEL Ceilings53 constants");
+    assert(Number.isSafeInteger(94906265 * 94906265) && !Number.isSafeInteger(94906266 * 94906266), "KERNEL CEIL_SQ53 tight");
+    assert(Number.isSafeInteger(2 * 67108863 * 67108863) && !Number.isSafeInteger(2 * 67108864 * 67108864), "KERNEL CEIL_B_NORM53 tight");
+    assert(Number.isSafeInteger(3 * 54794158 * 54794158) && !Number.isSafeInteger(3 * 54794159 * 54794159), "KERNEL CEIL_MUL53 tight");
+
+    // [S80] O(1) Two-Candidate Sqrt_Pell Extractor on Track_959 = {(31,1), (41,19)}, 1-Bit XOR Hensel Lifter & Hilbert-90 Rotor
+    const p959Plus = z2.mul([31, 1], [41, 19]);
+    assert(p959Plus[0] === 1309 && p959Plus[1] === 630 && (p959Plus[0] % 7) === 0 && (p959Plus[1] % 7) === 0, "S80 Track_959 s=+1 / 7");
+    const A0p = p959Plus[0] / 7, B0p = p959Plus[1] / 7;
+    const cand137 = [3 * A0p - 4 * B0p, 2 * A0p - 3 * B0p];
+    const sq13_4 = z2.mul([13, 4], [13, 4]);
+    assert(cand137[0] === sq13_4[0] && cand137[1] === sq13_4[1] && z2.norm53(13, 4) === 137, "S80 pi_137^2 == (13,4)^2 0-GCD");
+    const p959Minus = z2.mul([31, 1], [41, -19]);
+    const A0m = Math.abs(p959Minus[0]) / 137, B0m = Math.abs(p959Minus[1]) / 137;
+    const cand7 = [3 * A0m - 4 * B0m, 2 * A0m - 3 * B0m];
+    const sq3_1 = z2.mul([3, 1], [3, 1]);
+    assert(cand7[0] === sq3_1[0] && cand7[1] === sq3_1[1] && z2.norm53(3, 1) === 7, "S80 pi_7^2 == (3,1)^2 0-GCD");
+
+    for (const betaChoice of [0, 1]) {
+      let am = 3, bm = 0;
+      for (let m = 2; m <= 12; m++) {
+        const step2 = 1 << (m + 1), modNext = 1 << (m + 2);
+        const diff = am * am - 2 * bm * bm - 17;
+        const rem = ((diff % step2) + step2) % step2;
+        assert(rem === 0, "S80 Hensel invariant mod 2^(m+1) at m=" + m);
+        const Em = ((diff - rem) / step2) & 1;
+        const pb = (m === 2) ? ((bm & 1) ^ 1) : (bm & 1);
+        const alpham = Em ^ (betaChoice & pb);
+        am = am + (alpham << m);
+        bm = bm + (betaChoice << (m - 1));
+        const nextRem = (((am * am - 2 * bm * bm - 17) % modNext) + modNext) % modNext;
+        assert(nextRem === 0, "S80 1-bit XOR Hensel lift mod 2^(m+2) at m=" + m);
+      }
+    }
+    function hilbert90Order(gA, gB, modP, targetExp) {
+      const nG = (((gA * gA - 2 * gB * gB) % modP) + modP) % modP;
+      const invN = zint.modPowSafe53(nG, modP - 2, modP);
+      const sq = z2.mul([gA, gB], [gA, gB]);
+      const u = [(((sq[0] * invN) % modP) + modP) % modP, (((sq[1] * invN) % modP) + modP) % modP];
+      assert((((u[0] * u[0] - 2 * u[1] * u[1]) % modP) + modP) % modP === 1, "S80 Hilbert-90 N(U)%p == 1");
+      let cur = [1, 0];
+      for (let e = 0; e < targetExp; e++) {
+        const nx = z2.mul(cur, u);
+        cur = [((nx[0] % modP) + modP) % modP, ((nx[1] % modP) + modP) % modP];
+      }
+      return cur;
+    }
+    const uSplit7 = hilbert90Order(2, 1, 7, 6);
+    const uInert3 = hilbert90Order(2, 1, 3, 4);
+    assert(uSplit7[0] === 1 && uSplit7[1] === 0 && uInert3[0] === 1 && uInert3[1] === 0, "S80 Hilbert-90 split(p-1) & inert(q+1)");
+
+    // [S81] 2-Strand NAF_rho Bijection, Spin Fusion, Quartic Aurifeuillian Fault & Rho-Wronskian
+    const nafBrick = D.bricks["dqf.nafrho"];
+    const z31 = nafBrick.encode([3, 1]);
+    const dec31 = nafBrick.decode(z31);
+    assert(toNum(dec31[0]) === 3 && toNum(dec31[1]) === 1, "S81 NAF_rho([3,1]) round-trip");
+    let dRho = [0, 0];
+    for (let i = 0; i < z31.shells.length; i++) {
+      const d = z31.shells[i], c = z31.signs[i];
+      if (d >= 1) {
+        const rp = rhoPow(d - 1);
+        dRho = [dRho[0] + d * c * rp[0], dRho[1] + d * c * rp[1]];
+      }
+    }
+    const wRho = z2.sub(z2.mul(dRho, [3, -1]), z2.mul([3, 1], [dRho[0], -dRho[1]]));
+    assert(
+      dRho[0] === 1 && dRho[1] === 8 && z2.norm53(dRho[0], dRho[1]) === -127 &&
+      wRho[0] === 0 && wRho[1] === 46 && wRho[1] === 2 * (dRho[1] * 3 - dRho[0] * 1),
+      "S81 D_rho(3,1)==(1,8)~(-127) & W_rho==(0,46)"
+    );
+    let eps2 = [1, 1], eps3 = z2.mul(eps2, [1, 1]), eps4 = z2.mul(eps3, [1, 1]);
+    const sfL = z2.add(z2.mul(rhoPow(3), eps2), z2.mul(rhoPow(5), eps3));
+    const sfR = z2.mul(rhoPow(3), eps4);
+    assert(sfL[0] === sfR[0] && sfL[1] === sfR[1], "S81 Spin Fusion rho^d*eps^(k-1) + rho^(d+2)*eps^k == rho^d*eps^(k+1)");
+    const X81 = [5, -2], X81_2 = z2.mul(X81, X81), X81_4 = z2.mul(X81_2, X81_2);
+    const r3 = rhoPow(3), r4 = rhoPow(4), r8 = rhoPow(8), r3X = z2.mul(r3, X81);
+    const aurL = z2.add(X81_4, r8);
+    const aurR = z2.mul(z2.add(z2.sub(X81_2, r3X), r4), z2.add(z2.add(X81_2, r3X), r4));
+    assert(aurL[0] === aurR[0] && aurL[1] === aurR[1], "S81 Quartic Aurifeuillian Fault in Z[sqrt(2)]");
+
+    // [S82] 3D Conical Helix All-Sector Lift, Split-Quat M_2(Z) Isomorphism & 3D Inert Splitter (817 = 19 * 43)
+    function matQ(x, y, z, w) {
+      return [[x + z - w, -y + z + w], [y + z + w, x - z + w]];
+    }
+    function matMul2(A, B) {
+      return [
+        [A[0][0] * B[0][0] + A[0][1] * B[1][0], A[0][0] * B[0][1] + A[0][1] * B[1][1]],
+        [A[1][0] * B[0][0] + A[1][1] * B[1][0], A[1][0] * B[0][1] + A[1][1] * B[1][1]]
+      ];
+    }
+    const Mi = matQ(0, 1, 0, 0), Me = matQ(0, 0, 1, 0), Mw = matQ(0, 0, 0, 1), Mq = matQ(5, -3, 4, 2);
+    const Mi2 = matMul2(Mi, Mi), Me2 = matMul2(Me, Me), Mie = matMul2(Mi, Me), Mei = matMul2(Me, Mi);
+    assert(Mi2[0][0] === -1 && Mi2[1][1] === -1 && Me2[0][0] === 2 && Me2[1][1] === 2, "S82 M(i)^2==-I & M(e)^2==2I");
+    assert(Mie[0][0] + Mei[0][0] === 0 && Mie[0][1] + Mei[0][1] === 0 && Mie[0][0] === Mw[0][0] && Mie[0][1] === Mw[0][1], "S82 i*e+e*i==0");
+    assert((Mq[0][0] * Mq[1][1] - Mq[0][1] * Mq[1][0]) === (25 + 9 - 32 - 8), "S82 det(M(q)) == x^2+y^2-2z^2-2w^2");
+    const n817_1 = 33 * 33 + 4 * 4 - 2 * 12 * 12, n817_2 = 21 * 21 + (-32) * (-32) - 2 * 18 * 18;
+    const ip817 = 33 * 21 + 4 * (-32) - 2 * 12 * 18;
+    assert(n817_1 === 817 && n817_2 === 817 && ip817 === 133 && gcd53(Math.abs(817 - ip817), 817) === 19, "S82 3D Inert Splitter 817 -> 19");
+
+    // [S83] Inert Pell-LL Half-Trace, Mersenne Split Sieve, Counter-Spin Stripper & Z[sqrt(2)] GLV
+    for (const [pExp, isPrimeM] of [[3, true], [5, true], [7, true], [11, false], [13, true], [17, true], [19, true]]) {
+      const mp = (1 << pExp) - 1;
+      let ak = 2 % mp;
+      for (let step = 0; step < pExp - 2; step++) ak = (2 * ak * ak - 1) % mp;
+      assert((ak === 0) === isPrimeM, "S83 Inert Pell-LL Mersenne test at P=" + pExp);
+    }
+    assert(((1 << 11) - 1) === 23 * 89 && z2.norm53(5, 1) === 23 && z2.norm53(11, 4) === 89, "S83 M_11 == 23*89 == N(5,1)*N(11,4)");
+    const lam23 = ((-5 * 1) % 23 + 23) % 23;
+    assert((lam23 * lam23) % 23 === 2, "S83 GLV lam^2 % 23 == 2");
+    for (let k = 1; k < 23; k++) {
+      const qa = Math.round((k * 5) / 23), qb = Math.round((-k * 1) / 23);
+      const cq = z2.mul([5, 1], [qa, qb]);
+      const r0 = k - cq[0], r1 = -cq[1];
+      assert((((r0 + r1 * lam23) % 23) + 23) % 23 === k && 2 * Math.abs(r0 * r0 - 2 * r1 * r1) <= 23, "S83 GLV short decomposition k=" + k);
+    }
+
+    // [S84] Unit-Canceling Cone R_{d0}, 2^(k+3) Rim Twins & Primitive-Reduced DropGate(Tape(41,17))
+    for (const d0 of [0, 1]) {
+      const psiOut = l02.stepRev(1 + d0, [9, 5]).prev;
+      const p6Out = z2.mul([-1, 1], [toNum(psiOut[0]), toNum(psiOut[1])]);
+      assert(p6Out[0] === 17 && p6Out[1] === (10 - d0), "S84 R_{d0}(9,5) == P6(Psi_{+1}(9,5,d0))");
+    }
+    for (let k = 1; k <= 6; k++) {
+      const p2k = 1 << k;
+      for (let delta = 1; delta < p2k; delta++) {
+        const nL = (2 * p2k + 1) * (2 * p2k + 1) - 2 * (p2k - delta) * (p2k - delta);
+        const nM = (2 * p2k - 1) * (2 * p2k - 1) - 2 * (p2k - delta) * (p2k - delta);
+        assert((nL - nM) === (1 << (k + 3)), "S84 2^(k+3) Rim Twin norm gap");
+      }
+    }
+    const tp1103 = l02.encode([41, 17]);
+    const expDrop1103 = [31, 313, 593, 593, 113, 79, 497];
+    assert(tp1103.length === 8 && z2.norm53(41, 17) === 1103, "S84 Tape(41,17) length 8");
+    for (let di = 0; di < 7; di++) {
+      const subOps = tp1103.slice(0, di).concat(tp1103.slice(di + 1));
+      const decPt = l02.decode(subOps);
+      const da = toNum(decPt[0]), db = toNum(decPt[1]);
+      const g = gcd53(da, db);
+      const pa = da / g, pb = db / g;
+      assert(Math.abs(pa * pa - 2 * pb * pb) === expDrop1103[di], "S84 DropGate(1103) idx=" + di);
+    }
+
+    // [S85] Straddle_X(B), Orth_4D, Keystone_0x10..0x1F, PLL_64 & SL_2(Z) Lucas Identity
+    function bitLen53(n) {
+      let c = 0, v = n;
+      while (v > 0) { v = (v - (v & 1)) / 2; c++; }
+      return c;
+    }
+    for (let B = 12; B <= 24; B++) {
+      const sx = (B % 2 === 0) ? (3 * (1 << (B / 2 - 2)) + 3) : (43 * (1 << ((B - 1) / 2 - 5)) + 1);
+      assert(bitLen53(sx * sx) === B, "S85 Straddle_X(" + B + ")^2 exact B-bit");
+    }
+    for (const [yv, zOdd, expMod8] of [[0, 0, 1], [0, 1, 7], [2, 0, 5], [2, 1, 3]]) {
+      const zc = zOdd === 1 ? 3 : 2;
+      assert((((5 * 5 + yv * yv - 2 * zc * zc) % 8) + 8) % 8 === expMod8, "S85 Orth_4D mod-8 truth table");
+    }
+    const keystones85 = [[7, 3], [17, 11], [23, 5], [31, 23], [41, 65], [47, 7], [71, 59], [73, 41]];
+    const allowK85 = { 1: 1, 7: 1, 17: 1, 23: 1, 49: 1, 103: 1 };
+    for (const [qk, rk] of keystones85) {
+      assert(((rk * rk - 2) % qk) === 0, "S85 Keystone q | (r^2 - 2)");
+      const quo = (rk * rk - 2) / qk;
+      assert(allowK85[quo] === 1 && gcd53(quo, qk) === 1, "S85 Keystone quotient in {1,7,17,23,49,103} coprime to q");
+    }
+    assert((3 * 3 - 2) === 7 && (7 * 7 - 2) === 47 && (47 * 47 - 2) === 2207, "S85 f(x)=x^2-2 DAG 3->7->47->2207");
+    assert((4 * 17) % 64 === 4 && Array.from(D.PLL_64.slice(0, 10)).join(",") === "0,6,17,34,51,1,18,35,52,2", "S85 PLL_64 stencil");
+    {
+      const P = 3, modN = 17;
+      assert(pwire.jacobiSym(P * P - 4, modN) === -1, "S85 SL2_Lucas Jacobi (P^2-4/n) == -1");
+      let u0 = 0, u1 = 1, v0 = 2, v1 = P, hitZero = 0;
+      for (let d = 1; d <= 20; d++) {
+        const vNext = (((P * v1 - v0) % modN) + modN) % modN;
+        const lhs = (u1 % modN) === 0;
+        const rhs = ((2 * vNext) % modN) === ((P * v1) % modN);
+        assert(lhs === rhs, "S85 SL2_Lucas U_d%n==0 <=> 2*V_{d+1}%n==P*V_d%n");
+        if (lhs) hitZero++;
+        const u2 = (((P * u1 - u0) % modN) + modN) % modN;
+        u0 = u1; u1 = u2; v0 = v1; v1 = vNext;
+      }
+      assert(hitZero >= 1, "S85 SL2_Lucas inert order hit U_{n+1}%n == 0");
+    }
+
+    // [S86] 6-Ring Dyadic Primorial Launchpad, Outer Contact Ledger & Sext_0x56 Base_105
+    const pRing6 = [7, 11, 13, 17, 19, 23], expRem6 = [2, 1, -4, 8, -1, -8];
+    let wCur = 30;
+    for (let i = 0; i < 6; i++) {
+      const pk = pRing6[i];
+      let sr = wCur % pk;
+      if (2 * sr > pk) sr -= pk;
+      assert(sr === expRem6[i], "S86 SignedRem(W_" + i + ", " + pk + ") == " + expRem6[i]);
+      wCur = wCur * pk;
+      if (i === 4) {
+        const core10 = String(wCur / 10);
+        assert(wCur === 9699690 && core10 === core10.split("").reverse().join(""), "S86 W_5 == 9699690 Palindrome10");
+      }
+    }
+    const outerPrimes = [[29, -12], [31, -12], [37, 0], [41, 0], [43, -17], [47, -12], [53, 0], [59, 0], [61, 0], [67, 0], [71, 24]];
+    let wMod = wCur;
+    for (let oi = 0; oi < outerPrimes.length; oi++) {
+      const op = outerPrimes[oi][0], expOr = outerPrimes[oi][1];
+      if (expOr !== 0) {
+        let remP = 30 % op;
+        for (const qPrev of pRing6.concat(outerPrimes.slice(0, oi).map((e) => e[0]))) remP = (remP * qPrev) % op;
+        if (2 * remP > op) remP -= op;
+        assert(remP === expOr, "S86 OuterRem at p=" + op);
+      }
+    }
+    assert(wMod > 0, "S86 W_6 positive");
+    const sextHits = [];
+    for (let c = 0; c < 210; c++) {
+      const offs = [-8, -4, -2, 2, 4, 8];
+      let ok = true;
+      for (const d of offs) {
+        const v = c + d + 210;
+        if ((v % 2) === 0 || (v % 3) === 0 || (v % 5) === 0 || (v % 7) === 0) { ok = false; break; }
+      }
+      if (ok) sextHits.push(c);
+    }
+    assert(sextHits.length === 1 && sextHits[0] === 105, "S86 Sext_0x56 uniquely coprime to 210 at c%210 == 105");
+
+    // [S87] Canonical Chiral16 Syndrome Bit-Exact Match, 4-Term Phi_40 Inverse & Full 15-Op S71_Basis15
+    function chiral16FromS87(a, b) {
+      const z0 = nafBrick.encode([a, b]);
+      let mA = 0, mB = 0;
+      for (let i = 0; i < z0.shells.length; i++) {
+        const d = z0.shells[i], c = z0.signs[i], m = d >>> 1;
+        if ((d & 1) === 0) mA = (mA + Math.imul(Math.imul(m + 1, m + 3), c)) | 0;
+        else mB = (mB + Math.imul(Math.imul(m + 1, m + 2), c)) | 0;
+      }
+      const a65 = ((a % 65537) + 65537) % 65537, b65 = ((b % 65537) + 65537) % 65537;
+      const a257 = ((a % 257) + 257) % 257, b257 = ((b % 257) + 257) % 257;
+      const ops = l02.encode([a, b]);
+      let p0 = 0, odd = 0, lspin = 0, cur = 0, gate = 23100;
+      for (let i = 0; i < ops.length; i++) {
+        const op = ops[i];
+        if (op === 7) break;
+        if (op === 0) { p0++; cur++; }
+        else {
+          odd++;
+          if (op >= 3) lspin++;
+          gate = (Math.imul(gate, 131) ^ Math.imul(cur + 1, op + 3)) >>> 0;
+          cur++;
+        }
+      }
+      const lRad = (p0 + 2 * odd) | 0;
+      let h = (
+        Math.imul(p0, 2654435761) ^ Math.imul(lRad, 2246822519) ^
+        Math.imul(mA, 3266489917) ^ Math.imul(mB, 668265263) ^
+        Math.imul(a65, 374761393) ^ Math.imul(b65, 3550635116) ^
+        ((a257 << 8) | b257) ^ gate
+      ) >>> 0;
+      h = (h ^ (h >>> 16)) >>> 0;
+      h = Math.imul(h, 2146121005) >>> 0;
+      h = (h ^ (h >>> 15)) >>> 0;
+      h = Math.imul(h, 2221713035) >>> 0;
+      h = (h ^ (h >>> 16)) >>> 0;
+      return (((h & 16383) << 2) | ((lspin & 1) << 1) | (p0 & 1)) >>> 0;
+    }
+    for (const [ca, cb] of [[17, 4], [41, 17], [38, -25], [-14, 12], [239, 169]]) {
+      assert(chiral16FromS87(ca, cb) === nafBrick.ops.tag16(ca, cb), "S87 Chiral16 matches dqf.nafrho.ops.tag16 on (" + ca + "," + cb + ")");
+    }
+    for (const Y of [2, 3]) {
+      const Y2 = Y * Y, X = Y2 * Y2, X2 = X * X, X3 = X2 * X, X4 = X2 * X2, X5 = X4 * X, X6 = X5 * X;
+      const phi40 = X4 - X3 + X2 - X + 1;
+      assert((1 + X - X5 - X6) * phi40 === (1 - X5 * X5), "S87 (1+X-X^5-X^6)*Phi_40(Y) == 1 - X^10 (X=Y^4)");
+    }
+    {
+      const S = 1, Y = 1 << S, X = 1 << (4 * S), mod2 = 1 << (10 * S);
+      const phi40 = X * X * X * X - X * X * X + X * X - X + 1;
+      const inv4Term = X * X * X * X * X * X + X * X * X * X * X - X - 1;
+      assert(((((-phi40 * inv4Term) % mod2) + mod2) % mod2) === 1, "S87 -Phi_40(2^S)^(-1) % 2^(10*S) 4-term inverse");
+    }
+    const s71Basis15 = [[2, -1], [3, 2], [17, 12], [4, 3], [6, 4], [9, 8], [15, 8], [8, 6], [12, 8], [-4, 3], [7, 5], [6, -4], [3, -2], [10, -7], [-7, 5]];
+    const seenBasis = new Set(s71Basis15.map((p) => p[0] + "," + p[1]));
+    assert(s71Basis15.length === 15 && seenBasis.size === 15, "S87 S71_Basis15 15/15 distinct");
+
+    // [S88] Zero-Residue 2^30 Cubic Bernstein 4-Shell Cascade & 0-Receipt Master-Flywheel Unwind
+    const TWO_30 = 1073741824;
+    for (let v = 0; v <= 1024; v++) {
+      const u = 1024 - v;
+      const b0 = u * u * u, b1 = 3 * u * u * v, b2 = 3 * u * v * v, b3 = v * v * v;
+      assert((b0 + b1 + b2 + b3) === TWO_30, "S88 Cubic Bernstein 2^30 unity sum at v=" + v);
+      if (v === 0) assert(b0 === TWO_30 && b1 === 0 && b2 === 0 && b3 === 0, "S88 v==0 boundary");
+      if (v === 1024) assert(b0 === 0 && b1 === 0 && b2 === 0 && b3 === TWO_30, "S88 v==1024 extinction of B_0, B_1, B_2");
+    }
+
+    // [S89] Staged L02 Q10 Lifting Pole & 3-Shear Lower-Triangular SVF Full-Scale int24 0-LSB Inversion
+    function floorDiv1024(n) {
+      return n >= 0 ? Math.trunc(n / 1024) : -Math.trunc((-n + 1023) / 1024);
+    }
+    function mod1024(n) {
+      const q = floorDiv1024(n);
+      const r = n - 1024 * q;
+      return r === 0 ? 0 : r;
+    }
+    function stepLiftingPoleFwd(x, lp, r, alpha) {
+      const e = x - lp;
+      const eH = floorDiv1024(e);
+      const eL = e - 1024 * eH;
+      const s = alpha * eL + r;
+      const qL = floorDiv1024(s);
+      const rNext = s - 1024 * qL;
+      const lpNext = lp + alpha * eH + qL;
+      return [e, lpNext, rNext];
+    }
+    function stepLiftingPoleRev(e, lpOut, rOut, alpha) {
+      const eH = floorDiv1024(e);
+      const eL = e - 1024 * eH;
+      const qL = floorDiv1024(alpha * eL + 1023 - rOut);
+      const rPrev = 1024 * qL + rOut - alpha * eL;
+      const lpPrev = lpOut - alpha * eH - qL;
+      const xPrev = lpPrev + e;
+      return [xPrev, lpPrev, rPrev];
+    }
+    function stepSvf3ShearFwd(x, bp, lp, rD, rBp, rLp, f, q) {
+      const bpH = floorDiv1024(bp), bpL = bp - 1024 * bpH;
+      const sD = q * bpL + rD, qDL = floorDiv1024(sD), rDO = sD - 1024 * qDL;
+      const damp = q * bpH + qDL;
+      const hp = x - lp - damp;
+      const hpH = floorDiv1024(hp), hpL = hp - 1024 * hpH;
+      const sBp = f * hpL + rBp, qBpL = floorDiv1024(sBp), rBpO = sBp - 1024 * qBpL;
+      const bpO = bp + f * hpH + qBpL;
+      const bpOH = floorDiv1024(bpO), bpOL = bpO - 1024 * bpOH;
+      const sLp = f * bpOL + rLp, qLpL = floorDiv1024(sLp), rLpO = sLp - 1024 * qLpL;
+      const lpO = lp + f * bpOH + qLpL;
+      return [hp, bpO, lpO, rDO, rBpO, rLpO];
+    }
+    function stepSvf3ShearRev(hp, bpO, lpO, rDO, rBpO, rLpO, f, q) {
+      const bpOH = floorDiv1024(bpO), bpOL = bpO - 1024 * bpOH;
+      const qLpL = floorDiv1024(f * bpOL + 1023 - rLpO);
+      const rLp = 1024 * qLpL + rLpO - f * bpOL;
+      const lp = lpO - f * bpOH - qLpL;
+      const hpH = floorDiv1024(hp), hpL = hp - 1024 * hpH;
+      const qBpL = floorDiv1024(f * hpL + 1023 - rBpO);
+      const rBp = 1024 * qBpL + rBpO - f * hpL;
+      const bp = bpO - f * hpH - qBpL;
+      const bpH = floorDiv1024(bp), bpL = bp - 1024 * bpH;
+      const qDL = floorDiv1024(q * bpL + 1023 - rDO);
+      const rD = 1024 * qDL + rDO - q * bpL;
+      const damp = q * bpH + qDL;
+      const x = hp + lp + damp;
+      return [x, bp, lp, rD, rBp, rLp];
+    }
+
+    const s89Gains = [1, 73, 176, 378, 520, 680, 1024];
+    const s89Rems = [0, 511, 1023];
+    const s89FullScale24 = [-8388607, -1048575, -1024, -1, 0, 1, 1023, 1048575, 8388607];
+    for (const alpha of s89Gains) {
+      for (const r0 of s89Rems) {
+        for (const x0 of s89FullScale24) {
+          for (const lp0 of [-8388607, -513, 0, 513, 8388607]) {
+            const fwd1 = stepLiftingPoleFwd(x0, lp0, r0, alpha);
+            assert(fwd1[2] >= 0 && fwd1[2] <= 1023, "S89 1-pole rem bounds");
+            const rev1 = stepLiftingPoleRev(fwd1[0], fwd1[1], fwd1[2], alpha);
+            assert(rev1[0] === x0 && rev1[1] === lp0 && rev1[2] === r0, "S89 1-pole 0-LSB round-trip");
+            // Surjective right-inverse check on arbitrary output remainder
+            const revRight = stepLiftingPoleRev(x0 - lp0, lp0, r0, alpha);
+            assert(revRight[2] >= 0 && revRight[2] <= 1023, "S89 1-pole right-inverse rem bounds");
+            const fwdRight = stepLiftingPoleFwd(revRight[0], revRight[1], revRight[2], alpha);
+            assert(fwdRight[0] === (x0 - lp0) && fwdRight[1] === lp0 && fwdRight[2] === r0, "S89 1-pole right-inverse 0-LSB");
+          }
+        }
+      }
+    }
+    // Zero sub-LSB deadband freeze proof: x=1 at alpha=1 crosses 1 LSB after 1024 ticks & rewinds to 0 LSB
+    {
+      let lpAcc = 0, rAcc = 0;
+      const eHist = [];
+      for (let t = 0; t < 1024; t++) {
+        const st = stepLiftingPoleFwd(1, lpAcc, rAcc, 1);
+        eHist.push(st[0]);
+        lpAcc = st[1];
+        rAcc = st[2];
+      }
+      assert(lpAcc === 1 && rAcc === 0, "S89 sub-LSB remainder integrates 1024 ticks without deadband freeze");
+      for (let t = 1023; t >= 0; t--) {
+        const prev = stepLiftingPoleRev(eHist[t], lpAcc, rAcc, 1);
+        assert(prev[0] === 1, "S89 1024-tick rewind recovers x==1");
+        lpAcc = prev[1];
+        rAcc = prev[2];
+      }
+      assert(lpAcc === 0 && rAcc === 0, "S89 1024-tick rewind returns to #@(0, 0)");
+    }
+    for (const f of s89Gains) {
+      for (const q of s89Gains) {
+        for (const r0 of s89Rems) {
+          for (const x0 of [-8388607, -32767, -1, 0, 1, 32767, 8388607]) {
+            const bp0 = mod1024(x0 * 7 + f) - 512;
+            const lp0 = -bp0 * 3;
+            const rBp0 = (r0 + 257) % 1024;
+            const rLp0 = (r0 + 769) % 1024;
+            const outS = stepSvf3ShearFwd(x0, bp0, lp0, r0, rBp0, rLp0, f, q);
+            const backS = stepSvf3ShearRev(outS[0], outS[1], outS[2], outS[3], outS[4], outS[5], f, q);
+            assert(
+              backS[0] === x0 && backS[1] === bp0 && backS[2] === lp0 &&
+              backS[3] === r0 && backS[4] === rBp0 && backS[5] === rLp0,
+              "S89 3-shear SVF full-scale int24 0-LSB round-trip"
+            );
+          }
+        }
+      }
+    }
+  }
+  proofs++;
+
   const elapsedMs = Date.now() - t0;
   assert(elapsedMs <= 5500, "CLASS-29 budget exceeded: " + elapsedMs + " ms > 5500 ms");
-  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/14 constructive [L01..L12] + [S08..S79] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
+  console.log("[DQF ROSETTA SPEC PASS] " + proofs + "/15 constructive [L01..L12] + [S08..S89] proof groups verified (E_3..E_25 165-digit ZInt=OK, time=" + elapsedMs + " ms)");
 }
 
 main();

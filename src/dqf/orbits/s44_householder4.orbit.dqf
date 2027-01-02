@@ -1,0 +1,17 @@
+# Atom 19: [S44]+[S66] Stateless 0-Bit All-Parity Z^4 Householder Involution & Period-4 Rotary Gear (H4_t^2 == I, sum(d') == sum(d))
+ORBIT dqf.orbit.s44_householder4
+  RAIL        u27_mul_rail
+  POLARITY    -1
+  ROSETTA     S44 S66
+  DATUM       (54794158, 54794158, 54794158, 54794158, 54794158)
+
+  CLAMP_IN    | Wx0: u27, Wx1: u27, Wx2: u27, Wx3: u27, Wt: u27 | GROUND R
+  CLAMP_OUT   | Wy0: u27, Wy1: u27, Wy2: u27, Wy3: u27, WtOut: u27 | GROUND R
+
+  GUARD_FWD   LET t0 = PARITY_DELTA(Wt, R) ; LET qHalf = SHR1_EXACT((Wt + R) - t0) ; LET dlt2 = PARITY_DELTA(qHalf, R) ; LET dlt0 = 1 - dlt2 ; LET dlt3 = PARITY_DELTA(Wt, qHalf) ; LET dlt1 = 1 - dlt3 ; LET sumW = Wx0 + Wx1 + Wx2 + Wx3 ; LET h0 = SHR1_EXACT((sumW + dlt0) - PARITY_DELTA(sumW, dlt0)) ; LET h1 = SHR1_EXACT((sumW + dlt1) - PARITY_DELTA(sumW, dlt1)) ; LET h2 = SHR1_EXACT((sumW + dlt2) - PARITY_DELTA(sumW, dlt2)) ; LET h3 = SHR1_EXACT((sumW + dlt3) - PARITY_DELTA(sumW, dlt3)) ; IN_RAIL(h0 - Wx0) && IN_RAIL(h1 - Wx1) && IN_RAIL(h2 - Wx2) && IN_RAIL(h3 - Wx3) ELSE BREAKER FUSE
+  OP_FWD      LET t0 = PARITY_DELTA(Wt, R) ; LET qHalf = SHR1_EXACT((Wt + R) - t0) ; LET dlt2 = PARITY_DELTA(qHalf, R) ; LET dlt0 = 1 - dlt2 ; LET dlt3 = PARITY_DELTA(Wt, qHalf) ; LET dlt1 = 1 - dlt3 ; LET sumW = Wx0 + Wx1 + Wx2 + Wx3 ; Wy0 = SHR1_EXACT((sumW + dlt0) - PARITY_DELTA(sumW, dlt0)) - Wx0 ; Wy1 = SHR1_EXACT((sumW + dlt1) - PARITY_DELTA(sumW, dlt1)) - Wx1 ; Wy2 = SHR1_EXACT((sumW + dlt2) - PARITY_DELTA(sumW, dlt2)) - Wx2 ; Wy3 = SHR1_EXACT((sumW + dlt3) - PARITY_DELTA(sumW, dlt3)) - Wx3 ; WtOut = Wt
+
+  GUARD_REV   LET rt0 = PARITY_DELTA(WtOut, R) ; LET rqHalf = SHR1_EXACT((WtOut + R) - rt0) ; LET rdlt2 = PARITY_DELTA(rqHalf, R) ; LET rdlt0 = 1 - rdlt2 ; LET rdlt3 = PARITY_DELTA(WtOut, rqHalf) ; LET rdlt1 = 1 - rdlt3 ; LET sumY = Wy0 + Wy1 + Wy2 + Wy3 ; LET rh0 = SHR1_EXACT((sumY + rdlt0) - PARITY_DELTA(sumY, rdlt0)) ; LET rh1 = SHR1_EXACT((sumY + rdlt1) - PARITY_DELTA(sumY, rdlt1)) ; LET rh2 = SHR1_EXACT((sumY + rdlt2) - PARITY_DELTA(sumY, rdlt2)) ; LET rh3 = SHR1_EXACT((sumY + rdlt3) - PARITY_DELTA(sumY, rdlt3)) ; IN_RAIL(rh0 - Wy0) && IN_RAIL(rh1 - Wy1) && IN_RAIL(rh2 - Wy2) && IN_RAIL(rh3 - Wy3) ELSE BREAKER FUSE
+  OP_REV      LET rt0 = PARITY_DELTA(WtOut, R) ; LET rqHalf = SHR1_EXACT((WtOut + R) - rt0) ; LET rdlt2 = PARITY_DELTA(rqHalf, R) ; LET rdlt0 = 1 - rdlt2 ; LET rdlt3 = PARITY_DELTA(WtOut, rqHalf) ; LET rdlt1 = 1 - rdlt3 ; LET sumY = Wy0 + Wy1 + Wy2 + Wy3 ; Wx0 = SHR1_EXACT((sumY + rdlt0) - PARITY_DELTA(sumY, rdlt0)) - Wy0 ; Wx1 = SHR1_EXACT((sumY + rdlt1) - PARITY_DELTA(sumY, rdlt1)) - Wy1 ; Wx2 = SHR1_EXACT((sumY + rdlt2) - PARITY_DELTA(sumY, rdlt2)) - Wy2 ; Wx3 = SHR1_EXACT((sumY + rdlt3) - PARITY_DELTA(sumY, rdlt3)) - Wy3 ; Wt = WtOut
+  SEAL LEN:2737 | BLK:256 | CRC16:0x208D | F257:63 | F65537:57441 | ECC62:GRcCjO6jcA3pC978aI1iF6Ls9Gn8OI1W0
+END

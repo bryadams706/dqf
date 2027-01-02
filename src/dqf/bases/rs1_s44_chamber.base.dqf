@@ -1,0 +1,17 @@
+# Tier-3 Enclosing b3 Chamber: RS1 All-Parity [S44]+[S66] 4x8 Phonon Set-Bridge Chamber (R = 54794158)
+BASE dqf.base.rs1_s44_chamber
+  MOUNT_BASE    dqf.rosetta_synth
+  RAIL          u27_mul_rail
+  POLARITY      -1
+  ROSETTA       S44 S66
+  DATUM         (54794158, 54794158, 54794158, 54794158, 54794158)
+  LATTICE       1 : 1
+
+  BULKHEAD_IN   s44_in  | Wd0: u27, Wd1: u27, Wd2: u27, Wd3: u27, Wt: u27 | POLARITY +1
+  BULKHEAD_OUT  s44_out | Wy0: u27, Wy1: u27, Wy2: u27, Wy3: u27, WtOut: u27 | POLARITY -1
+
+  REF_ORBIT     s44 = "../orbits/s44_householder4.orbit.dqf"
+
+  CLAMP_CHAIN   SELF.s44_in -> s44 -> SELF.s44_out
+  SEAL LEN:626 | BLK:256 | CRC16:0x2ED6 | F257:253 | F65537:35548 | ECC62:58kA3KD6k
+END

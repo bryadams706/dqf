@@ -11,7 +11,7 @@ CARTRIDGE dqf.guitar_waveguide (
   installer: "install_music_guitar_waveguide",
   inPin: "xx1_spec",
   outPin: "xx1_code",
-  rosetta: ["KERNEL", "L01", "L02", "L12", "S23", "S38"]
+  rosetta: ["KERNEL", "L01", "L02", "L12", "S23", "S27", "S38", "S89"]
 ) {
   doc {
     summary: "Pitch-locked 12-bit (77824..81919) dispersive modal steel-string electric guitar waveguide (3-tap symmetric linear-phase wooden bridge + 1st-order Thiran fractional delay, <= 25 cent-tenths pitch accuracy across 82..880 Hz, GW1 Chiral16 1-bit self-healing).",
@@ -51,8 +51,10 @@ CARTRIDGE dqf.guitar_waveguide (
   }
 
   MOUNT_BASE jackChamber = "./bases/gw1_jack_chamber.base.dqf";
+  MOUNT_BASE svfChamber  = "./bases/s27_svf_chamber.base.dqf";
 
   / wedge z2Port   = bind("z2.p0_quadrature");
+  / wedge rS89Gw   = rosetta_bind(S89.LiftingPole_ShearSVF);
   / wedge prngPort = bind("dqf.prng_weyl");
   / wedge corePort = bind("dqf.music_core", optional: true);
 
@@ -131,6 +133,10 @@ CARTRIDGE dqf.guitar_waveguide (
 
   ^ incline STEEL_MODAL_V256 : i32Table (export: true) = [0];
   ^ incline STEEL_MODAL_H256 : i32Table (export: true) = [0];
+
+  ~ spectrum GW1_PICK_PROFILE_SCHEMA (tag: "GW1_PICK_PROFILE") {
+    pickProfile : int[0..1] (required)
+  }
 
   init {
     SET STEEL_MODAL_V256 = buildSteelModalTable256(false);
@@ -430,21 +436,82 @@ CARTRIDGE dqf.guitar_waveguide (
     }
   }
 
-  > gradient stepSvfLocalQ10Gw (params: ["xIn", "st", "fQ10", "qQ10"], role: "damper", export: false) {
-    ? DAMPER {
-      LET g = CLAMP_INT(fQ10, 8, 420);
-      LET k = CLAMP_INT(qQ10, 220, 900);
-      LET bp0 = st.bp;
-      LET lp0 = st.lp;
-      LET err = xIn - lp0;
-      LET den20 = 1048576 + g * k;
-      LET bp = TRUNC_DIV(bp0 * 1048576 + g * 1024 * err, den20);
-      LET lp = lp0 + TRUNC_DIV(g * bp, 1024);
-      LET hp = xIn - lp - TRUNC_DIV(k * bp, 1024);
-      SET st.bp = bp;
-      SET st.lp = lp;
-      SET st.hp = hp;
-      RETURN st;
+  > gradient stepS89PoleGwInto (params: ["xIn", "lpArr", "remArr", "slot", "alphaIn"], role: "reversible_fwd", export: false) {
+    + TORQUE {
+      LET x = TRUNC_INT(xIn || 0);
+      LET lp = lpArr[slot];
+      LET r = remArr[slot];
+      LET alpha = CLAMP_INT(TRUNC_INT(alphaIn || 0), 0, 1024);
+      LET e = x - lp;
+      LET eH = FLOOR_DIV_POW2(e, 1024);
+      LET eL = e - (eH * 1024);
+      LET s = (alpha * eL) + r;
+      LET qL = FLOOR_DIV_POW2(s, 1024);
+      SET remArr[slot] = CLEAN_ZERO(s - (qL * 1024));
+      SET lpArr[slot] = CLEAN_ZERO(lp + (alpha * eH) + qL);
+      RETURN CLEAN_ZERO(e);
+    }
+  }
+
+  > gradient stepS89PoleGwRevInto (params: ["eIn", "lpArr", "remArr", "slot", "alphaIn"], role: "reversible_rev", export: false) {
+    + TORQUE {
+      LET e = TRUNC_INT(eIn || 0);
+      LET lpOut = lpArr[slot];
+      LET rOut = remArr[slot];
+      LET alpha = CLAMP_INT(TRUNC_INT(alphaIn || 0), 0, 1024);
+      LET eH = FLOOR_DIV_POW2(e, 1024);
+      LET eL = e - (eH * 1024);
+      LET pL = alpha * eL;
+      LET qL = FLOOR_DIV_POW2((pL + 1023) - rOut, 1024);
+      SET remArr[slot] = CLEAN_ZERO(((qL * 1024) + rOut) - pL);
+      LET lpPrev = (lpOut - (alpha * eH)) - qL;
+      SET lpArr[slot] = CLEAN_ZERO(lpPrev);
+      RETURN CLEAN_ZERO(lpPrev + e);
+    }
+  }
+
+  > gradient stepSvfChamberGwInto (params: ["xIn", "st6", "svfBlk8", "fQ10", "qQ10"], role: "reversible_fwd", export: false) {
+    + TORQUE {
+      LET g = CLAMP_INT(TRUNC_INT(fQ10 || 0), 8, 420);
+      LET k = CLAMP_INT(TRUNC_INT(qQ10 || 0), 220, 900);
+      SET svfBlk8[0] = TRUNC_INT(xIn || 0);
+      SET svfBlk8[1] = st6[0];
+      SET svfBlk8[2] = st6[1];
+      SET svfBlk8[3] = st6[2];
+      SET svfBlk8[4] = st6[3];
+      SET svfBlk8[5] = st6[4];
+      SET svfBlk8[6] = g;
+      SET svfBlk8[7] = k;
+      CALL CHAMBER_BLOCK_FWD(svfChamber, svfBlk8, svfBlk8, 1);
+      SET st6[5] = svfBlk8[0];
+      SET st6[0] = svfBlk8[1];
+      SET st6[1] = svfBlk8[2];
+      SET st6[2] = svfBlk8[3];
+      SET st6[3] = svfBlk8[4];
+      SET st6[4] = svfBlk8[5];
+      RETURN st6;
+    }
+  }
+
+  > gradient stepSvfChamberGwRevInto (params: ["hpOut", "st6", "svfBlk8", "fQ10", "qQ10"], role: "reversible_rev", export: false) {
+    + TORQUE {
+      LET g = CLAMP_INT(TRUNC_INT(fQ10 || 0), 8, 420);
+      LET k = CLAMP_INT(TRUNC_INT(qQ10 || 0), 220, 900);
+      SET svfBlk8[0] = TRUNC_INT(hpOut || 0);
+      SET svfBlk8[1] = st6[0];
+      SET svfBlk8[2] = st6[1];
+      SET svfBlk8[3] = st6[2];
+      SET svfBlk8[4] = st6[3];
+      SET svfBlk8[5] = st6[4];
+      SET svfBlk8[6] = g;
+      SET svfBlk8[7] = k;
+      CALL CHAMBER_BLOCK_REV(svfChamber, svfBlk8, svfBlk8, 1);
+      SET st6[0] = svfBlk8[1];
+      SET st6[1] = svfBlk8[2];
+      SET st6[2] = svfBlk8[3];
+      SET st6[3] = svfBlk8[4];
+      SET st6[4] = svfBlk8[5];
+      RETURN CLEAN_ZERO(svfBlk8[0]);
     }
   }
 
@@ -463,6 +530,14 @@ CARTRIDGE dqf.guitar_waveguide (
         ? decodeGw12(gwCodeOrSpec)
         : decodeGw12(encodeGw12(normalizeSpec(gwCodeOrSpec)));
       LET artic = optArtic || {};
+      LET pickProfile = 0;
+      IF (artic.pickProfile != undefined) {
+        CALL ASSERT_PORT({ frameTag: "GW1_PICK_PROFILE", pickProfile: artic.pickProfile }, "GW1_PICK_PROFILE", GW1_PICK_PROFILE_SCHEMA);
+        SET pickProfile = artic.pickProfile;
+      } ELIF (artic.musicLabPick) {
+        SET pickProfile = 1;
+      }
+      LET isLabPick = (pickProfile == 1);
       LET isPalm = BOOL_VAL(artic.palmMute);
       LET isLegato = BOOL_VAL(!isPalm && artic.legatoSlur);
       LET isPinch = BOOL_VAL(!isPalm && artic.pinchHarmonic);
@@ -508,9 +583,10 @@ CARTRIDGE dqf.guitar_waveguide (
       LET ksGain14V = NEW_I32(nV);
       LET ksGain14H = NEW_I32(nV);
       LET ksPickTapRatio10 = NEW_I32(nV);
-      LET ksPluckDrive14 = NEW_I32(nV);
-      LET ksNoiseLp = NEW_I32(nV);
-      LET ksAttackCrest14 = NEW_I32(nV);
+      LET ksPluckDrive14 = [];
+      LET ksNoiseLp = [];
+      LET ksNoiseRem = [];
+      LET ksAttackCrest14 = [];
       LET chirpEnv14 = NEW_I32(nV);
       LET strEnv20 = NEW_I32(nV);
       LET strEnvH20 = NEW_I32(nV);
@@ -560,11 +636,13 @@ CARTRIDGE dqf.guitar_waveguide (
                   : (isCleanTopology ? MAX_INT(24, woodBetaBase - 24) : (isHighPlainLead ? (woodBetaBase + 48) : woodBetaBase))));
         SET ksBridgeBeta10[v] = CLAMP_INT(rawBeta - pickHardness, 18, 244);
 
-        LET baseTap10 = isPinch ? 512 : (isPalm ? 128 : (isHighPlainLead ? 256 : (effCoil == 1 ? 256 : (effCoil == 2 ? 204 : 148))));
+        LET baseTap10 = isPinch ? 512 : (isPalm ? 128 : (isHighPlainLead ? 256 : ((isLabPick && isCleanTopology) ? 158 : (effCoil == 1 ? 256 : (effCoil == 2 ? 204 : 148)))));
         SET ksPickTapRatio10[v] = CLAMP_INT(baseTap10 + pickCombShift * 18 + (pickAngle == 1 ? 14 : 0), 92, 512);
-        SET ksPluckDrive14[v] = isLegato ? 4800 : (gwCfg.pickMaterial == 0 ? 5200 : 16384);
-        SET ksAttackCrest14[v] = isLegato ? 6800 : 16384;
-        SET chirpEnv14[v] = (isLegato || gwCfg.pickMaterial == 0) ? 0 : 16384;
+        CALL ksPluckDrive14.push(isLegato ? 4800 : (gwCfg.pickMaterial == 0 ? 5200 : 16384));
+        CALL ksNoiseLp.push(0);
+        CALL ksNoiseRem.push(0);
+        CALL ksAttackCrest14.push(isLegato ? 6800 : 16384);
+        SET chirpEnv14[v] = (isLegato || gwCfg.pickMaterial == 0) ? 0 : ((isLabPick && isCleanTopology) ? 8600 : 16384);
         SET strEnv20[v] = 1048576;
         SET strEnvH20[v] = 819200;
 
@@ -577,8 +655,8 @@ CARTRIDGE dqf.guitar_waveguide (
         LET ringV = NEW_I32(ringPow2);
         LET ringH = useDualTake ? NEW_I32(ringPow2) : null;
         LET seedState = TO_U32(2166136261 ^ IMUL32(fTenthsV + v * 977, 16777619) ^ IMUL32((effCoil + 1) * 131, 2246822519));
-        LET lpN1 = 0;
-        LET lpN2 = 0;
+        LET initLp2 = [0, 0];
+        LET initRem2 = [0, 0];
         LET sumInitV = 0;
         LET sumInitH = 0;
         LET wireTexGain = gwCfg.pickMaterial == 0 ? 75 : (isPalm ? 215 : (isLegato ? 75 : (125 + gwCfg.pickMaterial * 22)));
@@ -605,13 +683,13 @@ CARTRIDGE dqf.guitar_waveguide (
           }
           SET seedState = prngPort.stepFwd(seedState);
           LET nRaw = (prngOps.mixU32(seedState) & 2047) - 1024;
-          SET lpN1 = lpN1 + FLOOR_DIV_POW2((nRaw - lpN1) * 340, 1024);
-          SET lpN2 = lpN2 + FLOOR_DIV_POW2((lpN1 - lpN2) * 340, 1024);
-          LET excV = accModV + TRUNC_DIV(lpN2 * wireTexGain, 1024);
+          CALL stepS89PoleGwInto(nRaw, initLp2, initRem2, 0, 340);
+          CALL stepS89PoleGwInto(initLp2[0], initLp2, initRem2, 1, 340);
+          LET excV = accModV + TRUNC_DIV(initLp2[1] * wireTexGain, 1024);
           SET ringV[sIdx] = excV;
           SET sumInitV = sumInitV + excV;
           IF (useDualTake) {
-            LET excH = accModH + TRUNC_DIV(lpN1 * wireTexGain, 1024);
+            LET excH = accModH + TRUNC_DIV(initLp2[0] * wireTexGain, 1024);
             SET ringH[sIdx] = excH;
             SET sumInitH = sumInitH + excH;
           }
@@ -658,19 +736,21 @@ CARTRIDGE dqf.guitar_waveguide (
       LET f0LeadTenths = TRUNC_INT(freqTenthsArr[0] || 2200);
       LET isCreamyNeckLead = BOOL_VAL(isDrivenCart && nV == 1 && !isPalm && !isPinch && f0LeadTenths >= 2450);
 
-      LET bodyWoodSvf = { bp: 0, lp: 0, hp: 0 };
-      LET pickupLcSvfL = { bp: 0, lp: 0, hp: 0 };
-      LET pickupLcSvfR = { bp: 0, lp: 0, hp: 0 };
-      LET cableLpL = 0;
-      LET cableLpR = 0;
+      LET bodyWoodSvf = [0, 0, 0, 0, 0, 0];
+      LET pickupLcSvfL = [0, 0, 0, 0, 0, 0];
+      LET pickupLcSvfR = [0, 0, 0, 0, 0, 0];
+      LET svfBlk8 = NEW_I32(8);
+      LET outPolesLp = [0, 0, 0];
+      LET outPolesRem = [0, 0, 0];
       LET cableCutQ10 = isPalm ? 460 : (isCreamyNeckLead ? 360 : 660);
       LET bodyWoodGain = isPalm ? 225 : (isCreamyNeckLead ? 145 : (isDrivenCart ? 90 : 165));
-      LET lcFreqQ10 = isCreamyNeckLead ? 292 : (effCoil == 0 ? 392 : (effCoil == 2 ? 418 : 404));
+      LET baseLcFreqQ10 = isCreamyNeckLead ? 292 : (effCoil == 0 ? 392 : (effCoil == 2 ? 418 : 404));
+      LET lcFreqQ10 = isLabPick ? MIN_INT(420, baseLcFreqQ10 + 18) : baseLcFreqQ10;
       LET lcDampQ10 = isCreamyNeckLead ? 780 : (effCoil == 0 ? (isDrivenCart ? 690 : 580) : (isDrivenCart ? 640 : 530));
       LET lcPeakGain = isCreamyNeckLead ? 48 : (isDrivenCart ? (effCoil == 0 ? 92 : 108) : (effCoil == 0 ? 175 : 198));
 
       LET allowVib = BOOL_VAL(artic.allowVibrato);
-      LET autoSustainedFingerVib = BOOL_VAL(!allowVib && !isPinch && !artic.fretMute && nV == 1 && nSamples >= TRUNC_DIV(SAMPLE_RATE * 430, 1000));
+      LET autoSustainedFingerVib = BOOL_VAL(!isLabPick && !allowVib && !isPinch && !artic.fretMute && nV == 1 && nSamples >= TRUNC_DIV(SAMPLE_RATE * 430, 1000));
       LET vibDelay = TRUNC_DIV(SAMPLE_RATE * (allowVib ? 255 : 320), 1000);
       LET vibRamp = MAX_INT(1, TRUNC_DIV(SAMPLE_RATE * 210, 1000));
 
@@ -679,7 +759,6 @@ CARTRIDGE dqf.guitar_waveguide (
       LET woodSnap14 = isLegato ? 5400 : 14800;
       LET woodPh = 0;
       LET pickPrev = 0;
-      LET pickBp = 0;
       LET peakQ10 = 0;
 
       LET wgCore = corePort.ops;
@@ -757,7 +836,7 @@ CARTRIDGE dqf.guitar_waveguide (
           IF (ksPluckDrive14[k] > 64) {
             SET rngPick = prngPort.stepFwd(rngPick);
             LET pNoise = (prngOps.mixU32(rngPick) & 2047) - 1024;
-            SET ksNoiseLp[k] = ksNoiseLp[k] + FLOOR_DIV_POW2((pNoise - ksNoiseLp[k]) * (isPalm ? 280 : 410), 1024);
+            CALL stepS89PoleGwInto(pNoise, ksNoiseLp, ksNoiseRem, k, isPalm ? 280 : 410);
             SET pluckInject = TRUNC_DIV(ksNoiseLp[k] * FLOOR_DIV_POW2(ksPluckDrive14[k], 16) * (isPalm ? 200 : (isLegato ? 95 : 240)), 1048576);
             SET ksPluckDrive14[k] = FLOOR_DIV_POW2(ksPluckDrive14[k] * (isPalm ? 15050 : 15480), 16384);
           }
@@ -878,7 +957,8 @@ CARTRIDGE dqf.guitar_waveguide (
           LET rawPick = FLOOR_DIV_POW2(((mixedPick & 1023) - 512) * FLOOR_DIV_POW2(pickSnap14, 16), 1024);
           LET pickDiff = rawPick - pickPrev;
           SET pickPrev = rawPick;
-          SET pickBp = pickBp + FLOOR_DIV_POW2((pickDiff - pickBp) * 235, 1024);
+          CALL stepS89PoleGwInto(pickDiff, outPolesLp, outPolesRem, 0, 235);
+          LET pickBp = outPolesLp[0];
           LET scrapeBase = gwCfg.pickMaterial == 0 ? 78 : (isCleanClassAChord ? 98 : (pickAngle == 1 ? 118 : (132 + gwCfg.pickMaterial * 14)));
           LET scrapeGain = FLOOR_DIV_POW2(scrapeBase * velQ10, 1024);
           SET monoTransient = monoTransient + FLOOR_DIV_POW2(FLOOR_DIV_POW2(pickBp * scrapeGain, 1024) * pickAtk10, 1024);
@@ -896,17 +976,19 @@ CARTRIDGE dqf.guitar_waveguide (
           SET woodSnap14 = FLOOR_DIV_POW2(woodSnap14 * 16090, 16384);
         }
 
-        CALL stepSvfLocalQ10Gw(avgL, bodyWoodSvf, 56, 620);
-        LET bodyWarmL = avgL + FLOOR_DIV_POW2(bodyWoodSvf.bp * bodyWoodGain, 1024) + monoTransient;
-        LET bodyWarmR = avgR + FLOOR_DIV_POW2(bodyWoodSvf.bp * bodyWoodGain, 1024) + monoTransient;
-        SET cableLpL = cableLpL + FLOOR_DIV_POW2((bodyWarmL - cableLpL) * cableCutQ10, 1024);
-        CALL stepSvfLocalQ10Gw(cableLpL, pickupLcSvfL, lcFreqQ10, lcDampQ10);
-        LET outJL = cableLpL + FLOOR_DIV_POW2(pickupLcSvfL.bp * lcPeakGain, 1024);
+        CALL stepSvfChamberGwInto(avgL, bodyWoodSvf, svfBlk8, 56, 620);
+        LET bodyWarmL = avgL + FLOOR_DIV_POW2(bodyWoodSvf[0] * bodyWoodGain, 1024) + monoTransient;
+        LET bodyWarmR = avgR + FLOOR_DIV_POW2(bodyWoodSvf[0] * bodyWoodGain, 1024) + monoTransient;
+        CALL stepS89PoleGwInto(bodyWarmL, outPolesLp, outPolesRem, 1, cableCutQ10);
+        LET cableLpL = outPolesLp[1];
+        CALL stepSvfChamberGwInto(cableLpL, pickupLcSvfL, svfBlk8, lcFreqQ10, lcDampQ10);
+        LET outJL = cableLpL + FLOOR_DIV_POW2(pickupLcSvfL[0] * lcPeakGain, 1024);
         LET outJR = outJL;
         IF (useDualTake) {
-          SET cableLpR = cableLpR + FLOOR_DIV_POW2((bodyWarmR - cableLpR) * cableCutQ10, 1024);
-          CALL stepSvfLocalQ10Gw(cableLpR, pickupLcSvfR, MIN_INT(420, lcFreqQ10 + 4), lcDampQ10);
-          SET outJR = cableLpR + FLOOR_DIV_POW2(pickupLcSvfR.bp * lcPeakGain, 1024);
+          CALL stepS89PoleGwInto(bodyWarmR, outPolesLp, outPolesRem, 2, cableCutQ10);
+          LET cableLpR = outPolesLp[2];
+          CALL stepSvfChamberGwInto(cableLpR, pickupLcSvfR, svfBlk8, MIN_INT(420, lcFreqQ10 + 4), lcDampQ10);
+          SET outJR = cableLpR + FLOOR_DIV_POW2(pickupLcSvfR[0] * lcPeakGain, 1024);
         }
         SET jackL[i] = outJL;
         SET jackR[i] = outJR;
@@ -915,18 +997,6 @@ CARTRIDGE dqf.guitar_waveguide (
         IF (mpk > peakQ10) {
           SET peakQ10 = mpk;
         }
-      }
-
-      LET jackBlk = NEW_I32(nSamples * 2);
-      FOR jbi IN 0 ..< nSamples {
-        SET jackBlk[jbi * 2] = jackL[jbi];
-        SET jackBlk[jbi * 2 + 1] = jackR[jbi];
-      }
-      CALL CHAMBER_BLOCK_FWD(jackChamber, jackBlk, jackBlk, nSamples);
-      CALL CHAMBER_BLOCK_REV(jackChamber, jackBlk, jackBlk, nSamples);
-      FOR jbo IN 0 ..< nSamples {
-        SET jackL[jbo] = jackBlk[jbo * 2];
-        SET jackR[jbo] = jackBlk[jbo * 2 + 1];
       }
 
       RETURN {
@@ -1084,7 +1154,39 @@ CARTRIDGE dqf.guitar_waveguide (
       LET badHex = false;
       TRY { CALL unpackAndHealPatchHex("ZZ900000000"); } CATCH (e3) { SET badHex = e3 INSTANCEOF RangeError; }
       ASSERT(badHex);
+
+      -- Verify jackChamber Mid/Side block airlock, [S89] SVF chamber 0-LSB inversion & typed pickProfile 0 vs 1
+      LET msTestL = NEW_I32(4);
+      LET msTestR = NEW_I32(4);
+      SET msTestL[0] = 512; SET msTestR[0] = -256;
+      SET msTestL[1] = -900; SET msTestR[1] = 450;
+      SET msTestL[2] = 1023; SET msTestR[2] = 1021;
+      SET msTestL[3] = 0; SET msTestR[3] = 0;
+      LET msEnc = encodeJackMidSideBlock(msTestL, msTestR);
+      LET msDec = decodeJackMidSideBlock(msEnc, 4);
+      FOR msi IN 0 ..< 4 {
+        ASSERT(msDec[msi * 2] == msTestL[msi] && msDec[msi * 2 + 1] == msTestR[msi]);
+      }
+      LET gwSvfSt = [120, -340, 511, 257, 769, 0];
+      LET gwSvfB8 = NEW_I32(8);
+      CALL stepSvfChamberGwInto(4096, gwSvfSt, gwSvfB8, 392, 620);
+      LET gwRecX = stepSvfChamberGwRevInto(gwSvfSt[5], gwSvfSt, gwSvfB8, 392, 620);
+      ASSERT(gwRecX == 4096 && gwSvfSt[0] == 120 && gwSvfSt[1] == -340 && gwSvfSt[2] == 511 && gwSvfSt[3] == 257 && gwSvfSt[4] == 769);
+      LET gwPoleL = [0];
+      LET gwPoleR = [0];
+      LET gwPErr = stepS89PoleGwInto(2047, gwPoleL, gwPoleR, 0, 340);
+      ASSERT(stepS89PoleGwRevInto(gwPErr, gwPoleL, gwPoleR, 0, 340) == 2047 && gwPoleL[0] == 0 && gwPoleR[0] == 0);
+      LET jackDatumProf = renderGuitarJackQ10([2200], 2400, baseCode, { isCleanTopology: true, pickProfile: 0 });
+      LET jackLabProf = renderGuitarJackQ10([2200], 2400, baseCode, { isCleanTopology: true, pickProfile: 1 });
+      LET profDiff = 0;
+      FOR pdi IN 0 ..< 2400 {
+        IF (jackDatumProf.jackL[pdi] != jackLabProf.jackL[pdi]) { SET profDiff = profDiff + 1; }
+      }
+      ASSERT(profDiff >= 128);
+      LET badProf = false;
+      TRY { CALL renderGuitarJackQ10([2200], 512, baseCode, { pickProfile: 2 }); } CATCH (e4) { SET badProf = e4 INSTANCEOF RangeError; }
+      ASSERT(badProf);
     }
   }
-  SEAL LEN:50202 | BLK:256 | CRC16:0x9CF9 | F257:221 | F65537:9689 | ECC62:9RP36PEjI53l4bt7aa8qyCMH1Ol4so0mFAiPF8u4Hz9afCwo773Gl6GLoDWL9KFFEy6zxEh46L65VL9qTFhUGKy847EKRD4d7WwFzt5cz2Ev0QT13l04AAW2D1R2V20BQDBP7sw5532qQ9Rj7zb2Vc6OF7KDCao48k8SlE2bEXw23QDxK9FlEaI6CUGpxFBn6Gf7la6e096l6XN0og1lZ8xhBmS4WTAxS9hr2GG45aFit5iPESH7I91Ok0L48ZDE3n4cSCfH5glE9M0dC79aE8395l80712RByGGVu3aQGW79Iu6FN9sQ5JPCQS0RyBVVEHE43uATU4R260h0BC6T09Rb2if5F48796vY3HC84O7MVG6KD0E89l132CCd8Lz2uIFvM6wN7LEB8tCqdBqm39oEhIEdlFQ26X76NUFGDDJkE8kEiCEhB6uQ37HCH0AhS27u3at02J2Vb0INGCt3kK5yg6l2Fhq2CqDA1GgqEvw6vMB2g1oF5SYBhe1sX95H89zADhGDS4OzBVP6L43Wd9tBDx96tNGVBC7GEI43fk3xsB8F4s57sdAD60DUDMy59z93X2UICtY1LB
+  SEAL LEN:54867 | BLK:256 | CRC16:0xD59C | F257:59 | F65537:43470 | ECC62:9RP36P50Z4dBF1IAr70tjC5S0Et3Ps3GwBc5EvA2Nv3yrEwY6PRAZdA567s3FLhH2SBH20lBC9IAp81BfEWRFGt3Vi93d4izB6f5jb7043CK3ci8owD8d4oiEDD4p4Ew1GaZ0E39xk1mZ8EvCWSFbf6k17tBEXjDXK6mMGuO7IB5SN9TW1Q5Cp2BNe5ytA9g8edGYOGd84BK8k2EW9Gu25eEDtv5J1FIcGBL7NG9w82od4pR86k7PG3mf6TnFyVBqtByiGlO2Hh5gH17iBmD67y7uL95aCyQCBi7d00ra7XY4pI8Tn4pj2bCEU40dWBUV4RZDQy8UM5HOASM7uVBoeBo07RECOdBZYGkt3VJCoW3m1Ae48B51MiFvb8Kh1E16aiEJK9phAfo1549od2Wm7bO6MnFNaGXX7qE7XfDHI88A0dS4Ed6VHD3rFu3CYd0Fh7mOGDCBos5MRGuC8sHETM8MG44tFt88eD6uF55p3RxAHY1SkFGjAxCAX520z4yNCJOGqa7KL5n9CMhC1SFfk2jGAFu1FKGxx9GrGJ01Z3DuVDk5Bpv12N6Q8DVT5gGBcdE9Z1IA6CV2cW60VG6FEikEmNApe2DJ3BV4ZVDoAA0b1aVGdn8Nf8Hz4TA7vO3640Ol
 }

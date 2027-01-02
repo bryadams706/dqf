@@ -1,0 +1,17 @@
+# Tier-3 Enclosing b3 Chamber: SV1 All-Parity [S44]+[S66] 4-Port Elastic Striker Chamber (R = 54794158)
+BASE dqf.base.sv1_bass_chamber
+  MOUNT_BASE    dqf.svt_bass
+  RAIL          u27_mul_rail
+  POLARITY      -1
+  ROSETTA       S44 S66
+  DATUM         (54794158, 54794158, 54794158, 54794158, 54794158)
+  LATTICE       1 : 1
+
+  BULKHEAD_IN   strike_in  | Wyc: u27, Wyb: u27, Wym: u27, Wvel: u27, Wt: u27 | POLARITY +1
+  BULKHEAD_OUT  strike_out | WycOut: u27, WybOut: u27, WymOut: u27, WrebOut: u27, WtOut: u27 | POLARITY -1
+
+  REF_ORBIT     s44 = "../orbits/s44_householder4.orbit.dqf"
+
+  CLAMP_CHAIN   SELF.strike_in -> s44 -> SELF.strike_out
+  SEAL LEN:649 | BLK:256 | CRC16:0x8299 | F257:180 | F65537:1102 | ECC62:4819hB5kp
+END

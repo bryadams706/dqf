@@ -229,6 +229,14 @@
         "base": 118784,
         "span": 4096,
         "bits": 12
+      },
+      {
+        "prefix": "SV1",
+        "brickId": "dqf.svt_bass",
+        "socketKind": "pcm_source_int24",
+        "base": 344064,
+        "span": 4096,
+        "bits": 12
       }
     ],
     "layout": [
