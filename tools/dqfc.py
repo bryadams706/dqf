@@ -5313,7 +5313,7 @@ def verify_cartridge_against_rosetta(
 # Every unlisted brick, every `strictOrbital: true` brick, and every `src/dqf/orbital/*.dqf`
 # clean-room brick has an unconditional ceiling of 0.
 FROZEN_LEGACY_DSP_RATCHET: Dict[str, int] = {
-    "dqf.acoustic_unplugged": 41,
+    "dqf.acoustic_unplugged": 15,
     "dqf.air_s17": 1,
     "dqf.ambient_loop": 2,
     "dqf.base_glottis": 3,
@@ -5321,9 +5321,10 @@ FROZEN_LEGACY_DSP_RATCHET: Dict[str, int] = {
     "dqf.base_plate": 24,
     "dqf.base_string": 2,
     "dqf.bronze_cymbal_l2": 8,
-    "dqf.chamber_rock_palette": 20,
+    "dqf.chamber_rock_palette": 16,
     "dqf.chord_progression": 2,
     "dqf.cymbal_cartridge": 26,
+    "dqf.distortion_cartridge": 0,
     "dqf.drum_shell_snare_l2": 4,
     "dqf.env_s20": 6,
     "dqf.fourier_synth": 4,
@@ -5335,7 +5336,7 @@ FROZEN_LEGACY_DSP_RATCHET: Dict[str, int] = {
     "dqf.kinematic_lexicon": 6,
     "dqf.l02_tape": 1,
     "dqf.l12_amp_cabinet": 6,
-    "dqf.lead_vocal": 5,
+    "dqf.lead_vocal": 4,
     "dqf.macro_song_form": 1,
     "dqf.midi_ji": 2,
     "dqf.music_core": 2,
@@ -5366,7 +5367,7 @@ FROZEN_LEGACY_DSP_RATCHET: Dict[str, int] = {
     "dqf.ui_math_q64": 4,
     "dqf.ui_q64_trig": 2,
     "dqf.vocal_coach": 2,
-    "dqf.vocal_harmonics": 7,
+    "dqf.vocal_harmonics": 5,
     "dqf.vocal_tract_l2": 4,
     "z2.p0_quadrature": 2,
 }

@@ -50,9 +50,9 @@
     },
     "pcm_alnico_tube_chord": {
       "frames": 13440,
-      "peak": 6604028,
-      "hostFp": "48000:13440:35508:113",
-      "exactLsbFnv32": "0x6D6D1311"
+      "peak": 6604030,
+      "hostFp": "48000:13440:37063:2",
+      "exactLsbFnv32": "0x5A435605"
     },
     "pcm_snare_profile0": {
       "frames": 18240,
@@ -77,9 +77,9 @@
       "z12Fnv32": "0xA10589D0",
       "audio": {
         "frames": 645600,
-        "peak": 6543107,
-        "hostFp": "48000:645600:57953:204",
-        "exactLsbFnv32": "0xFA957DA2"
+        "peak": 6543108,
+        "hostFp": "48000:645600:33822:103",
+        "exactLsbFnv32": "0xB8B1A202"
       }
     },
     "pcm_kx1_snare_flam": {

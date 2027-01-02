@@ -1,7 +1,7 @@
-CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "acousticUnplugged", rosetta: ["KERNEL", "L01", "L02", "S17", "S20", "S23"]) {
+CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "acousticUnplugged", rosetta: ["KERNEL", "L01", "L02", "L12", "S17", "S20", "S21", "S23", "S27", "S31", "S33", "S36", "S38", "S89"]) {
   doc {
     title: "12-Bit Acoustic Unplugged Dreadnought, Felt-Noir Piano, Jangle & Mosh-Pit Contrast Cartridge (YX1)",
-    summary: "Bijective 12-bit YX1 Acoustic Unplugged & Dynamic Contrast Brick (53248..57343): synthesizes dual-chamber 104 Hz Helmholtz + 218 Hz Sitka spruce acoustic dreadnought strums, chuggy open-5ths rock acoustic, fingerpicked steel, nylon bell harmonics, 12-string 2:1 octave jangle, felt noir soft piano, and wide 3781 bps mosh-pit chug contrast.",
+    summary: "Bijective 12-bit YX1 Acoustic Unplugged & Dynamic Contrast Brick (53248..57343): synthesizes dual-chamber 104 Hz Helmholtz + 218 Hz Sitka spruce acoustic dreadnought strums, chuggy open-5ths rock acoustic, fingerpicked steel, nylon bell harmonics, 12-string 2:1 octave jangle, felt noir soft piano, and wide 3781 bps mosh-pit chug contrast strictly through dqf.poly_string_deck / dqf.base_string and [S89] s27_svf_chamber with zero static wavetables.",
     in: "12-bit YX1 spec {unpluggedRole, acousticBody, jangleAndCourse, noirKeysBlend, heavyContrastMode, micWoodAir} or bar synthesis request",
     out: "Bijective YX1 integer [53248..57343], 32-bit 1-bit self-healing YX1 hex, zero-echo scrubbed instrument essence & 48 kHz signed int24 stereo PCM",
     specRef: "ESSENCE-01",
@@ -14,7 +14,7 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
     guards: [
       "BigInt == 0, ContinuousMath == 0, FloatLiteral == 0, Closures == 0, Extended_Pictographic == 0.",
       "Echo code: c on decodeYx12 (CLASS-17), maintain 4096-state bijection across [53248..57343], and repair all 32/32 MSB-first 1-bit YX1 flips.",
-      "Scrub all external pack/artist names at the Exclusion Fence (ESSENCE-01), stage Q10 shifts pairwise (CLASS-01), use Q20 tails (CLASS-02), and lift 12-string octave courses strictly via 2:1 integer doubling (CLASS-23)."
+      "Route string/piano voices strictly through dqf.poly_string_deck / dqf.base_string + [S89] s27_svf_chamber (104 Hz Helmholtz + 218 Hz Sitka plate, earlyHfBps >= 2 * lateHfBps, 0 wavetable/FIR LUTs, 0 un-carried IIR poles, 2:1 integer octave courses CLASS-23)."
     ]
   }
   uiSpec {
@@ -84,13 +84,16 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       }
     ]
   }
-  init {
-    SET YX_CACHE.waves = [buildStringWaveTable256(0, prngPort.ops), buildStringWaveTable256(1, prngPort.ops), buildStringWaveTable256(2, prngPort.ops), buildStringWaveTable256(3, prngPort.ops), buildStringWaveTable256(4, prngPort.ops)];
-  }
 
-  / wedge z2Port = bind("z2.p0_quadrature");
+  MOUNT_BASE svfChamber = "./bases/s27_svf_chamber.base.dqf";
+
+  / wedge rS89Yx = rosetta_bind(S89.LiftingPole_ShearSVF);
   / wedge prngPort = bind("dqf.prng_weyl");
-  / wedge corePort = bind("dqf.music_core", optional: true);
+  / wedge corePort = bind("dqf.music_core");
+  / wedge stringPort = bind("dqf.base_string");
+  / wedge polyPort = bind("dqf.poly_string_deck");
+
+  @ anchor datum #@(0, 0) { unpluggedRole: 1, acousticBody: 0, jangleAndCourse: 1, noirKeysBlend: 1, heavyContrastMode: 1, micWoodAir: 1 }
 
   ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
   ^ incline SAMPLE_RATE : int[48000..48000] = 48000;
@@ -98,203 +101,20 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
   ^ incline YX1_BASE : int[53248..53248] (export: true) = 53248;
   ^ incline YX1_SPAN : int[4096..4096] (export: true) = 4096;
   ^ incline YX1_LIMIT : int[57344..57344] = 57344;
-  ^ incline HELIX_SIN_Q64 : intList = [
-    0,
-    25,
-    50,
-    75,
-    100,
-    125,
-    150,
-    175,
-    200,
-    224,
-    249,
-    273,
-    297,
-    321,
-    345,
-    369,
-    392,
-    415,
-    438,
-    460,
-    483,
-    505,
-    526,
-    548,
-    569,
-    590,
-    610,
-    630,
-    650,
-    669,
-    688,
-    706,
-    724,
-    742,
-    759,
-    775,
-    792,
-    807,
-    822,
-    837,
-    851,
-    865,
-    878,
-    891,
-    903,
-    915,
-    926,
-    936,
-    946,
-    955,
-    964,
-    972,
-    980,
-    987,
-    993,
-    999,
-    1004,
-    1009,
-    1013,
-    1016,
-    1019,
-    1021,
-    1023,
-    1024,
-    1024
-  ];
-  ^ incline BODY_FIR128_SITKA_DREAD_Q14 : intList = [
-    2540,
-    1520,
-    1049,
-    814,
-    677,
-    583,
-    505,
-    435,
-    368,
-    -416,
-    -187,
-    -111,
-    -97,
-    -107,
-    -122,
-    -136,
-    -146,
-    -150,
-    -149,
-    -143,
-    -132,
-    -117,
-    -98,
-    767,
-    451,
-    319,
-    265,
-    244,
-    236,
-    231,
-    226,
-    220,
-    212,
-    201,
-    188,
-    173,
-    156,
-    137,
-    117,
-    95,
-    73,
-    -544,
-    -327,
-    -239,
-    -204,
-    -192,
-    -189,
-    -187,
-    -186,
-    -184,
-    -180,
-    -175,
-    -169,
-    -162,
-    -154,
-    -145,
-    -136,
-    -127,
-    -117,
-    -108,
-    -100,
-    -91,
-    -84,
-    -77,
-    -70,
-    -65,
-    -60,
-    378,
-    207,
-    128,
-    90,
-    68,
-    52,
-    39,
-    27,
-    15,
-    4,
-    -7,
-    -17,
-    -26,
-    -34,
-    -41,
-    -47,
-    -51,
-    -53,
-    -54,
-    -53,
-    -51,
-    -48,
-    -44,
-    -38,
-    -32,
-    -25,
-    -18,
-    -283,
-    -166,
-    -108,
-    -76,
-    -55,
-    -39,
-    -25,
-    -14,
-    -3,
-    5,
-    13,
-    18,
-    23,
-    25,
-    26,
-    25,
-    23,
-    19,
-    13,
-    7,
-    0,
-    -6,
-    -12,
-    -17,
-    -21,
-    -23,
-    -25,
-    -25,
-    -24,
-    -21,
-    -18,
-    -13,
-    -7,
-    0
-  ];
+
+  -- 180-deg Bit-Packed Microcode Tables (ORB-10 Entropy Evacuation, 0 Wavetables / 0 FIR LUTs):
+  -- YX_BODY_MICRO_4[body in 0..3] (0=Sitka Dread, 1=Chuggy 5ths, 2=Fingerpicked Steel, 3=Nylon Bell):
+  --   bits 0..3: pluckNode, bits 4..5: dampingSlope, bits 6..11: attackSamples, bits 12..19: pickAir>>2, bits 20..29: rakeSamples
+  ^ incline YX_BODY_MICRO_4 : intList = [440730901, 273023892, 503579782, 587335975];
+
+  -- YX_RESON_MICRO_4[body in 0..3]:
+  --   bits 0..5: helmFQ10 (~104 Hz), bits 6..11: plateFQ10 (~218 Hz), bits 12..20: helmGainQ10, bits 21..29: plateGainQ10
+  ^ incline YX_RESON_MICRO_4 : intList = [399361870, 441468879, 367761230, 430716621];
+
+  -- YX_AIR_MICRO_4[air in 0..3] (0=Dry Close, 1=Soundhole+Neck, 2=Slowcore Tape, 3=Live Room):
+  --   bits 0..5: haasTapL, bits 6..11: haasTapR, bits 12..21: woodAlphaQ10, bits 22..30: sideWidthQ10
+  ^ incline YX_AIR_MICRO_4 : intList = [756858880, 1427784646, 1217496006, 1763165643];
+
   ^ incline YX_PRESETS_6 : table (export: true) = [
     {
       id: "intro_unplugged_slam",
@@ -327,9 +147,6 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       spec: { unpluggedRole: 0, acousticBody: 0, jangleAndCourse: 0, noirKeysBlend: 0, heavyContrastMode: 0, micWoodAir: 0 }
     }
   ];
-  ^ incline YX_CACHE : table = { waves: null };
-
-  @ anchor datum #@(0, 0) { unpluggedRole: 1, acousticBody: 0, jangleAndCourse: 1, noirKeysBlend: 1, heavyContrastMode: 1, micWoodAir: 1 }
 
   > gradient extractCleanPatchHex8 (params: ["patchStr", "pfxUpper"], role: "diverge_view", export: false) {
     = MESH {
@@ -347,11 +164,13 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       RETURN out;
     }
   }
+
   > gradient isWordCharCodeV3 (params: ["cc"], role: "diverge_view", export: false) {
     = MESH {
       RETURN (((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 90))) || ((cc >= 97) && (cc <= 122))) || (cc == 95));
     }
   }
+
   > gradient hasAnyWordCiV3 (params: ["text", "words"], role: "diverge_view", export: false) {
     = MESH {
       LET low = STR_VAL((text || "")).toLowerCase();
@@ -376,6 +195,7 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       RETURN false;
     }
   }
+
   > gradient hasAnySubCiV3 (params: ["text", "subs"], role: "diverge_view", export: false) {
     = MESH {
       LET low = STR_VAL((text || "")).toLowerCase();
@@ -387,71 +207,123 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       RETURN false;
     }
   }
+
   > gradient clampInt (params: ["v", "lo", "hi"], role: "diverge_view", export: false) {
     = MESH {
       LET n = TRUNC_INT((v || 0));
       RETURN ((n < lo) ? lo : ((n > hi) ? hi : CLEAN_ZERO(n)));
     }
   }
-  > gradient sin256Q10 (params: ["idx256"], role: "diverge_view", export: false) {
+
+  > gradient phiCarryDivYxInto (params: ["numIn", "denIn", "remArr", "slot"], role: "diverge_view", export: false) {
     = MESH {
-      LET k = (idx256 & 255);
-      LET q = SHR_U32(k, 6);
-      LET off = (k & 63);
-      IF ((q == 0)) {
-        RETURN HELIX_SIN_Q64[off];
-      }
-      IF ((q == 1)) {
-        RETURN HELIX_SIN_Q64[(64 - off)];
-      }
-      IF ((q == 2)) {
-        RETURN CLEAN_ZERO((-HELIX_SIN_Q64[off]));
-      }
-      RETURN CLEAN_ZERO((-HELIX_SIN_Q64[(64 - off)]));
+      LET den = MAX_INT(1, TRUNC_INT((denIn || 1)));
+      LET acc = (TRUNC_INT((numIn || 0)) + remArr[slot]);
+      LET q = TRUNC_DIV(acc, den);
+      SET remArr[slot] = CLEAN_ZERO((acc - (q * den)));
+      RETURN CLEAN_ZERO(q);
     }
   }
-  > gradient sin16384Q10 (params: ["ph14"], role: "diverge_view", export: false) {
-    = MESH {
-      LET p = (ph14 & 16383);
-      LET idx = SHR_U32(p, 6);
-      LET frac = (p & 63);
-      LET y0 = sin256Q10(idx);
-      LET y1 = sin256Q10(((idx + 1) & 255));
-      RETURN CLEAN_ZERO((y0 + TRUNC_DIV(((y1 - y0) * frac), 64)));
+
+  > gradient stepS89PoleYxInto (params: ["xIn", "lpArr", "remArr", "slot", "alphaIn"], role: "reversible_fwd", export: false) {
+    + TORQUE {
+      LET x = TRUNC_INT((xIn || 0));
+      LET lp = lpArr[slot];
+      LET r = remArr[slot];
+      LET alpha = CLAMP_INT(TRUNC_INT((alphaIn || 0)), 0, 1024);
+      LET e = (x - lp);
+      LET eH = FLOOR_DIV_POW2(e, 1024);
+      LET eL = (e - (eH * 1024));
+      LET s = ((alpha * eL) + r);
+      LET qL = FLOOR_DIV_POW2(s, 1024);
+      SET remArr[slot] = CLEAN_ZERO((s - (qL * 1024)));
+      SET lpArr[slot] = CLEAN_ZERO(((lp + (alpha * eH)) + qL));
+      RETURN CLEAN_ZERO(e);
     }
   }
-  > gradient stepSvfQ10 (params: ["sigIn", "stObj", "fQ10In", "qQ10In"], role: "diverge_view", export: false) {
-    = MESH {
-      LET sig = TRUNC_INT((sigIn || 0));
-      LET g = clampInt((fQ10In || 128), 8, 420);
-      LET k = clampInt((qQ10In || 340), 256, 900);
-      LET bp0 = TRUNC_INT((stObj.bp || 0));
-      LET lp0 = TRUNC_INT((stObj.lp || 0));
-      LET err = sig - lp0;
-      LET den20 = 1048576 + g * k;
-      LET bp1 = clampInt(TRUNC_DIV(bp0 * 1048576 + g * 1024 * err, den20), -4096, 4096);
-      LET lp1 = clampInt(lp0 + TRUNC_DIV(g * bp1, 1024), -4096, 4096);
-      LET hp = sig - lp1 - TRUNC_DIV(k * bp1, 1024);
-      SET stObj.hp = CLEAN_ZERO(hp);
-      SET stObj.bp = CLEAN_ZERO(bp1);
-      SET stObj.lp = CLEAN_ZERO(lp1);
-      RETURN stObj;
+
+  > gradient stepS89PoleYxRevInto (params: ["eIn", "lpArr", "remArr", "slot", "alphaIn"], role: "reversible_rev", export: false) {
+    + TORQUE {
+      LET e = TRUNC_INT((eIn || 0));
+      LET lpOut = lpArr[slot];
+      LET rOut = remArr[slot];
+      LET alpha = CLAMP_INT(TRUNC_INT((alphaIn || 0)), 0, 1024);
+      LET eH = FLOOR_DIV_POW2(e, 1024);
+      LET eL = (e - (eH * 1024));
+      LET pL = (alpha * eL);
+      LET qL = FLOOR_DIV_POW2(((pL + 1023) - rOut), 1024);
+      SET remArr[slot] = CLEAN_ZERO((((qL * 1024) + rOut) - pL));
+      LET lpPrev = ((lpOut - (alpha * eH)) - qL);
+      SET lpArr[slot] = CLEAN_ZERO(lpPrev);
+      RETURN CLEAN_ZERO((lpPrev + e));
     }
   }
-  > gradient stepDcBlockQ18 (params: ["sigIn", "accQ18In"], role: "diverge_view", export: false) {
+
+  > gradient stepSvfChamberYxInto (params: ["xIn", "st6", "svfBlk8", "fQ10", "qQ10"], role: "reversible_fwd", export: false) {
+    + TORQUE {
+      LET g = CLAMP_INT(TRUNC_INT((fQ10 || 0)), 8, 420);
+      LET k = CLAMP_INT(TRUNC_INT((qQ10 || 0)), 220, 900);
+      SET svfBlk8[0] = CLAMP_INT(TRUNC_INT((xIn || 0)), (-INT24_MAX), INT24_MAX);
+      SET svfBlk8[1] = st6[0];
+      SET svfBlk8[2] = st6[1];
+      SET svfBlk8[3] = st6[2];
+      SET svfBlk8[4] = st6[3];
+      SET svfBlk8[5] = st6[4];
+      SET svfBlk8[6] = g;
+      SET svfBlk8[7] = k;
+      CALL CHAMBER_BLOCK_FWD(svfChamber, svfBlk8, svfBlk8, 1);
+      SET st6[5] = svfBlk8[0];
+      SET st6[0] = svfBlk8[1];
+      SET st6[1] = svfBlk8[2];
+      SET st6[2] = svfBlk8[3];
+      SET st6[3] = svfBlk8[4];
+      SET st6[4] = svfBlk8[5];
+      RETURN st6;
+    }
+  }
+
+  > gradient stepSvfChamberYxRevInto (params: ["hpOut", "st6", "svfBlk8", "fQ10", "qQ10"], role: "reversible_rev", export: false) {
+    + TORQUE {
+      LET g = CLAMP_INT(TRUNC_INT((fQ10 || 0)), 8, 420);
+      LET k = CLAMP_INT(TRUNC_INT((qQ10 || 0)), 220, 900);
+      SET svfBlk8[0] = TRUNC_INT((hpOut || 0));
+      SET svfBlk8[1] = st6[0];
+      SET svfBlk8[2] = st6[1];
+      SET svfBlk8[3] = st6[2];
+      SET svfBlk8[4] = st6[3];
+      SET svfBlk8[5] = st6[4];
+      SET svfBlk8[6] = g;
+      SET svfBlk8[7] = k;
+      CALL CHAMBER_BLOCK_REV(svfChamber, svfBlk8, svfBlk8, 1);
+      SET st6[0] = svfBlk8[1];
+      SET st6[1] = svfBlk8[2];
+      SET st6[2] = svfBlk8[3];
+      SET st6[3] = svfBlk8[4];
+      SET st6[4] = svfBlk8[5];
+      RETURN CLEAN_ZERO(svfBlk8[0]);
+    }
+  }
+
+  > gradient measureWindowHfSlopeYx (params: ["buf", "startIdxIn", "endIdxIn"], role: "diverge_view", export: false) {
     = MESH {
-      LET sig = TRUNC_INT((sigIn || 0));
-      LET acc = TRUNC_INT((accQ18In || 0));
-      LET diff18 = ((sig * 256) - acc);
-      LET step = ((diff18 >= 0) ? TRUNC_DIV((diff18 + 1024), 2048) : (-TRUNC_DIV(((-diff18) + 1024), 2048)));
-      IF (((step == 0) && (diff18 != 0))) {
-        SET step = ((diff18 > 0) ? 1 : -1);
+      LET n = ((buf && (TYPEOF(buf.length) == "number")) ? buf.length : 0);
+      LET sIdx = CLAMP_INT(startIdxIn, 1, MAX_INT(1, (n - 1)));
+      LET eIdx = CLAMP_INT(endIdxIn, sIdx, n);
+      LET sumDiff = 0;
+      LET sumAbs = 0;
+      FOR i IN sIdx ..< eIdx {
+        LET cur = TRUNC_INT((buf[i] || 0));
+        LET prev = TRUNC_INT((buf[(i - 1)] || 0));
+        SET sumDiff += ABS_INT((cur - prev));
+        SET sumAbs += ABS_INT(cur);
       }
-      LET nextAcc = (acc + step);
-      LET dcEst = ((nextAcc >= 0) ? TRUNC_DIV((nextAcc + 128), 256) : (-TRUNC_DIV(((-nextAcc) + 128), 256)));
-      RETURN [CLEAN_ZERO((sig - dcEst)), CLEAN_ZERO(nextAcc)];
+      IF ((sumAbs <= 0)) {
+        RETURN 0;
+      }
+      RETURN CLEAN_ZERO(TRUNC_DIV((sumDiff * 10000), sumAbs));
     }
   }
+
   > gradient crc16Yx1 (params: ["word16"], role: "diverge_view", export: false) {
     = MESH {
       LET crc = 65535;
@@ -466,57 +338,14 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       RETURN ((crc ^ 57941) & 65535);
     }
   }
+
   > gradient byteToHex2 (params: ["bv"], role: "diverge_view", export: false) {
     = MESH {
       LET h = (bv & 255).toString(16).toUpperCase();
       RETURN ((h.length < 2) ? ("0" + h) : h);
     }
   }
-  > gradient buildStringWaveTable256 (params: ["modeIdx", "prngOps"], role: "diverge_view", export: false) {
-    = MESH {
-      LET tbl = NEW_I32(256);
-      LET raw = NEW_I32(256);
-      LET sumDC = 0;
-      LET h1 = ((modeIdx == 3) ? 690 : ((modeIdx == 2) ? 620 : 480));
-      LET h2 = ((modeIdx == 3) ? 280 : ((modeIdx == 2) ? 410 : 350));
-      LET h3 = ((modeIdx == 3) ? 120 : ((modeIdx == 2) ? 170 : 275));
-      LET h4 = ((modeIdx == 3) ? 42 : ((modeIdx == 2) ? 240 : 210));
-      LET h5 = ((modeIdx == 3) ? 14 : ((modeIdx == 2) ? 56 : 165));
-      LET h6 = ((modeIdx == 3) ? 4 : ((modeIdx == 2) ? 32 : ((modeIdx == 1) ? 140 : 120)));
-      LET h7 = ((modeIdx == 3) ? 0 : ((modeIdx == 1) ? 110 : 88));
-      LET h8 = ((modeIdx == 3) ? 0 : ((modeIdx == 1) ? 84 : 62));
-      LET norm = ((modeIdx == 3) ? 1120 : ((modeIdx == 2) ? 1360 : 1460));
-      FOR m IN 0 ..< 256 {
-        LET p = (m * 64);
-        LET sig = TRUNC_DIV(((((((((sin16384Q10(p) * h1) + (sin16384Q10(((p * 2) & 16383)) * h2)) + (sin16384Q10(((p * 3) & 16383)) * h3)) + (sin16384Q10(((p * 4) & 16383)) * h4)) + (sin16384Q10(((p * 5) & 16383)) * h5)) + (sin16384Q10(((p * 6) & 16383)) * h6)) + (sin16384Q10(((p * 7) & 16383)) * h7)) + (sin16384Q10(((p * 8) & 16383)) * h8)), norm);
-        IF ((((modeIdx != 3) && prngPort.ops) && (TYPEOF(prngPort.ops.weyl2378) == "function"))) {
-          LET jit = TRUNC_DIV((prngPort.ops.weyl2378((197 + (modeIdx * 67)), m) - 1189), ((modeIdx == 2) ? 48 : 26));
-          SET sig += jit;
-        }
-        SET raw[m] = sig;
-        SET sumDC += sig;
-      }
-      LET meanDC = TRUNC_DIV(sumDC, 256);
-      FOR k IN 0 ..< 256 {
-        SET tbl[k] = clampInt((raw[k] - meanDC), -1024, 1024);
-      }
-      RETURN tbl;
-    }
-  }
-  > gradient stepBodyFir128Q14 (params: ["xIn", "ring256", "ptrIn"], role: "diverge_view", export: false) {
-    = MESH {
-      LET p = ((ptrIn - 1) & 127);
-      SET ring256[p] = xIn;
-      SET ring256[(p + 128)] = xIn;
-      LET taps = BODY_FIR128_SITKA_DREAD_Q14;
-      LET acc = 0;
-      FOR k IN 0 ..< 128 STEP 8 {
-        LET rk = (p + k);
-        SET acc += ((((((((ring256[rk] * taps[k]) + (ring256[(rk + 1)] * taps[(k + 1)])) + (ring256[(rk + 2)] * taps[(k + 2)])) + (ring256[(rk + 3)] * taps[(k + 3)])) + (ring256[(rk + 4)] * taps[(k + 4)])) + (ring256[(rk + 5)] * taps[(k + 5)])) + (ring256[(rk + 6)] * taps[(k + 6)])) + (ring256[(rk + 7)] * taps[(k + 7)]));
-      }
-      RETURN [TRUNC_DIV(acc, 10240), p];
-    }
-  }
+
   > gradient encodeYx12 (params: ["specIn"], primary: "encode", role: "mesh") {
     = MESH {
       IF ((((TYPEOF(specIn) == "number") && (specIn >= YX1_BASE)) && (specIn < YX1_LIMIT))) {
@@ -533,6 +362,7 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       RETURN (YX1_BASE + off12);
     }
   }
+
   > gradient decodeYx12 (params: ["codeIn"], role: "diverge_view") {
     = MESH {
       IF (((TYPEOF(codeIn) != "number") || (!IS_SAFE_INT(codeIn)))) {
@@ -543,9 +373,18 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
         RAISE_RANGE(("YX1 descriptor out of [53248..57343] range: " + c));
       }
       LET off = (c - YX1_BASE);
-      RETURN { code: c, unpluggedRole: (off & 3), acousticBody: (SHR_U32(off, 2) & 3), jangleAndCourse: (SHR_U32(off, 4) & 3), noirKeysBlend: (SHR_U32(off, 6) & 3), heavyContrastMode: (SHR_U32(off, 8) & 3), micWoodAir: (SHR_U32(off, 10) & 3) };
+      RETURN {
+        code: c,
+        unpluggedRole: (off & 3),
+        acousticBody: (SHR_U32(off, 2) & 3),
+        jangleAndCourse: (SHR_U32(off, 4) & 3),
+        noirKeysBlend: (SHR_U32(off, 6) & 3),
+        heavyContrastMode: (SHR_U32(off, 8) & 3),
+        micWoodAir: (SHR_U32(off, 10) & 3)
+      };
     }
   }
+
   > gradient packPatchHex (params: ["codeOrSpec"], role: "diverge_view") {
     = MESH {
       LET c = (((TYPEOF(codeOrSpec) == "object") && (codeOrSpec != null)) ? encodeYx12(codeOrSpec) : TRUNC_INT(codeOrSpec));
@@ -556,6 +395,7 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       RETURN (((("YX1" + byteToHex2((SHR_U32(c, 8) & 255))) + byteToHex2((c & 255))) + byteToHex2((SHR_U32(tag, 8) & 255))) + byteToHex2((tag & 255)));
     }
   }
+
   > gradient unpackAndHealPatchHex__checkBuf (params: ["_ctx_unpackAndHealPatchHex", "b"], role: "diverge_view", export: false) {
     = MESH {
       LET w = ((SHL_I32(b[0], 8) | b[1]) & 65535);
@@ -563,6 +403,7 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       RETURN (((w >= YX1_BASE) && (w < YX1_LIMIT)) && (crc16Yx1(w) == t));
     }
   }
+
   > gradient unpackAndHealPatchHex (params: ["patchStr"], role: "diverge_view") {
     = MESH {
       LET _ctx_unpackAndHealPatchHex = {};
@@ -599,6 +440,7 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       RETURN { ok: true, valid: 1, healed: (healedBit >= 0), code: word, spec: decW, decoded: decW, healedBit: healedBit, flippedBit: healedBit, hex: packPatchHex(word) };
     }
   }
+
   > gradient getPresetById (params: ["idIn"], role: "diverge_view") {
     = MESH {
       LET key = STR_VAL((idIn || ""));
@@ -610,6 +452,7 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       RETURN YX_PRESETS_6[0];
     }
   }
+
   > gradient peelSpecimenEssence (params: ["rawDescIn"], role: "diverge_view") {
     = MESH {
       LET s = STR_VAL((rawDescIn || "")).toLowerCase();
@@ -619,10 +462,18 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       LET isJangle = hasAnyWordCiV3(s, ["jangly", "12string", "indie", "chime"]);
       LET isNoir = hasAnyWordCiV3(s, ["noir", "soft_piano", "felt"]);
       LET isMosh = hasAnyWordCiV3(s, ["moshpit", "mosh", "cityofchaos"]);
-      LET code = encodeYx12({ unpluggedRole: ((isNylon && isNoir) ? 3 : ((isChug5 || isFinger) ? 2 : 1)), acousticBody: (isNylon ? 3 : (isFinger ? 2 : (isChug5 ? 1 : 0))), jangleAndCourse: (isJangle ? 2 : (isChug5 ? 3 : 1)), noirKeysBlend: (isNoir ? 3 : 1), heavyContrastMode: (isMosh ? 3 : 1), micWoodAir: (hasAnyWordCiV3(s, ["slowcore", "tape"]) ? 2 : 1) });
+      LET code = encodeYx12({
+        unpluggedRole: ((isNylon && isNoir) ? 3 : ((isChug5 || isFinger) ? 2 : 1)),
+        acousticBody: (isNylon ? 3 : (isFinger ? 2 : (isChug5 ? 1 : 0))),
+        jangleAndCourse: (isJangle ? 2 : (isChug5 ? 3 : 1)),
+        noirKeysBlend: (isNoir ? 3 : 1),
+        heavyContrastMode: (isMosh ? 3 : 1),
+        micWoodAir: (hasAnyWordCiV3(s, ["slowcore", "tape"]) ? 2 : 1)
+      });
       RETURN { yxCode12: code, yxHex: packPatchHex(code), unityPartitionBps: [5858, 2426, 1005, 711], decoded: decodeYx12(code) };
     }
   }
+
   > gradient planBarUnpluggedCue (params: ["yxCodeIn", "barCtxIn", "seedU32In"], role: "diverge_view") {
     = MESH {
       LET cfg = ((((TYPEOF(yxCodeIn) == "number") && (yxCodeIn >= YX1_BASE)) && (yxCodeIn < YX1_LIMIT)) ? decodeYx12(yxCodeIn) : decodeYx12(encodeYx12((yxCodeIn || YX_PRESETS_6[0].spec))));
@@ -634,7 +485,18 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       LET pulses = MAX_INT(4, TRUNC_INT((ctx.pulses || 8)));
       LET mix = prngPort.ops.mixU32(TO_U32((TO_U32(seedU32In) ^ ((barIdx + 1) * 1597334677))));
       IF ((((cfg.unpluggedRole == 0) && (cfg.heavyContrastMode < 2)) && (cfg.noirKeysBlend == 0))) {
-        RETURN { active: false, yxCode12: cfg.code, useAcoustic: false, replaceElectricRhythm: false, useFeltPiano: false, useMoshpitChug: false, acousticGainPct: 0, pianoGainPct: 0, moshGainPct: 0, strumPatternMask: 0 };
+        RETURN {
+          active: false,
+          yxCode12: cfg.code,
+          useAcoustic: false,
+          replaceElectricRhythm: false,
+          useFeltPiano: false,
+          useMoshpitChug: false,
+          acousticGainPct: 0,
+          pianoGainPct: 0,
+          moshGainPct: 0,
+          strumPatternMask: 0
+        };
       }
       LET isIntroOrOutQuiet = ((!isLoud) && (((secKind == "intro") || (secKind == "breakdown")) || (secKind == "outro")));
       LET isQuietVerseOrBridge = ((!isLoud) && ((((secKind == "verse1") || (secKind == "verse2")) || (secKind == "bridge")) || (secKind == "prechorus")));
@@ -686,48 +548,47 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       LET acousticGainPct = (useAcoustic ? (replaceElectricRhythm ? 46 : 30) : 0);
       LET pianoGainPct = (useFeltPiano ? ((cfg.noirKeysBlend == 3) ? 34 : ((cfg.noirKeysBlend == 2) ? 24 : 18)) : 0);
       LET moshGainPct = (useMoshpitChug ? ((cfg.heavyContrastMode == 3) ? 44 : 36) : 0);
-      RETURN { active: BOOL_VAL(((useAcoustic || useFeltPiano) || useMoshpitChug)), yxCode12: cfg.code, useAcoustic: useAcoustic, replaceElectricRhythm: replaceElectricRhythm, useFeltPiano: useFeltPiano, useMoshpitChug: useMoshpitChug, acousticBody: cfg.acousticBody, jangleAndCourse: cfg.jangleAndCourse, micWoodAir: cfg.micWoodAir, pulses: maxP, strumPatternMask: strumMask, chugPatternMask: chugMask, rakeJitterIdx: (SHR_U32(mix, 7) & 7), acousticGainPct: acousticGainPct, pianoGainPct: pianoGainPct, moshGainPct: moshGainPct };
+      RETURN {
+        active: BOOL_VAL(((useAcoustic || useFeltPiano) || useMoshpitChug)),
+        yxCode12: cfg.code,
+        useAcoustic: useAcoustic,
+        replaceElectricRhythm: replaceElectricRhythm,
+        useFeltPiano: useFeltPiano,
+        useMoshpitChug: useMoshpitChug,
+        acousticBody: cfg.acousticBody,
+        jangleAndCourse: cfg.jangleAndCourse,
+        micWoodAir: cfg.micWoodAir,
+        pulses: maxP,
+        strumPatternMask: strumMask,
+        chugPatternMask: chugMask,
+        rakeJitterIdx: (SHR_U32(mix, 7) & 7),
+        acousticGainPct: acousticGainPct,
+        pianoGainPct: pianoGainPct,
+        moshGainPct: moshGainPct
+      };
     }
   }
-  > gradient exciteDispersivePluckRingInto (params: ["ringArr", "wPtrIn", "dLen", "pluckRatio10", "ampQ10", "smoothPasses", "texGain", "seedIn"], role: "diverge_view", export: false) {
+
+  > gradient mixRailBusIntoStereoYx (params: ["busIn", "dstMid", "dstSide", "startIdx", "maxSamples", "sideScaleQ10", "panOffsetQ10"], role: "diverge_view", export: false) {
     = MESH {
-      LET pNode = clampInt(SAR_I32((dLen * pluckRatio10), 10), 2, MAX_INT(3, (dLen - 2)));
-      LET remLen = MAX_INT(1, (dLen - pNode));
-      LET rng = TO_U32((seedIn || 2654435769));
-      LET baseIdx = (((wPtrIn - dLen) + 1024) & 1023);
-      LET sum0 = 0;
-      FOR k IN 0 ..< dLen {
-        LET idx = ((baseIdx + k) & 1023);
-        LET tri = (((k < pNode) ? TRUNC_DIV(((k * 2) * ampQ10), pNode) : TRUNC_DIV((((dLen - k) * 2) * ampQ10), remLen)) - ampQ10);
-        LET tex = 0;
-        IF ((texGain > 0)) {
-          LET wVal = (prngPort.ops.weyl2378(197, ((k + TRUNC_INT((rng & 255))) % 2378)) - 1189);
-          SET tex = TRUNC_DIV((wVal * texGain), 1189);
-        }
-        LET blended = ((SAR_I32((ringArr[idx] * 384), 10) + tri) + tex);
-        SET ringArr[idx] = blended;
-        SET sum0 += blended;
+      IF (((!busIn) || (!busIn.railA))) {
+        RETURN;
       }
-      LET dc0 = TRUNC_DIV(sum0, dLen);
-      FOR m IN 0 ..< dLen {
-        LET idxM = ((baseIdx + m) & 1023);
-        SET ringArr[idxM] = (ringArr[idxM] - dc0);
+      LET srcA = busIn.railA;
+      LET srcB = (busIn.railB ? busIn.railB : srcA);
+      LET nSrc = srcA.length;
+      LET copyLen = MIN_INT(nSrc, MAX_INT(0, (maxSamples - startIdx)));
+      FOR i IN 0 ..< copyLen {
+        LET dst = (startIdx + i);
+        LET mVal = TRUNC_DIV(srcA[i], 4);
+        LET sRaw = TRUNC_DIV((TRUNC_DIV(srcB[i], 4) * sideScaleQ10), 1024);
+        LET sPan = TRUNC_DIV((mVal * panOffsetQ10), 1024);
+        SET dstMid[dst] = CLEAN_ZERO((dstMid[dst] + mVal));
+        SET dstSide[dst] = CLEAN_ZERO(((dstSide[dst] + sRaw) + sPan));
       }
-      FOR passIdx IN 0 ..< smoothPasses {
-        LET first0 = ringArr[baseIdx];
-        LET prevVal = ringArr[(((wPtrIn - 1) + 1024) & 1023)];
-        FOR s IN 0 ..< dLen {
-          LET idxS = ((baseIdx + s) & 1023);
-          LET nxtVal = (((s + 1) < dLen) ? ringArr[(((baseIdx + s) + 1) & 1023)] : first0);
-          LET curVal = ringArr[idxS];
-          SET ringArr[idxS] = TRUNC_DIV((((5858 * curVal) + (2426 * prevVal)) + (1716 * nxtVal)), 10000);
-          SET prevVal = curVal;
-        }
-      }
-      SET ringArr[(((baseIdx - 1) + 1024) & 1023)] = ringArr[(((wPtrIn - 1) + 1024) & 1023)];
-      RETURN ringArr;
     }
   }
+
   > gradient renderAcousticCueInt24 (params: ["freqTenthsArr", "durationMsIn", "yxCodeIn", "barCueIn", "gainBpsIn", "seedU32In"], role: "diverge_view") {
     = MESH {
       LET cfg = ((((TYPEOF(yxCodeIn) == "number") && (yxCodeIn >= YX1_BASE)) && (yxCodeIn < YX1_LIMIT)) ? decodeYx12(yxCodeIn) : decodeYx12(encodeYx12((yxCodeIn || YX_PRESETS_6[0].spec))));
@@ -739,275 +600,242 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       IF ((nIn == 0)) {
         RETURN { pcmL: pcmL, pcmR: pcmR, peak: 0 };
       }
+
       LET cue = (barCueIn || null);
       LET bodyMode = ((cue && (cue.acousticBody != undefined)) ? clampInt(cue.acousticBody, 0, 3) : cfg.acousticBody);
       LET jangle = ((cue && (cue.jangleAndCourse != undefined)) ? clampInt(cue.jangleAndCourse, 0, 3) : cfg.jangleAndCourse);
       LET airMode = ((cue && (cue.micWoodAir != undefined)) ? clampInt(cue.micWoodAir, 0, 3) : cfg.micWoodAir);
       LET gainBps = clampInt((gainBpsIn || 7800), 800, 9800);
+
+      LET bodyMicro = YX_BODY_MICRO_4[bodyMode];
+      LET basePluckNode = (bodyMicro & 15);
+      LET baseDampSlope = (SHR_U32(bodyMicro, 4) & 3);
+      LET atkSmp = MAX_INT(8, (SHR_U32(bodyMicro, 6) & 63));
+      LET basePickAir = ((SHR_U32(bodyMicro, 12) & 255) * 4);
+      LET rakeBase = (SHR_U32(bodyMicro, 20) & 1023);
+
+      LET resonMicro = YX_RESON_MICRO_4[bodyMode];
+      LET helmFQ10 = (resonMicro & 63);
+      LET plateFQ10 = (SHR_U32(resonMicro, 6) & 63);
+      LET helmGainQ10 = (SHR_U32(resonMicro, 12) & 511);
+      LET plateGainQ10 = (SHR_U32(resonMicro, 21) & 511);
+
+      LET airMicro = YX_AIR_MICRO_4[airMode];
+      LET haasTapL = (airMicro & 63);
+      LET haasTapR = (SHR_U32(airMicro, 6) & 63);
+      LET woodAlphaQ10 = (SHR_U32(airMicro, 12) & 1023);
+      LET sideWidthQ10 = (SHR_U32(airMicro, 22) & 511);
+
       LET strFreqs = [];
-      LET strIsOctCourse = [];
       FOR si IN 0 ..< nIn {
         LET fT = MAX_INT(550, TRUNC_INT((freqTenthsArr[si] || 1470)));
         WHILE_BOUNDED ((fT > 6800), 1048576) {
           SET fT = TRUNC_DIV(fT, 2);
         }
-        CALL strFreqs.push(fT);
-        CALL strIsOctCourse.push(0);
-        IF ((((jangle == 2) && (si < 2)) && ((fT * 2) <= 11200))) {
+        CALL strFreqs.push(CLAMP_INT(fT, 200, 24000));
+        IF (((((jangle == 2) && (si < 2)) && ((fT * 2) <= 11200)) && (strFreqs.length < 12))) {
           CALL strFreqs.push((fT * 2));
-          CALL strIsOctCourse.push(1);
         }
       }
+
       LET nV = strFreqs.length;
-      LET RING_LEN = 1024;
-      LET RING_MASK = 1023;
-      LET ringsL = [];
-      LET ringsR = ((jangle == 3) ? [] : null);
-      LET dLenL = NEW_I32(nV);
-      LET dLenR = NEW_I32(nV);
-      LET apCoeffL = NEW_I32(nV);
-      LET apCoeffR = NEW_I32(nV);
-      LET apPrevInL = NEW_I32(nV);
-      LET apPrevOutL = NEW_I32(nV);
-      LET apPrevInR = NEW_I32(nV);
-      LET apPrevOutR = NEW_I32(nV);
-      LET wPtrL = NEW_I32(nV);
-      LET wPtrR = NEW_I32(nV);
-      LET strActive = NEW_I32(nV);
-      LET strOnset = NEW_I32(nV);
-      LET strVel10 = NEW_I32(nV);
-      LET strBeta10 = NEW_I32(nV);
-      LET strGain14 = NEW_I32(nV);
-      LET panL = NEW_I32(nV);
-      LET panR = NEW_I32(nV);
-      LET baseBeta = ((bodyMode == 3) ? 196 : ((bodyMode == 2) ? 132 : ((bodyMode == 1) ? 140 : 118)));
-      LET openTau = ((bodyMode == 3) ? 42000 : ((bodyMode == 2) ? 54000 : 46000));
+      LET chugFreqs = [];
+      LET nChug = MIN_INT(3, nV);
+      FOR ci IN 0 ..< nChug {
+        CALL chugFreqs.push(strFreqs[ci]);
+      }
+
       LET pulses = ((cue && cue.pulses) ? clampInt(cue.pulses, 1, 16) : 8);
       LET pulseSamples = (((cue && cue.pulseMs) && (cue.pulseMs > 0)) ? MAX_INT(512, TRUNC_DIV((SAMPLE_RATE * TRUNC_INT(cue.pulseMs)), 1000)) : MAX_INT(512, TRUNC_DIV(nSamples, pulses)));
-      LET strumMask = ((cue && cue.strumPatternMask) ? cue.strumPatternMask : 65535);
-      LET chugMask = ((cue && cue.chugPatternMask) ? cue.chugPatternMask : 0);
-      LET rakeBase = ((bodyMode == 3) ? 620 : ((bodyMode == 1) ? 340 : 560));
+      LET strumMask = ((cue && (cue.strumPatternMask != undefined)) ? cue.strumPatternMask : 65535);
+      LET chugMask = ((cue && (cue.chugPatternMask != undefined)) ? cue.chugPatternMask : 0);
+      LET effPluckNode = ((jangle == 1) ? MAX_INT(2, (basePluckNode - 2)) : basePluckNode);
+      LET effDampSlope = ((jangle == 1) ? 0 : baseDampSlope);
+      LET effPickAir = CLAMP_INT(((jangle >= 1) ? (basePickAir + 80) : basePickAir), 0, 1536);
+
+      LET wireMid = NEW_I32(nSamples);
+      LET wireSide = NEW_I32(nSamples);
       LET rng = TO_U32((TO_U32((seedU32In || 2654435769)) ^ TO_U32((cfg.code * 40503))));
       IF ((rng == 0)) {
         SET rng = 2654435769;
       }
-      FOR vi IN 0 ..< nV {
-        LET fTv = strFreqs[vi];
-        LET perQ10 = clampInt(TRUNC_DIV((((SAMPLE_RATE * 10) * 1024) + TRUNC_DIV(fTv, 2)), fTv), 8192, 960000);
-        LET dIntL = clampInt(TRUNC_DIV((perQ10 - 512), 1024), 7, 940);
-        LET deltaL10 = clampInt((perQ10 - (dIntL * 1024)), 512, 1535);
-        SET dLenL[vi] = dIntL;
-        SET apCoeffL[vi] = TRUNC_DIV(((1024 - deltaL10) * 1024), (1024 + deltaL10));
-        LET perRQ10 = ((jangle == 3) ? (perQ10 + MAX_INT(2, TRUNC_DIV(perQ10, 820))) : perQ10);
-        LET dIntR = clampInt(TRUNC_DIV((perRQ10 - 512), 1024), 7, 940);
-        LET deltaR10 = clampInt((perRQ10 - (dIntR * 1024)), 512, 1535);
-        SET dLenR[vi] = dIntR;
-        SET apCoeffR[vi] = TRUNC_DIV(((1024 - deltaR10) * 1024), (1024 + deltaR10));
-        CALL ringsL.push(NEW_I32(RING_LEN));
-        IF (ringsR) {
-          CALL ringsR.push(NEW_I32(RING_LEN));
+
+      LET strumSpan = MIN_INT(32000, MAX_INT(1024, (pulseSamples * 2)));
+      LET noteSpan = MIN_INT(24000, MAX_INT(1024, TRUNC_DIV((pulseSamples * 3), 2)));
+      LET chugSpan = MIN_INT(8400, MAX_INT(768, pulseSamples));
+
+      FOR slot IN 0 ..< pulses {
+        LET slotStart = (slot * pulseSamples);
+        IF ((slotStart >= nSamples)) {
+          BREAK;
         }
-        LET highStrDamp = ((fTv > 3200) ? 20 : ((fTv > 2200) ? 10 : 0));
-        SET strBeta10[vi] = clampInt(((baseBeta + highStrDamp) - ((jangle == 1) ? 10 : 0)), 22, 240);
-        SET strGain14[vi] = (16384 - MAX_INT(3, TRUNC_DIV((dIntL * 16384), openTau)));
-        SET strOnset[vi] = -1;
-        SET strVel10[vi] = 860;
-        LET seatMag = ((vi == 0) ? 0 : (48 + (TRUNC_DIV((vi + 1), 2) * 28)));
-        LET seatSpread = (((vi & 1) == 1) ? seatMag : (-seatMag));
-        SET panL[vi] = (768 - seatSpread);
-        SET panR[vi] = (768 + seatSpread);
+        SET rng = prngPort.stepFwd(rng);
+        LET slotSalt = (TO_U32(prngPort.ops.mixU32(rng)) || 2654435769);
+        LET isOpenStrum = ((SHR_U32(strumMask, slot) & 1) == 1);
+        LET isBridgeChug = ((SHR_U32(chugMask, slot) & 1) == 1);
+        LET isDownbeat = (slot == 0);
+        LET isAccentSlot = ((slot == 0) || (slot == TRUNC_DIV(pulses, 2)));
+        LET strokeVel10 = (isDownbeat ? 1000 : (isAccentSlot ? 860 : (((slot & 1) == 0) ? 770 : 660)));
+
+        IF (((bodyMode == 2) || (bodyMode == 3))) {
+          IF (isOpenStrum) {
+            LET pickIdx = ((slot + (SHR_U32(slot, 2) & 1)) % nV);
+            LET pickPan = (((slot & 1) == 0) ? 140 : (-140));
+            LET pickBus = stringPort.encode({
+              frameTag: "BASE_STRING_CMD",
+              freqTenths: strFreqs[pickIdx],
+              nSamples: noteSpan,
+              sampleRate: SAMPLE_RATE,
+              pluckNode: effPluckNode,
+              dampingSlope: effDampSlope,
+              attackSamples: atkSmp,
+              attackTau: 1500,
+              sustainTau: ((bodyMode == 3) ? 42000 : 54000),
+              pickAirGainQ10: effPickAir,
+              cissStrokeDir: (((slot & 1) == 0) ? 1 : (-1)),
+              gainQ10: strokeVel10,
+              saltU32: slotSalt
+            });
+            CALL mixRailBusIntoStereoYx(pickBus, wireMid, wireSide, slotStart, nSamples, sideWidthQ10, pickPan);
+            IF (((bodyMode == 3) && ((strFreqs[pickIdx] * 2) <= 18000))) {
+              LET bellBus = stringPort.encode({
+                frameTag: "BASE_STRING_CMD",
+                freqTenths: (strFreqs[pickIdx] * 2),
+                nSamples: TRUNC_DIV(noteSpan, 2),
+                sampleRate: SAMPLE_RATE,
+                pluckNode: 8,
+                dampingSlope: 2,
+                attackSamples: 28,
+                attackTau: 1800,
+                sustainTau: 32000,
+                pickAirGainQ10: 64,
+                cissStrokeDir: 1,
+                gainQ10: 260,
+                saltU32: TO_U32((slotSalt ^ 65537))
+              });
+              CALL mixRailBusIntoStereoYx(bellBus, wireMid, wireSide, slotStart, nSamples, sideWidthQ10, (-pickPan));
+            }
+            IF (((slot == 0) && (nV > 1))) {
+              LET thumbBus = stringPort.encode({
+                frameTag: "BASE_STRING_CMD",
+                freqTenths: strFreqs[0],
+                nSamples: strumSpan,
+                sampleRate: SAMPLE_RATE,
+                pluckNode: 6,
+                dampingSlope: 1,
+                attackSamples: atkSmp,
+                attackTau: 1680,
+                sustainTau: 48000,
+                pickAirGainQ10: TRUNC_DIV(effPickAir, 2),
+                cissStrokeDir: 1,
+                gainQ10: 920,
+                saltU32: TO_U32((slotSalt ^ 40503))
+              });
+              CALL mixRailBusIntoStereoYx(thumbBus, wireMid, wireSide, slotStart, nSamples, 128, 0);
+            }
+          }
+        } ELIF (isOpenStrum) {
+          LET isUpStrum = ((slot & 1) == 1);
+          LET effRake = (isUpStrum ? TRUNC_DIV((rakeBase * 3), 4) : rakeBase);
+          LET chordBus = polyPort.encode({
+            frameTag: "POLY_STRING_CMD",
+            voiceFreqsTenths: strFreqs,
+            nSamples: strumSpan,
+            sampleRate: SAMPLE_RATE,
+            rakeSamples: effRake,
+            strumDir: (isUpStrum ? (-1) : 1),
+            voicingMode: ((jangle == 1) ? 0 : 1),
+            pluckNode: effPluckNode,
+            dampingSlope: effDampSlope,
+            attackSamples: atkSmp,
+            pickAirGainQ10: effPickAir,
+            gainQ10: strokeVel10,
+            saltU32: slotSalt
+          });
+          CALL mixRailBusIntoStereoYx(chordBus, wireMid, wireSide, slotStart, nSamples, sideWidthQ10, 0);
+          IF (((jangle == 3) && ((slotStart + 16) < nSamples))) {
+            LET dblBus = polyPort.encode({
+              frameTag: "POLY_STRING_CMD",
+              voiceFreqsTenths: strFreqs,
+              nSamples: strumSpan,
+              sampleRate: SAMPLE_RATE,
+              rakeSamples: (effRake + 28),
+              strumDir: (isUpStrum ? 1 : (-1)),
+              voicingMode: 1,
+              pluckNode: MIN_INT(9, (effPluckNode + 1)),
+              dampingSlope: effDampSlope,
+              attackSamples: atkSmp,
+              pickAirGainQ10: effPickAir,
+              gainQ10: TRUNC_DIV((strokeVel10 * 680), 1024),
+              saltU32: TO_U32((slotSalt ^ 2654435761))
+            });
+            CALL mixRailBusIntoStereoYx(dblBus, wireMid, wireSide, (slotStart + 16), nSamples, 512, (isUpStrum ? (-180) : 180));
+          }
+        } ELIF (isBridgeChug) {
+          LET chugBus = polyPort.encode({
+            frameTag: "POLY_STRING_CMD",
+            voiceFreqsTenths: chugFreqs,
+            nSamples: chugSpan,
+            sampleRate: SAMPLE_RATE,
+            rakeSamples: 140,
+            strumDir: 1,
+            voicingMode: 1,
+            pluckNode: 3,
+            dampingSlope: 3,
+            attackSamples: 10,
+            pickAirGainQ10: MIN_INT(1536, (effPickAir + 140)),
+            gainQ10: TRUNC_DIV((strokeVel10 * 840), 1024),
+            saltU32: slotSalt
+          });
+          CALL mixRailBusIntoStereoYx(chugBus, wireMid, wireSide, slotStart, nSamples, sideWidthQ10, 0);
+        }
       }
-      LET helmSvf = { bp: 0, lp: 0, hp: 0 };
-      LET plateSvf = { bp: 0, lp: 0, hp: 0 };
-      LET pickSvf = { bp: 0, lp: 0, hp: 0 };
-      LET bodyFirRing = NEW_I32(256);
-      LET bodyFirPtr = 0;
-      LET dcAccL = 0;
-      LET dcAccR = 0;
-      LET woodLpL = 0;
-      LET woodLpR = 0;
-      LET tapeLpL = 0;
-      LET tapeLpR = 0;
+
+      LET helmSt6 = [0, 0, 0, 0, 0, 0];
+      LET plateSt6 = [0, 0, 0, 0, 0, 0];
+      LET svfBlk8 = NEW_I32(8);
       LET bodyHaasL = NEW_I32(64);
       LET bodyHaasR = NEW_I32(64);
       LET haasPtr = 0;
-      LET haasTapL = ((airMode == 0) ? 0 : ((airMode == 3) ? 11 : 6));
-      LET haasTapR = ((airMode == 0) ? 0 : ((airMode == 3) ? 23 : 15));
-      LET pickEnv20 = 0;
-      LET thumpEnv20 = 0;
-      LET curSlot = -1;
+      LET poleLp4 = [0, 0, 0, 0];
+      LET remYx8 = [0, 0, 0, 0, 0, 0, 0, 0];
       LET tailFade = MAX_INT(128, TRUNC_DIV((SAMPLE_RATE * 18), 1000));
-      LET pluckRatioBase = ((bodyMode == 3) ? 284 : ((bodyMode == 2) ? 236 : 196));
-      LET smoothPasses = ((bodyMode == 3) ? 5 : ((bodyMode == 2) ? 4 : 3));
-      LET texGain = ((bodyMode == 3) ? 14 : ((bodyMode == 2) ? 28 : ((jangle >= 1) ? 46 : 34)));
       LET peak = 0;
+
       FOR i IN 0 ..< nSamples {
-        LET rawSlot = TRUNC_DIV(i, pulseSamples);
-        IF (((rawSlot < pulses) && (rawSlot != curSlot))) {
-          LET slot = rawSlot;
-          SET curSlot = slot;
-          LET slotStart = (slot * pulseSamples);
-          LET isOpenStrum = ((SHR_U32(strumMask, slot) & 1) == 1);
-          LET isBridgeChug = ((SHR_U32(chugMask, slot) & 1) == 1);
-          LET isDownbeat = (slot == 0);
-          LET isAccentSlot = ((slot == 0) || (slot == TRUNC_DIV(pulses, 2)));
-          LET strokeVel10 = (isDownbeat ? 1000 : (isAccentSlot ? 860 : (((slot & 1) == 0) ? 770 : 660)));
-          IF (((bodyMode == 2) || (bodyMode == 3))) {
-            LET pickIdx = ((slot + (SHR_U32(slot, 2) & 1)) % nV);
-            SET strOnset[pickIdx] = slotStart;
-            SET strVel10[pickIdx] = ((strIsOctCourse[pickIdx] == 1) ? SAR_I32((strokeVel10 * 640), 10) : strokeVel10);
-            SET strBeta10[pickIdx] = clampInt((baseBeta + ((strFreqs[pickIdx] > 3000) ? 16 : 0)), 24, 240);
-            SET strGain14[pickIdx] = (16384 - MAX_INT(3, TRUNC_DIV((dLenL[pickIdx] * 16384), openTau)));
-            SET pickEnv20 = ((bodyMode == 2) ? 420000 : 220000);
-            IF (((slot == 0) && (nV > 1))) {
-              SET strOnset[0] = slotStart;
-              SET strVel10[0] = 960;
-              SET strBeta10[0] = baseBeta;
-              SET strGain14[0] = (16384 - MAX_INT(3, TRUNC_DIV((dLenL[0] * 16384), openTau)));
-              SET thumpEnv20 = 260000;
-            }
-          } ELIF (isOpenStrum) {
-            IF (((((bodyMode == 0) && (!isDownbeat)) && (!isAccentSlot)) && (nV > 1))) {
-              LET pickArpIdx = (1 + ((slot + (SHR_U32(slot, 1) & 1)) % MAX_INT(1, (nV - 1))));
-              SET strOnset[pickArpIdx] = slotStart;
-              LET arpVel = SAR_I32((strokeVel10 * ((strIsOctCourse[pickArpIdx] == 1) ? 560 : 780)), 10);
-              SET strVel10[pickArpIdx] = arpVel;
-              LET arpDamp = ((strFreqs[pickArpIdx] > 3200) ? 26 : ((strFreqs[pickArpIdx] > 2200) ? 14 : 4));
-              SET strBeta10[pickArpIdx] = clampInt(((baseBeta + arpDamp) - ((jangle == 1) ? 10 : 0)), 48, 290);
-              SET strGain14[pickArpIdx] = (16384 - MAX_INT(4, TRUNC_DIV((dLenL[pickArpIdx] * 16384), openTau)));
-              SET pickEnv20 = 150000;
-            } ELSE {
-              LET isUpStrum = ((slot & 1) == 1);
-              LET startStrIdx = ((((isUpStrum || (!isDownbeat)) && (bodyMode == 0)) && (nV > 2)) ? 1 : (((isUpStrum && (!isAccentSlot)) && (nV > 2)) ? 1 : 0));
-              LET activeSpan = MAX_INT(1, ((nV - 1) - startStrIdx));
-              FOR sOpen IN startStrIdx ..< nV {
-                LET relIdx = (sOpen - startStrIdx);
-                LET orderIdx = (isUpStrum ? (activeSpan - relIdx) : relIdx);
-                SET strOnset[sOpen] = (slotStart + (orderIdx * (isUpStrum ? TRUNC_DIV((rakeBase * 3), 4) : rakeBase)));
-                LET courseScale = ((strIsOctCourse[sOpen] == 1) ? 600 : (isUpStrum ? (780 + TRUNC_DIV((relIdx * 180), activeSpan)) : (1024 - TRUNC_DIV((relIdx * 140), activeSpan))));
-                SET strVel10[sOpen] = SAR_I32((strokeVel10 * courseScale), 10);
-                LET hiDamp = ((strFreqs[sOpen] > 3200) ? 26 : ((strFreqs[sOpen] > 2200) ? 14 : 0));
-                SET strBeta10[sOpen] = clampInt(((baseBeta + hiDamp) - ((jangle == 1) ? 12 : 0)), 48, 290);
-                SET strGain14[sOpen] = (16384 - MAX_INT(4, TRUNC_DIV((dLenL[sOpen] * 16384), openTau)));
-              }
-              SET pickEnv20 = (isDownbeat ? 300000 : (isUpStrum ? 160000 : 210000));
-            }
-          } ELIF (isBridgeChug) {
-            LET nChugStr = MIN_INT(3, nV);
-            FOR sChg IN 0 ..< nChugStr {
-              SET strOnset[sChg] = (slotStart + (sChg * 170));
-              SET strVel10[sChg] = SAR_I32((strokeVel10 * 840), 10);
-              SET strBeta10[sChg] = 212;
-              SET strGain14[sChg] = (16384 - MAX_INT(8, TRUNC_DIV((dLenL[sChg] * 16384), 6800)));
-            }
-            SET pickEnv20 = 420000;
-            SET thumpEnv20 = 480000;
-          }
-        }
-        LET sumL = 0;
-        LET sumR = 0;
-        FOR v IN 0 ..< nV {
-          IF ((i == strOnset[v])) {
-            SET rng = prngPort.stepFwd(rng);
-            LET ampPluck = SAR_I32((960 * strVel10[v]), 10);
-            LET pRatioV = clampInt((pluckRatioBase + ((v & 1) * 18)), 108, 340);
-            CALL exciteDispersivePluckRingInto(ringsL[v], wPtrL[v], dLenL[v], pRatioV, ampPluck, smoothPasses, texGain, (rng ^ TO_U32((v * 40503))));
-            IF (ringsR) {
-              CALL exciteDispersivePluckRingInto(ringsR[v], wPtrR[v], dLenR[v], clampInt((pRatioV + 16), 108, 360), ampPluck, smoothPasses, texGain, (rng ^ TO_U32(((v + 7) * 65537))));
-            }
-            SET strActive[v] = 1;
-          }
-          IF ((strActive[v] == 1)) {
-            LET strAge = MAX_INT(0, (i - strOnset[v]));
-            LET rArrL = ringsL[v];
-            LET wpL = wPtrL[v];
-            LET dlL = dLenL[v];
-            LET rMidL = (((wpL - dlL) + RING_LEN) & RING_MASK);
-            LET rPrevL = ((rMidL + 1) & RING_MASK);
-            LET rNextL = (((rMidL - 1) + RING_LEN) & RING_MASK);
-            LET betaV = clampInt((strBeta10[v] + MIN_INT(136, TRUNC_DIV(strAge, 32))), 48, 340);
-            LET brL = SAR_I32(((betaV * (rArrL[rPrevL] + rArrL[rNextL])) + ((1024 - (2 * betaV)) * rArrL[rMidL])), 10);
-            LET apOutL = ((apPrevInL[v] + SAR_I32((apCoeffL[v] * (brL - apPrevOutL[v])), 10)));
-            SET apPrevInL[v] = brL;
-            SET apPrevOutL[v] = apOutL;
-            LET fbL = TRUNC_DIV((apOutL * strGain14[v]), 16384);
-            SET rArrL[wpL] = fbL;
-            SET wPtrL[v] = ((wpL + 1) & RING_MASK);
-            LET sigVL = apOutL;
-            IF (((bodyMode == 3) && ((i - strOnset[v]) >= 0)) && ((i - strOnset[v]) < 7200)) {
-              LET rOctL = (((wpL - MAX_INT(4, TRUNC_DIV(dlL, 2))) + RING_LEN) & RING_MASK);
-              SET sigVL = SAR_I32(((apOutL * 840) + (rArrL[rOctL] * 184)), 10);
-            }
-            LET sigVR = sigVL;
-            IF (ringsR) {
-              LET rArrR = ringsR[v];
-              LET wpR = wPtrR[v];
-              LET dlR = dLenR[v];
-              LET rMidR = (((wpR - dlR) + RING_LEN) & RING_MASK);
-              LET rPrevR = ((rMidR + 1) & RING_MASK);
-              LET rNextR = (((rMidR - 1) + RING_LEN) & RING_MASK);
-              LET brR = SAR_I32(((betaV * (rArrR[rPrevR] + rArrR[rNextR])) + ((1024 - (2 * betaV)) * rArrR[rMidR])), 10);
-              LET apOutR = ((apPrevInR[v] + SAR_I32((apCoeffR[v] * (brR - apPrevOutR[v])), 10)));
-              SET apPrevInR[v] = brR;
-              SET apPrevOutR[v] = apOutR;
-              SET rArrR[wpR] = TRUNC_DIV((apOutR * strGain14[v]), 16384);
-              SET wPtrR[v] = ((wpR + 1) & RING_MASK);
-              SET sigVR = apOutR;
-            }
-            SET sumL += SAR_I32((sigVL * panL[v]), 10);
-            SET sumR += SAR_I32((sigVR * panR[v]), 10);
-          }
-        }
-        LET normDiv = (1024 + ((nV - 1) * 340));
-        LET wireL = TRUNC_DIV((sumL * 1024), normDiv);
-        LET wireR = TRUNC_DIV((sumR * 1024), normDiv);
-        LET pickOut = 0;
-        IF ((pickEnv20 > 2048)) {
-          SET rng = prngPort.stepFwd(rng);
-          LET pNoise = ((prngPort.ops.mixU32(rng) & 1023) - 512);
-          CALL stepSvfQ10(pNoise, pickSvf, ((bodyMode == 3) ? 210 : 330), 480);
-          LET pGain = ((bodyMode == 2) ? 140 : ((bodyMode == 3) ? 75 : ((jangle >= 1) ? 155 : 120)));
-          SET pickOut = SAR_I32((SAR_I32((pickSvf.bp * SAR_I32(pickEnv20, 10)), 10) * pGain), 10);
-          SET pickEnv20 = MAX_INT(0, (pickEnv20 - MAX_INT(1, TRUNC_DIV(pickEnv20, 180))));
-        }
-        IF ((thumpEnv20 > 2048)) {
-          SET thumpEnv20 = 0;
-        }
-        LET monoBodyIn = SAR_I32((wireL + wireR), 1);
-        LET firBodyOut = stepBodyFir128Q14(monoBodyIn, bodyFirRing, bodyFirPtr);
-        SET bodyFirPtr = firBodyOut[1];
-        CALL stepSvfQ10(monoBodyIn, helmSvf, 14, 460);
-        CALL stepSvfQ10(monoBodyIn, plateSvf, 29, 480);
-        LET svfRes = SAR_I32(((helmSvf.bp * ((bodyMode == 1) ? 210 : 165)) + (plateSvf.bp * 145)), 10);
-        LET bodyCore = (svfRes + SAR_I32((firBodyOut[0] * 380), 10));
+        LET wMid = wireMid[i];
+        LET wSide = wireSide[i];
+        LET wL = (wMid + wSide);
+        LET wR = (wMid - wSide);
+        CALL stepSvfChamberYxInto(wMid, helmSt6, svfBlk8, helmFQ10, 380);
+        CALL stepSvfChamberYxInto(wMid, plateSt6, svfBlk8, plateFQ10, 400);
+        LET helmRes = TRUNC_DIV((helmSt6[0] * helmGainQ10), 1024);
+        LET plateRes = TRUNC_DIV((plateSt6[0] * plateGainQ10), 1024);
+        LET bodyCore = (helmRes + plateRes);
         LET bodyL = bodyCore;
         LET bodyR = bodyCore;
         IF ((haasTapR > 0)) {
           SET bodyHaasL[haasPtr] = bodyCore;
-          SET bodyHaasR[haasPtr] = (bodyCore - svfRes);
+          SET bodyHaasR[haasPtr] = plateRes;
           SET bodyL = bodyHaasL[(((haasPtr - haasTapL) + 64) & 63)];
-          SET bodyR = (svfRes + bodyHaasR[(((haasPtr - haasTapR) + 64) & 63)]);
+          SET bodyR = (helmRes + bodyHaasR[(((haasPtr - haasTapR) + 64) & 63)]);
           SET haasPtr = ((haasPtr + 1) & 63);
         }
-        LET rawMixL = ((wireL + bodyL) + pickOut);
-        LET rawMixR = ((wireR + bodyR) + pickOut);
-        SET woodLpL += SAR_I32(((rawMixL - woodLpL) * 380), 10);
-        SET woodLpR += SAR_I32(((rawMixR - woodLpR) * 380), 10);
-        LET mixInL = TRUNC_DIV(((woodLpL * 5858) + (rawMixL * 4142)), 10000);
-        LET mixInR = TRUNC_DIV(((woodLpR * 5858) + (rawMixR * 4142)), 10000);
-        IF ((airMode == 2)) {
-          SET tapeLpL += SAR_I32(((mixInL - tapeLpL) * 440), 10);
-          SET tapeLpR += SAR_I32(((mixInR - tapeLpR) * 440), 10);
-          SET mixInL = tapeLpL;
-          SET mixInR = tapeLpR;
-        }
-        LET dcL = stepDcBlockQ18(mixInL, dcAccL);
-        LET dcR = stepDcBlockQ18(mixInR, dcAccR);
-        SET dcAccL = dcL[1];
-        SET dcAccR = dcR[1];
+        LET rawMixL = (wL + bodyL);
+        LET rawMixR = (wR + bodyR);
+        CALL stepS89PoleYxInto(rawMixL, poleLp4, remYx8, 0, woodAlphaQ10);
+        CALL stepS89PoleYxInto(rawMixR, poleLp4, remYx8, 1, woodAlphaQ10);
+        LET woodDiffL = (poleLp4[0] - rawMixL);
+        LET woodDiffR = (poleLp4[1] - rawMixR);
+        LET mixInL = (rawMixL + phiCarryDivYxInto((woodDiffL * 5858), 10000, remYx8, 4));
+        LET mixInR = (rawMixR + phiCarryDivYxInto((woodDiffR * 5858), 10000, remYx8, 5));
+        LET dcOutL = stepS89PoleYxInto(mixInL, poleLp4, remYx8, 2, 6);
+        LET dcOutR = stepS89PoleYxInto(mixInR, poleLp4, remYx8, 3, 6);
         LET endEnv10 = (((nSamples - i) < tailFade) ? TRUNC_DIV(((nSamples - i) * 1024), tailFade) : 1024);
-        LET outL = clampInt(TRUNC_DIV(((SAR_I32((dcL[0] * endEnv10), 10) * 5600) * gainBps), 10000), (-INT24_MAX), INT24_MAX);
-        LET outR = clampInt(TRUNC_DIV(((SAR_I32((dcR[0] * endEnv10), 10) * 5600) * gainBps), 10000), (-INT24_MAX), INT24_MAX);
+        LET scaledL = TRUNC_DIV((dcOutL * endEnv10), 1024);
+        LET scaledR = TRUNC_DIV((dcOutR * endEnv10), 1024);
+        LET outL = clampInt(phiCarryDivYxInto((scaledL * gainBps), 3600, remYx8, 6), (-INT24_MAX), INT24_MAX);
+        LET outR = clampInt(phiCarryDivYxInto((scaledR * gainBps), 3600, remYx8, 7), (-INT24_MAX), INT24_MAX);
         SET pcmL[i] = outL;
         SET pcmR[i] = outR;
         LET mag = MAX_INT(ABS_INT(outL), ABS_INT(outR));
@@ -1018,8 +846,10 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       RETURN { pcmL: pcmL, pcmR: pcmR, peak: peak };
     }
   }
+
   > gradient renderFeltNoirPianoInt24 (params: ["freqTenthsArr", "durationMsIn", "yxCodeIn", "gainBpsIn", "seedU32In"], role: "diverge_view") {
     = MESH {
+      LET coreOps = corePort.ops;
       LET cfg = ((((TYPEOF(yxCodeIn) == "number") && (yxCodeIn >= YX1_BASE)) && (yxCodeIn < YX1_LIMIT)) ? decodeYx12(yxCodeIn) : decodeYx12(encodeYx12((yxCodeIn || YX_PRESETS_6[0].spec))));
       LET durMs = clampInt((durationMsIn || 900), 100, 12000);
       LET nSamples = MAX_INT(256, TRUNC_DIV((SAMPLE_RATE * durMs), 1000));
@@ -1029,90 +859,80 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       IF ((nIn == 0)) {
         RETURN { pcmL: pcmL, pcmR: pcmR, peak: 0 };
       }
+
       LET gainBps = clampInt((gainBpsIn || 7400), 800, 9800);
-      LET RING_LEN = 1024;
-      LET RING_MASK = 1023;
-      LET rings = [];
-      LET dLens = NEW_I32(nIn);
-      LET apCoeffs = NEW_I32(nIn);
-      LET apPrevIn = NEW_I32(nIn);
-      LET apPrevOut = NEW_I32(nIn);
-      LET wPtrs = NEW_I32(nIn);
-      LET onset = NEW_I32(nIn);
-      LET strActive = NEW_I32(nIn);
-      LET loopGain14 = NEW_I32(nIn);
-      LET panL = NEW_I32(nIn);
-      LET panR = NEW_I32(nIn);
       LET rng = TO_U32((TO_U32((seedU32In || 2654435769)) ^ 918273645));
+      IF ((rng == 0)) {
+        SET rng = 2654435769;
+      }
       LET feltTau = ((cfg.micWoodAir == 2) ? 98000 : 84000);
+      LET rawLBuf = NEW_I32(nSamples);
+      LET rawRBuf = NEW_I32(nSamples);
+
       FOR vi IN 0 ..< nIn {
         LET fT = MAX_INT(650, TRUNC_INT((freqTenthsArr[vi] || 2200)));
         WHILE_BOUNDED ((fT > 5600), 1048576) {
           SET fT = TRUNC_DIV(fT, 2);
         }
-        LET perQ10 = clampInt(TRUNC_DIV((((SAMPLE_RATE * 10) * 1024) + TRUNC_DIV(fT, 2)), fT), 8192, 800000);
-        LET dInt = clampInt(TRUNC_DIV((perQ10 - 512), 1024), 7, 790);
-        LET delta10 = clampInt((perQ10 - (dInt * 1024)), 512, 1535);
-        SET dLens[vi] = dInt;
-        SET apCoeffs[vi] = TRUNC_DIV(((1024 - delta10) * 1024), (1024 + delta10));
-        CALL rings.push(NEW_I32(RING_LEN));
-        SET loopGain14[vi] = (16384 - MAX_INT(3, TRUNC_DIV((dInt * 16384), feltTau)));
-        SET onset[vi] = (vi * 540);
-        LET spreadMag = ((vi == 0) ? 0 : (44 + (TRUNC_DIV((vi + 1), 2) * 26)));
+        SET fT = CLAMP_INT(fT, 200, 24000);
+        LET onsetSmp = (vi * 540);
+        IF ((onsetSmp >= nSamples)) {
+          CONTINUE;
+        }
+        LET remLen = MAX_INT(128, (nSamples - onsetSmp));
+        SET rng = prngPort.stepFwd(rng);
+        LET vSalt = (TO_U32((rng ^ ((vi + 1) * 32771))) || 2654435769);
+        LET keyBus = stringPort.encode({
+          frameTag: "BASE_STRING_CMD",
+          freqTenths: fT,
+          nSamples: remLen,
+          sampleRate: SAMPLE_RATE,
+          pluckNode: 7,
+          dampingSlope: 3,
+          attackSamples: 320,
+          attackTau: 2400,
+          sustainTau: feltTau,
+          pickAirGainQ10: 48,
+          cissStrokeDir: (((vi & 1) == 0) ? 1 : (-1)),
+          gainQ10: 960,
+          saltU32: vSalt
+        });
+        LET spreadMag = ((vi == 0) ? 0 : (64 + (TRUNC_DIV((vi + 1), 2) * 36)));
         LET spread = (((vi & 1) == 1) ? spreadMag : (-spreadMag));
-        SET panL[vi] = (768 - spread);
-        SET panR[vi] = (768 + spread);
+        LET pL = (768 - spread);
+        LET pR = (768 + spread);
+        LET copyK = MIN_INT(keyBus.railA.length, (nSamples - onsetSmp));
+        FOR ki IN 0 ..< copyK {
+          LET sVal = TRUNC_DIV(keyBus.railA[ki], 4);
+          SET rawLBuf[(onsetSmp + ki)] = CLEAN_ZERO((rawLBuf[(onsetSmp + ki)] + TRUNC_DIV((sVal * pL), 1024)));
+          SET rawRBuf[(onsetSmp + ki)] = CLEAN_ZERO((rawRBuf[(onsetSmp + ki)] + TRUNC_DIV((sVal * pR), 1024)));
+        }
       }
+
+      LET normDiv = (1024 + ((nIn - 1) * 380));
       LET feltHammerEnv20 = 1048576;
-      LET feltSvfL = { bp: 0, lp: 0, hp: 0 };
-      LET feltSvfR = { bp: 0, lp: 0, hp: 0 };
-      LET dcAccL = 0;
-      LET dcAccR = 0;
+      LET feltStL = [0, 0, 0, 0, 0, 0];
+      LET feltStR = [0, 0, 0, 0, 0, 0];
+      LET svfBlk8 = NEW_I32(8);
+      LET dcLp2 = [0, 0];
+      LET remNoir4 = [0, 0, 0, 0];
       LET tailFade = MAX_INT(128, TRUNC_DIV((SAMPLE_RATE * 32), 1000));
       LET peak = 0;
+
       FOR i IN 0 ..< nSamples {
-        LET sumL = 0;
-        LET sumR = 0;
-        FOR v IN 0 ..< nIn {
-          IF ((i == onset[v])) {
-            SET rng = prngPort.stepFwd(rng);
-            CALL exciteDispersivePluckRingInto(rings[v], wPtrs[v], dLens[v], 180, 980, 2, 16, (rng ^ TO_U32((v * 32771))));
-            SET strActive[v] = 1;
-          }
-          IF ((strActive[v] == 1)) {
-            LET age = (i - onset[v]);
-            LET atk = ((age < 640) ? TRUNC_DIV((age * 1024), 640) : 1024);
-            LET rArr = rings[v];
-            LET wp = wPtrs[v];
-            LET dl = dLens[v];
-            LET rMid = (((wp - dl) + RING_LEN) & RING_MASK);
-            LET rPrev = ((rMid + 1) & RING_MASK);
-            LET rNext = (((rMid - 1) + RING_LEN) & RING_MASK);
-            LET br = SAR_I32(((148 * (rArr[rPrev] + rArr[rNext])) + (728 * rArr[rMid])), 10);
-            LET apOut = (apPrevIn[v] + SAR_I32((apCoeffs[v] * (br - apPrevOut[v])), 10));
-            SET apPrevIn[v] = br;
-            SET apPrevOut[v] = apOut;
-            SET rArr[wp] = TRUNC_DIV((apOut * loopGain14[v]), 16384);
-            SET wPtrs[v] = ((wp + 1) & RING_MASK);
-            LET sV = SAR_I32((apOut * atk), 10);
-            SET sumL += SAR_I32((sV * panL[v]), 10);
-            SET sumR += SAR_I32((sV * panR[v]), 10);
-          }
-        }
-        LET normDiv = (1024 + ((nIn - 1) * 380));
-        LET rawL = TRUNC_DIV((sumL * 1024), normDiv);
-        LET rawR = TRUNC_DIV((sumR * 1024), normDiv);
-        LET feltCut = (76 + SAR_I32((SAR_I32(feltHammerEnv20, 10) * 48), 10));
-        CALL stepSvfQ10(rawL, feltSvfL, feltCut, 540);
-        CALL stepSvfQ10(rawR, feltSvfR, (feltCut + 2), 540);
-        SET feltHammerEnv20 = MAX_INT(0, (feltHammerEnv20 - MAX_INT(1, TRUNC_DIV(feltHammerEnv20, 6800))));
-        LET dcL = stepDcBlockQ18(feltSvfL.lp, dcAccL);
-        LET dcR = stepDcBlockQ18(feltSvfR.lp, dcAccR);
-        SET dcAccL = dcL[1];
-        SET dcAccR = dcR[1];
+        LET inL = TRUNC_DIV((rawLBuf[i] * 1024), normDiv);
+        LET inR = TRUNC_DIV((rawRBuf[i] * 1024), normDiv);
+        LET feltCut = (68 + SAR_I32((SHR_U32(feltHammerEnv20, 10) * 52), 10));
+        CALL stepSvfChamberYxInto(inL, feltStL, svfBlk8, feltCut, 540);
+        CALL stepSvfChamberYxInto(inR, feltStR, svfBlk8, (feltCut + 2), 540);
+        SET feltHammerEnv20 = coreOps.stepEnvQ20(feltHammerEnv20, 6800);
+        LET dcOutL = stepS89PoleYxInto(feltStL[1], dcLp2, remNoir4, 0, 6);
+        LET dcOutR = stepS89PoleYxInto(feltStR[1], dcLp2, remNoir4, 1, 6);
         LET endEnv10 = (((nSamples - i) < tailFade) ? TRUNC_DIV(((nSamples - i) * 1024), tailFade) : 1024);
-        LET outL = clampInt(TRUNC_DIV(((SAR_I32((dcL[0] * endEnv10), 10) * 6200) * gainBps), 10000), (-INT24_MAX), INT24_MAX);
-        LET outR = clampInt(TRUNC_DIV(((SAR_I32((dcR[0] * endEnv10), 10) * 6200) * gainBps), 10000), (-INT24_MAX), INT24_MAX);
+        LET endL = TRUNC_DIV((dcOutL * endEnv10), 1024);
+        LET endR = TRUNC_DIV((dcOutR * endEnv10), 1024);
+        LET outL = clampInt(phiCarryDivYxInto((endL * gainBps), 6400, remNoir4, 2), (-INT24_MAX), INT24_MAX);
+        LET outR = clampInt(phiCarryDivYxInto((endR * gainBps), 6400, remNoir4, 3), (-INT24_MAX), INT24_MAX);
         SET pcmL[i] = outL;
         SET pcmR[i] = outR;
         LET mag = MAX_INT(ABS_INT(outL), ABS_INT(outR));
@@ -1123,8 +943,10 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       RETURN { pcmL: pcmL, pcmR: pcmR, peak: peak };
     }
   }
+
   > gradient renderMoshpitChugBarInt24 (params: ["rootTenthsIn", "durationMsIn", "pulsesIn", "yxCodeIn", "gainBpsIn", "seedU32In"], role: "diverge_view") {
     = MESH {
+      LET coreOps = corePort.ops;
       LET durMs = clampInt((durationMsIn || 800), 80, 12000);
       LET nSamples = MAX_INT(256, TRUNC_DIV((SAMPLE_RATE * durMs), 1000));
       LET pcmL = NEW_I32(nSamples);
@@ -1138,12 +960,10 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       }
       LET fifthT = TRUNC_DIV((rootT * 3), 2);
       LET octT = (rootT * 2);
-      LET incs = [MAX_INT(16, TRUNC_DIV((rootT * 16777216), (SAMPLE_RATE * 10))), MAX_INT(16, TRUNC_DIV((fifthT * 16777216), (SAMPLE_RATE * 10))), MAX_INT(16, TRUNC_DIV((octT * 16777216), (SAMPLE_RATE * 10)))];
       LET pulses = clampInt((pulsesIn || 8), 2, 16);
       LET pulseSamples = MAX_INT(384, TRUNC_DIV(nSamples, pulses));
       LET gainBps = clampInt((gainBpsIn || 7800), 800, 9800);
-      LET moshTbl = YX_CACHE.waves[4];
-      LET mix = prngPort.ops.mixU32((TO_U32((seedU32In || 2654435769)) ^ 741852963));
+      LET mix = (TO_U32(prngPort.ops.mixU32((TO_U32((seedU32In || 2654435769)) ^ 741852963))) || 2654435769);
       LET hitMask = ((1 | SHL_I32(1, 1)) | SHL_I32(1, 3));
       IF ((pulses >= 6)) {
         SET hitMask = (hitMask) | ((SHL_I32(1, 4) | SHL_I32(1, 5)));
@@ -1151,24 +971,37 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       IF (((pulses >= 8) && ((mix & 1) == 1))) {
         SET hitMask = (hitMask) | (SHL_I32(1, 6));
       }
-      LET phL = FROM_I32([(mix & 16777215), ((mix * 3) & 16777215), ((mix * 7) & 16777215)]);
-      LET phR = FROM_I32([(SHR_U32(mix, 3) & 16777215), ((SHR_U32(mix, 2) * 5) & 16777215), ((SHR_U32(mix, 1) * 11) & 16777215)]);
-      LET preLpL = 0;
-      LET preLpR = 0;
-      LET thSvfL = { bp: 0, lp: 0, hp: 0 };
-      LET thSvfR = { bp: 0, lp: 0, hp: 0 };
-      LET biteSvfL = { bp: 0, lp: 0, hp: 0 };
-      LET biteSvfR = { bp: 0, lp: 0, hp: 0 };
-      LET cab1L = 0;
-      LET cab2L = 0;
-      LET cab1R = 0;
-      LET cab2R = 0;
-      LET dcAccL = 0;
-      LET dcAccR = 0;
+
+      LET slugLen = MIN_INT(9600, MAX_INT(512, pulseSamples));
+      LET slugBus = polyPort.encode({
+        frameTag: "POLY_STRING_CMD",
+        voiceFreqsTenths: [rootT, fifthT, octT],
+        nSamples: slugLen,
+        sampleRate: SAMPLE_RATE,
+        rakeSamples: 72,
+        strumDir: 1,
+        voicingMode: 1,
+        pluckNode: 3,
+        dampingSlope: 2,
+        attackSamples: 10,
+        pickAirGainQ10: 420,
+        gainQ10: 1024,
+        saltU32: mix
+      });
+
+      LET thStL = [0, 0, 0, 0, 0, 0];
+      LET thStR = [0, 0, 0, 0, 0, 0];
+      LET biteStL = [0, 0, 0, 0, 0, 0];
+      LET biteStR = [0, 0, 0, 0, 0, 0];
+      LET svfBlk8 = NEW_I32(8);
+      LET poleLp8 = [0, 0, 0, 0, 0, 0, 0, 0];
+      LET remMosh10 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
       LET env20 = 0;
       LET curSlot = -1;
       LET slotAge = 0;
+      LET gateCut = MIN_INT((pulseSamples - 48), TRUNC_DIV((SAMPLE_RATE * 72), 1000));
       LET peak = 0;
+
       FOR i IN 0 ..< nSamples {
         LET slot = MIN_INT((pulses - 1), TRUNC_DIV(i, pulseSamples));
         IF ((slot != curSlot)) {
@@ -1178,63 +1011,48 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
         } ELSE {
           SET slotAge += 1;
         }
-        LET gateCut = MIN_INT((pulseSamples - 48), TRUNC_DIV((SAMPLE_RATE * 72), 1000));
         IF ((slotAge > gateCut)) {
-          SET env20 = MAX_INT(0, (env20 - MAX_INT(1, TRUNC_DIV(env20, 180))));
+          SET env20 = coreOps.stepEnvQ20(env20, 180);
         } ELSE {
-          SET env20 = MAX_INT(0, (env20 - MAX_INT(1, TRUNC_DIV(env20, 2600))));
+          SET env20 = coreOps.stepEnvQ20(env20, 2600);
         }
-        IF ((env20 <= 512)) {
+        IF (((env20 <= 512) || (slotAge >= slugLen))) {
           SET pcmL[i] = 0;
           SET pcmR[i] = 0;
           CONTINUE;
         }
         LET atk10 = ((slotAge < 48) ? TRUNC_DIV((slotAge * 1024), 48) : 1024);
-        LET env10 = SAR_I32((SAR_I32(env20, 10) * atk10), 10);
-        LET sL = 0;
-        LET sR = 0;
-        FOR c IN 0 ..< 3 {
-          LET incC = incs[c];
-          LET incR = (incC + MAX_INT(1, SHR_U32(incC, 9)));
-          LET pL = (SHR_U32(phL[c], 10) & 16383);
-          LET pR = (SHR_U32(phR[c], 10) & 16383);
-          LET iL = SHR_U32(pL, 6);
-          LET fL = (pL & 63);
-          LET iR = SHR_U32(pR, 6);
-          LET fR = (pR & 63);
-          SET sL += (moshTbl[iL] + TRUNC_DIV(((moshTbl[((iL + 1) & 255)] - moshTbl[iL]) * fL), 64));
-          SET sR += (moshTbl[iR] + TRUNC_DIV(((moshTbl[((iR + 1) & 255)] - moshTbl[iR]) * fR), 64));
-          SET phL[c] = ((phL[c] + incC) & 16777215);
-          SET phR[c] = ((phR[c] + incR) & 16777215);
-        }
-        LET inL = TRUNC_DIV((sL * 1024), 1860);
-        LET inR = TRUNC_DIV((sR * 1024), 1860);
-        SET preLpL += SAR_I32((inL - preLpL), 5);
-        SET preLpR += SAR_I32((inR - preLpR), 5);
-        LET tightL = (inL - SAR_I32((preLpL * 840), 10));
-        LET tightR = (inR - SAR_I32((preLpR * 840), 10));
-        LET drvL = (TRUNC_DIV((tightL * 11200), 1024) + 72);
-        LET drvR = (TRUNC_DIV((tightR * 11200), 1024) - 72);
-        LET clipL = TRUNC_DIV((drvL * 1480), (680 + ABS_INT(drvL)));
-        LET clipR = TRUNC_DIV((drvR * 1480), (680 + ABS_INT(drvR)));
-        CALL stepSvfQ10(clipL, thSvfL, 16, 400);
-        CALL stepSvfQ10(clipR, thSvfR, 17, 400);
-        CALL stepSvfQ10(clipL, biteSvfL, 268, 440);
-        CALL stepSvfQ10(clipR, biteSvfR, 276, 440);
-        LET cabInL = (clipL + SAR_I32(((thSvfL.bp * 560) + (biteSvfL.bp * 420)), 10));
-        LET cabInR = (clipR + SAR_I32(((thSvfR.bp * 560) + (biteSvfR.bp * 420)), 10));
-        SET cab1L += SAR_I32(((cabInL - cab1L) * 430), 10);
-        SET cab2L += SAR_I32(((cab1L - cab2L) * 430), 10);
-        SET cab1R += SAR_I32(((cabInR - cab1R) * 430), 10);
-        SET cab2R += SAR_I32(((cab1R - cab2R) * 430), 10);
-        LET dcL = stepDcBlockQ18(cab2L, dcAccL);
-        LET dcR = stepDcBlockQ18(cab2R, dcAccR);
-        SET dcAccL = dcL[1];
-        SET dcAccR = dcR[1];
-        LET gatedL = SAR_I32((dcL[0] * env10), 10);
-        LET gatedR = SAR_I32((dcR[0] * env10), 10);
-        LET outL = clampInt(TRUNC_DIV(((gatedL * 6800) * gainBps), 10000), (-INT24_MAX), INT24_MAX);
-        LET outR = clampInt(TRUNC_DIV(((gatedR * 6800) * gainBps), 10000), (-INT24_MAX), INT24_MAX);
+        LET env10 = SAR_I32((SHR_U32(env20, 10) * atk10), 10);
+        LET sMid = TRUNC_DIV(slugBus.railA[slotAge], 4);
+        LET sSide = TRUNC_DIV(slugBus.railB[slotAge], 3);
+        LET inL = (sMid + sSide);
+        LET inR = (sMid - sSide);
+        LET tightL = stepS89PoleYxInto(inL, poleLp8, remMosh10, 0, 32);
+        LET tightR = stepS89PoleYxInto(inR, poleLp8, remMosh10, 1, 32);
+        LET drvL = TRUNC_DIV((tightL * 6), 1);
+        LET drvR = TRUNC_DIV((tightR * 6), 1);
+        LET clipL = TRUNC_DIV((drvL * 4200000), (1800000 + ABS_INT(drvL)));
+        LET clipR = TRUNC_DIV((drvR * 4200000), (1800000 + ABS_INT(drvR)));
+        CALL stepSvfChamberYxInto(clipL, thStL, svfBlk8, 16, 400);
+        CALL stepSvfChamberYxInto(clipR, thStR, svfBlk8, 17, 400);
+        CALL stepSvfChamberYxInto(clipL, biteStL, svfBlk8, 268, 440);
+        CALL stepSvfChamberYxInto(clipR, biteStR, svfBlk8, 276, 440);
+        LET thL = TRUNC_DIV((thStL[0] * 460), 1024);
+        LET btL = TRUNC_DIV((biteStL[0] * 380), 1024);
+        LET thR = TRUNC_DIV((thStR[0] * 460), 1024);
+        LET btR = TRUNC_DIV((biteStR[0] * 380), 1024);
+        LET cabInL = ((clipL + thL) + btL);
+        LET cabInR = ((clipR + thR) + btR);
+        CALL stepS89PoleYxInto(cabInL, poleLp8, remMosh10, 2, 430);
+        CALL stepS89PoleYxInto(poleLp8[2], poleLp8, remMosh10, 3, 430);
+        CALL stepS89PoleYxInto(cabInR, poleLp8, remMosh10, 4, 430);
+        CALL stepS89PoleYxInto(poleLp8[4], poleLp8, remMosh10, 5, 430);
+        LET dcOutL = stepS89PoleYxInto(poleLp8[3], poleLp8, remMosh10, 6, 6);
+        LET dcOutR = stepS89PoleYxInto(poleLp8[5], poleLp8, remMosh10, 7, 6);
+        LET gatedL = TRUNC_DIV((dcOutL * env10), 1024);
+        LET gatedR = TRUNC_DIV((dcOutR * env10), 1024);
+        LET outL = clampInt(phiCarryDivYxInto((gatedL * gainBps), 8400, remMosh10, 8), (-INT24_MAX), INT24_MAX);
+        LET outR = clampInt(phiCarryDivYxInto((gatedR * gainBps), 8400, remMosh10, 9), (-INT24_MAX), INT24_MAX);
         SET pcmL[i] = outL;
         SET pcmR[i] = outR;
         LET mag = MAX_INT(ABS_INT(outL), ABS_INT(outR));
@@ -1245,6 +1063,7 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       RETURN { pcmL: pcmL, pcmR: pcmR, peak: peak };
     }
   }
+
   > gradient decodeYx12OrHex (params: ["codeOrHex"], primary: "decode", role: "diverge_view", export: false) {
     = MESH {
       IF ((TYPEOF(codeOrHex) == "string")) {
@@ -1297,11 +1116,26 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       ASSERT(!((((!pcmAc) || (pcmAc.peak <= 50000)) || (pcmAc.peak > INT24_MAX))));
       ASSERT(!((((!pcmNoir) || (pcmNoir.peak <= 50000)) || (pcmNoir.peak > INT24_MAX))));
       ASSERT(!((((!pcmMosh) || (pcmMosh.peak <= 50000)) || (pcmMosh.peak > INT24_MAX))));
+
+      -- Beat-grid prefix invariance (480 ms vs 640 ms let-ring tail)
       LET gridCue = { pulses: 4, pulseMs: 120, strumPatternMask: 5, chugPatternMask: 0, acousticBody: 1, jangleAndCourse: 1, micWoodAir: 0 };
       LET pcmGridExact = renderAcousticCueInt24([1470, 2205, 2940], 480, chugCode, gridCue, 7800, s0);
       LET pcmGridTail = renderAcousticCueInt24([1470, 2205, 2940], 640, chugCode, gridCue, 7800, s0);
       LET beat3Sample = (2 * TRUNC_DIV((SAMPLE_RATE * 120), 1000));
       ASSERT(!((pcmGridExact.pcmL[(beat3Sample + 64)] != pcmGridTail.pcmL[(beat3Sample + 64)])));
+
+      -- Sitka dreadnought single-strum HF decay (earlyHfBps >= 2 * lateHfBps)
+      LET decayCue = { pulses: 1, pulseMs: 320, strumPatternMask: 1, chugPatternMask: 0, acousticBody: 0, jangleAndCourse: 0, micWoodAir: 0 };
+      LET pcmDecay = renderAcousticCueInt24([824, 1236, 1648], 320, refCode, decayCue, 7800, s0);
+      LET nDec = pcmDecay.pcmL.length;
+      LET earlyHfYx = measureWindowHfSlopeYx(pcmDecay.pcmL, 1, 1600);
+      LET lateHfYx = measureWindowHfSlopeYx(pcmDecay.pcmL, TRUNC_DIV((nDec * 3), 5), (nDec - 900));
+      ASSERT(((lateHfYx > 0) && (earlyHfYx >= (2 * lateHfYx))));
+
+      -- 12-string 2:1 integer course + stereo balance check
+      LET jangleCode = encodeYx12(YX_PRESETS_6[2].spec);
+      LET pcm12 = renderAcousticCueInt24([1320, 1980, 2640], 240, jangleCode, null, 7800, s0);
+      ASSERT(((pcm12.peak > 50000) && (pcm12.peak <= INT24_MAX)));
       LET stereoCue = planBarUnpluggedCue(refCode, { barIdx: 0, secKind: "intro", loud: false, pulses: 8 }, s0);
       SET stereoCue.pulseMs = 240;
       LET pcmSitka = renderAcousticCueInt24([1320, 1980, 2640, 3300], 1920, refCode, stereoCue, 7800, s0);
@@ -1313,8 +1147,29 @@ CARTRIDGE dqf.acoustic_unplugged (layer: 2, kind: "codec", inPin: "xx1_spec", ou
       }
       ASSERT(((absSumL > 0) && (absSumR > 0)));
       ASSERT((((absSumR * 100) >= (absSumL * 82)) && ((absSumL * 100) >= (absSumR * 82))));
+
+      -- 0-LSB [S89] SVF chamber & lifting pole reversibility proof
+      LET revStYx = [0, 0, 0, 0, 0, 0];
+      LET revBlkYx = NEW_I32(8);
+      LET hpHistYx = NEW_I32(32);
+      LET xHistYx = NEW_I32(32);
+      LET poleLpYx = [0];
+      LET poleRemYx = [0];
+      LET poleEHistYx = NEW_I32(32);
+      FOR ryi IN 0 ..< 32 {
+        LET xSmpYx = (((ryi * 4129) - 58000) * 15);
+        SET xHistYx[ryi] = xSmpYx;
+        CALL stepSvfChamberYxInto(xSmpYx, revStYx, revBlkYx, 29, 400);
+        SET hpHistYx[ryi] = revStYx[5];
+        SET poleEHistYx[ryi] = stepS89PoleYxInto(xSmpYx, poleLpYx, poleRemYx, 0, 420);
+      }
+      FOR ryj DOWN 31 ..= 0 {
+        LET xRecYx = stepSvfChamberYxRevInto(hpHistYx[ryj], revStYx, revBlkYx, 29, 400);
+        LET xPoleRecYx = stepS89PoleYxRevInto(poleEHistYx[ryj], poleLpYx, poleRemYx, 0, 420);
+        ASSERT(((xRecYx == xHistYx[ryj]) && (xPoleRecYx == xHistYx[ryj])));
+      }
       ASSERT((diverged && (CEIL_SQ53 == 94906265)));
     }
   }
-  SEAL LEN:58045 | BLK:256 | CRC16:0xFBFF | F257:199 | F65537:53492 | ECC62:BLw140FVR2y59f72RD2bnCpuAxoEsU9Xe4NR8pd31JGxSCAb2rlGwCCfBD4q6lH2Z11Cw0Ta8jYFrg3RnDqrDDXAfR9aDAmdEPd5WKADT6on7ht0rTFzvEYIBvM8a1E3AAWj1032WO1XDEmh2li4ud5XV65ZFrb9ggGea3Pf7LWFAs9uxCQkBIv1DE9Xg1353Hd3JF89z9pE67KFe1H1iDhHCw96ed28R4j337J6OH7lh17z6IE2vy9Np2II5RX2fU5692Xh1cBCpyDiU1pR161DdK6cb58W1nm1074SI47PA3z4JQCbeAQNCQR6FmEQ5EUfEQQE8PDYOA2I3de3R3DW3Adx6VU0905TX2Xm0Nl1S4Ar89nC53V1Yl2Gx9G60xb3f24D05TzByP5kUAywBkO2JI0W6FsPCe5Ggf86D8KxETAEmLCKcCBGG4D8Ax8J7CN4A9SCaMBiV34rB1mC4SDPPDLIAwg0HaErmGXuAJk6Ux0XM7JF1Jq00O9wm3Nh7XC8XbBjM3302UVATTDBF3Ko1dg8BoB8eAPvER8AHI19sDbV59g63ECvNGZDDAb1sYBvs3Gk2R38L195pEGRG4F260376GNdGI1F2z2WAA3Q2ep08W2iBBaz9to6jCBhQ4W2ArrG00EPcDNf0boA044yv4EcC5W3xn4Gu3cj
+  SEAL LEN:52591 | BLK:256 | CRC16:0x8B19 | F257:249 | F65537:31646 | ECC62:9uY7Zz79X8LeDUQAUm0XuDjn0KT89B9JqBJAC7uB0I1X64Zj6PG9JjGYb8NKGNu1Wy19dDV5BUm8pH1V34F40hvDms7V79mD1tr7nyGhM0vH4Vr7sfCxf4yxDpSDqf8Lz0Dg9hBEgl4fi5AQ7tXGJJ1i5As41qeG3X4uwFXq6JHBlNG6P1680Pl7ad5cB3cY87p6WYAaa0108ERDlS2kp93vDiVFVn1jL5TJ9fQ5usE0gFBNF6XChm0Wg0RvFOTGrzA2F5uG78607o1cw7moGaaCusFQ0FVvD2uD1i0Mm9TK8eb58VA6t3tgGg6FF58ZK4vs33y4PY09DE9G1QaCj52NGGu27kUEgj4WTDlCEvOBQMDTh3eN6sH1ZS2gM3bYEjo5Kh2uU6Ws0gcEfLEhv9tVC7xFnV60gB3bA55Dba3ko8xk3uEBmj2Ig7gy3GMGax53b3a22X704l8cF3NWFhZ5gr8ZA2b2CVB2GoD9N9Cw7nf9y00S9F0tBVdAqhB3587EAjr54wGOr2FV7RP9IM5lsGSd1qK4DL9UH6JwDfs6V88V33CU0ny06JE4KAue7377Fj8aW85S7aCC9F6OI1JK6qM51mCxK4e34ft9i9
 }
