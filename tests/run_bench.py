@@ -84,6 +84,7 @@ SISO_IMPACT_MAP: Dict[str, Tuple[str, ...]] = {
     "music_fourier_synth.js": ("fourier_synth", "ref_amp", "vocal_harmonics", "lead_vocal", "cymbal_cartridge", "music_lattice", "orbital_song"),
     "rosetta_synth.js": ("rosetta_synth", "ref_amp", "music_lattice", "orbital_song"),
     "orbital_stacked_voice.js": ("orbital_stacked_voice", "ref_amp", "music_lattice", "orbital_song"),
+    "svt_bass.js": ("svt_bass", "ref_amp", "music_lattice", "orbital_song"),
     "music_ref_amp.js": ("ref_amp", "music_lattice", "orbital_song"),
     "music_writers_room.js": ("writers_room", "orbital_song"),
     "music_style_harvester.js": ("style_harvester",),

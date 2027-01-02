@@ -1,0 +1,17 @@
+# Tier-3 Enclosing b3 Chamber: FX1 All-Parity [S44]+[S66] 4-Cavity Householder Plate Chamber (R = 54794158)
+BASE dqf.base.fx1_plate_chamber
+  MOUNT_BASE    dqf.fx_rack
+  RAIL          u27_mul_rail
+  POLARITY      -1
+  ROSETTA       S44 S66
+  DATUM         (54794158, 54794158, 54794158, 54794158, 54794158)
+  LATTICE       1 : 1
+
+  BULKHEAD_IN   plate_in  | Wx0: u27, Wx1: u27, Wx2: u27, Wx3: u27, Wt: u27 | POLARITY +1
+  BULKHEAD_OUT  plate_out | Wy0: u27, Wy1: u27, Wy2: u27, Wy3: u27, WtOut: u27 | POLARITY -1
+
+  REF_ORBIT     h4 = "../orbits/s44_householder4.orbit.dqf"
+
+  CLAMP_CHAIN   SELF.plate_in -> h4 -> SELF.plate_out
+  SEAL LEN:633 | BLK:256 | CRC16:0xDBE3 | F257:158 | F65537:41214 | ECC62:0uwC5L3Cn
+END

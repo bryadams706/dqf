@@ -1,10 +1,11 @@
 -- ============================================================================
 -- src/dqf/orbital/stacked_voice.cart.dqf — Clean-Room Stacked-Orbit Voice (OV1)
 -- Keyway: OV1 (118784..122879, 12-bit 4,096-state Chiral16) -> src/orbital_stacked_voice.js
--- Architecture: strictOrbital: true (<= 300 gradient lines, ORB-01..09 debt == 0,
+-- Architecture: strictOrbital: true (<= 350 gradient lines, ORB-01..09 debt == 0,
 -- 0 LUTs, 0 FIRs, 0 1-pole IIRs, 0 .ops DSP side-doors, 0 domain nouns).
 -- 3-Shell Nested Stack: [S50]/[S51] Prime-Geared Telescope > 4 [L01] Anchors +
--- Symplectic Recoil > Epicyclic/FM Bite Moon + [S44] 4-Port Elastic Striker.
+-- Symplectic Recoil > [S38]/[S88] Cubic Bernstein Cooling + [S17] Pick Air +
+-- Comb Null > [S44] Enclosed Base-Chamber Elastic Striker.
 -- ============================================================================
 
 CARTRIDGE dqf.orbital_stacked_voice (
@@ -33,6 +34,8 @@ CARTRIDGE dqf.orbital_stacked_voice (
       gearRem: 0,
       strikerVel: 0,
       hitPhase: 0,
+      ageTicks: 24,
+      tapLinear: 0,
       outL: 0,
       outR: 0,
       outMid: 0
@@ -51,23 +54,26 @@ CARTRIDGE dqf.orbital_stacked_voice (
       gearRem: 7,
       strikerVel: 0,
       hitPhase: 1,
+      ageTicks: 48,
+      tapLinear: 0,
       outL: 0,
       outR: 0,
       outMid: 0
     }
   },
-  rosetta: ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S27", "S38", "S44", "S47", "S50", "S51"]
+  rosetta: ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S17", "S27", "S38", "S44", "S47", "S50", "S51", "S66", "S88"]
 ) {
   doc {
-    summary: "Clean-room strictOrbital 3-shell nested rotor voice (OV1 118784..122879): [S50]/[S51] prime-geared telescope, bidirectional symplectic body recoil, epicyclic/FM bite moon, [S44] 1-int/hit elastic striker collision, C^1 [L12] cushion, and mono-exact Line-12 Galois stereo.",
+    summary: "Clean-room strictOrbital 3-shell nested rotor voice (OV1 118784..122879): [S50]/[S51] Quadrant-I prime-geared telescope, bidirectional symplectic body recoil, [S88] Cubic Bernstein harmonic cooling, <4 ms [S17] Weyl(-1,1) pick air, comb-null microcode, enclosed [S44] striker chamber, and Band-0 tapLinear handoff.",
     in: "12-bit OV1 spec/code/hex on encode/decode, or OV1_ORBIT_STATE frame on stepFwd/stepRev",
-    out: "OV1 Chiral16 patch code, or 0-LSB reversible OV1_ORBIT_STATE (+ 1-int rebound receipt on striker collision ticks)",
+    out: "OV1 Chiral16 patch code, or 0-LSB reversible OV1_ORBIT_STATE (0 coast receipt bits; 1 packed onset receipt integer on striker collision ticks)",
     guards: [
       "Obey ORB-01..09 with 0 legacy debt: pin-only external facade (ops == {} plus XX1 preset/hex helpers), 0 1-pole IIRs, 0 LUTs/FIRs, and 4,096-step True Orbit Persistence + 0-LSB LIFO rewind.",
-      "Decode all 6 orthogonal 2-bit OV1 axes through bit-packed integer microcode tables rather than procedural IF/ELIF trees, keeping Sub Anchor 0 centered (outL + outR === 2 * outMid)."
+      "Decode all 6 orthogonal 2-bit OV1 axes + comb/cooling spans through 180-deg bit-packed integer microcode tables, holding earlyHfBps >= 2 * lateHfBps and outL + outR === 2 * outMid across tapLinear 0..1."
     ]
   }
 
+  MOUNT_BASE voiceChamber = "../bases/ov1_voice_chamber.base.dqf";
   UI_LAYOUT L01_4TAP [5858, 2426, 1005, 711] BG #050912FF FG #E2E8F0FF
 
   # lattice OV1 keyway(118784..122879, mask: 51923) {
@@ -98,9 +104,14 @@ CARTRIDGE dqf.orbital_stacked_voice (
     }
   }
 
-  -- Bit-packed integer microcode tables (0 procedural IF/ELIF dispatch ladders):
+  -- 180-deg bit-packed integer microcode tables (0 procedural IF/ELIF dispatch ladders):
   -- TOPO_MICRO4[t] = moonNum4 | (moonDen4 << 4) | (bodyNum4 << 8) | (bodyDen4 << 12) | (fmEnable1 << 16)
+  -- COMB_MICRO4[b] = wH2_10 | (wH3_10 << 10) | (wH4_10 << 20) (b=1 nulls H4=0, b=2 nulls H3=0, b=3 nulls H4=0 + warm H2)
   ^ incline TOPO_MICRO4  : intList = [13154, 79155, 21842, 12834];
+  ^ incline COMB_MICRO4  : intList = [806093376, 918272, 671089600, 132095];
+  ^ incline COOL_TICKS4  : intList = [2600, 4600, 7400, 11800];
+  ^ incline SUS_HALF4    : intList = [28000, 48000, 72000, 108000];
+  ^ incline AIR_Q10_4    : intList = [160, 384, 704, 1024];
   ^ incline RECOIL_K4    : intList = [0, 96, 224, 384];
   ^ incline BITE_Q14_4   : intList = [0, 384, 896, 1536];
   ^ incline GEAR_P4      : intList = [17, 29, 41, 70];
@@ -111,6 +122,9 @@ CARTRIDGE dqf.orbital_stacked_voice (
   ^ incline ONE_Q24      : int[16777216..16777216] = 16777216;
   ^ incline MAX_W_Q24    : int[26000000..26000000] = 26000000;
   ^ incline FULL_24      : int[8388607..8388607] = 8388607;
+  ^ incline AGE_MASK24   : int[16777215..16777215] = 16777215;
+  ^ incline REB_BIAS27   : int[134217728..134217728] = 134217728;
+  ^ incline REB_SPAN28   : int[268435456..268435456] = 268435456;
 
   @ anchor ov1OrbitDatum #@(0, 0) {
     ovCode: 119364,
@@ -126,6 +140,8 @@ CARTRIDGE dqf.orbital_stacked_voice (
     gearRem: 0,
     strikerVel: 0,
     hitPhase: 0,
+    ageTicks: 0,
+    tapLinear: 0,
     outL: 0,
     outR: 0,
     outMid: 0
@@ -145,6 +161,8 @@ CARTRIDGE dqf.orbital_stacked_voice (
     gearRem    : int[0..127] (required),
     strikerVel : int[-16777216..16777216] (required),
     hitPhase   : int[0..3] (required),
+    ageTicks   : int[0..16777215] (optional),
+    tapLinear  : int[0..1] (optional),
     outL       : int[-8388607..8388607] (required),
     outR       : int[-8388607..8388607] (required),
     outMid     : int[-8388607..8388607] (required)
@@ -164,26 +182,83 @@ CARTRIDGE dqf.orbital_stacked_voice (
     }
   }
 
-  > gradient projectOv1Stereo (params: ["ovCode", "xc", "yc", "xb", "yb", "xm", "ym", "xe"], role: "diverge_view", export: false) {
+  > gradient projectOv1Stereo (params: ["ovCode", "xc", "yc", "xb", "yb", "xm", "ym", "xe", "ye", "ageTicks", "tapLinear"], role: "diverge_view", export: false) {
     = MESH {
       IF (yc == 0 && yb == 0 && ym == 0) {
         RETURN [0, 0, 0];
       }
       LET rel = decodeOV1Strict(ovCode);
+      LET gIdx = rel.primeGear & 3;
+      LET bIdx = rel.biteMoon & 3;
       LET l12Idx = rel.l12Cushion & 3;
       LET stIdx = rel.stereoField & 3;
-      LET biteQ14 = BITE_Q14_4[rel.biteMoon & 3];
-      -- 4 [L01] [5858, 2426, 1005, 711] bps unity taps (all 0 when yc==yb==ym==0)
-      LET a0 = FLOOR_DIV_POW2(yc, 2);
-      LET a1 = FLOOR_DIV_POW2(yb, 2);
-      LET spinY14 = TRUNC_DIV(FLOOR_DIV_POW2(yc, 1024) * FLOOR_DIV_POW2(xm, 1024) + FLOOR_DIV_POW2(xc, 1024) * FLOOR_DIV_POW2(ym, 1024), 16384);
-      LET canopy14 = CLAMP_INT(8192 + FLOOR_DIV_POW2(xe, 2048), 2048, 16384);
-      LET a2 = FLOOR_DIV_POW2(TRUNC_DIV(spinY14 * canopy14, 16384) * biteQ14, 16);
-      LET a3 = FLOOR_DIV_POW2(ym * biteQ14, 2048);
-      LET rawMid = TRUNC_DIV(a0 * 5858 + a1 * 2426 + a2 * 1005 + a3 * 711, 10000);
-      LET mid = cushionL12OddC1(rawMid, L12_KNEE4[l12Idx], L12_GAIN10_4[l12Idx]);
-      -- Side rail excludes Anchor 0 Sub so low end stays 100% mono-centered
-      LET rawSide = TRUNC_DIV((a1 - a2 + a3) * STEREO_Q10_4[stIdx], 2048);
+      LET combWord = COMB_MICRO4[rel.bodyRecoil & 3];
+      LET wH2 = combWord & 1023;
+      LET wH3 = SHR_U32(combWord, 10) & 1023;
+      LET wH4 = SHR_U32(combWord, 20) & 1023;
+      LET biteQ14 = BITE_Q14_4[bIdx];
+
+      -- Monotonic Quadrant-I [S88] Cubic Bernstein cooling (u + v)^3 == 2^30 (0 wraparound tremolo)
+      LET coolSpan = COOL_TICKS4[gIdx];
+      LET penArc = CLAMP_INT(FLOOR_DIV_POW2(MAX_INT(0, ye), 65536), 0, 128);
+      LET v10 = CLAMP_INT(TRUNC_DIV(ageTicks * 1024, coolSpan) + penArc, 0, 1024);
+      LET u10 = 1024 - v10;
+      LET b0 = FLOOR_DIV_POW2(u10 * u10 * u10, 1048576);
+      LET b1 = FLOOR_DIV_POW2(3 * u10 * u10 * v10, 1048576);
+      LET b2 = FLOOR_DIV_POW2(3 * u10 * v10 * v10, 1048576);
+      LET b3 = 1024 - b0 - b1 - b2;
+
+      -- Exact zero-leakage rational [S27]+[S38] harmonics H2..H6 via constant r2 = x^2 + y^2 invariant
+      LET x11 = FLOOR_DIV_POW2(xc, 2048);
+      LET y11 = FLOOR_DIV_POW2(yc, 2048);
+      LET r2 = MAX_INT(64, x11 * x11 + y11 * y11);
+      LET kBit = SHR_U32(31 - CLZ32(r2), 1);
+      LET g0 = MAX_INT(8, SHL_I32(1, kBit));
+      LET g1 = FLOOR_DIV_POW2(g0 + TRUNC_DIV(r2, g0), 2);
+      LET rHalf = FLOOR_DIV_POW2(g1 + TRUNC_DIV(r2, MAX_INT(1, g1)), 2) * 1024;
+      LET cos2 = TRUNC_DIV((x11 * x11 - y11 * y11) * 1024, r2);
+      LET sin2 = TRUNC_DIV(2 * x11 * y11 * 1024, r2);
+      LET cos4 = TRUNC_DIV(cos2 * cos2 - sin2 * sin2, 1024);
+      LET sin4 = TRUNC_DIV(2 * sin2 * cos2, 1024);
+      LET xcHalf = FLOOR_DIV_POW2(xc, 2);
+      LET ycHalf = FLOOR_DIV_POW2(yc, 2);
+      LET combH2 = TRUNC_DIV(TRUNC_DIV(rHalf * sin2, 1024) * wH2, 1024);
+      LET combH3 = TRUNC_DIV(TRUNC_DIV(ycHalf * cos2 + xcHalf * sin2, 1024) * wH3, 1024);
+      LET combH4 = TRUNC_DIV(TRUNC_DIV(rHalf * sin4, 1024) * wH4, 1024);
+      LET sigH5 = TRUNC_DIV(ycHalf * cos4 + xcHalf * sin4, 1024);
+
+      -- Finite-support < 4 ms (ageTicks < 160) [S17] Weyl(-1,1) + Word_239 zero-DC transient air (0 IIRs)
+      LET pickAir = 0;
+      IF (ageTicks < 160) {
+        LET ampRef = FLOOR_DIV_POW2(rHalf, 2) + FLOOR_DIV_POW2(ABS_INT(yb), 4);
+        LET wCur = ((985 * ageTicks + 408) % 2378) - 1189;
+        LET wNxt = ((985 * (ageTicks + 1) + 408) % 2378) - 1189;
+        LET sgn239 = ((ageTicks * 140 + 70) % 239) < 140 ? 1 : -1;
+        LET airEnv = 160 - ageTicks;
+        SET pickAir = TRUNC_DIV(TRUNC_DIV(ampRef * (wCur - wNxt) * sgn239, 1024) * airEnv * AIR_Q10_4[bIdx], 65536);
+      }
+
+      -- 4 [L01] [5858, 2426, 1005, 711] bps taps cooled by [S88] B0..B3 (hot upper shells melt to 0 at v=1024)
+      LET spinY = TRUNC_DIV(x11 * FLOOR_DIV_POW2(ym, 2048) + y11 * FLOOR_DIV_POW2(xm, 2048), 2048);
+      LET hotMid10 = b0 + b1 + FLOOR_DIV_POW2(b2, 4);
+      LET hotHi10 = b0 + FLOOR_DIV_POW2(b1, 2);
+      LET a0 = ycHalf + TRUNC_DIV(combH2 * (480 - FLOOR_DIV_POW2(b3, 4)), 1024);
+      LET a1 = FLOOR_DIV_POW2(yb, 2) + TRUNC_DIV(combH2 * (b0 + b1 + b2), 2048);
+      LET a2 = TRUNC_DIV((combH3 * 3 + FLOOR_DIV_POW2(spinY * biteQ14, 8)) * hotMid10, 1024);
+      LET biteHi = combH4 * 4 + TRUNC_DIV(sigH5 * biteQ14, 512) + FLOOR_DIV_POW2(ym * biteQ14, 512);
+      LET a3 = TRUNC_DIV(biteHi * hotHi10, 1024) + pickAir;
+
+      LET susHalf = SUS_HALF4[gIdx];
+      LET susGain10 = TRUNC_DIV(1024 * susHalf, susHalf + ageTicks);
+      LET dryTap = TRUNC_DIV(a0 * 5858 + a1 * 2426 + a2 * 1005 + a3 * 711, 10000);
+      LET rawMid = TRUNC_DIV(dryTap * susGain10, 1024);
+      LET mid = tapLinear == 1
+        ? CLEAN_ZERO(CLAMP_INT(rawMid, -FULL_24, FULL_24))
+        : cushionL12OddC1(rawMid, L12_KNEE4[l12Idx], L12_GAIN10_4[l12Idx]);
+
+      -- Side rail excludes Anchor 0 Sub so low end stays 100% mono-centered (outL + outR === 2 * outMid)
+      LET sideSrc = TRUNC_DIV((a1 + FLOOR_DIV_POW2(xb, 4) - a2 + a3) * susGain10, 1024);
+      LET rawSide = TRUNC_DIV(sideSrc * STEREO_Q10_4[stIdx], 2048);
       LET bSqrt2 = FLOOR_DIV_POW2(rawSide * 92682, 65536);
       LET headroom = MAX_INT(0, FULL_24 - ABS_INT(mid));
       LET sideClamped = CLAMP_INT(bSqrt2, -headroom, headroom);
@@ -202,8 +277,9 @@ CARTRIDGE dqf.orbital_stacked_voice (
       LET fmOn = SHR_U32(micro, 16) & 1;
       LET wMoon = CLAMP_INT(TRUNC_DIV(wCar * mNum, mDen), 16, MAX_W_Q24);
       LET wBody = CLAMP_INT(TRUNC_DIV(wCar * bNum, bDen) + 8192, 16, MAX_W_Q24);
-      LET rawFm = fmOn * BITE_Q14_4[sp.biteMoon & 3] * 128;
-      LET fmDepth = MIN_INT(rawFm, TRUNC_DIV(wCar * 3, 4));
+      -- Subtle string-tension chirp shear (24x instead of 128x DX7 brass FM horn)
+      LET rawFm = fmOn * BITE_Q14_4[sp.biteMoon & 3] * 24;
+      LET fmDepth = MIN_INT(rawFm, TRUNC_DIV(wCar, 6));
       LET rawK = RECOIL_K4[sp.bodyRecoil & 3];
       LET kRec = MIN_INT(rawK, TRUNC_DIV(wCar * rawK, 967123));
       LET gIdx = sp.primeGear & 3;
@@ -221,6 +297,8 @@ CARTRIDGE dqf.orbital_stacked_voice (
       LET pTeeth = cfg[4];
       LET qTeeth = cfg[5];
 
+      LET inAge = st.ageTicks == undefined ? 0 : st.ageTicks;
+      LET inTapLin = st.tapLinear == undefined ? 0 : st.tapLinear;
       LET ycWork = st.yc;
       LET ybWork = st.yb;
       LET ymWork = st.ym;
@@ -228,18 +306,14 @@ CARTRIDGE dqf.orbital_stacked_voice (
       LET hadStrike = st.strikerVel != 0;
       LET reboundReceipt = 0;
 
-      -- Optional [S44] 4-port stateless Householder striker collision (1 scalar rebound receipt on onset tick)
+      -- Enclosed [S44] 4-port stateless Householder striker chamber (1 packed scalar receipt on onset tick)
       IF (hadStrike) {
-        LET s4 = ycWork + ybWork + ymWork + st.strikerVel;
         LET t3 = st.hitPhase & 3;
-        LET h0 = FLOOR_SHR1(s4 + ((t3 < 2) ? 1 : 0));
-        LET h1 = FLOOR_SHR1(s4 + ((((t3 + 1) & 3) < 2) ? 1 : 0));
-        LET h2 = FLOOR_SHR1(s4 + ((((t3 + 2) & 3) < 2) ? 1 : 0));
-        LET h3 = FLOOR_SHR1(s4 + ((((t3 + 3) & 3) < 2) ? 1 : 0));
-        SET ycWork = CLEAN_ZERO(h0 - ycWork);
-        SET ybWork = CLEAN_ZERO(h1 - ybWork);
-        SET ymWork = CLEAN_ZERO(h2 - ymWork);
-        SET reboundReceipt = CLEAN_ZERO(h3 - st.strikerVel);
+        LET hOut = STEP_CHAMBER_FWD(voiceChamber, [ycWork, ybWork, ymWork, st.strikerVel, t3]);
+        SET ycWork = hOut[0];
+        SET ybWork = hOut[1];
+        SET ymWork = hOut[2];
+        SET reboundReceipt = hOut[3];
         SET nextHitPhase = (t3 + 1) & 3;
       }
 
@@ -252,7 +326,7 @@ CARTRIDGE dqf.orbital_stacked_voice (
       LET xc1 = CLEAN_ZERO(st.xc - FLOOR_DIV_POW2(wCarEff * ycWork, ONE_Q24));
       LET yc1 = CLEAN_ZERO(ycWork + FLOOR_DIV_POW2(wCarEff * xc1, ONE_Q24));
 
-      -- 3. Outer [S50]/[S51] Prime-Geared Penning Telescope escapement on Carrier Seam_rise
+      -- 3. Outer [S50]/[S51] Prime-Geared Penning Telescope escapement on Carrier Seam_rise (Quadrant-I wEnv = 32768)
       LET nextRem = st.gearRem % qTeeth;
       LET xe1 = st.xe;
       LET ye1 = st.ye;
@@ -260,7 +334,7 @@ CARTRIDGE dqf.orbital_stacked_voice (
         LET sumR = nextRem + pTeeth;
         IF (sumR >= qTeeth) {
           SET nextRem = sumR - qTeeth;
-          LET wEnv = 524288;
+          LET wEnv = 32768;
           SET xe1 = CLEAN_ZERO(st.xe - FLOOR_DIV_POW2(wEnv * st.ye, ONE_Q24));
           SET ye1 = CLEAN_ZERO(st.ye + FLOOR_DIV_POW2(wEnv * xe1, ONE_Q24));
         } ELSE {
@@ -274,7 +348,9 @@ CARTRIDGE dqf.orbital_stacked_voice (
       LET yc2 = CLEAN_ZERO(yc1 - FLOOR_DIV_POW2(kRec * xb1, 16384));
       LET yb2 = CLEAN_ZERO(yb1 - FLOOR_DIV_POW2(kRec * xc1, 16384));
 
-      LET proj = projectOv1Stereo(st.ovCode, xc1, yc2, xb1, yb2, xm1, ym1, xe1);
+      LET hasEnergy = (xc1 != 0 || yc2 != 0 || xb1 != 0 || yb2 != 0 || xm1 != 0 || ym1 != 0 || xe1 != 0 || ye1 != 0);
+      LET nextAge = hadStrike ? 0 : (hasEnergy ? ((inAge + 1) & AGE_MASK24) : inAge);
+      LET proj = projectOv1Stereo(st.ovCode, xc1, yc2, xb1, yb2, xm1, ym1, xe1, ye1, nextAge, inTapLin);
       LET nextState = {
         ovCode: st.ovCode,
         wCar: st.wCar,
@@ -289,12 +365,15 @@ CARTRIDGE dqf.orbital_stacked_voice (
         gearRem: CLEAN_ZERO(nextRem),
         strikerVel: 0,
         hitPhase: nextHitPhase,
+        ageTicks: CLEAN_ZERO(nextAge),
+        tapLinear: CLEAN_ZERO(inTapLin),
         outL: proj[0],
         outR: proj[1],
         outMid: proj[2]
       };
       IF (hadStrike) {
-        RETURN { state: nextState, receipt: reboundReceipt };
+        LET packedReceipt = inAge * REB_SPAN28 + (reboundReceipt + REB_BIAS27);
+        RETURN { state: nextState, receipt: packedReceipt };
       }
       RETURN nextState;
     }
@@ -312,6 +391,10 @@ CARTRIDGE dqf.orbital_stacked_voice (
       LET kRec = cfg[3];
       LET pTeeth = cfg[4];
       LET qTeeth = cfg[5];
+      LET inNextAge = stNext.ageTicks == undefined ? 0 : stNext.ageTicks;
+      LET inTapLin = stNext.tapLinear == undefined ? 0 : stNext.tapLinear;
+      LET hasEnergyNext = (stNext.xc != 0 || stNext.yc != 0 || stNext.xb != 0 || stNext.yb != 0 || stNext.xm != 0 || stNext.ym != 0 || stNext.xe != 0 || stNext.ye != 0);
+      LET prevAge = hasEnergyNext ? ((inNextAge + AGE_MASK24) & AGE_MASK24) : inNextAge;
 
       -- 5^-1. Undo position-only symplectic recoil kick using untouched xc, xb
       LET yc1 = CLEAN_ZERO(stNext.yc + FLOOR_DIV_POW2(kRec * stNext.xb, 16384));
@@ -333,7 +416,7 @@ CARTRIDGE dqf.orbital_stacked_voice (
       IF (ycWork < 0 && yc1 >= 0) {
         IF (prevRem < pTeeth) {
           SET prevRem = prevRem + qTeeth - pTeeth;
-          LET wEnv = 524288;
+          LET wEnv = 32768;
           SET ye0 = CLEAN_ZERO(stNext.ye - FLOOR_DIV_POW2(wEnv * stNext.xe, ONE_Q24));
           SET xe0 = CLEAN_ZERO(stNext.xe + FLOOR_DIV_POW2(wEnv * ye0, ONE_Q24));
         } ELSE {
@@ -349,19 +432,18 @@ CARTRIDGE dqf.orbital_stacked_voice (
       LET prevHitPhase = stNext.hitPhase;
       IF (hasBundle) {
         SET prevHitPhase = (stNext.hitPhase + 3) & 3;
-        LET reb = TRUNC_INT(argIn.receipt);
-        LET s4 = ycWork + ybWork + ymWork + reb;
-        LET h0 = FLOOR_SHR1(s4 + ((prevHitPhase < 2) ? 1 : 0));
-        LET h1 = FLOOR_SHR1(s4 + ((((prevHitPhase + 1) & 3) < 2) ? 1 : 0));
-        LET h2 = FLOOR_SHR1(s4 + ((((prevHitPhase + 2) & 3) < 2) ? 1 : 0));
-        LET h3 = FLOOR_SHR1(s4 + ((((prevHitPhase + 3) & 3) < 2) ? 1 : 0));
-        SET ycWork = CLEAN_ZERO(h0 - ycWork);
-        SET ybWork = CLEAN_ZERO(h1 - ybWork);
-        SET ymWork = CLEAN_ZERO(h2 - ymWork);
-        SET prevStrike = CLEAN_ZERO(h3 - reb);
+        LET rawRec = TRUNC_INT(argIn.receipt);
+        LET rebU28 = EUCLID_MOD(rawRec, REB_SPAN28);
+        LET reb = rebU28 - REB_BIAS27;
+        SET prevAge = CLAMP_INT(TRUNC_DIV(rawRec - rebU28, REB_SPAN28), 0, AGE_MASK24);
+        LET hPrev = STEP_CHAMBER_REV(voiceChamber, [ycWork, ybWork, ymWork, reb, prevHitPhase]);
+        SET ycWork = hPrev[0];
+        SET ybWork = hPrev[1];
+        SET ymWork = hPrev[2];
+        SET prevStrike = hPrev[3];
       }
 
-      LET projPrev = projectOv1Stereo(stNext.ovCode, xc0, ycWork, xb0, ybWork, xm0, ymWork, xe0);
+      LET projPrev = projectOv1Stereo(stNext.ovCode, xc0, ycWork, xb0, ybWork, xm0, ymWork, xe0, ye0, prevAge, inTapLin);
       RETURN {
         ovCode: stNext.ovCode,
         wCar: stNext.wCar,
@@ -376,6 +458,8 @@ CARTRIDGE dqf.orbital_stacked_voice (
         gearRem: CLEAN_ZERO(prevRem),
         strikerVel: prevStrike,
         hitPhase: prevHitPhase,
+        ageTicks: CLEAN_ZERO(prevAge),
+        tapLinear: CLEAN_ZERO(inTapLin),
         outL: projPrev[0],
         outR: projPrev[1],
         outMid: projPrev[2]
@@ -400,6 +484,8 @@ CARTRIDGE dqf.orbital_stacked_voice (
         gearRem: 0,
         strikerVel: 0,
         hitPhase: 0,
+        ageTicks: 0,
+        tapLinear: 0,
         outL: 0,
         outR: 0,
         outMid: 0
@@ -413,22 +499,25 @@ CARTRIDGE dqf.orbital_stacked_voice (
           xc: cur.xc, yc: cur.yc, xb: cur.xb, yb: cur.yb,
           xm: cur.xm, ym: cur.ym, xe: cur.xe, ye: cur.ye,
           gearRem: cur.gearRem, strikerVel: 4000000, hitPhase: cur.hitPhase,
+          ageTicks: cur.ageTicks, tapLinear: cur.tapLinear,
           outL: cur.outL, outR: cur.outR, outMid: cur.outMid
         };
         LET hitOut = stepOv1Fwd(struckIn);
         CALL hitReceipts.push(hitOut.receipt);
         SET cur = hitOut.state;
+        ASSERT (cur.ageTicks == 0);
         CALL hitPeaks.push(cur.yc);
         FOR t IN 0 ..< 64 {
           SET cur = stepOv1Fwd(cur);
           ASSERT ((cur.outL + cur.outR) == (2 * cur.outMid));
         }
+        ASSERT (cur.ageTicks == 64);
       }
       -- Consecutive re-strikes into live orbital phase must vary organically without Math.random
       ASSERT (hitPeaks[0] != hitPeaks[1] || hitPeaks[1] != hitPeaks[2]);
       -- Silent wood body must absorb real symplectic recoil energy from plucked carrier
       ASSERT (ABS_INT(cur.xb) > 1000 || ABS_INT(cur.yb) > 1000);
-      -- Rewind all 4x65 ticks & 4 [S44] collisions to 0 LSB using ONLY the 4 scalar rebound integers
+      -- Rewind all 4x65 ticks & 4 [S44] collisions to 0 LSB using ONLY the 4 scalar onset receipts
       FOR rh DOWN 3 ..= 0 {
         FOR rt IN 0 ..< 64 {
           SET cur = stepOv1Rev(cur);
@@ -440,16 +529,17 @@ CARTRIDGE dqf.orbital_stacked_voice (
           xc: unwoundHit.xc, yc: unwoundHit.yc, xb: unwoundHit.xb, yb: unwoundHit.yb,
           xm: unwoundHit.xm, ym: unwoundHit.ym, xe: unwoundHit.xe, ye: unwoundHit.ye,
           gearRem: unwoundHit.gearRem, strikerVel: 0, hitPhase: unwoundHit.hitPhase,
+          ageTicks: unwoundHit.ageTicks, tapLinear: unwoundHit.tapLinear,
           outL: unwoundHit.outL, outR: unwoundHit.outR, outMid: unwoundHit.outMid
         };
       }
       ASSERT (DEEP_EQ(cur, base));
 
-      -- 2. Low-register Drop-Db2 / Eb2 (wCar = 152199) positive-definite stiffness guard (k^2 < wCar * wBody) + 0-LSB rewind
+      -- 2. Low-register Drop-Db2 / Eb2 (wCar = 152199) positive-definite stiffness guard + 4,096-tick 0-LSB rewind
       LET lowInit = {
         ovCode: 120505, wCar: 152199,
         xc: 0, yc: 0, xb: 0, yb: 0, xm: 3145728, ym: 0, xe: 8388608, ye: 0,
-        gearRem: 0, strikerVel: 4200000, hitPhase: 0, outL: 0, outR: 0, outMid: 0
+        gearRem: 0, strikerVel: 4200000, hitPhase: 0, ageTicks: 0, tapLinear: 0, outL: 0, outR: 0, outMid: 0
       };
       LET lowHit = stepOv1Fwd(lowInit);
       LET lowCur = lowHit.state;
@@ -461,7 +551,84 @@ CARTRIDGE dqf.orbital_stacked_voice (
       }
       LET lowUnwound = stepOv1Rev({ state: lowCur, receipt: lowHit.receipt });
       ASSERT (DEEP_EQ(lowUnwound, lowInit));
+
+      -- 3. [S88] Cubic Bernstein cooling + <4 ms [S17] pick air: earlyHfBps >= 2 * lateHfBps & tapLinear Band-0 parity
+      LET coolCode = encodeOV1Strict({
+        stackTopology: 1, bodyRecoil: 2, biteMoon: 3, primeGear: 0, l12Cushion: 2, stereoField: 2
+      });
+      LET coolSt = stepOv1Fwd({
+        ovCode: coolCode, wCar: 967123,
+        xc: 0, yc: 0, xb: 0, yb: 0, xm: 3145728, ym: 0, xe: 8388608, ye: 0,
+        gearRem: 0, strikerVel: 5200000, hitPhase: 0, ageTicks: 0, tapLinear: 0, outL: 0, outR: 0, outMid: 0
+      }).state;
+      LET linSt = stepOv1Fwd({
+        ovCode: coolCode, wCar: 967123,
+        xc: 0, yc: 0, xb: 0, yb: 0, xm: 3145728, ym: 0, xe: 8388608, ye: 0,
+        gearRem: 0, strikerVel: 5200000, hitPhase: 0, ageTicks: 0, tapLinear: 1, outL: 0, outR: 0, outMid: 0
+      }).state;
+      LET linDiffCnt = 0;
+      LET eEarlyDiff = 1;
+      LET eEarlySig = 1;
+      LET eLateDiff = 1;
+      LET eLateSig = 1;
+      LET prevSmp = coolSt.outMid;
+      FOR ct IN 0 ..< 4608 {
+        IF (ct < 128) {
+          ASSERT ((linSt.outL + linSt.outR) == (2 * linSt.outMid));
+          IF (linSt.outMid != coolSt.outMid) { SET linDiffCnt = linDiffCnt + 1; }
+          SET linSt = stepOv1Fwd(linSt);
+        }
+        LET sNow = coolSt.outMid;
+        LET d8 = TRUNC_DIV(sNow - prevSmp, 256);
+        LET s8 = TRUNC_DIV(sNow, 256);
+        IF (ct < 384) {
+          SET eEarlyDiff = eEarlyDiff + d8 * d8;
+          SET eEarlySig = eEarlySig + s8 * s8;
+        } ELIF (ct >= 3840) {
+          SET eLateDiff = eLateDiff + d8 * d8;
+          SET eLateSig = eLateSig + s8 * s8;
+        }
+        SET prevSmp = sNow;
+        SET coolSt = stepOv1Fwd(coolSt);
+      }
+      LET earlyHfBps = TRUNC_DIV(eEarlyDiff * 10000, eEarlySig);
+      LET lateHfBps = MAX_INT(1, TRUNC_DIV(eLateDiff * 10000, eLateSig));
+      ASSERT (earlyHfBps >= 2 * lateHfBps);
+      ASSERT (linDiffCnt >= 8);
+
+      -- 4. COMB_MICRO4 harmonic comb notch proof (bodyRecoil=1 H3-live/H4-null vs bodyRecoil=2 exact H3-null)
+      LET codeBr1 = encodeOV1Strict({
+        stackTopology: 0, bodyRecoil: 1, biteMoon: 0, primeGear: 2, l12Cushion: 0, stereoField: 0
+      });
+      LET codeBr2 = encodeOV1Strict({
+        stackTopology: 0, bodyRecoil: 2, biteMoon: 0, primeGear: 2, l12Cushion: 0, stereoField: 0
+      });
+      LET stBr1 = {
+        ovCode: codeBr1, wCar: 967123,
+        xc: 4194304, yc: 0, xb: 0, yb: 0, xm: 0, ym: 0, xe: 8388608, ye: 0,
+        gearRem: 0, strikerVel: 0, hitPhase: 0, ageTicks: 200, tapLinear: 1, outL: 0, outR: 0, outMid: 0
+      };
+      LET stBr2 = {
+        ovCode: codeBr2, wCar: 967123,
+        xc: 4194304, yc: 0, xb: 0, yb: 0, xm: 0, ym: 0, xe: 8388608, ye: 0,
+        gearRem: 0, strikerVel: 0, hitPhase: 0, ageTicks: 200, tapLinear: 1, outL: 0, outR: 0, outMid: 0
+      };
+      LET dotH3Br1 = 0;
+      LET dotH3Br2 = 0;
+      FOR nk IN 0 ..< 512 {
+        SET stBr1 = stepOv1Fwd(stBr1);
+        SET stBr2 = stepOv1Fwd(stBr2);
+        LET x12r = FLOOR_DIV_POW2(stBr1.xc, 2048);
+        LET y12r = FLOOR_DIV_POW2(stBr1.yc, 2048);
+        LET r2r = MAX_INT(64, x12r * x12r + y12r * y12r);
+        LET cos2r = TRUNC_DIV((x12r * x12r - y12r * y12r) * 1024, r2r);
+        LET sin2r = TRUNC_DIV(2 * x12r * y12r * 1024, r2r);
+        LET refH3 = TRUNC_DIV(y12r * cos2r + x12r * sin2r, 1024);
+        SET dotH3Br1 = dotH3Br1 + TRUNC_DIV(stBr1.outMid, 256) * refH3;
+        SET dotH3Br2 = dotH3Br2 + TRUNC_DIV(stBr2.outMid, 256) * refH3;
+      }
+      ASSERT (ABS_INT(dotH3Br1) >= 4 * MAX_INT(1, ABS_INT(dotH3Br2)));
     }
   }
-  SEAL LEN:19948 | BLK:256 | CRC16:0x790C | F257:57 | F65537:55633 | ECC62:FVAG7I2tJ88Q23O2DFDRB3rc3k0Eaq6DC4JL8UnCEEDg0FmK8Ji26I0LpFJD9ktFNfCaQFqlBmsFQOEir2zVGKtG98B5N2zdC0X60C88Z9uOGNVGC4EuUEb51RYGanCOv9iF32rGQ03BqGa2Exu94s9ZaDjC0N80udFYRFusEAF3mQ0fg7pPBWNCSa9YjGfK7r4BdP8ej2Ki2gr5Oy9w134ZEtf9bJ1AO5ZHGiGAh0
+  SEAL LEN:28568 | BLK:256 | CRC16:0x3BC7 | F257:218 | F65537:17275 | ECC62:FVAGnf04Z7lp3x8ADAGC768XCGw15fD6v2C87aeGuQC5m4UA9BN7X57pyG013Je6no8WdEgW3hE9xp0uJ0RbDR63N112o7qw7bT0RO06QD8a0IBEST3bA13pBaX25ZEAY80tFXQ0x525qAneH246Us0lB49T2MfAF4ACDFxBAT625U7nUAs3EQeG4d4as2Q89KIAtO32O7Kf5OO4WeEA5Go3CPH2GxCb42RL6kfAo50yiFaYCBh40S6nZ55u43W1SW31mBUi3bx3JA4CL6S53Dg8AR93OCQTDC77qPE0J7O99ny1SMGf5DwaDpy4HKDur6wi9zd8PQ1LF4Wp
 }

@@ -8,7 +8,7 @@
   "use strict";
 
   function install_ui_studio(DQF) {
-    var __DQF_AOT_SEAL__ = "SEAL16:0375624:E5DA:042:64228";
+    var __DQF_AOT_SEAL__ = "SEAL16:0388033:4264:115:44276";
     var _v3 = DQF._v3;
     var cleanZero = _v3.cleanZero;
     var truncDivV3 = _v3.truncDivV3;
@@ -67,19 +67,36 @@
       return (targetId && typeof DQF.formatWiringMapAscii === "function") ? DQF.formatWiringMapAscii(targetId) : "";
     }
 
-    /* @dqf-extern-host L68 ALLOW [Date] */
+    /* @dqf-extern-host L68 ALLOW [DQF] */
+    function uiBusEnableSeamTrace(enableFlag, optReset) {
+      if (typeof DQF.enableSeamTrace === "function") return DQF.enableSeamTrace(Boolean(enableFlag), Boolean(optReset));
+      return { active: false, edgeCount: 0 };
+    }
+
+    /* @dqf-extern-host L73 ALLOW [DQF] */
+    function uiBusResetSeamTrace() {
+      return typeof DQF.resetSeamTrace === "function" ? DQF.resetSeamTrace() : 0;
+    }
+
+    /* @dqf-extern-host L77 ALLOW [DQF] */
+    function uiBusGetSeamTrace(optScopeId) {
+      if (typeof DQF.getSeamTraceReport === "function") return DQF.getSeamTraceReport(optScopeId || "");
+      return { active: false, scopeId: "all", registeredEdges: 0, activeEdgeCount: 0, ghostPortCount: 0, totalPinCalls: 0, totalOpsCalls: 0, totalChamberFrames: 0, totalPcmSamples: 0, chamberDutyBps: 0, edges: [], ghostPorts: [], orb09Alerts: [], xx1Lineage: [] };
+    }
+
+    /* @dqf-extern-host L82 ALLOW [Date] */
     function uiNowMs() {
       return Date.now();
     }
 
-    /* @dqf-extern-host L72 ALLOW [globalThis, window] */
+    /* @dqf-extern-host L86 ALLOW [globalThis, window] */
     function uiRegisterGlobalVerify(fn) {
       var g = typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : null);
       if (typeof fn === "function" && g) g.__DQF_APP_VERIFY__ = fn;
       return fn;
     }
 
-    /* @dqf-extern-host L78 ALLOW [Element] */
+    /* @dqf-extern-host L92 ALLOW [Element] */
     function uiInstallElementListenerStamp(wrapperFn) {
       if (typeof Element !== "undefined" && Element.prototype && typeof Element.prototype.addEventListener === "function" && !Element.prototype.__dqfListenerStamped) {
       Element.prototype.__dqfOrigAddListener = Element.prototype.addEventListener;
@@ -88,100 +105,100 @@
       }
     }
 
-    /* @dqf-extern-host L86 ALLOW [Element] */
+    /* @dqf-extern-host L100 ALLOW [Element] */
     function uiCallOrigElemAddListener(el, type, listener, options) {
       return Element.prototype.__dqfOrigAddListener.call(el, type, listener, options);
     }
 
-    /* @dqf-extern-host L90 ALLOW [document] */
+    /* @dqf-extern-host L104 ALLOW [document] */
     function uiHasDocument() {
       return typeof document !== "undefined" && Boolean(document);
     }
 
-    /* @dqf-extern-host L94 ALLOW [document] */
+    /* @dqf-extern-host L108 ALLOW [document] */
     function uiHasDocumentQuery() {
       return typeof document !== "undefined" && Boolean(document && document.querySelectorAll);
     }
 
-    /* @dqf-extern-host L98 ALLOW [document] */
+    /* @dqf-extern-host L112 ALLOW [document] */
     function uiHasDocumentBody() {
       return typeof document !== "undefined" && Boolean(document && document.body && typeof document.createElement === "function");
     }
 
-    /* @dqf-extern-host L102 ALLOW [document] */
+    /* @dqf-extern-host L116 ALLOW [document] */
     function uiGetDocOrRoot(optRoot) {
       if (optRoot !== undefined) return optRoot;
       return typeof document !== "undefined" ? document : null;
     }
 
-    /* @dqf-extern-host L107 ALLOW [document] */
+    /* @dqf-extern-host L121 ALLOW [document] */
     function uiIsRealDocument(node) {
       return typeof document !== "undefined" && node === document;
     }
 
-    /* @dqf-extern-host L111 ALLOW [document] */
+    /* @dqf-extern-host L125 ALLOW [document] */
     function uiGetQueryScope(optRoot) {
       if (optRoot && typeof optRoot.querySelectorAll === "function") return optRoot;
       return (typeof document !== "undefined" && document && typeof document.querySelectorAll === "function") ? document : null;
     }
 
-    /* @dqf-extern-host L116 ALLOW [document] */
+    /* @dqf-extern-host L130 ALLOW [document] */
     function uiDocQuery(sel) {
       if (typeof document === "undefined" || !document || typeof document.querySelector !== "function") return null;
       try { return document.querySelector(sel); } catch (_e) { return null; }
     }
 
-    /* @dqf-extern-host L121 ALLOW [document] */
+    /* @dqf-extern-host L135 ALLOW [document] */
     function uiScopeQuerySafe(scope, sel) {
       if (!scope || typeof scope.querySelector !== "function") return null;
       try { return scope.querySelector(sel); } catch (_e) { return null; }
     }
 
-    /* @dqf-extern-host L126 ALLOW [document] */
+    /* @dqf-extern-host L140 ALLOW [document] */
     function uiDocQueryAll(sel) {
       if (typeof document === "undefined" || !document || typeof document.querySelectorAll !== "function") return [];
       return document.querySelectorAll(sel);
     }
 
-    /* @dqf-extern-host L131 ALLOW [document] */
+    /* @dqf-extern-host L145 ALLOW [document] */
     function uiDocGetById(idStr) {
       if (!idStr || typeof document === "undefined" || !document || typeof document.getElementById !== "function") return null;
       return document.getElementById(idStr);
     }
 
-    /* @dqf-extern-host L136 ALLOW [document] */
+    /* @dqf-extern-host L150 ALLOW [document] */
     function uiDocActiveElement() {
       return (typeof document !== "undefined" && document) ? (document.activeElement || null) : null;
     }
 
-    /* @dqf-extern-host L140 ALLOW [document] */
+    /* @dqf-extern-host L154 ALLOW [document] */
     function uiDocCreateEl(tag) {
       return (typeof document !== "undefined" && document && document.createElement) ? document.createElement(tag) : null;
     }
 
-    /* @dqf-extern-host L144 ALLOW [document] */
+    /* @dqf-extern-host L158 ALLOW [document] */
     function uiDocAppendBody(el) {
       if (el && typeof document !== "undefined" && document && document.body) document.body.appendChild(el);
     }
 
-    /* @dqf-extern-host L148 ALLOW [document] */
+    /* @dqf-extern-host L162 ALLOW [document] */
     function uiDocAppendHead(el) {
       if (el && typeof document !== "undefined" && document && document.head) document.head.appendChild(el);
     }
 
-    /* @dqf-extern-host L152 ALLOW [document] */
+    /* @dqf-extern-host L166 ALLOW [document] */
     function uiDocHasHead() {
       return typeof document !== "undefined" && Boolean(document && document.head);
     }
 
-    /* @dqf-extern-host L156 ALLOW [document] */
+    /* @dqf-extern-host L170 ALLOW [document] */
     function uiDocBodySetAttr(k, v) {
       if (typeof document !== "undefined" && document && document.body && document.body.setAttribute) {
       document.body.setAttribute(k, v);
       }
     }
 
-    /* @dqf-extern-host L162 ALLOW [document] */
+    /* @dqf-extern-host L176 ALLOW [document] */
     function uiDocBodyGetAttr(k) {
       if (typeof document !== "undefined" && document && document.body && document.body.getAttribute) {
       return document.body.getAttribute(k) || "";
@@ -189,7 +206,7 @@
       return "";
     }
 
-    /* @dqf-extern-host L169 ALLOW [document] */
+    /* @dqf-extern-host L183 ALLOW [document] */
     function uiDocBodyToggleClass(cls, optForce) {
       if (typeof document !== "undefined" && document && document.body && document.body.classList) {
       if (optForce === undefined) document.body.classList.toggle(cls);
@@ -197,12 +214,12 @@
       }
     }
 
-    /* @dqf-extern-host L176 ALLOW [document] */
+    /* @dqf-extern-host L190 ALLOW [document] */
     function uiDocBodyHasClass(cls) {
       return Boolean(typeof document !== "undefined" && document && document.body && document.body.classList && document.body.classList.contains(cls));
     }
 
-    /* @dqf-extern-host L180 ALLOW [document] */
+    /* @dqf-extern-host L194 ALLOW [document] */
     function uiDocAddListener(type, fn, capture) {
       if (typeof document !== "undefined" && document && typeof document.addEventListener === "function") {
       document.addEventListener(type, fn, Boolean(capture));
@@ -211,7 +228,7 @@
       return 0;
     }
 
-    /* @dqf-extern-host L188 ALLOW [document] */
+    /* @dqf-extern-host L202 ALLOW [document] */
     function uiDocRemoveListener(type, fn, capture) {
       if (typeof document !== "undefined" && document && typeof document.removeEventListener === "function") {
       document.removeEventListener(type, fn, Boolean(capture));
@@ -220,57 +237,57 @@
       return 0;
     }
 
-    /* @dqf-extern-host L196 ALLOW [document] */
+    /* @dqf-extern-host L210 ALLOW [document] */
     function uiDomSetHtml(el, htmlStr) {
       if (el) el.innerHTML = htmlStr;
     }
 
-    /* @dqf-extern-host L200 ALLOW [document] */
+    /* @dqf-extern-host L214 ALLOW [document] */
     function uiDomHasProp(el, propName) {
       return Boolean(el && (propName in el));
     }
 
-    /* @dqf-extern-host L204 ALLOW [document] */
+    /* @dqf-extern-host L218 ALLOW [document] */
     function uiDomBoundingRect4(el) {
       if (!el || typeof el.getBoundingClientRect !== "function") return [0, 0, 0, 0];
       var r = el.getBoundingClientRect();
       return [Math.round(r.left || 0), Math.round(r.top || 0), Math.round(r.width || 0), Math.round(r.height || 0)];
     }
 
-    /* @dqf-extern-host L210 ALLOW [document] */
+    /* @dqf-extern-host L224 ALLOW [document] */
     function uiDomBoundingRectTrunc4(el) {
       if (!el || typeof el.getBoundingClientRect !== "function") return [0, 0, 0, 0];
       var r = el.getBoundingClientRect();
       return [Math.trunc(r.left || 0), Math.trunc(r.top || 0), Math.trunc(r.width || 0), Math.trunc(r.height || 0)];
     }
 
-    /* @dqf-extern-host L216 ALLOW [document] */
+    /* @dqf-extern-host L230 ALLOW [document] */
     function uiDomForceReflow(el) {
       return el ? (el.offsetWidth || 0) : 0;
     }
 
-    /* @dqf-extern-host L220 ALLOW [document] */
+    /* @dqf-extern-host L234 ALLOW [document] */
     function uiDomScrollIntoView(el, blockMode) {
       if (el && typeof el.scrollIntoView === "function") {
       try { el.scrollIntoView({ block: blockMode, inline: "nearest" }); } catch (_e) {}
       }
     }
 
-    /* @dqf-extern-host L226 ALLOW [document] */
+    /* @dqf-extern-host L240 ALLOW [document] */
     function uiDomSetPointerCapture(el, ptrId) {
       if (el && ptrId !== null && typeof el.setPointerCapture === "function") {
       try { el.setPointerCapture(ptrId); } catch (_e) {}
       }
     }
 
-    /* @dqf-extern-host L232 ALLOW [document] */
+    /* @dqf-extern-host L246 ALLOW [document] */
     function uiDomReleasePointerCapture(el, ptrId) {
       if (el && ptrId !== null && typeof el.releasePointerCapture === "function") {
       try { el.releasePointerCapture(ptrId); } catch (_e) {}
       }
     }
 
-    /* @dqf-extern-host L238 ALLOW [Event] */
+    /* @dqf-extern-host L252 ALLOW [Event] */
     function uiFireInputAndChangeEvents(el) {
       if (!el || typeof Event !== "function") return;
       try {
@@ -279,7 +296,7 @@
       } catch (_e) {}
     }
 
-    /* @dqf-extern-host L246 ALLOW [document, window] */
+    /* @dqf-extern-host L260 ALLOW [document, window] */
     function uiViewportSize2(useDocElem, defH) {
       var de = (useDocElem && typeof document !== "undefined" && document) ? document.documentElement : null;
       var vw = (de && de.clientWidth) ? Math.trunc(de.clientWidth) : ((typeof window !== "undefined" && window && window.innerWidth) ? Math.trunc(window.innerWidth) : 1280);
@@ -287,12 +304,12 @@
       return [vw, vh];
     }
 
-    /* @dqf-extern-host L253 ALLOW [window] */
+    /* @dqf-extern-host L267 ALLOW [window] */
     function uiWinInnerWidth() {
       return (typeof window !== "undefined" && window && window.innerWidth) ? Math.trunc(window.innerWidth) : 0;
     }
 
-    /* @dqf-extern-host L257 ALLOW [window] */
+    /* @dqf-extern-host L271 ALLOW [window] */
     function uiWinAddListener(type, fn, capture) {
       if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
       if (capture === undefined) window.addEventListener(type, fn);
@@ -302,7 +319,7 @@
       return 0;
     }
 
-    /* @dqf-extern-host L266 ALLOW [window] */
+    /* @dqf-extern-host L280 ALLOW [window] */
     function uiWinRemoveListener(type, fn, capture) {
       if (typeof window !== "undefined" && window && typeof window.removeEventListener === "function") {
       if (capture === undefined) window.removeEventListener(type, fn);
@@ -312,47 +329,47 @@
       return 0;
     }
 
-    /* @dqf-extern-host L275 ALLOW [requestAnimationFrame] */
+    /* @dqf-extern-host L289 ALLOW [requestAnimationFrame] */
     function uiHasRaf() {
       return typeof requestAnimationFrame === "function";
     }
 
-    /* @dqf-extern-host L279 ALLOW [requestAnimationFrame] */
+    /* @dqf-extern-host L293 ALLOW [requestAnimationFrame] */
     function uiReqRaf(fn) {
       return typeof requestAnimationFrame === "function" ? requestAnimationFrame(fn) : 0;
     }
 
-    /* @dqf-extern-host L283 ALLOW [cancelAnimationFrame] */
+    /* @dqf-extern-host L297 ALLOW [cancelAnimationFrame] */
     function uiCancelRaf(id) {
       if (id && typeof cancelAnimationFrame === "function") cancelAnimationFrame(id);
     }
 
-    /* @dqf-extern-host L287 ALLOW [setTimeout] */
+    /* @dqf-extern-host L301 ALLOW [setTimeout] */
     function uiSetTimeout(fn, ms) {
       return typeof setTimeout === "function" ? setTimeout(fn, ms) : 0;
     }
 
-    /* @dqf-extern-host L291 ALLOW [clearTimeout] */
+    /* @dqf-extern-host L305 ALLOW [clearTimeout] */
     function uiClearTimeout(id) {
       if (id && typeof clearTimeout === "function") clearTimeout(id);
     }
 
-    /* @dqf-extern-host L295 ALLOW [setInterval] */
+    /* @dqf-extern-host L309 ALLOW [setInterval] */
     function uiSetInterval(fn, ms) {
       return typeof setInterval === "function" ? setInterval(fn, ms) : 0;
     }
 
-    /* @dqf-extern-host L299 ALLOW [clearInterval] */
+    /* @dqf-extern-host L313 ALLOW [clearInterval] */
     function uiClearInterval(id) {
       if (id && typeof clearInterval === "function") clearInterval(id);
     }
 
-    /* @dqf-extern-host L303 ALLOW [location] */
+    /* @dqf-extern-host L317 ALLOW [location] */
     function uiDebugUrlRequested() {
       return Boolean(typeof location !== "undefined" && location && (String(location.search || "").indexOf("debug=1") >= 0 || String(location.hash || "").indexOf("debug") >= 0));
     }
 
-    /* @dqf-extern-host L307 ALLOW [navigator, window] */
+    /* @dqf-extern-host L321 ALLOW [navigator, window] */
     function uiShareOrMailtoFeedback(titleStr, txtStr, mailUri) {
       if (typeof navigator !== "undefined" && navigator && typeof navigator.share === "function") {
       try { navigator.share({ title: titleStr, text: txtStr }); return; } catch (_e) {}
@@ -362,21 +379,21 @@
       }
     }
 
-    /* @dqf-extern-host L316 ALLOW [DQF] */
+    /* @dqf-extern-host L330 ALLOW [DQF] */
     function uiSafeStoreSet(sPort, key, val) {
       if (sPort && sPort.ops && typeof sPort.ops.set === "function") {
       try { sPort.ops.set(key, val); } catch (_e) {}
       }
     }
 
-    /* @dqf-extern-host L322 ALLOW [DQF] */
+    /* @dqf-extern-host L336 ALLOW [DQF] */
     function uiSafeStreamStop(strm) {
       if (strm && typeof strm.stop === "function") {
       try { strm.stop(); } catch (_e) {}
       }
     }
 
-    /* @dqf-extern-host L328 ALLOW [window, document] */
+    /* @dqf-extern-host L342 ALLOW [window, document] */
     function uiMountScopeInstall(wFn, dFn, bFn, hFn) {
       if (typeof window === "undefined" || typeof document === "undefined") return null;
       var orig = {
@@ -392,7 +409,7 @@
       return orig;
     }
 
-    /* @dqf-extern-host L343 ALLOW [window, document] */
+    /* @dqf-extern-host L357 ALLOW [window, document] */
     function uiMountScopeRestore(orig) {
       if (!orig || typeof window === "undefined" || typeof document === "undefined") return;
       window.addEventListener = orig.winAdd;
@@ -401,7 +418,7 @@
       if (orig.headAppend && document.head) document.head.appendChild = orig.headAppend;
     }
 
-    /* @dqf-extern-host L351 ALLOW [window, document] */
+    /* @dqf-extern-host L365 ALLOW [window, document] */
     function uiMountScopeCallOrig(orig, slotIdx, a0, a1, a2) {
       if (slotIdx === 0) return orig.winAdd.call(window, a0, a1, a2);
       if (slotIdx === 1) return orig.docAdd.call(document, a0, a1, a2);
@@ -412,7 +429,7 @@
     uiInstallElementListenerStamp(stampedElemAddListener);
 
     function stampedElemAddListener(type, listener, options) {
-      /* @dqf:L359 [= MESH] */
+      /* @dqf:L373 [= MESH] */
       var el = (this);
       if (((el && (el.nodeType === 1)) && ((typeof (el.setAttribute)) === "function"))) {
         if ((((((type === "click") || (type === "pointerdown")) || (type === "mousedown")) || (type === "change")) || (type === "input"))) {
@@ -707,27 +724,27 @@
           var KEYS_WAVE_MICROSCOPE = ["analyzeFn", "canvasEl", "containerEl", "defaultZoom", "enableKeys", "getGhostCycle", "isActive", "onZoomChange", "sampleRate", "shortcutKey", "statsEl", "zoomButtons"];
           var KEYS_TRANSPORT_STRIP = ["abBtn", "containerEl", "dryRun", "exportBtn", "filePrefix", "getBuffer", "loopBtn", "onAb", "onStateChange", "playBtn", "sampleRate", "slabSamples", "spliceSamples", "stopBtn"];
           function stepUiTrigFwd(ang) {
-            /* @dqf:L447 [= MESH] */
+            /* @dqf:L461 [= MESH] */
             return mathPort.stepFwd(ang);
           }
           function stepUiTrigRev(ang) {
-            /* @dqf:L450 [= MESH] */
+            /* @dqf:L464 [= MESH] */
             return mathPort.stepRev(ang);
           }
           function sin256(step) {
-            /* @dqf:L453 [= MESH] */
+            /* @dqf:L467 [= MESH] */
             return mathPort.ops.sin256(step);
           }
           function cos256(step) {
-            /* @dqf:L456 [= MESH] */
+            /* @dqf:L470 [= MESH] */
             return mathPort.ops.cos256(step);
           }
           function project3D(xQ, yQ, zQ, yaw256, pitch256, cx, cy) {
-            /* @dqf:L459 [= MESH] */
+            /* @dqf:L473 [= MESH] */
             return mathPort.ops.project3D(xQ, yQ, zQ, yaw256, pitch256, cx, cy);
           }
           function polyRing256(ctx, cx, cy, rad, segments) {
-            /* @dqf:L462 [= MESH] */
+            /* @dqf:L476 [= MESH] */
             var segs = Math.max(8, cleanZero(Math.trunc(segments)));
             var step = Math.max(1, truncDivV3(256, segs));
             ctx.beginPath();
@@ -744,7 +761,7 @@
             ctx.stroke();
           }
           function polyDot(ctx, cx, cy, rad, fillStyle) {
-            /* @dqf:L477 [= MESH] */
+            /* @dqf:L491 [= MESH] */
             ctx.fillStyle = fillStyle;
             ctx.beginPath();
             for (var i = 0; i < 12; i++) {
@@ -761,47 +778,47 @@
             ctx.fill();
           }
           function stepSpringRecoil(posPx, velPx) {
-            /* @dqf:L492 [= MESH] */
+            /* @dqf:L506 [= MESH] */
             return mathPort.ops.stepSpringRecoil(posPx, velPx);
           }
           function fmtPctFromBps(bps) {
-            /* @dqf:L495 [= MESH] */
+            /* @dqf:L509 [= MESH] */
             return mathPort.ops.fmtPctFromBps(bps);
           }
           function escapeCsvCell(val) {
-            /* @dqf:L498 [= MESH] */
+            /* @dqf:L512 [= MESH] */
             return mathPort.ops.escapeCsvCell(val);
           }
           function escapeTsvCell(val) {
-            /* @dqf:L501 [= MESH] */
+            /* @dqf:L515 [= MESH] */
             return mathPort.ops.escapeTsvCell(val);
           }
           function formatDelimitedTable(headers, rows, sep) {
-            /* @dqf:L504 [= MESH] */
+            /* @dqf:L518 [= MESH] */
             return mathPort.ops.formatDelimitedTable(headers, rows, sep);
           }
           function scoreFuzzyInt(queryRaw, targetRaw) {
-            /* @dqf:L507 [= MESH] */
+            /* @dqf:L521 [= MESH] */
             return mathPort.ops.scoreFuzzyInt(queryRaw, targetRaw);
           }
           function padPin2(rawPin) {
-            /* @dqf:L510 [= MESH] */
+            /* @dqf:L524 [= MESH] */
             return mathPort.ops.padPin2(rawPin);
           }
           function pinZoneFromNum(num) {
-            /* @dqf:L513 [= MESH] */
+            /* @dqf:L527 [= MESH] */
             return mathPort.ops.pinZoneFromNum(num);
           }
           function sin16384UiQ10(ph14In) {
-            /* @dqf:L516 [= MESH] */
+            /* @dqf:L530 [= MESH] */
             return mathPort.ops.sin16384UiQ10(ph14In);
           }
           function isqrt53Ui(nIn) {
-            /* @dqf:L519 [= MESH] */
+            /* @dqf:L533 [= MESH] */
             return mathPort.ops.isqrt53Ui(nIn);
           }
           function analyzeWaveHarmonics32(pcm, optHintFreqTenths, optSampleRate) {
-            /* @dqf:L522 [= MESH] */
+            /* @dqf:L536 [= MESH] */
             var sr = Math.max(8000, cleanZero(Math.trunc((optSampleRate || 48000))));
             var fp = fsOpt.get();
             if (((((sr === 48000) && fp) && fp.ops) && ((typeof (fp.ops.analyzeSingleCycleAndHarmonics32)) === "function"))) {
@@ -810,7 +827,7 @@
             return mathPort.ops.analyzeWaveHarmonics32(pcm, optHintFreqTenths, optSampleRate);
           }
           function escUiHtml(strIn) {
-            /* @dqf:L534 [= MESH] */
+            /* @dqf:L548 [= MESH] */
             var s = String((strIn || ""));
             var parts = [];
             for (var i = 0; i < s.length; i++) {
@@ -830,7 +847,7 @@
             return parts.join("");
           }
           function collapseUiSpaces(strIn) {
-            /* @dqf:L550 [= MESH] */
+            /* @dqf:L564 [= MESH] */
             var s = String((strIn || ""));
             var parts = [];
             var prevSp = true;
@@ -849,7 +866,7 @@
             return parts.join("").trim();
           }
           function sanitizeUiSlug(strIn, repChar) {
-            /* @dqf:L571 [= MESH] */
+            /* @dqf:L585 [= MESH] */
             var s = String((strIn || ""));
             var parts = [];
             for (var i = 0; i < s.length; i++) {
@@ -864,7 +881,7 @@
             return parts.join("");
           }
           function sanitizeMermaidId(raw) {
-            /* @dqf:L585 [= MESH] */
+            /* @dqf:L599 [= MESH] */
             var s = String((raw || ""));
             var parts = ["N_"];
             for (var i = 0; i < s.length; i++) {
@@ -875,7 +892,7 @@
             return parts.join("");
           }
           function escapeCssIdUi(rawId) {
-            /* @dqf:L598 [= MESH] */
+            /* @dqf:L612 [= MESH] */
             var s = String((rawId || ""));
             var parts = [];
             for (var i = 0; i < s.length; i++) {
@@ -890,7 +907,7 @@
             return parts.join("");
           }
           function copyNodeListToArray(listIn) {
-            /* @dqf:L612 [= MESH] */
+            /* @dqf:L626 [= MESH] */
             var out = [];
             if (((!listIn) || ((typeof (listIn.length)) !== "number"))) {
               return out;
@@ -901,7 +918,7 @@
             return out;
           }
           function uiReadStore(key, fallbackVal) {
-            /* @dqf:L624 [= MESH] */
+            /* @dqf:L638 [= MESH] */
             if ((!key)) {
               return fallbackVal;
             }
@@ -912,7 +929,7 @@
             return ((uiMemStore[key] !== undefined) ? uiMemStore[key] : fallbackVal);
           }
           function uiWriteStore(key, val) {
-            /* @dqf:L635 [= MESH] */
+            /* @dqf:L649 [= MESH] */
             if ((!key)) {
               return;
             }
@@ -920,7 +937,7 @@
             uiSafeStoreSet(storageOpt.get(), key, val);
           }
           function uiCopyText(txt) {
-            /* @dqf:L643 [= MESH] */
+            /* @dqf:L657 [= MESH] */
             var cp = clipOpt.get();
             if (((cp && cp.ops) && ((typeof (cp.ops.copy)) === "function"))) {
               cp.ops.copy(txt);
@@ -929,7 +946,7 @@
             return false;
           }
           function downloadCsv(filename, headers, rows) {
-            /* @dqf:L654 [= MESH] */
+            /* @dqf:L668 [= MESH] */
             var csv = formatDelimitedTable(headers, rows, ",");
             var fp = fileOpt.get();
             if (((fp && fp.ops) && ((typeof (fp.ops.download)) === "function"))) {
@@ -938,7 +955,7 @@
             return csv;
           }
           function copyTsv(headers, rows, onDone) {
-            /* @dqf:L665 [= MESH] */
+            /* @dqf:L679 [= MESH] */
             var tsv = formatDelimitedTable(headers, rows, "\t");
             var rowCount = (Array.isArray(rows) ? rows.length : 0);
             var ok = uiCopyText(tsv);
@@ -948,7 +965,7 @@
             return tsv;
           }
           function tblExpRunCsvCtx(c) {
-            /* @dqf:L678 [= MESH] */
+            /* @dqf:L692 [= MESH] */
             var getFn = c.getTable;
             var spec = (getFn() || {});
             var fname = (spec.filename || "dqf_table.csv");
@@ -961,7 +978,7 @@
             return csv;
           }
           function tblExpOnTsvDone(tsv, count, ok) {
-            /* @dqf:L692 [= MESH] */
+            /* @dqf:L706 [= MESH] */
             var c = (this);
             var expFn = c.cfg.onExport;
             if (((typeof (expFn)) === "function")) {
@@ -969,21 +986,21 @@
             }
           }
           function tblExpRunTsvCtx(c) {
-            /* @dqf:L701 [= MESH] */
+            /* @dqf:L715 [= MESH] */
             var getFn = c.getTable;
             var spec = (getFn() || {});
             return copyTsv((spec.headers || []), (spec.rows || []), tblExpOnTsvDone.bind(c));
           }
           function onTblExpCsvClick(frameIn) {
-            /* @dqf:L708 [= MESH] */
+            /* @dqf:L722 [= MESH] */
             return tblExpRunCsvCtx((this));
           }
           function onTblExpTsvClick(frameIn) {
-            /* @dqf:L711 [= MESH] */
+            /* @dqf:L725 [= MESH] */
             return tblExpRunTsvCtx((this));
           }
           function onTblExpKey(e) {
-            /* @dqf:L714 [= MESH] */
+            /* @dqf:L728 [= MESH] */
             var c = (this);
             if ((((!e.altKey) || e.ctrlKey) || e.metaKey)) {
               return;
@@ -997,15 +1014,15 @@
             }
           }
           function tblExpMethodCsv(frameIn) {
-            /* @dqf:L727 [= MESH] */
+            /* @dqf:L741 [= MESH] */
             return tblExpRunCsvCtx((this)._ctx);
           }
           function tblExpMethodTsv(frameIn) {
-            /* @dqf:L730 [= MESH] */
+            /* @dqf:L744 [= MESH] */
             return tblExpRunTsvCtx((this)._ctx);
           }
           function tblExpMethodUnbind(frameIn) {
-            /* @dqf:L733 [= MESH] */
+            /* @dqf:L747 [= MESH] */
             var c = (this)._ctx;
             if (c.keyHandler) {
               uiWinRemoveListener("keydown", c.keyHandler, undefined);
@@ -1013,7 +1030,7 @@
             }
           }
           function bindTableExport(opts) {
-            /* @dqf:L742 [= MESH] */
+            /* @dqf:L756 [= MESH] */
             var cfg = (opts || {});
             if (((typeof (cfg.getTable)) !== "function")) {
               throw new Error("DQF.ui.bindTableExport requires a getTable() provider.");
@@ -1035,16 +1052,16 @@
             return { "_ctx": ctx, "exportCsv": tblExpMethodCsv.bind(wrap), "copyTsv": tblExpMethodTsv.bind(wrap), "unbind": tblExpMethodUnbind.bind(wrap) };
           }
           function registerHeadlessVerify(fn) {
-            /* @dqf:L771 [= MESH] */
+            /* @dqf:L785 [= MESH] */
             return uiRegisterGlobalVerify(fn);
           }
           function isEditableTarget(el) {
-            /* @dqf:L775 [= MESH] */
+            /* @dqf:L789 [= MESH] */
             var tag = ((el && el.tagName) ? String(el.tagName).toLowerCase() : "");
             return ((((tag === "input") || (tag === "textarea")) || (tag === "select")) || Boolean((el && el.isContentEditable)));
           }
           function assertKnownKeys(fnName, opts, allowedList) {
-            /* @dqf:L782 [= MESH] */
+            /* @dqf:L796 [= MESH] */
             if (((!opts) || ((typeof (opts)) !== "object"))) {
               return;
             }
@@ -1057,7 +1074,7 @@
             }
           }
           function auditMount(optRoot) {
-            /* @dqf:L795 [= MESH] */
+            /* @dqf:L809 [= MESH] */
             if ((!uiHasDocumentQuery())) {
               return { "ok": true, "headless": true, "faults": [], "docCount": 0, "boundDocCount": 0, "legacyTierCount": 0, "buttonCount": 0, "boundButtonCount": 0 };
             }
@@ -1116,7 +1133,7 @@
             return { "ok": (faults.length === 0), "faults": faults, "docCount": docNodes.length, "boundDocCount": boundDocs, "legacyTierCount": legacyTiers.length, "buttonCount": btnNodes.length, "boundButtonCount": boundBtns };
           }
           function themeFormatBtnText(c, t) {
-            /* @dqf:L872 [= MESH] */
+            /* @dqf:L886 [= MESH] */
             var fmtFn = c.cfg.formatLabel;
             if (((typeof (fmtFn)) === "function")) {
               return fmtFn(t);
@@ -1126,7 +1143,7 @@
             return (("Theme: " + title) + keyHint);
           }
           function themeApplyCtx(c, nextTheme, silent) {
-            /* @dqf:L881 [= MESH] */
+            /* @dqf:L895 [= MESH] */
             c.curTheme = ((nextTheme === "paper") ? "paper" : "obsidian");
             uiDocBodyToggleClass("theme-paper", (c.curTheme === "paper"));
             uiDocBodyToggleClass("theme-obsidian", (c.curTheme === "obsidian"));
@@ -1144,15 +1161,15 @@
             return c.curTheme;
           }
           function themeToggleCtx(c) {
-            /* @dqf:L900 [= MESH] */
+            /* @dqf:L914 [= MESH] */
             return themeApplyCtx(c, ((c.curTheme === "paper") ? "obsidian" : "paper"), false);
           }
           function onThemeBtnClick(frameIn) {
-            /* @dqf:L903 [= MESH] */
+            /* @dqf:L917 [= MESH] */
             themeToggleCtx((this));
           }
           function onThemeKeyDown(e) {
-            /* @dqf:L906 [= MESH] */
+            /* @dqf:L920 [= MESH] */
             var c = (this);
             if ((((!e.altKey) || e.ctrlKey) || e.metaKey)) {
               return;
@@ -1163,19 +1180,19 @@
             }
           }
           function themeMethodGet(frameIn) {
-            /* @dqf:L916 [= MESH] */
+            /* @dqf:L930 [= MESH] */
             return (this)._ctx.curTheme;
           }
           function themeMethodSet(t, silent) {
-            /* @dqf:L919 [= MESH] */
+            /* @dqf:L933 [= MESH] */
             return themeApplyCtx((this)._ctx, t, Boolean(silent));
           }
           function themeMethodToggle(frameIn) {
-            /* @dqf:L922 [= MESH] */
+            /* @dqf:L936 [= MESH] */
             return themeToggleCtx((this)._ctx);
           }
           function themeMethodUnbind(frameIn) {
-            /* @dqf:L925 [= MESH] */
+            /* @dqf:L939 [= MESH] */
             var c = (this)._ctx;
             if (((c.onBtnClick && c.cfg.buttonEl) && c.cfg.buttonEl.removeEventListener)) {
               c.cfg.buttonEl.removeEventListener("click", c.onBtnClick);
@@ -1185,7 +1202,7 @@
             }
           }
           function initTheme(opts) {
-            /* @dqf:L936 [= MESH] */
+            /* @dqf:L950 [= MESH] */
             assertKnownKeys("initTheme", opts, KEYS_INIT_THEME);
             var cfg = (opts || {});
             var storageKey = ((cfg.storageKey !== undefined) ? String(cfg.storageKey) : "dqf_workbench_theme_v1");
@@ -1214,11 +1231,11 @@
             return { "_ctx": ctx, "getTheme": themeMethodGet.bind(wrap), "setTheme": themeMethodSet.bind(wrap), "toggle": themeMethodToggle.bind(wrap), "unbind": themeMethodUnbind.bind(wrap) };
           }
           function isHexCharUi(cc) {
-            /* @dqf:L972 [= MESH] */
+            /* @dqf:L986 [= MESH] */
             return ((((cc >= 48) && (cc <= 57)) || ((cc >= 65) && (cc <= 70))) || ((cc >= 97) && (cc <= 102)));
           }
           function isAllHexStrUi(s) {
-            /* @dqf:L975 [= MESH] */
+            /* @dqf:L989 [= MESH] */
             if ((s.length === 0)) {
               return false;
             }
@@ -1230,7 +1247,7 @@
             return true;
           }
           function parseWireHexForStrip(rawStr) {
-            /* @dqf:L984 [= MESH] */
+            /* @dqf:L998 [= MESH] */
             var clean = String((rawStr || "")).trim();
             var low4 = clean.slice(0, 4).toLowerCase();
             if ((((clean.length === 16) && (low4 === "0xr5")) && isAllHexStrUi(clean.slice(4)))) {
@@ -1253,7 +1270,7 @@
             return null;
           }
           function encodeStripBytesHex(prefix, bytes) {
-            /* @dqf:L1008 [= MESH] */
+            /* @dqf:L1022 [= MESH] */
             var out = [];
             for (var i = 0; i < bytes.length; i++) {
               out.push(((bytes[i] & 255)).toString(16).padStart(2, "0"));
@@ -1261,7 +1278,7 @@
             return ((prefix || "0x") + out.join(""));
           }
           function eccReadHexCtx(c) {
-            /* @dqf:L1017 [= MESH] */
+            /* @dqf:L1031 [= MESH] */
             var getFn = c.cfg.getHex;
             if (((typeof (getFn)) === "function")) {
               return String((getFn() || "")).trim();
@@ -1269,7 +1286,7 @@
             return String((c.internalHex || "")).trim();
           }
           function eccWriteHexCtx(c, nextHex) {
-            /* @dqf:L1024 [= MESH] */
+            /* @dqf:L1038 [= MESH] */
             c.internalHex = String((nextHex || ""));
             var setFn = c.cfg.setHex;
             if (((typeof (setFn)) === "function")) {
@@ -1277,7 +1294,7 @@
             }
           }
           function eccRenderCtx(c, optHex) {
-            /* @dqf:L1031 [= MESH] */
+            /* @dqf:L1045 [= MESH] */
             var raw = ((optHex !== undefined) ? String((optHex || "")).trim() : eccReadHexCtx(c));
             var parsed = parseWireHexForStrip(raw);
             var box = c.cfg.containerEl;
@@ -1321,7 +1338,7 @@
             return parsed;
           }
           function eccEnsureHexCtx(c) {
-            /* @dqf:L1067 [= MESH] */
+            /* @dqf:L1081 [= MESH] */
             var raw = eccReadHexCtx(c);
             var fbFn = c.cfg.getFallbackHex;
             if (((!parseWireHexForStrip(raw)) && ((typeof (fbFn)) === "function"))) {
@@ -1334,7 +1351,7 @@
             return raw;
           }
           function eccFlipBitCtx(c, byteIdx, bitIdx) {
-            /* @dqf:L1081 [= MESH] */
+            /* @dqf:L1095 [= MESH] */
             var raw = eccEnsureHexCtx(c);
             var parsed = parseWireHexForStrip(raw);
             var updFn = c.cfg.onUpdate;
@@ -1362,7 +1379,7 @@
             return ev;
           }
           function eccStepFaultCtx(c, delta) {
-            /* @dqf:L1104 [= MESH] */
+            /* @dqf:L1118 [= MESH] */
             var raw = eccEnsureHexCtx(c);
             var parsed = parseWireHexForStrip(raw);
             var updFn = c.cfg.onUpdate;
@@ -1395,7 +1412,7 @@
             return ev;
           }
           function eccHealCtx(c) {
-            /* @dqf:L1134 [= MESH] */
+            /* @dqf:L1148 [= MESH] */
             var raw = eccReadHexCtx(c);
             var parsed = parseWireHexForStrip(raw);
             var updFn = c.cfg.onUpdate;
@@ -1449,7 +1466,7 @@
             }
           }
           function onEccGridClick(e) {
-            /* @dqf:L1193 [= MESH] */
+            /* @dqf:L1207 [= MESH] */
             var c = (this);
             var btn = ((e.target && ((typeof (e.target.closest)) === "function")) ? e.target.closest("button.bit-cell") : null);
             if ((!btn)) {
@@ -1462,19 +1479,19 @@
             }
           }
           function onEccPrevClick(frameIn) {
-            /* @dqf:L1203 [= MESH] */
+            /* @dqf:L1217 [= MESH] */
             eccStepFaultCtx((this), (-1));
           }
           function onEccNextClick(frameIn) {
-            /* @dqf:L1206 [= MESH] */
+            /* @dqf:L1220 [= MESH] */
             eccStepFaultCtx((this), 1);
           }
           function onEccHealClick(frameIn) {
-            /* @dqf:L1209 [= MESH] */
+            /* @dqf:L1223 [= MESH] */
             eccHealCtx((this));
           }
           function onEccKeyDown(e) {
-            /* @dqf:L1212 [= MESH] */
+            /* @dqf:L1226 [= MESH] */
             var c = (this);
             if ((((e.altKey || e.ctrlKey) || e.metaKey) || isEditableTarget(e.target))) {
               return;
@@ -1495,35 +1512,35 @@
             }
           }
           function eccMethodRender(optHex) {
-            /* @dqf:L1223 [= MESH] */
+            /* @dqf:L1237 [= MESH] */
             return eccRenderCtx((this)._ctx, optHex);
           }
           function eccMethodFlipBit(byteIdx, bitIdx) {
-            /* @dqf:L1226 [= MESH] */
+            /* @dqf:L1240 [= MESH] */
             return eccFlipBitCtx((this)._ctx, byteIdx, bitIdx);
           }
           function eccMethodStepFault(delta) {
-            /* @dqf:L1229 [= MESH] */
+            /* @dqf:L1243 [= MESH] */
             return eccStepFaultCtx((this)._ctx, delta);
           }
           function eccMethodHeal(frameIn) {
-            /* @dqf:L1232 [= MESH] */
+            /* @dqf:L1246 [= MESH] */
             return eccHealCtx((this)._ctx);
           }
           function eccMethodReset(frameIn) {
-            /* @dqf:L1235 [= MESH] */
+            /* @dqf:L1249 [= MESH] */
             var c = (this)._ctx;
             c.faultBit = (-1);
             c.healedBit = (-1);
             c.cursorBit = (-1);
           }
           function eccMethodGetState(frameIn) {
-            /* @dqf:L1243 [= MESH] */
+            /* @dqf:L1257 [= MESH] */
             var c = (this)._ctx;
             return { "faultBit": c.faultBit, "healedBit": c.healedBit, "cursorBit": c.cursorBit };
           }
           function eccMethodUnbind(frameIn) {
-            /* @dqf:L1249 [= MESH] */
+            /* @dqf:L1263 [= MESH] */
             var c = (this)._ctx;
             if (((c.onGridClick && c.cfg.containerEl) && c.cfg.containerEl.removeEventListener)) {
               c.cfg.containerEl.removeEventListener("click", c.onGridClick);
@@ -1542,7 +1559,7 @@
             }
           }
           function mountEccStrip(opts) {
-            /* @dqf:L1261 [= MESH] */
+            /* @dqf:L1275 [= MESH] */
             assertKnownKeys("mountEccStrip", opts, KEYS_MOUNT_ECC);
             var cfg = (opts || {});
             var ctx = { "cfg": cfg, "maxBytes": Math.max(1, cleanZero(Math.trunc((cfg.maxBytes || 24)))), "byteBoxes": Boolean(cfg.byteBoxes), "emptyMsg": (cfg.emptyMessage || "Paste a 0x... hex wire to arm interactive bit-level fault injection."), "internalHex": (cfg.initialHex ? String(cfg.initialHex) : ""), "faultBit": (-1), "healedBit": (-1), "cursorBit": (-1), "onGridClick": null, "onPrev": null, "onNext": null, "onHeal": null, "onKeyDown": null };
@@ -1573,12 +1590,12 @@
             return { "_ctx": ctx, "render": eccMethodRender.bind(wrap), "flipBit": eccMethodFlipBit.bind(wrap), "stepFault": eccMethodStepFault.bind(wrap), "heal": eccMethodHeal.bind(wrap), "resetCursors": eccMethodReset.bind(wrap), "getState": eccMethodGetState.bind(wrap), "unbind": eccMethodUnbind.bind(wrap) };
           }
           function orbitCamProject(xQ, yQ, zQ) {
-            /* @dqf:L1310 [= MESH] */
+            /* @dqf:L1324 [= MESH] */
             var cam = (this);
             return project3D(xQ, yQ, zQ, cam.yaw, cam.pitch, cam.cx, cam.cy);
           }
           function orbitDrawNowCtx(c) {
-            /* @dqf:L1316 [= MESH] */
+            /* @dqf:L1330 [= MESH] */
             c.rafPending = false;
             var cv = c.cfg.canvasEl;
             var W = ((cv && cv.width) ? cleanZero(Math.trunc(cv.width)) : 320);
@@ -1595,11 +1612,11 @@
             return cam;
           }
           function onOrbitRaf(frameIn) {
-            /* @dqf:L1334 [= MESH] */
+            /* @dqf:L1348 [= MESH] */
             orbitDrawNowCtx((this));
           }
           function orbitRedrawCtx(c) {
-            /* @dqf:L1337 [= MESH] */
+            /* @dqf:L1351 [= MESH] */
             if (uiHasRaf()) {
               if (c.rafPending) {
                 return;
@@ -1611,7 +1628,7 @@
             }
           }
           function orbitSetAnglesCtx(c, nextYaw, nextPitch, silent) {
-            /* @dqf:L1348 [= MESH] */
+            /* @dqf:L1362 [= MESH] */
             c.yaw = ((cleanZero(Math.trunc(nextYaw))) & 255);
             c.pitch = clampIntV3(nextPitch, c.minPitch, c.maxPitch);
             if ((!silent)) {
@@ -1620,7 +1637,7 @@
             return { "yaw": c.yaw, "pitch": c.pitch };
           }
           function onOrbitPtrDown(e) {
-            /* @dqf:L1356 [= MESH] */
+            /* @dqf:L1370 [= MESH] */
             var c = (this);
             c.dragging = true;
             c.activePointerId = ((e.pointerId !== undefined) ? e.pointerId : null);
@@ -1632,7 +1649,7 @@
             uiDomSetPointerCapture(c.cvEl, c.activePointerId);
           }
           function onOrbitPtrMove(e) {
-            /* @dqf:L1367 [= MESH] */
+            /* @dqf:L1381 [= MESH] */
             var c = (this);
             if ((!c.dragging)) {
               return;
@@ -1649,7 +1666,7 @@
             orbitRedrawCtx(c);
           }
           function onOrbitPtrUp(e) {
-            /* @dqf:L1381 [= MESH] */
+            /* @dqf:L1395 [= MESH] */
             var c = (this);
             if ((!c.dragging)) {
               return;
@@ -1665,7 +1682,7 @@
             c.activePointerId = null;
           }
           function onOrbitKeyDown(e) {
-            /* @dqf:L1392 [= MESH] */
+            /* @dqf:L1406 [= MESH] */
             var c = (this);
             if ((((e.altKey || e.ctrlKey) || e.metaKey) || isEditableTarget(e.target))) {
               return;
@@ -1689,34 +1706,34 @@
             }
           }
           function orbitMethodGetAngles(frameIn) {
-            /* @dqf:L1404 [= MESH] */
+            /* @dqf:L1418 [= MESH] */
             var c = (this)._ctx;
             return { "yaw": c.yaw, "pitch": c.pitch };
           }
           function orbitMethodSetAngles(ny, np, silent) {
-            /* @dqf:L1407 [= MESH] */
+            /* @dqf:L1421 [= MESH] */
             return orbitSetAnglesCtx((this)._ctx, ny, np, silent);
           }
           function orbitMethodStepAngles(dy, dp, silent) {
-            /* @dqf:L1410 [= MESH] */
+            /* @dqf:L1424 [= MESH] */
             var c = (this)._ctx;
             return orbitSetAnglesCtx(c, (c.yaw + cleanZero(Math.trunc((dy || 0)))), (c.pitch + cleanZero(Math.trunc((dp || 0)))), silent);
           }
           function orbitMethodProject(xQ, yQ, zQ, cx, cy) {
-            /* @dqf:L1416 [= MESH] */
+            /* @dqf:L1430 [= MESH] */
             var c = (this)._ctx;
             return project3D(xQ, yQ, zQ, c.yaw, c.pitch, (cx || 0), (cy || 0));
           }
           function orbitMethodRedraw(frameIn) {
-            /* @dqf:L1422 [= MESH] */
+            /* @dqf:L1436 [= MESH] */
             orbitRedrawCtx((this)._ctx);
           }
           function orbitMethodDrawNow(frameIn) {
-            /* @dqf:L1425 [= MESH] */
+            /* @dqf:L1439 [= MESH] */
             return orbitDrawNowCtx((this)._ctx);
           }
           function orbitMethodUnbind(frameIn) {
-            /* @dqf:L1428 [= MESH] */
+            /* @dqf:L1442 [= MESH] */
             var c = (this)._ctx;
             if (((c.cvEl && c.onDown) && c.cvEl.removeEventListener)) {
               c.cvEl.removeEventListener("pointerdown", c.onDown);
@@ -1733,7 +1750,7 @@
             }
           }
           function createOrbitViewport(opts) {
-            /* @dqf:L1440 [= MESH] */
+            /* @dqf:L1454 [= MESH] */
             assertKnownKeys("createOrbitViewport", opts, KEYS_ORBIT_VP);
             var cfg = (opts || {});
             var minP = ((cfg.minPitch !== undefined) ? cleanZero(Math.trunc(cfg.minPitch)) : (-56));
@@ -1762,7 +1779,7 @@
             return { "_ctx": ctx, "getAngles": orbitMethodGetAngles.bind(wrap), "setAngles": orbitMethodSetAngles.bind(wrap), "stepAngles": orbitMethodStepAngles.bind(wrap), "project": orbitMethodProject.bind(wrap), "redraw": orbitMethodRedraw.bind(wrap), "drawNow": orbitMethodDrawNow.bind(wrap), "unbind": orbitMethodUnbind.bind(wrap) };
           }
           function gaugeMethodUpdate(telemetry) {
-            /* @dqf:L1497 [= MESH] */
+            /* @dqf:L1511 [= MESH] */
             var c = (this)._ctx;
             var t = (telemetry || {});
             var loadBps = clampIntV3((t.loadBps || 0), 0, 10000);
@@ -1823,7 +1840,7 @@
             return { "loadBps": loadBps, "ceilingBps": c.ceilingBps, "fillPct": fillPct, "overCeiling": overCeiling, "streakTicks": streakTicks, "tripped135": tripped135, "dcPair": dcPair, "barHeights": barHeights, "statusText": statusTxt };
           }
           function mountPreloadGauge(opts) {
-            /* @dqf:L1567 [= MESH] */
+            /* @dqf:L1581 [= MESH] */
             assertKnownKeys("mountPreloadGauge", opts, KEYS_PRELOAD_GAUGE);
             var cfg = (opts || {});
             var ceilingBps = Math.max(100, cleanZero(Math.trunc((cfg.ceilingBps || 4142))));
@@ -1839,7 +1856,7 @@
             return { "_ctx": wrap._ctx, "update": gaugeMethodUpdate.bind(wrap) };
           }
           function normalizeViewId(v) {
-            /* @dqf:L1611 [= MESH] */
+            /* @dqf:L1625 [= MESH] */
             var s = String((v || "")).trim().toLowerCase();
             if ((((s === "focus") || (s === "bench")) || (s === "studio"))) {
               return s;
@@ -1847,14 +1864,14 @@
             return "studio";
           }
           function viewsGetButtons(c) {
-            /* @dqf:L1618 [= MESH] */
+            /* @dqf:L1632 [= MESH] */
             if (Array.isArray(c.cfg.buttons)) {
               return c.cfg.buttons;
             }
             return uiDocQueryAll("[data-dqf-setview]");
           }
           function viewsApplyCtx(c, nextView, silent) {
-            /* @dqf:L1624 [= MESH] */
+            /* @dqf:L1638 [= MESH] */
             c.curView = normalizeViewId(nextView);
             uiDocBodySetAttr("data-dqf-view", c.curView);
             var btns = viewsGetButtons(c);
@@ -1879,13 +1896,13 @@
             return c.curView;
           }
           function viewsCycleCtx(c) {
-            /* @dqf:L1642 [= MESH] */
+            /* @dqf:L1656 [= MESH] */
             var order = ["focus", "studio", "bench"];
             var nxt = order[((order.indexOf(c.curView) + 1) % 3)];
             return viewsApplyCtx(c, nxt, false);
           }
           function viewsEnsureForElCtx(c, el) {
-            /* @dqf:L1649 [= MESH] */
+            /* @dqf:L1663 [= MESH] */
             if (((!el) || ((typeof (el.closest)) !== "function"))) {
               return c.curView;
             }
@@ -1898,14 +1915,14 @@
             return c.curView;
           }
           function onViewsBtnClick(e) {
-            /* @dqf:L1657 [= MESH] */
+            /* @dqf:L1671 [= MESH] */
             var c = (this);
             var btn = ((e && e.currentTarget) ? e.currentTarget : null);
             var targetV = ((btn && btn.getAttribute) ? btn.getAttribute("data-dqf-setview") : "studio");
             viewsApplyCtx(c, targetV, false);
           }
           function onViewsKeyDown(e) {
-            /* @dqf:L1665 [= MESH] */
+            /* @dqf:L1679 [= MESH] */
             var c = (this);
             if ((((!e.altKey) || e.ctrlKey) || e.metaKey)) {
               return;
@@ -1922,23 +1939,23 @@
             }
           }
           function viewsMethodGet(frameIn) {
-            /* @dqf:L1674 [= MESH] */
+            /* @dqf:L1688 [= MESH] */
             return (this)._ctx.curView;
           }
           function viewsMethodSet(v, silent) {
-            /* @dqf:L1677 [= MESH] */
+            /* @dqf:L1691 [= MESH] */
             return viewsApplyCtx((this)._ctx, v, Boolean(silent));
           }
           function viewsMethodCycle(frameIn) {
-            /* @dqf:L1680 [= MESH] */
+            /* @dqf:L1694 [= MESH] */
             return viewsCycleCtx((this)._ctx);
           }
           function viewsMethodEnsureEl(el) {
-            /* @dqf:L1683 [= MESH] */
+            /* @dqf:L1697 [= MESH] */
             return viewsEnsureForElCtx((this)._ctx, el);
           }
           function viewsMethodUnbind(frameIn) {
-            /* @dqf:L1686 [= MESH] */
+            /* @dqf:L1700 [= MESH] */
             var c = (this)._ctx;
             for (var j = 0; j < c.boundBtns.length; j++) {
               if ((c.boundBtns[j] && c.boundBtns[j].removeEventListener)) {
@@ -1950,7 +1967,7 @@
             }
           }
           function initViews(opts) {
-            /* @dqf:L1697 [= MESH] */
+            /* @dqf:L1711 [= MESH] */
             assertKnownKeys("initViews", opts, KEYS_INIT_VIEWS);
             var cfg = (opts || {});
             var storageKey = ((cfg.storageKey !== undefined) ? String(cfg.storageKey) : "dqf_workbench_view_v1");
@@ -1987,7 +2004,7 @@
             return { "_ctx": ctx, "getView": viewsMethodGet.bind(wrap), "setView": viewsMethodSet.bind(wrap), "cycleView": viewsMethodCycle.bind(wrap), "ensureViewForElement": viewsMethodEnsureEl.bind(wrap), "unbind": viewsMethodUnbind.bind(wrap) };
           }
           function describeDomActionLabel(el) {
-            /* @dqf:L1740 [= MESH] */
+            /* @dqf:L1754 [= MESH] */
             if ((!el)) {
               return "";
             }
@@ -2010,7 +2027,7 @@
             return (el.id || (el.tagName ? String(el.tagName).toLowerCase() : "control"));
           }
           function isExcludedFromAutoPin(el) {
-            /* @dqf:L1755 [= MESH] */
+            /* @dqf:L1769 [= MESH] */
             if (((!el) || (!el.tagName))) {
               return true;
             }
@@ -2033,7 +2050,7 @@
             return false;
           }
           function ensureAutoPins(rootNode) {
-            /* @dqf:L1781 [= MESH] */
+            /* @dqf:L1795 [= MESH] */
             var scope = uiGetQueryScope(rootNode);
             if ((!scope)) {
               return 0;
@@ -2088,7 +2105,7 @@
             return stamped;
           }
           function ensureFlashStyleInstalled(frameIn) {
-            /* @dqf:L1824 [= MESH] */
+            /* @dqf:L1838 [= MESH] */
             if ((!uiDocHasHead())) {
               return;
             }
@@ -2104,7 +2121,7 @@
             uiDocAppendHead(stEl);
           }
           function revealControlAncestors(el, viewCtrl) {
-            /* @dqf:L1842 [= MESH] */
+            /* @dqf:L1856 [= MESH] */
             if (((!el) || (!uiHasDocument()))) {
               return;
             }
@@ -2143,7 +2160,7 @@
             }
           }
           function onClearFlashBoxTimer(frameIn) {
-            /* @dqf:L1873 [= MESH] */
+            /* @dqf:L1887 [= MESH] */
             if ((activeFlashBox && activeFlashBox.parentNode)) {
               activeFlashBox.parentNode.removeChild(activeFlashBox);
             }
@@ -2151,7 +2168,7 @@
             activeFlashTimer = 0;
           }
           function flashControl(el, opts) {
-            /* @dqf:L1883 [= MESH] */
+            /* @dqf:L1897 [= MESH] */
             if ((((!el) || (!uiHasDocumentBody())) || ((typeof (el.getBoundingClientRect)) !== "function"))) {
               return false;
             }
@@ -2201,7 +2218,7 @@
             return true;
           }
           function collectPinMap(rootNode) {
-            /* @dqf:L1931 [= MESH] */
+            /* @dqf:L1945 [= MESH] */
             var scope = uiGetQueryScope(rootNode);
             if ((!scope)) {
               return [];
@@ -2235,7 +2252,7 @@
             return list;
           }
           function stripPinElList(items) {
-            /* @dqf:L1972 [= MESH] */
+            /* @dqf:L1986 [= MESH] */
             var out = [];
             for (var i = 0; i < items.length; i++) {
               var item = items[i];
@@ -2244,14 +2261,14 @@
             return out;
           }
           function pinMapPublic(rootNode) {
-            /* @dqf:L1993 [= MESH] */
+            /* @dqf:L2007 [= MESH] */
             if ((activePinController && (!rootNode))) {
               return activePinController.pinMap();
             }
             return stripPinElList(collectPinMap(rootNode));
           }
           function activateElementSmart(el, viewCtrl) {
-            /* @dqf:L2002 [= MESH] */
+            /* @dqf:L2016 [= MESH] */
             if ((!el)) {
               return false;
             }
@@ -2282,7 +2299,7 @@
             return false;
           }
           function pinRenderNowCtx(c) {
-            /* @dqf:L2026 [= MESH] */
+            /* @dqf:L2040 [= MESH] */
             c.rafScheduled = false;
             if ((!c.layerEl)) {
               return;
@@ -2316,11 +2333,11 @@
             uiDomSetHtml(c.layerEl, html.join(""));
           }
           function onPinRaf(frameIn) {
-            /* @dqf:L2055 [= MESH] */
+            /* @dqf:L2069 [= MESH] */
             pinRenderNowCtx((this));
           }
           function pinScheduleRefreshCtx(c) {
-            /* @dqf:L2058 [= MESH] */
+            /* @dqf:L2072 [= MESH] */
             if ((!c.open)) {
               return;
             }
@@ -2335,7 +2352,7 @@
             }
           }
           function pinSetOpenCtx(c, nextOpen) {
-            /* @dqf:L2070 [= MESH] */
+            /* @dqf:L2084 [= MESH] */
             c.open = Boolean(nextOpen);
             pinRenderNowCtx(c);
             var chgFn = c.cfg.onChange;
@@ -2345,7 +2362,7 @@
             return c.open;
           }
           function pinActivateCtx(c, pinCode) {
-            /* @dqf:L2079 [= MESH] */
+            /* @dqf:L2093 [= MESH] */
             var norm = padPin2(pinCode);
             if ((!norm)) {
               return null;
@@ -2363,12 +2380,12 @@
             return null;
           }
           function onPinBtnClick(frameIn) {
-            /* @dqf:L2096 [= MESH] */
+            /* @dqf:L2110 [= MESH] */
             var c = (this);
             pinSetOpenCtx(c, (!c.open));
           }
           function onPinKeyDown(e) {
-            /* @dqf:L2099 [= MESH] */
+            /* @dqf:L2113 [= MESH] */
             var c = (this);
             if ((((e.altKey && (!e.ctrlKey)) && (!e.metaKey)) && ((e.key === "n") || (e.key === "N")))) {
               e.preventDefault();
@@ -2376,36 +2393,36 @@
             }
           }
           function onPinWinChange(frameIn) {
-            /* @dqf:L2108 [= MESH] */
+            /* @dqf:L2122 [= MESH] */
             pinScheduleRefreshCtx((this));
           }
           function pinMethodIsOpen(frameIn) {
-            /* @dqf:L2111 [= MESH] */
+            /* @dqf:L2125 [= MESH] */
             return (this)._ctx.open;
           }
           function pinMethodSetOpen(nextOpen) {
-            /* @dqf:L2114 [= MESH] */
+            /* @dqf:L2128 [= MESH] */
             return pinSetOpenCtx((this)._ctx, nextOpen);
           }
           function pinMethodToggle(frameIn) {
-            /* @dqf:L2117 [= MESH] */
+            /* @dqf:L2131 [= MESH] */
             var c = (this)._ctx;
             return pinSetOpenCtx(c, (!c.open));
           }
           function pinMethodRefresh(frameIn) {
-            /* @dqf:L2120 [= MESH] */
+            /* @dqf:L2134 [= MESH] */
             pinScheduleRefreshCtx((this)._ctx);
           }
           function pinMethodActivate(pinCode) {
-            /* @dqf:L2123 [= MESH] */
+            /* @dqf:L2137 [= MESH] */
             return pinActivateCtx((this)._ctx, pinCode);
           }
           function pinMethodPinMap(frameIn) {
-            /* @dqf:L2126 [= MESH] */
+            /* @dqf:L2140 [= MESH] */
             return stripPinElList(collectPinMap((this)._ctx.cfg.rootEl));
           }
           function pinMethodUnbind(frameIn) {
-            /* @dqf:L2129 [= MESH] */
+            /* @dqf:L2143 [= MESH] */
             var api = (this);
             var c = api._ctx;
             if ((c.cfg.buttonEl && c.cfg.buttonEl.removeEventListener)) {
@@ -2425,7 +2442,7 @@
             }
           }
           function initPinOverlay(opts) {
-            /* @dqf:L2144 [= MESH] */
+            /* @dqf:L2158 [= MESH] */
             assertKnownKeys("initPinOverlay", opts, KEYS_INIT_PIN);
             var cfg = (opts || {});
             var layerEl = null;
@@ -2464,7 +2481,7 @@
             return api;
           }
           function matchesKeySpec(e, specStr) {
-            /* @dqf:L2202 [= MESH] */
+            /* @dqf:L2216 [= MESH] */
             var spec = String((specStr || "")).trim();
             if ((!spec)) {
               return false;
@@ -2496,28 +2513,28 @@
             return (String((e.key || "")).toLowerCase() === mainKey.toLowerCase());
           }
           function onRunDomPaletteCmd(frameIn) {
-            /* @dqf:L2225 [= MESH] */
+            /* @dqf:L2239 [= MESH] */
             var job = (this);
             revealControlAncestors(job.el, job.viewCtrl);
             activateElementSmart(job.el, job.viewCtrl);
             flashControl(job.el, { "viewCtrl": job.viewCtrl, "scroll": false });
           }
           function onOpenDebugTweaksCmd(frameIn) {
-            /* @dqf:L2233 [= MESH] */
+            /* @dqf:L2247 [= MESH] */
             var dc = (this).debugCtrl;
             if (dc) {
               dc.open("tweaks");
             }
           }
           function onOpenDebugWiringCmd(frameIn) {
-            /* @dqf:L2239 [= MESH] */
+            /* @dqf:L2253 [= MESH] */
             var dc = (this).debugCtrl;
             if (dc) {
               dc.open("wiring");
             }
           }
           function scClearChordCtx(c) {
-            /* @dqf:L2245 [= MESH] */
+            /* @dqf:L2259 [= MESH] */
             c.chordArmed = false;
             c.chordBuf = "";
             if (c.chordTimer) {
@@ -2529,11 +2546,11 @@
             }
           }
           function onScClearChordTimer(frameIn) {
-            /* @dqf:L2256 [= MESH] */
+            /* @dqf:L2270 [= MESH] */
             scClearChordCtx((this));
           }
           function scShowChordStatusCtx(c, txt) {
-            /* @dqf:L2259 [= MESH] */
+            /* @dqf:L2273 [= MESH] */
             if (((!c.chordEl) && uiHasDocumentBody())) {
               c.chordEl = uiDocCreateEl("div");
               c.chordEl.className = "dqf-chord-pill mono hidden";
@@ -2545,7 +2562,7 @@
             }
           }
           function scGatherCommandsCtx(c) {
-            /* @dqf:L2272 [= MESH] */
+            /* @dqf:L2286 [= MESH] */
             var out = [];
             var seenIds = Object.create(null);
             for (var i = 0; i < c.customCommands.length; i++) {
@@ -2576,7 +2593,7 @@
             return out;
           }
           function scRefreshHelpTableCtx(c) {
-            /* @dqf:L2315 [= MESH] */
+            /* @dqf:L2329 [= MESH] */
             var tbody = c.cfg.shortcutsTableBodyEl;
             if ((!tbody)) {
               return;
@@ -2605,7 +2622,7 @@
             uiDomSetHtml(tbody, rows.join(""));
           }
           function scRenderPaletteListCtx(c) {
-            /* @dqf:L2344 [= MESH] */
+            /* @dqf:L2358 [= MESH] */
             if ((!c.listEl)) {
               return;
             }
@@ -2653,14 +2670,14 @@
             uiDomSetHtml(c.listEl, html.join(""));
           }
           function scClosePaletteCtx(c) {
-            /* @dqf:L2391 [= MESH] */
+            /* @dqf:L2405 [= MESH] */
             c.paletteOpen = false;
             if (c.backdropEl) {
               c.backdropEl.classList.add("hidden");
             }
           }
           function scExecPaletteIdxCtx(c, idx) {
-            /* @dqf:L2397 [= MESH] */
+            /* @dqf:L2411 [= MESH] */
             var chosen = c.filteredCmds[idx];
             scClosePaletteCtx(c);
             if ((!chosen)) {
@@ -2676,20 +2693,20 @@
             }
           }
           function onScBackdropClick(e) {
-            /* @dqf:L2408 [= MESH] */
+            /* @dqf:L2422 [= MESH] */
             var c = (this);
             if ((e.target === c.backdropEl)) {
               scClosePaletteCtx(c);
             }
           }
           function onScInputEdit(frameIn) {
-            /* @dqf:L2414 [= MESH] */
+            /* @dqf:L2428 [= MESH] */
             var c = (this);
             c.selIdx = 0;
             scRenderPaletteListCtx(c);
           }
           function onScInputKeyDown(e) {
-            /* @dqf:L2421 [= MESH] */
+            /* @dqf:L2435 [= MESH] */
             var c = (this);
             if ((e.key === "ArrowDown")) {
               e.preventDefault();
@@ -2713,7 +2730,7 @@
             }
           }
           function onScListClick(e) {
-            /* @dqf:L2442 [= MESH] */
+            /* @dqf:L2456 [= MESH] */
             var c = (this);
             var btn = ((e.target && e.target.closest) ? e.target.closest("button.dqf-cmdk-item") : null);
             if ((!btn)) {
@@ -2725,7 +2742,7 @@
             }
           }
           function scEnsurePaletteDomCtx(c) {
-            /* @dqf:L2451 [= MESH] */
+            /* @dqf:L2465 [= MESH] */
             if ((c.backdropEl || (!uiHasDocumentBody()))) {
               return;
             }
@@ -2743,7 +2760,7 @@
             c.listEl.addEventListener("click", onScListClick.bind(c));
           }
           function scOpenPaletteCtx(c, initialQuery) {
-            /* @dqf:L2477 [= MESH] */
+            /* @dqf:L2491 [= MESH] */
             scClearChordCtx(c);
             scEnsurePaletteDomCtx(c);
             if ((!c.backdropEl)) {
@@ -2759,7 +2776,7 @@
             }
           }
           function scTogglePaletteCtx(c) {
-            /* @dqf:L2492 [= MESH] */
+            /* @dqf:L2506 [= MESH] */
             if (c.paletteOpen) {
               scClosePaletteCtx(c);
             } else {
@@ -2767,7 +2784,7 @@
             }
           }
           function scCommitPinChordCtx(c, rawDigits) {
-            /* @dqf:L2498 [= MESH] */
+            /* @dqf:L2512 [= MESH] */
             var targetPin = padPin2(rawDigits);
             scClearChordCtx(c);
             if ((!targetPin)) {
@@ -2790,16 +2807,16 @@
             }
           }
           function onScCommit2DigitTimer(frameIn) {
-            /* @dqf:L2522 [= MESH] */
+            /* @dqf:L2536 [= MESH] */
             var job = (this);
             scCommitPinChordCtx(job.ctx, job.digits);
           }
           function onScBtnOpenClick(frameIn) {
-            /* @dqf:L2528 [= MESH] */
+            /* @dqf:L2542 [= MESH] */
             scTogglePaletteCtx((this));
           }
           function onScGlobalKeyDown(e) {
-            /* @dqf:L2531 [= MESH] */
+            /* @dqf:L2545 [= MESH] */
             var c = (this);
             if ((((e.ctrlKey || e.metaKey) && (!e.altKey)) && ((e.key === "k") || (e.key === "K")))) {
               e.preventDefault();
@@ -2895,27 +2912,27 @@
             }
           }
           function scMethodOpen(q) {
-            /* @dqf:L2615 [= MESH] */
+            /* @dqf:L2629 [= MESH] */
             scOpenPaletteCtx((this)._ctx, q);
           }
           function scMethodClose(frameIn) {
-            /* @dqf:L2618 [= MESH] */
+            /* @dqf:L2632 [= MESH] */
             scClosePaletteCtx((this)._ctx);
           }
           function scMethodToggle(frameIn) {
-            /* @dqf:L2621 [= MESH] */
+            /* @dqf:L2635 [= MESH] */
             scTogglePaletteCtx((this)._ctx);
           }
           function scMethodRefreshHelp(frameIn) {
-            /* @dqf:L2624 [= MESH] */
+            /* @dqf:L2638 [= MESH] */
             scRefreshHelpTableCtx((this)._ctx);
           }
           function scMethodListCmds(frameIn) {
-            /* @dqf:L2627 [= MESH] */
+            /* @dqf:L2641 [= MESH] */
             return scGatherCommandsCtx((this)._ctx);
           }
           function scMethodUnbind(frameIn) {
-            /* @dqf:L2630 [= MESH] */
+            /* @dqf:L2644 [= MESH] */
             var c = (this)._ctx;
             scClearChordCtx(c);
             if ((c.debugCtrl && ((typeof (c.debugCtrl.unbind)) === "function"))) {
@@ -2935,7 +2952,7 @@
             }
           }
           function initShortcuts(opts) {
-            /* @dqf:L2643 [= MESH] */
+            /* @dqf:L2657 [= MESH] */
             assertKnownKeys("initShortcuts", opts, KEYS_INIT_SHORTCUTS);
             var cfg = (opts || {});
             var customCmds = (Array.isArray(cfg.commands) ? cfg.commands.slice() : []);
@@ -2961,7 +2978,7 @@
             return { "_ctx": ctx, "openPalette": scMethodOpen.bind(wrap), "closePalette": scMethodClose.bind(wrap), "togglePalette": scMethodToggle.bind(wrap), "refreshHelpTable": scMethodRefreshHelp.bind(wrap), "listCommands": scMethodListCmds.bind(wrap), "scoreQuery": scoreFuzzyInt, "debugInspector": ctx.debugCtrl, "unbind": scMethodUnbind.bind(wrap) };
           }
           function dualLabelsCycle(frameIn) {
-            /* @dqf:L2709 [= MESH] */
+            /* @dqf:L2723 [= MESH] */
             var c = (this)._ctx;
             c.idx = ((c.idx + 1) % 3);
             uiDocBodySetAttr("data-label-mode", c.modes[c.idx]);
@@ -2971,12 +2988,12 @@
             return c.modes[c.idx];
           }
           function bindDualLabels(badgeEl) {
-            /* @dqf:L2718 [= MESH] */
+            /* @dqf:L2732 [= MESH] */
             var wrap = { "_ctx": { "badgeEl": (badgeEl || null), "modes": ["dual", "friendly", "tech"], "labels": ["Dual (Alt+T)", "Friendly (Alt+T)", "Technical (Alt+T)"], "idx": 0 } };
             return { "_ctx": wrap._ctx, "cycle": dualLabelsCycle.bind(wrap) };
           }
           function springInterpolateSkinStr(val) {
-            /* @dqf:L2736 [= MESH] */
+            /* @dqf:L2750 [= MESH] */
             var skPort = skinOpt.get();
             if ((((!skPort) || (!skPort.ops)) || ((typeof (skPort.ops.interpolate)) !== "function"))) {
               return val;
@@ -2992,7 +3009,7 @@
             return (((typeof (val)) === "string") ? skPort.ops.interpolate(val, curSkin) : val);
           }
           function springRebuildTopicsCtx(c) {
-            /* @dqf:L2751 [= MESH] */
+            /* @dqf:L2765 [= MESH] */
             var curSkin = (uiDocBodyGetAttr("data-dqf-skin") || "rosetta");
             for (var i = 0; i < c.allTopicKeys.length; i++) {
               var k = c.allTopicKeys[i];
@@ -3005,7 +3022,7 @@
             }
           }
           function springResolveGripTarget(hostOrGrip) {
-            /* @dqf:L2773 [= MESH] */
+            /* @dqf:L2787 [= MESH] */
             if ((!hostOrGrip)) {
               return null;
             }
@@ -3015,7 +3032,7 @@
             return hostOrGrip;
           }
           function springHideWhisperCtx(c) {
-            /* @dqf:L2780 [= MESH] */
+            /* @dqf:L2794 [= MESH] */
             if (c.hoverTimer) {
               uiClearTimeout(c.hoverTimer);
               c.hoverTimer = 0;
@@ -3023,7 +3040,7 @@
             c.whisper.classList.add("hidden");
           }
           function springShowWhisperCtx(c, host, key) {
-            /* @dqf:L2789 [= MESH] */
+            /* @dqf:L2803 [= MESH] */
             if ((((!c.hoverEnabled) || c.pulling) || (!c.card.classList.contains("hidden")))) {
               return;
             }
@@ -3059,7 +3076,7 @@
             }
           }
           function springLevelForPullCtx(c, px) {
-            /* @dqf:L2815 [= MESH] */
+            /* @dqf:L2829 [= MESH] */
             if (c.foldedL2) {
               return 2;
             }
@@ -3072,7 +3089,7 @@
             return 1;
           }
           function springCardWidthCtx(c, px) {
-            /* @dqf:L2823 [= MESH] */
+            /* @dqf:L2837 [= MESH] */
             if (c.foldedL2) {
               return 348;
             }
@@ -3083,7 +3100,7 @@
             return (320 + cleanZero(Math.trunc(((clamped * 136)) / 240)));
           }
           function springPositionCardCtx(c, widthPx) {
-            /* @dqf:L2831 [= MESH] */
+            /* @dqf:L2845 [= MESH] */
             var vp = uiViewportSize2(true, 820);
             var vw = vp[0];
             var vh = vp[1];
@@ -3125,7 +3142,7 @@
             c.card.style.top = (String(topPx) + "px");
           }
           function springPulseTopicDom(key) {
-            /* @dqf:L2871 [= MESH] */
+            /* @dqf:L2885 [= MESH] */
             if ((!key)) {
               return;
             }
@@ -3138,7 +3155,7 @@
             target.classList.add("dqf-doc-pulse");
           }
           function springGetRelatedKeysCtx(c, key) {
-            /* @dqf:L2881 [= MESH] */
+            /* @dqf:L2895 [= MESH] */
             var t = c.topics[key];
             if ((!t)) {
               return [];
@@ -3168,7 +3185,7 @@
             return out;
           }
           function springFormatL3Html(l3Val) {
-            /* @dqf:L2902 [= MESH] */
+            /* @dqf:L2916 [= MESH] */
             if ((!l3Val)) {
               return "";
             }
@@ -3182,7 +3199,7 @@
             return String(l3Val);
           }
           function springRenderRelPillsHtmlCtx(c, key) {
-            /* @dqf:L2915 [= MESH] */
+            /* @dqf:L2929 [= MESH] */
             var rels = springGetRelatedKeysCtx(c, key);
             if ((rels.length === 0)) {
               return "";
@@ -3195,7 +3212,7 @@
             return (("<div style=\"display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;padding-top:7px;border-top:1px dashed var(--border,#1d2c4a);\">" + pills.join("")) + "<\/div>");
           }
           function onSpringRelPillClick(frameIn) {
-            /* @dqf:L2927 [= MESH] */
+            /* @dqf:L2941 [= MESH] */
             var job = (this);
             var c = job.ctx;
             var nxtKey = job.btn.getAttribute("data-rel-topic");
@@ -3217,14 +3234,14 @@
             }
           }
           function springBindRelPillClicksCtx(c, container, preferDrawer) {
-            /* @dqf:L2946 [= MESH] */
+            /* @dqf:L2960 [= MESH] */
             var btns = container.querySelectorAll("[data-rel-topic]");
             for (var i = 0; i < btns.length; i++) {
               btns[i].onclick = onSpringRelPillClick.bind({ "ctx": c, "btn": btns[i], "preferDrawer": preferDrawer });
             }
           }
           function springStepTopicOffsetCtx(c, delta) {
-            /* @dqf:L2954 [= MESH] */
+            /* @dqf:L2968 [= MESH] */
             if ((c.topicKeys.length === 0)) {
               return;
             }
@@ -3245,22 +3262,22 @@
             }
           }
           function onSpringDrawerSelectChange(frameIn) {
-            /* @dqf:L2968 [= MESH] */
+            /* @dqf:L2982 [= MESH] */
             var job = (this);
             job.ctx.activeKey = job.sel.value;
             springPulseTopicDom(job.ctx.activeKey);
             springRenderDrawerCtx(job.ctx);
           }
           function onSpringDrawerPrevClick(frameIn) {
-            /* @dqf:L2976 [= MESH] */
+            /* @dqf:L2990 [= MESH] */
             springStepTopicOffsetCtx((this), (-1));
           }
           function onSpringDrawerNextClick(frameIn) {
-            /* @dqf:L2979 [= MESH] */
+            /* @dqf:L2993 [= MESH] */
             springStepTopicOffsetCtx((this), 1);
           }
           function onSpringDrawerHoverClick(frameIn) {
-            /* @dqf:L2982 [= MESH] */
+            /* @dqf:L2996 [= MESH] */
             var c = (this);
             c.hoverEnabled = (!c.hoverEnabled);
             if ((!c.hoverEnabled)) {
@@ -3269,17 +3286,17 @@
             springRenderDrawerCtx(c);
           }
           function onSpringDrawerLocateClick(frameIn) {
-            /* @dqf:L2990 [= MESH] */
+            /* @dqf:L3004 [= MESH] */
             springPulseTopicDom((this).activeKey);
           }
           function onSpringDrawerCloseClick(frameIn) {
-            /* @dqf:L2993 [= MESH] */
+            /* @dqf:L3007 [= MESH] */
             var c = (this);
             c.drawerOpen = false;
             springRenderDrawerCtx(c);
           }
           function springRenderDrawerCtx(c) {
-            /* @dqf:L3000 [= MESH] */
+            /* @dqf:L3014 [= MESH] */
             springRebuildTopicsCtx(c);
             if ((!c.drawerOpen)) {
               c.drawer.classList.remove("dqf-open");
@@ -3331,7 +3348,7 @@
             springBindRelPillClicksCtx(c, c.drawer, true);
           }
           function springOpenDockedDrawerCtx(c, optKey) {
-            /* @dqf:L3060 [= MESH] */
+            /* @dqf:L3074 [= MESH] */
             if ((optKey && c.topics[optKey])) {
               c.activeKey = optKey;
             } else if (((!c.topics[c.activeKey]) && (c.topicKeys.length > 0))) {
@@ -3346,7 +3363,7 @@
             springRenderDrawerCtx(c);
           }
           function springToggleDockedDrawerCtx(c, optKey) {
-            /* @dqf:L3073 [= MESH] */
+            /* @dqf:L3087 [= MESH] */
             if (((optKey && c.topics[optKey]) && ((!c.drawerOpen) || (c.activeKey !== optKey)))) {
               springOpenDockedDrawerCtx(c, optKey);
               return true;
@@ -3356,7 +3373,7 @@
             return c.drawerOpen;
           }
           function onSpringTickRecoil(frameIn) {
-            /* @dqf:L3084 [= MESH] */
+            /* @dqf:L3098 [= MESH] */
             var c = (this);
             c.rafId = 0;
             if ((c.pulling || c.latched)) {
@@ -3371,7 +3388,7 @@
             }
           }
           function springStartRecoilCtx(c) {
-            /* @dqf:L3096 [= MESH] */
+            /* @dqf:L3110 [= MESH] */
             if ((!c.rafId)) {
               if (uiHasRaf()) {
                 c.rafId = uiReqRaf(c.recoilBound);
@@ -3383,12 +3400,12 @@
             }
           }
           function onSpringCardDockClick(frameIn) {
-            /* @dqf:L3104 [= MESH] */
+            /* @dqf:L3118 [= MESH] */
             var c = (this);
             springOpenDockedDrawerCtx(c, c.activeKey);
           }
           function onSpringCardLatchClick(frameIn) {
-            /* @dqf:L3107 [= MESH] */
+            /* @dqf:L3121 [= MESH] */
             var c = (this);
             c.latched = (!c.latched);
             c.foldedL2 = false;
@@ -3402,7 +3419,7 @@
             }
           }
           function onSpringCardCloseClick(frameIn) {
-            /* @dqf:L3117 [= MESH] */
+            /* @dqf:L3131 [= MESH] */
             var c = (this);
             c.latched = false;
             c.foldedL2 = false;
@@ -3410,7 +3427,7 @@
             springStartRecoilCtx(c);
           }
           function onSpringCardCornerDown(ev) {
-            /* @dqf:L3126 [= MESH] */
+            /* @dqf:L3140 [= MESH] */
             var c = (this);
             ev.preventDefault();
             ev.stopPropagation();
@@ -3429,7 +3446,7 @@
             springRenderCardCtx(c);
           }
           function springRenderCardCtx(c) {
-            /* @dqf:L3146 [= MESH] */
+            /* @dqf:L3160 [= MESH] */
             springRebuildTopicsCtx(c);
             var t = c.topics[c.activeKey];
             if (((!t) || (((c.pullPx <= 0) && (!c.latched)) && (!c.pulling)))) {
@@ -3477,13 +3494,13 @@
             springBindRelPillClicksCtx(c, c.card, false);
           }
           function onSpringWhisperTimer(frameIn) {
-            /* @dqf:L3208 [= MESH] */
+            /* @dqf:L3222 [= MESH] */
             var job = (this);
             job.ctx.hoverTimer = 0;
             springShowWhisperCtx(job.ctx, job.grip, job.key);
           }
           function onSpringScheduleWhisper(frameIn) {
-            /* @dqf:L3215 [= MESH] */
+            /* @dqf:L3229 [= MESH] */
             var job = (this);
             var c = job.ctx;
             if ((((!c.hoverEnabled) || c.pulling) || (!c.card.classList.contains("hidden")))) {
@@ -3493,11 +3510,11 @@
             c.hoverTimer = uiSetTimeout(onSpringWhisperTimer.bind(job), 140);
           }
           function onSpringHideWhisperEv(frameIn) {
-            /* @dqf:L3224 [= MESH] */
+            /* @dqf:L3238 [= MESH] */
             springHideWhisperCtx((this));
           }
           function onSpringGripDown(e) {
-            /* @dqf:L3227 [= MESH] */
+            /* @dqf:L3241 [= MESH] */
             var job = (this);
             var c = job.ctx;
             e.preventDefault();
@@ -3518,7 +3535,7 @@
             springRenderCardCtx(c);
           }
           function springBindHostGripCtx(c, host) {
-            /* @dqf:L3249 [= MESH] */
+            /* @dqf:L3263 [= MESH] */
             if (((!host) || (host.getAttribute("data-dqf-grip-bound") === "1"))) {
               return;
             }
@@ -3554,7 +3571,7 @@
             grip.addEventListener("pointerdown", onSpringGripDown.bind(job));
           }
           function springRefreshGripsCtx(c, optRoot) {
-            /* @dqf:L3280 [= MESH] */
+            /* @dqf:L3294 [= MESH] */
             var scope = uiGetQueryScope(optRoot);
             if ((!scope)) {
               return 0;
@@ -3572,7 +3589,7 @@
             return added;
           }
           function onSpringViewportSync(frameIn) {
-            /* @dqf:L3295 [= MESH] */
+            /* @dqf:L3309 [= MESH] */
             var c = (this);
             if ((!c.whisper.classList.contains("hidden"))) {
               springHideWhisperCtx(c);
@@ -3582,7 +3599,7 @@
             }
           }
           function onSpringWinPtrMove(e) {
-            /* @dqf:L3304 [= MESH] */
+            /* @dqf:L3318 [= MESH] */
             var c = (this);
             if ((!c.pulling)) {
               return;
@@ -3598,7 +3615,7 @@
             springRenderCardCtx(c);
           }
           function onSpringFinishPtrPull(e) {
-            /* @dqf:L3315 [= MESH] */
+            /* @dqf:L3329 [= MESH] */
             var c = (this);
             if ((!c.pulling)) {
               return;
@@ -3622,7 +3639,7 @@
             }
           }
           function onSpringWinKeyDown(e) {
-            /* @dqf:L3334 [= MESH] */
+            /* @dqf:L3348 [= MESH] */
             var c = (this);
             var tag = ((e.target && e.target.tagName) ? String(e.target.tagName).toLowerCase() : "");
             var inField = (((tag === "input") || (tag === "textarea")) || (tag === "select"));
@@ -3675,7 +3692,7 @@
             }
           }
           function springMethodOpenTopic(key, optPullPx, optFoldL2) {
-            /* @dqf:L3381 [= MESH] */
+            /* @dqf:L3395 [= MESH] */
             var c = (this)._ctx;
             if ((!c.topics[key])) {
               return;
@@ -3693,7 +3710,7 @@
             springRenderCardCtx(c);
           }
           function springMethodShowWhisper(key) {
-            /* @dqf:L3395 [= MESH] */
+            /* @dqf:L3409 [= MESH] */
             var c = (this)._ctx;
             if ((!c.topics[key])) {
               return;
@@ -3705,7 +3722,7 @@
             springShowWhisperCtx(c, (c.gripEl || h), key);
           }
           function springMethodGetDiag(frameIn) {
-            /* @dqf:L3406 [= MESH] */
+            /* @dqf:L3420 [= MESH] */
             var c = (this)._ctx;
             var gTarget = springResolveGripTarget((c.gripEl || c.anchorEl));
             var gR = (((gTarget && gTarget.isConnected) && gTarget.getBoundingClientRect) ? uiDomBoundingRectTrunc4(gTarget) : null);
@@ -3715,23 +3732,23 @@
             return { "activeKey": c.activeKey, "level": springLevelForPullCtx(c, c.pullPx), "pullPx": c.pullPx, "latched": c.latched, "foldedL2": c.foldedL2, "drawerOpen": c.drawerOpen, "cardVisible": cVis, "whisperVisible": (!c.whisper.classList.contains("hidden")), "nativeTitleLeaks": leakNodes.length, "gripRect": gR, "cardRect": cR };
           }
           function springMethodOpenDrawer(optKey) {
-            /* @dqf:L3429 [= MESH] */
+            /* @dqf:L3443 [= MESH] */
             springOpenDockedDrawerCtx((this)._ctx, optKey);
           }
           function springMethodToggleDrawer(optKey) {
-            /* @dqf:L3432 [= MESH] */
+            /* @dqf:L3446 [= MESH] */
             return springToggleDockedDrawerCtx((this)._ctx, optKey);
           }
           function springMethodIsDrawerOpen(frameIn) {
-            /* @dqf:L3435 [= MESH] */
+            /* @dqf:L3449 [= MESH] */
             return (this)._ctx.drawerOpen;
           }
           function springMethodRefreshGrips(optRoot) {
-            /* @dqf:L3438 [= MESH] */
+            /* @dqf:L3452 [= MESH] */
             return springRefreshGripsCtx((this)._ctx, optRoot);
           }
           function springMethodClose(frameIn) {
-            /* @dqf:L3441 [= MESH] */
+            /* @dqf:L3455 [= MESH] */
             var c = (this)._ctx;
             springHideWhisperCtx(c);
             if (c.rafId) {
@@ -3750,11 +3767,11 @@
             }
           }
           function springMethodToggleXray(frameIn) {
-            /* @dqf:L3461 [= MESH] */
+            /* @dqf:L3475 [= MESH] */
             uiDocBodyToggleClass("dqf-doc-xray", undefined);
           }
           function springMethodRefresh(frameIn) {
-            /* @dqf:L3464 [= MESH] */
+            /* @dqf:L3478 [= MESH] */
             var c = (this)._ctx;
             if ((!c.card.classList.contains("hidden"))) {
               springRenderCardCtx(c);
@@ -3764,7 +3781,7 @@
             }
           }
           function initSelfDocSpring(topicsIn, liveWalkthroughFn) {
-            /* @dqf:L3471 [= MESH] */
+            /* @dqf:L3485 [= MESH] */
             if ((!uiHasDocumentBody())) {
               return null;
             }
@@ -3833,7 +3850,7 @@
             return { "_ctx": ctx, "openTopic": springMethodOpenTopic.bind(wrap), "showWhisper": springMethodShowWhisper.bind(wrap), "getDiagnostics": springMethodGetDiag.bind(wrap), "openDrawer": springMethodOpenDrawer.bind(wrap), "toggleDrawer": springMethodToggleDrawer.bind(wrap), "isDrawerOpen": springMethodIsDrawerOpen.bind(wrap), "refreshGrips": springMethodRefreshGrips.bind(wrap), "close": springMethodClose.bind(wrap), "toggleXray": springMethodToggleXray.bind(wrap), "refresh": springMethodRefresh.bind(wrap) };
           }
           function packDebugFeedbackSealHex(votesArr, hasNotesFlag, hasFeatureFlag) {
-            /* @dqf:L3601 [= MESH] */
+            /* @dqf:L3615 [= MESH] */
             var fbkPort = fbkOpt.get();
             if (((fbkPort && fbkPort.ops) && ((typeof (fbkPort.ops.packPatchHex)) === "function"))) {
               return fbkPort.ops.packPatchHex({ "votes": votesArr, "hasNotes": Boolean(hasNotesFlag), "hasFeature": Boolean(hasFeatureFlag) });
@@ -3841,7 +3858,7 @@
             return "FBK100008081";
           }
           function fbkTryParseSaved(savedF) {
-            /* @dqf:L3614 [= MESH] */
+            /* @dqf:L3628 [= MESH] */
             if (((typeof (savedF)) !== "string")) {
               return savedF;
             }
@@ -3852,7 +3869,7 @@
             }
           }
           function fbkExtractPinRefs(rawTxtIn) {
-            /* @dqf:L3620 [= MESH] */
+            /* @dqf:L3634 [= MESH] */
             var rawTxt = String((rawTxtIn || ""));
             var seenPins = Object.create(null);
             var refs = [];
@@ -3900,18 +3917,18 @@
             return refs;
           }
           function fbkPersistCtx(c) {
-            /* @dqf:L3663 [= MESH] */
+            /* @dqf:L3677 [= MESH] */
             if (c.storageKey) {
               uiWriteStore(c.storageKey, { "votes": c.votes.slice(0, 6), "feature": c.feature });
             }
           }
           function fbkGetSealCtx(c) {
-            /* @dqf:L3670 [= MESH] */
+            /* @dqf:L3684 [= MESH] */
             var pRefs = fbkExtractPinRefs(c.feature);
             return packDebugFeedbackSealHex(c.votes, (pRefs.length > 0), Boolean(c.feature.trim()));
           }
           function fbkFormatSummaryCtx(c) {
-            /* @dqf:L3676 [= MESH] */
+            /* @dqf:L3690 [= MESH] */
             var keeps = [];
             var tweaks = [];
             for (var i = 0; i < c.secs.length; i++) {
@@ -3931,7 +3948,7 @@
             return lines.join("\n");
           }
           function fbkRenderDomCtx(c) {
-            /* @dqf:L3696 [= MESH] */
+            /* @dqf:L3710 [= MESH] */
             if (((!c.box) || (!uiHasDocument()))) {
               return;
             }
@@ -3943,7 +3960,7 @@
             uiDomSetHtml(c.box, ((((((((((((((("<div style=\"display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;\">" + "<span class=\"mono\" style=\"font-size:10px;font-weight:700;color:var(--emerald,#34d399);\">") + (c.cfg.title || "SECTION FEEDBACK & FEATURE SEAL")) + "<\/span>") + "<span class=\"badge mono b-vio\" data-dqffbk-seal=\"1\">") + fbkGetSealCtx(c)) + "<\/span>") + "<\/div>") + rows.join("")) + "<div style=\"display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;\">") + "<input type=\"text\" data-dqffbk-inp=\"1\" placeholder=\"Feature request or wish\u2026\" value=\"") + escUiHtml(c.feature)) + "\" style=\"flex:1;min-width:150px;font-size:11px;padding:5px 8px;\" />") + "<button type=\"button\" class=\"btn-sec mono\" data-dqffbk-act=\"copy\" style=\"padding:5px 9px;font-size:11px;\">Copy<\/button>") + "<button type=\"button\" class=\"btn-sec mono\" data-dqffbk-act=\"share\" style=\"padding:5px 9px;font-size:11px;color:var(--cyan,#22d3ee);\">Share<\/button>") + "<\/div>"));
           }
           function onFbkBoxClick(e) {
-            /* @dqf:L3726 [= MESH] */
+            /* @dqf:L3740 [= MESH] */
             var c = (this);
             var updFn = c.cfg.onUpdate;
             var vBtn = ((e.target && e.target.closest) ? e.target.closest("button[data-dqffbk-idx]") : null);
@@ -3980,7 +3997,7 @@
             }
           }
           function onFbkBoxInput(e) {
-            /* @dqf:L3757 [= MESH] */
+            /* @dqf:L3771 [= MESH] */
             var c = (this);
             if (((e.target && e.target.getAttribute) && (e.target.getAttribute("data-dqffbk-inp") === "1"))) {
               c.feature = (e.target.value || "");
@@ -3996,7 +4013,7 @@
             }
           }
           function fbkMethodSetVote(idx, val) {
-            /* @dqf:L3770 [= MESH] */
+            /* @dqf:L3784 [= MESH] */
             var c = (this)._ctx;
             if (((idx >= 0) && (idx < 6))) {
               c.votes[idx] = ((val > 0) ? 1 : ((val < 0) ? (-1) : 0));
@@ -4006,7 +4023,7 @@
             return fbkGetSealCtx(c);
           }
           function fbkMethodSetFeature(txt) {
-            /* @dqf:L3779 [= MESH] */
+            /* @dqf:L3793 [= MESH] */
             var c = (this)._ctx;
             c.feature = String((txt || ""));
             fbkPersistCtx(c);
@@ -4014,7 +4031,7 @@
             return fbkGetSealCtx(c);
           }
           function fbkMethodTagPin(pinNum) {
-            /* @dqf:L3788 [= MESH] */
+            /* @dqf:L3802 [= MESH] */
             var c = (this)._ctx;
             var rawP = String((pinNum || ""));
             if ((rawP.indexOf("#") === 0)) {
@@ -4029,15 +4046,15 @@
             return fbkGetSealCtx(c);
           }
           function fbkMethodGetSeal(frameIn) {
-            /* @dqf:L3802 [= MESH] */
+            /* @dqf:L3816 [= MESH] */
             return fbkGetSealCtx((this)._ctx);
           }
           function fbkMethodFormatSummary(frameIn) {
-            /* @dqf:L3805 [= MESH] */
+            /* @dqf:L3819 [= MESH] */
             return fbkFormatSummaryCtx((this)._ctx);
           }
           function mountFeedbackStrip(opts) {
-            /* @dqf:L3808 [= MESH] */
+            /* @dqf:L3822 [= MESH] */
             assertKnownKeys("mountFeedbackStrip", opts, KEYS_FEEDBACK_STRIP);
             var cfg = (opts || {});
             var secs = ((Array.isArray(cfg.sections) && (cfg.sections.length > 0)) ? cfg.sections.slice(0, 6) : [{ "id": "sec_0", "label": "Primary View" }]);
@@ -4062,7 +4079,7 @@
             return { "_ctx": ctx, "setVote": fbkMethodSetVote.bind(wrap), "setFeature": fbkMethodSetFeature.bind(wrap), "tagPin": fbkMethodTagPin.bind(wrap), "getSeal": fbkMethodGetSeal.bind(wrap), "formatSummary": fbkMethodFormatSummary.bind(wrap) };
           }
           function classifyBrickLayer(portId) {
-            /* @dqf:L3850 [= MESH] */
+            /* @dqf:L3864 [= MESH] */
             var id = String((portId || ""));
             if ((id.indexOf("host.") === 0)) {
               return "host";
@@ -4079,7 +4096,7 @@
             return "feature";
           }
           function topoVisitBrickDfs(bid, brickMetaById, visitState, topoOrder) {
-            /* @dqf:L3860 [= MESH] */
+            /* @dqf:L3874 [= MESH] */
             if ((((!brickMetaById[bid]) || (visitState[bid] === 2)) || (visitState[bid] === 1))) {
               return;
             }
@@ -4099,7 +4116,7 @@
             topoOrder.push(bid);
           }
           function topoMarkReachDfs(id, statusById, reachable) {
-            /* @dqf:L3875 [= MESH] */
+            /* @dqf:L3889 [= MESH] */
             if (((!statusById[id]) || reachable[id])) {
               return;
             }
@@ -4115,7 +4132,7 @@
             }
           }
           function inspectWiringTopology(optAppId, optRunVerify) {
-            /* @dqf:L3886 [= MESH] */
+            /* @dqf:L3900 [= MESH] */
             var runVerify = ((optRunVerify !== false) && (activeTopoVerifyGuard === 0));
             var tStart = uiNowMs();
             var cat = uiBusCatalog();
@@ -4260,7 +4277,7 @@
             return { "appId": appId, "appTitle": appTitle, "allOk": ((((rootCauses.length === 0) && (passCount === topoOrder.length)) && mountCheck.ok) && sigAudit.ok), "brickCount": topoOrder.length, "passCount": passCount, "directPortCount": directPorts.length, "directPorts": directPorts, "rootCauses": rootCauses, "mountOk": mountCheck.ok, "mountFaults": mountCheck.faults, "signalWiring": sigWiring, "signalAudit": sigAudit, "elapsedMs": (uiNowMs() - tStart), "nodes": nodes, "asciiSchematic": aLines.join("\n"), "mermaidFlowchart": mLines.join("\n") };
           }
           function probeRecordSeam(acc, item) {
-            /* @dqf:L4053 [= MESH] */
+            /* @dqf:L4067 [= MESH] */
             acc.seams.push(item);
             if (item.port) {
               if ((!acc.byPort[item.port])) {
@@ -4280,7 +4297,7 @@
             }
           }
           function probeOneXx1Seam(port, pfx, sampleSpec) {
-            /* @dqf:L4071 [= MESH] */
+            /* @dqf:L4085 [= MESH] */
             var sOk = true;
             var sCode = 0;
             var sBit = (-1);
@@ -4324,7 +4341,7 @@
             return { "ok": sOk, "code": (isSafeIntV3(sCode) ? sCode : 0), "bit": sBit, "msg": sMsg };
           }
           function probeInspectPcm(acc, corePort, pL, pR, sid, portId, requireZeroStart) {
-            /* @dqf:L4116 [= MESH] */
+            /* @dqf:L4130 [= MESH] */
             if (((corePort && corePort.ops) && ((typeof (corePort.ops.probePcmSeamInt24)) === "function"))) {
               var pr = corePort.ops.probePcmSeamInt24(pL, pR, sid);
               var zOk = (requireZeroStart ? pr.zeroStartOk : true);
@@ -4332,7 +4349,7 @@
             }
           }
           function probeAllSeams(optAppId) {
-            /* @dqf:L4136 [= MESH] */
+            /* @dqf:L4150 [= MESH] */
             var t0 = uiNowMs();
             var cat = uiBusCatalog();
             var acc = { "seams": [], "byPort": Object.create(null), "passCount": 0, "failCount": 0 };
@@ -4387,27 +4404,27 @@
             return { "appId": String(((optAppId || (actApp && actApp.id)) || "")), "ok": ((acc.failCount === 0) && (acc.passCount > 0)), "totalSeams": acc.seams.length, "passCount": acc.passCount, "failCount": acc.failCount, "elapsedMs": (uiNowMs() - t0), "seams": acc.seams, "byPort": acc.byPort };
           }
           function dbgHeadlessNoop(frameIn) {
-            /* @dqf:L4225 [= MESH] */
+            /* @dqf:L4239 [= MESH] */
             return;
           }
           function dbgHeadlessZero(frameIn) {
-            /* @dqf:L4228 [= MESH] */
+            /* @dqf:L4242 [= MESH] */
             return 0;
           }
           function dbgHeadlessEmptyArr(frameIn) {
-            /* @dqf:L4231 [= MESH] */
+            /* @dqf:L4245 [= MESH] */
             return [];
           }
           function dbgHeadlessPacket(frameIn) {
-            /* @dqf:L4234 [= MESH] */
+            /* @dqf:L4248 [= MESH] */
             return inspectWiringTopology((this)._appId, undefined).asciiSchematic;
           }
           function dbgHeadlessWiring(frameIn) {
-            /* @dqf:L4237 [= MESH] */
+            /* @dqf:L4251 [= MESH] */
             return inspectWiringTopology((this)._appId, undefined);
           }
           function dbgResolveControlByKeyCtx(c, ctrlKey) {
-            /* @dqf:L4240 [= MESH] */
+            /* @dqf:L4254 [= MESH] */
             if (((!ctrlKey) || (!uiHasDocument()))) {
               return null;
             }
@@ -4417,13 +4434,13 @@
             return uiDocQuery(ctrlKey);
           }
           function dbgHidePickHoverBoxCtx(c) {
-            /* @dqf:L4249 [= MESH] */
+            /* @dqf:L4263 [= MESH] */
             if (c.hoverBoxEl) {
               c.hoverBoxEl.classList.add("hidden");
             }
           }
           function dbgReadControlValue(el) {
-            /* @dqf:L4254 [= MESH] */
+            /* @dqf:L4268 [= MESH] */
             if (((!el) || (!el.tagName))) {
               return "";
             }
@@ -4437,7 +4454,7 @@
             return String(((el.value !== undefined) ? el.value : ""));
           }
           function dbgDescribeControlKey(el) {
-            /* @dqf:L4265 [= MESH] */
+            /* @dqf:L4279 [= MESH] */
             if (el.id) {
               return ("#" + el.id);
             }
@@ -4452,7 +4469,7 @@
             return "";
           }
           function dbgDescribeControlLabel(el) {
-            /* @dqf:L4275 [= MESH] */
+            /* @dqf:L4289 [= MESH] */
             if ((!el)) {
               return "";
             }
@@ -4469,7 +4486,7 @@
             return collapseUiSpaces((el.textContent || "")).slice(0, 42);
           }
           function dbgIsIgnoredInternalControl(el) {
-            /* @dqf:L4287 [= MESH] */
+            /* @dqf:L4301 [= MESH] */
             if ((!el)) {
               return true;
             }
@@ -4485,7 +4502,7 @@
             return false;
           }
           function dbgUpdatePickHoverBoxCtx(c, focusEl) {
-            /* @dqf:L4300 [= MESH] */
+            /* @dqf:L4314 [= MESH] */
             if (((((!c.pickArmed) || (!focusEl)) || dbgIsIgnoredInternalControl(focusEl)) || ((typeof (focusEl.getBoundingClientRect)) !== "function"))) {
               dbgHidePickHoverBoxCtx(c);
               return;
@@ -4526,7 +4543,7 @@
             c.hoverBoxEl.classList.remove("hidden");
           }
           function dbgCaptureBaselineCtx(c) {
-            /* @dqf:L4340 [= MESH] */
+            /* @dqf:L4354 [= MESH] */
             c.baselineMap = Object.create(null);
             c.baselineOrder = [];
             c.excludedDiffKeys = Object.create(null);
@@ -4551,7 +4568,7 @@
             return c.baselineOrder.length;
           }
           function dbgGetDiffsCtx(c) {
-            /* @dqf:L4366 [= MESH] */
+            /* @dqf:L4380 [= MESH] */
             if ((c.baselineOrder.length === 0)) {
               dbgCaptureBaselineCtx(c);
             }
@@ -4570,14 +4587,14 @@
             return diffs;
           }
           function dbgGetActiveContextSummary(frameIn) {
-            /* @dqf:L4389 [= MESH] */
+            /* @dqf:L4403 [= MESH] */
             var view = (uiDocBodyGetAttr("data-dqf-view") || "studio");
             var actTabBtn = uiDocQuery("button.tab-btn.active, button.nav-tab.active");
             var tabName = (actTabBtn ? (actTabBtn.getAttribute("data-tab") || String((actTabBtn.textContent || "")).trim()) : "main");
             return ((view + " / ") + tabName);
           }
           function dbgComputeCurrentSealCtx(c, diffs) {
-            /* @dqf:L4399 [= MESH] */
+            /* @dqf:L4413 [= MESH] */
             var propCnt = 0;
             for (var i = 0; i < diffs.length; i++) {
               if (diffs[i].proposeDefault) {
@@ -4587,7 +4604,7 @@
             return packDebugFeedbackSealHex([c.verdict, ((propCnt > 0) ? 1 : 0), ((c.pinnedNotes.length > 0) ? 1 : 0), 0, 0, 0], Boolean(((c.pinnedNotes.length > 0) || (propCnt > 0))), Boolean((String((c.summaryNote || "")).trim().length > 0)));
           }
           function dbgBuildRevisionPacketCtx(c) {
-            /* @dqf:L4412 [= MESH] */
+            /* @dqf:L4426 [= MESH] */
             var diffs = dbgGetDiffsCtx(c);
             var seal = dbgComputeCurrentSealCtx(c, diffs);
             var topo = (c.lastWiringSnap || inspectWiringTopology(c.cfg.appId, undefined));
@@ -4626,7 +4643,7 @@
             return lines.join("\n");
           }
           function dbgCopyViaHostCtx(c, txt, toastMsg) {
-            /* @dqf:L4456 [= MESH] */
+            /* @dqf:L4470 [= MESH] */
             uiCopyText(txt);
             var statusSpan = ((c.drawerEl && c.drawerEl.querySelector) ? c.drawerEl.querySelector("[data-dbg-role='status']") : null);
             if (statusSpan) {
@@ -4634,7 +4651,7 @@
             }
           }
           function dbgCancelPickModeCtx(c) {
-            /* @dqf:L4463 [= MESH] */
+            /* @dqf:L4477 [= MESH] */
             c.pickArmed = false;
             dbgHidePickHoverBoxCtx(c);
             if (c.pickBannerEl) {
@@ -4642,7 +4659,7 @@
             }
           }
           function onDbgPickBannerClick(e) {
-            /* @dqf:L4470 [= MESH] */
+            /* @dqf:L4484 [= MESH] */
             var c = (this);
             var cBtn = ((e.target && e.target.closest) ? e.target.closest("[data-dbg-cancelpick]") : null);
             if (cBtn) {
@@ -4654,7 +4671,7 @@
             }
           }
           function dbgStartPickModeCtx(c) {
-            /* @dqf:L4481 [= MESH] */
+            /* @dqf:L4495 [= MESH] */
             dbgEnsureDrawerDomCtx(c);
             ensureAutoPins(undefined);
             c.pickArmed = true;
@@ -4673,7 +4690,7 @@
             }
           }
           function dbgUpdateHeaderSealCtx(c) {
-            /* @dqf:L4500 [= MESH] */
+            /* @dqf:L4514 [= MESH] */
             if (((!c.drawerEl) || (!c.drawerEl.querySelector))) {
               return;
             }
@@ -4683,8 +4700,42 @@
               sealSpan.textContent = dbgComputeCurrentSealCtx(c, diffs);
             }
           }
+          function dbgBuildXrayPacketCtx(c, xr) {
+            /* @dqf:L4522 [= MESH] */
+            var lines = ["[DQF SISO WIRING & CHEAT X-RAY \u2022 Rule 14 / ORB-01..10]", (((((((((("Scope       : " + String(xr.scopeId)) + " (trace=") + (xr.active ? "ON" : "OFF")) + ", edges=") + String(xr.activeEdgeCount)) + "/") + String(xr.registeredEdges)) + ", ghosts=") + String(xr.ghostPortCount)) + ")"), ((("Pin vs .ops : pinCalls=" + String(xr.totalPinCalls)) + " vs opsCalls=") + String(xr.totalOpsCalls)), (((((("Duty Cycle  : chamberFrames=" + String(xr.totalChamberFrames)) + " : pcmSamples=") + String(xr.totalPcmSamples)) + " (") + String(xr.chamberDutyBps)) + " / 10000 bps orbital)")];
+            if ((xr.orb09Alerts && (xr.orb09Alerts.length > 0))) {
+              lines.push((("ORB-09 Foreign XX1 Alerts (" + String(xr.orb09Alerts.length)) + "):"));
+              for (var ai = 0; ai < xr.orb09Alerts.length; ai++) {
+                var al = xr.orb09Alerts[ai];
+                lines.push((((((((((((("  - [" + al.kind) + "] ") + al.caller) + " -> ") + al.target) + " (") + al.prefix) + " dec=") + String(al.decodes)) + ", enc=") + String(al.encodes)) + ")"));
+              }
+            }
+            if ((xr.xx1Lineage && (xr.xx1Lineage.length > 0))) {
+              lines.push((("XX1 Patch Lineage (" + String(xr.xx1Lineage.length)) + "):"));
+              for (var xi = 0; xi < xr.xx1Lineage.length; xi++) {
+                var xl = xr.xx1Lineage[xi];
+                lines.push((((((((((((((("  - " + xl.caller) + " -> ") + xl.prefix) + " (") + xl.target) + "): dec=") + String(xl.decodes)) + " (last=") + String(xl.lastDecodedCode)) + "), enc=") + String(xl.encodes)) + " (last=") + String(xl.lastEncodedCode)) + ")"));
+              }
+            }
+            if ((xr.edges && (xr.edges.length > 0))) {
+              lines.push((("Active Seam Traffic (" + String(xr.edges.length)) + "):"));
+              for (var ei = 0; ei < xr.edges.length; ei++) {
+                var ed = xr.edges[ei];
+                lines.push(((((((((((((((("  - " + ed.caller) + " -> ") + ed.target) + " | pins=") + String(ed.pinCalls)) + " (") + ed.pinDetail) + ") | ops=") + String(ed.opsCalls)) + " (") + ed.opsDetail) + ") | chmb=") + String(ed.chamberFrames)) + " : pcm=") + String(ed.pcmSamples)));
+              }
+            }
+            if ((xr.ghostPorts && (xr.ghostPorts.length > 0))) {
+              var gSample = [];
+              var gLim = ((xr.ghostPorts.length < 18) ? xr.ghostPorts.length : 18);
+              for (var gi = 0; gi < gLim; gi++) {
+                gSample.push(((xr.ghostPorts[gi].caller + "->") + xr.ghostPorts[gi].target));
+              }
+              lines.push(((("Zero-Traffic Declared Ports (" + String(xr.ghostPorts.length)) + "): ") + gSample.join(", ")));
+            }
+            return lines.join("\n");
+          }
           function dbgRenderDrawerBodyCtx(c) {
-            /* @dqf:L4508 [= MESH] */
+            /* @dqf:L4562 [= MESH] */
             if (((!c.drawerEl) || (!c.drawerEl.querySelector))) {
               return;
             }
@@ -4703,6 +4754,55 @@
             var appName = ((actApp && actApp.id) ? actApp.id : "standalone");
             if (subEl) {
               subEl.textContent = (((((appName + " \u2022 ") + dbgGetActiveContextSummary()) + " \u2022 ") + String(diffs.length)) + " changed");
+            }
+            if ((c.activeTab === "xray")) {
+              var scopeTarget = (c.cfg.appId || ((appName !== "standalone") ? appName : ""));
+              var xr = uiBusGetSeamTrace(scopeTarget);
+              var xHtml = [];
+              var trBadge = (xr.active ? "<span class=\"badge b-em\">LIVE SEAM TRACE ON<\/span>" : "<span class=\"badge b-amb\">SEAM TRACE PAUSED (0-Overhead)<\/span>");
+              var dutyPct = cleanZero(Math.trunc((xr.chamberDutyBps) / 100));
+              xHtml.push(((((((((((((((((((((((((((((((((((((((((("<div class=\"dqf-dbg-box\" style=\"border-color:#c084fc88;\">" + "<div style=\"display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;\">") + "<div style=\"display:flex;gap:5px;align-items:center;flex-wrap:wrap;\">") + trBadge) + "<span class=\"badge b-cyan\">Pins: ") + String(xr.totalPinCalls)) + " vs .ops: ") + String(xr.totalOpsCalls)) + "<\/span>") + "<span class=\"badge ") + ((xr.orb09Alerts.length === 0) ? "b-em" : "b-rose")) + "\">ORB-09 Alerts: ") + String(xr.orb09Alerts.length)) + "<\/span>") + "<\/div>") + "<div style=\"display:flex;gap:4px;flex-wrap:wrap;\">") + "<button type=\"button\" class=\"btn-pri mono\" data-dbg-act=\"xray-toggle\" style=\"padding:3px 9px;font-size:10px;\">") + (xr.active ? "\u23f8 Pause Trace" : "\u25b6 Enable Trace")) + "<\/button>") + "<button type=\"button\" class=\"btn-sec mono\" data-dbg-act=\"xray-reset\" style=\"padding:3px 8px;font-size:10px;\">Reset<\/button>") + "<button type=\"button\" class=\"btn-sec mono\" data-dbg-act=\"xray-copy\" style=\"padding:3px 8px;font-size:10px;color:var(--cyan);\">Copy X-Ray<\/button>") + "<\/div>") + "<\/div>") + "<div style=\"font-size:10px;color:var(--text);line-height:150%;margin-top:4px;\">") + "<div><strong style=\"color:var(--violet);\">Chamber : PCM Duty Cycle:<\/strong> <strong>") + String(xr.totalChamberFrames)) + "<\/strong> stepFwd/Rev ticks : <strong>") + String(xr.totalPcmSamples)) + "<\/strong> .ops PCM samples (<strong>") + String(xr.chamberDutyBps)) + " bps<\/strong> / ") + String(dutyPct)) + "% orbital)<\/div>") + "<div><strong style=\"color:var(--cyan);\">Declared vs Actual Edges:<\/strong> <strong>") + String(xr.activeEdgeCount)) + "<\/strong> active / <strong>") + String(xr.registeredEdges)) + "<\/strong> bound \u2022 <strong>") + String(xr.ghostPortCount)) + "<\/strong> zero-traffic ghost edges<\/div>") + "<\/div>") + "<\/div>"));
+              if (((!xr.active) && (xr.activeEdgeCount === 0))) {
+                xHtml.push((("<div class=\"dqf-dbg-box\" style=\"font-size:10px;color:var(--muted);\">" + "Click <strong style=\"color:var(--cyan);\">Enable Trace<\/strong> above, then trigger audio/transduction to X-Ray live SISO pin traffic vs. <code>.ops.*<\/code> procedural side-doors, <code>chamberFrames : pcmSamples<\/code> duty cycle, <code>0<\/code>-traffic ghost ports, and <code>XX1<\/code> patch lineage.") + "<\/div>"));
+              }
+              if ((xr.orb09Alerts && (xr.orb09Alerts.length > 0))) {
+                var aRows = [];
+                for (var ai = 0; ai < xr.orb09Alerts.length; ai++) {
+                  var al = xr.orb09Alerts[ai];
+                  aRows.push((((((((((((((("<div style=\"font-size:9px;padding:3px 6px;background:var(--deep);border:1px solid #fb718588;border-radius:5px;\">" + "<strong style=\"color:var(--rose);\">[") + escUiHtml(al.kind)) + "]<\/strong> ") + escUiHtml(al.caller)) + " \u2192 <strong>") + escUiHtml(al.target)) + "<\/strong> (") + escUiHtml(al.prefix)) + ": dec=") + String(al.decodes)) + ", enc=") + String(al.encodes)) + ")") + "<\/div>"));
+                }
+                xHtml.push(((((("<div class=\"dqf-dbg-box\" style=\"border-color:#fb718588;\">" + "<div style=\"font-size:10px;font-weight:700;color:var(--rose);\">ORB-09 / Foreign XX1 Decode-in-DSP Alerts (") + String(xr.orb09Alerts.length)) + ")<\/div>") + aRows.join("")) + "<\/div>"));
+              }
+              if ((xr.xx1Lineage && (xr.xx1Lineage.length > 0))) {
+                var xRows = [];
+                for (var xi = 0; xi < xr.xx1Lineage.length; xi++) {
+                  var xl = xr.xx1Lineage[xi];
+                  xRows.push(((((((((((((("<div style=\"font-size:9px;padding:3px 6px;background:var(--deep);border:1px solid var(--border);border-radius:5px;\">" + "<span class=\"badge b-vio\" style=\"font-size:9px;padding:1px 5px;\">") + escUiHtml(xl.prefix)) + "<\/span> ") + escUiHtml(xl.caller)) + " \u2192 <strong>") + escUiHtml(xl.target)) + "<\/strong> \u2022 dec=") + String(xl.decodes)) + ((xl.lastDecodedCode >= 0) ? ((" (#" + String(xl.lastDecodedCode)) + ")") : "")) + " \u2022 enc=") + String(xl.encodes)) + ((xl.lastEncodedCode >= 0) ? ((" (#" + String(xl.lastEncodedCode)) + ")") : "")) + "<\/div>"));
+                }
+                xHtml.push(((((("<div class=\"dqf-dbg-box\" style=\"border-color:#22d3ee66;\">" + "<div style=\"font-size:10px;font-weight:700;color:var(--cyan);\">Live XX1 Patch-Token Lineage (") + String(xr.xx1Lineage.length)) + ")<\/div>") + xRows.join("")) + "<\/div>"));
+              }
+              if ((xr.edges && (xr.edges.length > 0))) {
+                var eRows = [];
+                for (var ei = 0; ei < xr.edges.length; ei++) {
+                  var ed = xr.edges[ei];
+                  var purePin = ((ed.opsCalls === 0) && (ed.pinCalls > 0));
+                  var bdr = (purePin ? "#34d39966" : "#fbbf2466");
+                  var tagClr = (purePin ? "var(--emerald)" : "var(--amber)");
+                  eRows.push(((((((((((((((((((((((((("<div style=\"font-size:9px;padding:4px 6px;background:var(--deep);border:1px solid " + bdr) + ";border-radius:6px;line-height:145%;\">") + "<div style=\"display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;\">") + "<span><strong>") + escUiHtml(ed.caller)) + "<\/strong> \u2192 <strong style=\"color:") + tagClr) + ";\">") + escUiHtml(ed.target)) + "<\/strong><\/span>") + "<span style=\"color:") + tagClr) + ";\">pins=") + String(ed.pinCalls)) + " | .ops=") + String(ed.opsCalls)) + " | chmb=") + String(ed.chamberFrames)) + ":pcm=") + String(ed.pcmSamples)) + "<\/span>") + "<\/div>") + (ed.pinDetail ? (("<div style=\"color:var(--emerald);\">pins: " + escUiHtml(ed.pinDetail)) + "<\/div>") : "")) + (ed.opsDetail ? (("<div style=\"color:var(--amber);\">.ops: " + escUiHtml(ed.opsDetail)) + "<\/div>") : "")) + "<\/div>"));
+                }
+                xHtml.push(((((("<div class=\"dqf-dbg-box\" style=\"border-color:#34d39966;\">" + "<div style=\"font-size:10px;font-weight:700;color:var(--emerald);\">Active SISO Edge Traffic (") + String(xr.edges.length)) + ")<\/div>") + eRows.join("")) + "<\/div>"));
+              }
+              if ((xr.ghostPorts && (xr.ghostPorts.length > 0))) {
+                var gChips = [];
+                var gMax = ((xr.ghostPorts.length < 24) ? xr.ghostPorts.length : 24);
+                for (var gi = 0; gi < gMax; gi++) {
+                  var gp = xr.ghostPorts[gi];
+                  gChips.push((((("<span class=\"badge mono\" style=\"font-size:9px;background:var(--deep);border:1px solid var(--border);color:var(--muted);\">" + escUiHtml(gp.caller)) + "\u2192") + escUiHtml(gp.target)) + "<\/span>"));
+                }
+                xHtml.push(((((((("<div class=\"dqf-dbg-box\">" + "<div style=\"font-size:10px;font-weight:700;color:var(--muted);\">Zero-Traffic Ghost Edges (") + String(xr.ghostPorts.length)) + ")<\/div>") + "<div style=\"display:flex;gap:4px;flex-wrap:wrap;\">") + gChips.join("")) + "<\/div>") + "<\/div>"));
+              }
+              uiDomSetHtml(bodyEl, xHtml.join(""));
+              return;
             }
             if ((c.activeTab === "wiring")) {
               var snap = (c.lastWiringSnap || inspectWiringTopology(c.cfg.appId, undefined));
@@ -4830,7 +4930,7 @@
             uiDomSetHtml(bodyEl, html.join(""));
           }
           function dbgCloseInspectorCtx(c) {
-            /* @dqf:L4806 [= MESH] */
+            /* @dqf:L4976 [= MESH] */
             dbgCancelPickModeCtx(c);
             c.isOpen = false;
             if (c.drawerEl) {
@@ -4838,11 +4938,11 @@
             }
           }
           function dbgOpenInspectorCtx(c, optTab) {
-            /* @dqf:L4813 [= MESH] */
+            /* @dqf:L4983 [= MESH] */
             if ((c.baselineOrder.length === 0)) {
               dbgCaptureBaselineCtx(c);
             }
-            if (((optTab === "wiring") || (optTab === "tweaks"))) {
+            if ((((optTab === "wiring") || (optTab === "tweaks")) || (optTab === "xray"))) {
               c.activeTab = optTab;
             }
             if ((c.activeTab === "wiring")) {
@@ -4857,7 +4957,7 @@
             dbgRenderDrawerBodyCtx(c);
           }
           function dbgToggleInspectorCtx(c) {
-            /* @dqf:L4825 [= MESH] */
+            /* @dqf:L4995 [= MESH] */
             if (c.isOpen) {
               dbgCloseInspectorCtx(c);
             } else {
@@ -4865,7 +4965,7 @@
             }
           }
           function onDbgDrawerClick(e) {
-            /* @dqf:L4831 [= MESH] */
+            /* @dqf:L5001 [= MESH] */
             var c = (this);
             var t = e.target;
             if (((!t) || (!t.closest))) {
@@ -4961,10 +5061,25 @@
             } else if ((act === "copy-packet")) {
               var pkt = dbgBuildRevisionPacketCtx(c);
               dbgCopyViaHostCtx(c, pkt, "Copied Sealed Revision Packet \u2713");
+            } else if ((act === "xray-toggle")) {
+              var curXr = uiBusGetSeamTrace("");
+              var nextOn = (!curXr.active);
+              uiBusEnableSeamTrace(nextOn, false);
+              dbgRenderDrawerBodyCtx(c);
+              dbgCopyViaHostCtx(c, "", (nextOn ? "Live Seam Trace ENABLED" : "Live Seam Trace PAUSED"));
+            } else if ((act === "xray-reset")) {
+              uiBusResetSeamTrace();
+              dbgRenderDrawerBodyCtx(c);
+              dbgCopyViaHostCtx(c, "", "Seam Trace Counters Reset");
+            } else if ((act === "xray-copy")) {
+              var actAppX = uiBusActiveApp();
+              var scId = (c.cfg.appId || ((actAppX && actAppX.id) ? actAppX.id : ""));
+              var xrSnap = uiBusGetSeamTrace(scId);
+              dbgCopyViaHostCtx(c, dbgBuildXrayPacketCtx(c, xrSnap), "Copied SISO Cheat X-Ray \u2713");
             }
           }
           function onDbgDrawerChange(e) {
-            /* @dqf:L4927 [= MESH] */
+            /* @dqf:L5112 [= MESH] */
             var c = (this);
             var t = e.target;
             if ((!t)) {
@@ -4981,7 +5096,7 @@
             }
           }
           function onDbgDrawerInput(e) {
-            /* @dqf:L4940 [= MESH] */
+            /* @dqf:L5125 [= MESH] */
             var c = (this);
             var t = e.target;
             if (((t && t.getAttribute) && (t.getAttribute("data-dbg-role") === "summary-inp"))) {
@@ -4990,7 +5105,7 @@
             }
           }
           function dbgEnsureDrawerDomCtx(c) {
-            /* @dqf:L4950 [= MESH] */
+            /* @dqf:L5135 [= MESH] */
             if ((c.drawerEl || (!uiHasDocumentBody()))) {
               return;
             }
@@ -4998,14 +5113,14 @@
             c.drawerEl.className = "dqf-dbg-drawer mono hidden";
             c.drawerEl.setAttribute("role", "dialog");
             c.drawerEl.setAttribute("aria-label", "DQF Debug, Default-Diff & Cartridge Wiring Inspector");
-            uiDomSetHtml(c.drawerEl, ((((((((((((((((((((("<div class=\"dqf-dbg-hdr\">" + "<div>") + "<div style=\"font-size:12px;font-weight:700;color:var(--cyan);\">[*] Debug, Tweaks &amp; SISO Wiring<\/div>") + "<div data-dbg-role=\"subtitle\" style=\"font-size:10px;color:var(--muted);\">Alt+F \u2022 Live Datum Diff &amp; Seam DAG<\/div>") + "<\/div>") + "<div style=\"display:flex;gap:5px;align-items:center;\">") + "<span data-dbg-role=\"seal\" class=\"badge b-vio\">FBK100000000<\/span>") + "<button type=\"button\" class=\"btn-sec mono\" data-dbg-act=\"close\" style=\"padding:3px 8px;font-size:10px;\">Esc<\/button>") + "<\/div>") + "<\/div>") + "<div class=\"dqf-dbg-tabs\">") + "<button type=\"button\" class=\"dqf-dbg-tab active\" data-dbg-tab=\"tweaks\">1. Tweaks &amp; Defaults<\/button>") + "<button type=\"button\" class=\"dqf-dbg-tab\" data-dbg-tab=\"wiring\">2. Cartridge Wiring<\/button>") + "<\/div>") + "<div class=\"dqf-dbg-body\" data-dbg-role=\"body\"><\/div>") + "<div class=\"dqf-dbg-ftr\">") + "<span data-dbg-role=\"status\" style=\"font-size:10px;color:var(--emerald);\">Ready<\/span>") + "<div style=\"display:flex;gap:5px;\">") + "<button type=\"button\" class=\"btn-sec mono\" data-dbg-act=\"copy-wiring\" style=\"padding:4px 8px;font-size:10px;color:var(--cyan);\">Copy Wiring<\/button>") + "<button type=\"button\" class=\"btn-pri mono\" data-dbg-act=\"copy-packet\" style=\"padding:4px 10px;font-size:10px;\">Copy Revision Packet<\/button>") + "<\/div>") + "<\/div>"));
+            uiDomSetHtml(c.drawerEl, (((((((((((((((((((((("<div class=\"dqf-dbg-hdr\">" + "<div>") + "<div style=\"font-size:12px;font-weight:700;color:var(--cyan);\">[*] Debug, Tweaks &amp; SISO Wiring<\/div>") + "<div data-dbg-role=\"subtitle\" style=\"font-size:10px;color:var(--muted);\">Alt+F \u2022 Live Datum Diff &amp; Seam DAG<\/div>") + "<\/div>") + "<div style=\"display:flex;gap:5px;align-items:center;\">") + "<span data-dbg-role=\"seal\" class=\"badge b-vio\">FBK100000000<\/span>") + "<button type=\"button\" class=\"btn-sec mono\" data-dbg-act=\"close\" style=\"padding:3px 8px;font-size:10px;\">Esc<\/button>") + "<\/div>") + "<\/div>") + "<div class=\"dqf-dbg-tabs\">") + "<button type=\"button\" class=\"dqf-dbg-tab active\" data-dbg-tab=\"tweaks\">1. Tweaks &amp; Defaults<\/button>") + "<button type=\"button\" class=\"dqf-dbg-tab\" data-dbg-tab=\"wiring\">2. Cartridge Wiring<\/button>") + "<button type=\"button\" class=\"dqf-dbg-tab\" data-dbg-tab=\"xray\">3. Cheat X-Ray<\/button>") + "<\/div>") + "<div class=\"dqf-dbg-body\" data-dbg-role=\"body\"><\/div>") + "<div class=\"dqf-dbg-ftr\">") + "<span data-dbg-role=\"status\" style=\"font-size:10px;color:var(--emerald);\">Ready<\/span>") + "<div style=\"display:flex;gap:5px;\">") + "<button type=\"button\" class=\"btn-sec mono\" data-dbg-act=\"copy-wiring\" style=\"padding:4px 8px;font-size:10px;color:var(--cyan);\">Copy Wiring<\/button>") + "<button type=\"button\" class=\"btn-pri mono\" data-dbg-act=\"copy-packet\" style=\"padding:4px 10px;font-size:10px;\">Copy Revision Packet<\/button>") + "<\/div>") + "<\/div>"));
             c.drawerEl.addEventListener("click", onDbgDrawerClick.bind(c));
             c.drawerEl.addEventListener("change", onDbgDrawerChange.bind(c));
             c.drawerEl.addEventListener("input", onDbgDrawerInput.bind(c));
             uiDocAppendBody(c.drawerEl);
           }
           function onDbgOpenBtnClick(frameIn) {
-            /* @dqf:L4987 [= MESH] */
+            /* @dqf:L5173 [= MESH] */
             var c = (this);
             if ((c.popWrap && c.popWrap.classList)) {
               c.popWrap.classList.add("hidden");
@@ -5013,7 +5128,7 @@
             dbgToggleInspectorCtx(c);
           }
           function onDbgDocChange(e) {
-            /* @dqf:L4994 [= MESH] */
+            /* @dqf:L5180 [= MESH] */
             var c = (this);
             if (((!c.isOpen) || (c.activeTab !== "tweaks"))) {
               return;
@@ -5024,7 +5139,7 @@
             dbgRenderDrawerBodyCtx(c);
           }
           function onDbgDocPointerMove(e) {
-            /* @dqf:L5002 [= MESH] */
+            /* @dqf:L5188 [= MESH] */
             var c = (this);
             if ((!c.pickArmed)) {
               return;
@@ -5038,7 +5153,7 @@
             dbgUpdatePickHoverBoxCtx(c, focusEl);
           }
           function onDbgDocPickCapture(e) {
-            /* @dqf:L5015 [= MESH] */
+            /* @dqf:L5201 [= MESH] */
             var c = (this);
             if ((!c.pickArmed)) {
               return;
@@ -5073,7 +5188,7 @@
             }
           }
           function onDbgWinKey(e) {
-            /* @dqf:L5048 [= MESH] */
+            /* @dqf:L5234 [= MESH] */
             var c = (this);
             if (((((((c.cfg.enableShortcuts !== false) && c.shortcutKey) && e.altKey) && (!e.ctrlKey)) && (!e.metaKey)) && (String((e.key || "")).toLowerCase() === c.shortcutKey))) {
               e.preventDefault();
@@ -5093,42 +5208,42 @@
             }
           }
           function onDbgDeferredBaseline(frameIn) {
-            /* @dqf:L5067 [= MESH] */
+            /* @dqf:L5253 [= MESH] */
             var c = (this);
             if (((!c.isOpen) && (c.baselineOrder.length === 0))) {
               dbgCaptureBaselineCtx(c);
             }
           }
           function dbgMethodOpen(optTab) {
-            /* @dqf:L5073 [= MESH] */
+            /* @dqf:L5259 [= MESH] */
             dbgOpenInspectorCtx((this)._ctx, optTab);
           }
           function dbgMethodClose(frameIn) {
-            /* @dqf:L5076 [= MESH] */
+            /* @dqf:L5262 [= MESH] */
             dbgCloseInspectorCtx((this)._ctx);
           }
           function dbgMethodToggle(frameIn) {
-            /* @dqf:L5079 [= MESH] */
+            /* @dqf:L5265 [= MESH] */
             dbgToggleInspectorCtx((this)._ctx);
           }
           function dbgMethodCapture(frameIn) {
-            /* @dqf:L5082 [= MESH] */
+            /* @dqf:L5268 [= MESH] */
             return dbgCaptureBaselineCtx((this)._ctx);
           }
           function dbgMethodGetDiffs(frameIn) {
-            /* @dqf:L5085 [= MESH] */
+            /* @dqf:L5271 [= MESH] */
             return dbgGetDiffsCtx((this)._ctx);
           }
           function dbgMethodBuildPacket(frameIn) {
-            /* @dqf:L5088 [= MESH] */
+            /* @dqf:L5274 [= MESH] */
             return dbgBuildRevisionPacketCtx((this)._ctx);
           }
           function dbgMethodInspectWiring(frameIn) {
-            /* @dqf:L5091 [= MESH] */
+            /* @dqf:L5277 [= MESH] */
             return inspectWiringTopology((this)._ctx.cfg.appId, undefined);
           }
           function dbgMethodUnbind(frameIn) {
-            /* @dqf:L5094 [= MESH] */
+            /* @dqf:L5280 [= MESH] */
             var c = (this)._ctx;
             dbgCancelPickModeCtx(c);
             if ((c.cfg.buttonEl && c.cfg.buttonEl.removeEventListener)) {
@@ -5160,7 +5275,7 @@
             }
           }
           function initDebugInspector(opts) {
-            /* @dqf:L5117 [= MESH] */
+            /* @dqf:L5303 [= MESH] */
             assertKnownKeys("initDebugInspector", opts, KEYS_INIT_DEBUG);
             var cfg = (opts || {});
             if ((!uiHasDocumentBody())) {
@@ -5203,15 +5318,15 @@
             return { "_ctx": ctx, "open": dbgMethodOpen.bind(wrap), "close": dbgMethodClose.bind(wrap), "toggle": dbgMethodToggle.bind(wrap), "captureBaseline": dbgMethodCapture.bind(wrap), "getDiffs": dbgMethodGetDiffs.bind(wrap), "buildRevisionPacket": dbgMethodBuildPacket.bind(wrap), "inspectWiring": dbgMethodInspectWiring.bind(wrap), "unbind": dbgMethodUnbind.bind(wrap) };
           }
           function scopeNoopCleanup(frameIn) {
-            /* @dqf:L5210 [= MESH] */
+            /* @dqf:L5396 [= MESH] */
             return;
           }
           function scopeHeadlessEnd(frameIn) {
-            /* @dqf:L5213 [= MESH] */
+            /* @dqf:L5399 [= MESH] */
             return scopeNoopCleanup;
           }
           function scopeWrapWinAdd(type, fn, opts) {
-            /* @dqf:L5216 [= MESH] */
+            /* @dqf:L5402 [= MESH] */
             var sc = activeMountScope;
             if (((sc && (!sc.ended)) && sc.orig)) {
               sc.winListeners.push([type, fn, opts]);
@@ -5220,7 +5335,7 @@
             return uiWinAddListener(type, fn, opts);
           }
           function scopeWrapDocAdd(type, fn, opts) {
-            /* @dqf:L5226 [= MESH] */
+            /* @dqf:L5412 [= MESH] */
             var sc = activeMountScope;
             if (((sc && (!sc.ended)) && sc.orig)) {
               sc.docListeners.push([type, fn, opts]);
@@ -5229,7 +5344,7 @@
             return uiDocAddListener(type, fn, opts);
           }
           function scopeWrapBodyAppend(node) {
-            /* @dqf:L5236 [= MESH] */
+            /* @dqf:L5422 [= MESH] */
             var sc = activeMountScope;
             if (((sc && (!sc.ended)) && sc.orig)) {
               sc.appendedNodes.push(node);
@@ -5239,7 +5354,7 @@
             return node;
           }
           function scopeWrapHeadAppend(node) {
-            /* @dqf:L5247 [= MESH] */
+            /* @dqf:L5433 [= MESH] */
             var sc = activeMountScope;
             if (((sc && (!sc.ended)) && sc.orig)) {
               sc.appendedNodes.push(node);
@@ -5249,7 +5364,7 @@
             return node;
           }
           function scopeRestoreCtx(sc) {
-            /* @dqf:L5258 [= MESH] */
+            /* @dqf:L5444 [= MESH] */
             if (((!sc) || sc.ended)) {
               return;
             }
@@ -5260,7 +5375,7 @@
             }
           }
           function scopeCleanupBound(frameIn) {
-            /* @dqf:L5266 [= MESH] */
+            /* @dqf:L5452 [= MESH] */
             var sc = (this);
             for (var i = 0; i < sc.winListeners.length; i++) {
               var wl = sc.winListeners[i];
@@ -5281,17 +5396,17 @@
             sc.appendedNodes.length = 0;
           }
           function scopeMethodRestore(frameIn) {
-            /* @dqf:L5286 [= MESH] */
+            /* @dqf:L5472 [= MESH] */
             scopeRestoreCtx((this)._ctx);
           }
           function scopeMethodEnd(frameIn) {
-            /* @dqf:L5289 [= MESH] */
+            /* @dqf:L5475 [= MESH] */
             var sc = (this)._ctx;
             scopeRestoreCtx(sc);
             return scopeCleanupBound.bind(sc);
           }
           function beginMountScope(frameIn) {
-            /* @dqf:L5296 [= MESH] */
+            /* @dqf:L5482 [= MESH] */
             var orig = uiMountScopeInstall(scopeWrapWinAdd, scopeWrapDocAdd, scopeWrapBodyAppend, scopeWrapHeadAppend);
             if ((!orig)) {
               return { "restore": scopeNoopCleanup, "end": scopeHeadlessEnd };
@@ -5302,7 +5417,7 @@
             return { "_ctx": sc, "restore": scopeMethodRestore.bind(wrap), "end": scopeMethodEnd.bind(wrap) };
           }
           function resolveBrickSlotMeta(desc) {
-            /* @dqf:L5317 [= MESH] */
+            /* @dqf:L5503 [= MESH] */
             var ui = ((desc && desc.uiSpec) ? desc.uiSpec : {});
             var doc = ((desc && desc.doc) ? desc.doc : {});
             var pfx = String(((ui.patchPrefix || (doc.patch && doc.patch.prefix)) || "SISO"));
@@ -5332,7 +5447,7 @@
             return { "patchPrefix": pfx, "title": ttl, "controls": normCtrls };
           }
           function slotDefaultFieldsForBrick(bid) {
-            /* @dqf:L5357 [= MESH] */
+            /* @dqf:L5543 [= MESH] */
             var fields = Object.create(null);
             fields.__brickId = bid;
             var desc = uiBusDescribe(bid);
@@ -5344,16 +5459,16 @@
             return fields;
           }
           function slotBuildDatumBound(frameIn) {
-            /* @dqf:L5370 [= MESH] */
+            /* @dqf:L5556 [= MESH] */
             var dc = (this);
             return { "origin": [0, 0], "rev": 0, "tab": dc.slotId, "view": "studio", "fields": slotDefaultFieldsForBrick(dc.initialBrick), "flags": Object.create(null) };
           }
           function slotGetFieldsCtx(c) {
-            /* @dqf:L5383 [= MESH] */
+            /* @dqf:L5569 [= MESH] */
             return (c.store ? c.store.getState().fields : c.fallbackFields);
           }
           function slotProjectActiveFields(bid, fieldsObj) {
-            /* @dqf:L5388 [= MESH] */
+            /* @dqf:L5574 [= MESH] */
             var cleanSpec = Object.create(null);
             var desc = uiBusDescribe(bid);
             var allowed = null;
@@ -5387,7 +5502,7 @@
             return cleanSpec;
           }
           function slotComputePatchHexCtx(c, fieldsObj) {
-            /* @dqf:L5417 [= MESH] */
+            /* @dqf:L5603 [= MESH] */
             var bid = String((fieldsObj.__brickId || c.initialBrick));
             if ((!bid)) {
               return "";
@@ -5410,7 +5525,7 @@
             return "";
           }
           function slotRenderDomCtx(c) {
-            /* @dqf:L5437 [= MESH] */
+            /* @dqf:L5623 [= MESH] */
             if (((!c.box) || (!uiHasDocument()))) {
               return;
             }
@@ -5464,7 +5579,7 @@
             }
           }
           function slotDispatchBatchCtx(c, nextFields, silent) {
-            /* @dqf:L5507 [= MESH] */
+            /* @dqf:L5693 [= MESH] */
             if (c.store) {
               c.store.dispatch({ "type": "BATCH", "fields": nextFields });
             } else {
@@ -5489,7 +5604,7 @@
             }
           }
           function slotSetBrickCtx(c, nextBid, optInitialFields, silent) {
-            /* @dqf:L5534 [= MESH] */
+            /* @dqf:L5720 [= MESH] */
             var nextStr = String((nextBid || ""));
             var ok = false;
             for (var i = 0; i < c.candidates.length; i++) {
@@ -5514,14 +5629,14 @@
             return nextStr;
           }
           function slotSetFieldCtx(c, key, val, silent) {
-            /* @dqf:L5555 [= MESH] */
+            /* @dqf:L5741 [= MESH] */
             var patch = Object.create(null);
             patch[String(key)] = cleanZero(Math.trunc((Number(val) || 0)));
             slotDispatchBatchCtx(c, patch, Boolean(silent));
             return slotComputePatchHexCtx(c, slotGetFieldsCtx(c));
           }
           function slotSetFieldsCtx(c, fieldsMap, silent) {
-            /* @dqf:L5563 [= MESH] */
+            /* @dqf:L5749 [= MESH] */
             if (((!fieldsMap) || ((typeof (fieldsMap)) !== "object"))) {
               return slotComputePatchHexCtx(c, slotGetFieldsCtx(c));
             }
@@ -5538,13 +5653,13 @@
             return slotComputePatchHexCtx(c, slotGetFieldsCtx(c));
           }
           function slotResetDatumCtx(c, silent) {
-            /* @dqf:L5579 [= MESH] */
+            /* @dqf:L5765 [= MESH] */
             var curBid = String((slotGetFieldsCtx(c).__brickId || c.initialBrick));
             slotDispatchBatchCtx(c, slotDefaultFieldsForBrick(curBid), Boolean(silent));
             return slotComputePatchHexCtx(c, slotGetFieldsCtx(c));
           }
           function slotLoadPatchHexCtx(c, hexStr, silent) {
-            /* @dqf:L5586 [= MESH] */
+            /* @dqf:L5772 [= MESH] */
             var raw = String((hexStr || "")).trim().toUpperCase();
             if ((raw.length < 4)) {
               return false;
@@ -5581,7 +5696,7 @@
             return true;
           }
           function slotUndoCtx(c) {
-            /* @dqf:L5614 [= MESH] */
+            /* @dqf:L5800 [= MESH] */
             if (c.store) {
               if ((!c.store.canUndo())) {
                 return slotComputePatchHexCtx(c, slotGetFieldsCtx(c));
@@ -5606,7 +5721,7 @@
             return slotComputePatchHexCtx(c, slotGetFieldsCtx(c));
           }
           function slotRedoCtx(c) {
-            /* @dqf:L5642 [= MESH] */
+            /* @dqf:L5828 [= MESH] */
             if (c.store) {
               if ((!c.store.canRedo())) {
                 return slotComputePatchHexCtx(c, slotGetFieldsCtx(c));
@@ -5631,7 +5746,7 @@
             return slotComputePatchHexCtx(c, slotGetFieldsCtx(c));
           }
           function onSlotBoxChange(e) {
-            /* @dqf:L5670 [= MESH] */
+            /* @dqf:L5856 [= MESH] */
             var c = (this);
             var t = e.target;
             if (((!t) || (!t.getAttribute))) {
@@ -5648,7 +5763,7 @@
             }
           }
           function onSlotBoxClick(e) {
-            /* @dqf:L5686 [= MESH] */
+            /* @dqf:L5872 [= MESH] */
             var c = (this);
             var btn = ((e.target && e.target.closest) ? e.target.closest("button[data-slot-act]") : null);
             if ((!btn)) {
@@ -5668,82 +5783,82 @@
             }
           }
           function slotMethodGetSlotId(frameIn) {
-            /* @dqf:L5705 [= MESH] */
+            /* @dqf:L5891 [= MESH] */
             return (this)._ctx.slotId;
           }
           function slotMethodGetBrickId(frameIn) {
-            /* @dqf:L5708 [= MESH] */
+            /* @dqf:L5894 [= MESH] */
             return String((slotGetFieldsCtx((this)._ctx).__brickId || ""));
           }
           function slotMethodGetPatchHex(frameIn) {
-            /* @dqf:L5711 [= MESH] */
+            /* @dqf:L5897 [= MESH] */
             var c = (this)._ctx;
             return slotComputePatchHexCtx(c, slotGetFieldsCtx(c));
           }
           function slotMethodGetState(frameIn) {
-            /* @dqf:L5714 [= MESH] */
+            /* @dqf:L5900 [= MESH] */
             return slotGetFieldsCtx((this)._ctx);
           }
           function slotMethodGetFields(frameIn) {
-            /* @dqf:L5717 [= MESH] */
+            /* @dqf:L5903 [= MESH] */
             var c = (this)._ctx;
             var f = slotGetFieldsCtx(c);
             return slotProjectActiveFields(String((f.__brickId || c.initialBrick)), f);
           }
           function slotMethodHistDepth(frameIn) {
-            /* @dqf:L5724 [= MESH] */
+            /* @dqf:L5910 [= MESH] */
             var c = (this)._ctx;
             return (c.store ? c.store.historyDepth() : c.fallbackHistory.length);
           }
           function slotMethodRedoDepth(frameIn) {
-            /* @dqf:L5727 [= MESH] */
+            /* @dqf:L5913 [= MESH] */
             var c = (this)._ctx;
             return (c.store ? c.store.redoDepth() : c.fallbackFuture.length);
           }
           function slotMethodCanUndo(frameIn) {
-            /* @dqf:L5730 [= MESH] */
+            /* @dqf:L5916 [= MESH] */
             var c = (this)._ctx;
             return (c.store ? c.store.canUndo() : (c.fallbackHistory.length > 0));
           }
           function slotMethodCanRedo(frameIn) {
-            /* @dqf:L5733 [= MESH] */
+            /* @dqf:L5919 [= MESH] */
             var c = (this)._ctx;
             return (c.store ? c.store.canRedo() : (c.fallbackFuture.length > 0));
           }
           function slotMethodSetBrick(nextBid, optInitialFields, silent) {
-            /* @dqf:L5736 [= MESH] */
+            /* @dqf:L5922 [= MESH] */
             return slotSetBrickCtx((this)._ctx, nextBid, optInitialFields, silent);
           }
           function slotMethodSetField(key, val, silent) {
-            /* @dqf:L5739 [= MESH] */
+            /* @dqf:L5925 [= MESH] */
             return slotSetFieldCtx((this)._ctx, key, val, silent);
           }
           function slotMethodSetFields(fieldsMap, silent) {
-            /* @dqf:L5742 [= MESH] */
+            /* @dqf:L5928 [= MESH] */
             return slotSetFieldsCtx((this)._ctx, fieldsMap, silent);
           }
           function slotMethodResetDatum(silent) {
-            /* @dqf:L5745 [= MESH] */
+            /* @dqf:L5931 [= MESH] */
             return slotResetDatumCtx((this)._ctx, silent);
           }
           function slotMethodLoadPatchHex(hexStr, silent) {
-            /* @dqf:L5748 [= MESH] */
+            /* @dqf:L5934 [= MESH] */
             return slotLoadPatchHexCtx((this)._ctx, hexStr, silent);
           }
           function slotMethodUndo(frameIn) {
-            /* @dqf:L5751 [= MESH] */
+            /* @dqf:L5937 [= MESH] */
             return slotUndoCtx((this)._ctx);
           }
           function slotMethodRedo(frameIn) {
-            /* @dqf:L5754 [= MESH] */
+            /* @dqf:L5940 [= MESH] */
             return slotRedoCtx((this)._ctx);
           }
           function slotMethodRefresh(frameIn) {
-            /* @dqf:L5757 [= MESH] */
+            /* @dqf:L5943 [= MESH] */
             slotRenderDomCtx((this)._ctx);
           }
           function slotMethodUnmount(frameIn) {
-            /* @dqf:L5760 [= MESH] */
+            /* @dqf:L5946 [= MESH] */
             var c = (this)._ctx;
             if ((c.box && c.box.removeEventListener)) {
               if (c.onBoxChange) {
@@ -5759,7 +5874,7 @@
             }
           }
           function mountCartridgeSlot(opts) {
-            /* @dqf:L5773 [= MESH] */
+            /* @dqf:L5959 [= MESH] */
             assertKnownKeys("mountCartridgeSlot", opts, KEYS_CARTRIDGE_SLOT);
             var cfg = (opts || {});
             var slotId = sanitizeUiSlug((cfg.slotId || "slot_a"), "_");
@@ -5810,13 +5925,13 @@
             return { "_ctx": ctx, "getSlotId": slotMethodGetSlotId.bind(wrap), "getBrickId": slotMethodGetBrickId.bind(wrap), "getPatchHex": slotMethodGetPatchHex.bind(wrap), "getState": slotMethodGetState.bind(wrap), "getFields": slotMethodGetFields.bind(wrap), "historyDepth": slotMethodHistDepth.bind(wrap), "redoDepth": slotMethodRedoDepth.bind(wrap), "canUndo": slotMethodCanUndo.bind(wrap), "canRedo": slotMethodCanRedo.bind(wrap), "setBrick": slotMethodSetBrick.bind(wrap), "setField": slotMethodSetField.bind(wrap), "setFields": slotMethodSetFields.bind(wrap), "resetDatum": slotMethodResetDatum.bind(wrap), "loadPatchHex": slotMethodLoadPatchHex.bind(wrap), "undo": slotMethodUndo.bind(wrap), "redo": slotMethodRedo.bind(wrap), "refresh": slotMethodRefresh.bind(wrap), "unmount": slotMethodUnmount.bind(wrap) };
           }
           function pageAuditCtx(c) {
-            /* @dqf:L5851 [= MESH] */
+            /* @dqf:L6037 [= MESH] */
             var mountRes = (c.rootScope ? auditMount(c.rootScope) : { "ok": true, "headless": true, "faults": [] });
             var zoneRes = (((c.rootScope && c.pgOps) && ((typeof (c.pgOps.auditPageZones)) === "function")) ? c.pgOps.auditPageZones(c.rootScope) : { "ok": true, "headless": true, "zoneCount": 0, "issues": [] });
             return { "ok": Boolean((mountRes.ok && zoneRes.ok)), "pgHex": c.pgHex, "slotCount": c.mountedList.length, "mountOk": mountRes.ok, "mountFaults": mountRes.faults, "zonesOk": zoneRes.ok, "zoneCount": zoneRes.zoneCount, "zoneIssues": zoneRes.issues };
           }
           function pageGetBundleCtx(c) {
-            /* @dqf:L5869 [= MESH] */
+            /* @dqf:L6055 [= MESH] */
             var out = Object.create(null);
             for (var p = 0; p < c.mountedList.length; p++) {
               var h = c.mountedList[p];
@@ -5825,23 +5940,23 @@
             return out;
           }
           function pageMethodSlotCount(frameIn) {
-            /* @dqf:L5879 [= MESH] */
+            /* @dqf:L6065 [= MESH] */
             return (this)._ctx.mountedList.length;
           }
           function pageMethodGetSlot(id) {
-            /* @dqf:L5882 [= MESH] */
+            /* @dqf:L6068 [= MESH] */
             return ((this)._ctx.mountedById[String((id || ""))] || null);
           }
           function pageMethodGetBundle(frameIn) {
-            /* @dqf:L5885 [= MESH] */
+            /* @dqf:L6071 [= MESH] */
             return pageGetBundleCtx((this)._ctx);
           }
           function pageMethodAudit(frameIn) {
-            /* @dqf:L5888 [= MESH] */
+            /* @dqf:L6074 [= MESH] */
             return pageAuditCtx((this)._ctx);
           }
           function pageMethodUnmount(frameIn) {
-            /* @dqf:L5891 [= MESH] */
+            /* @dqf:L6077 [= MESH] */
             var c = (this)._ctx;
             for (var k = 0; k < c.mountedList.length; k++) {
               c.mountedList[k].unmount();
@@ -5849,7 +5964,7 @@
             c.mountedList.length = 0;
           }
           function mountPageModules(opts) {
-            /* @dqf:L5900 [= MESH] */
+            /* @dqf:L6086 [= MESH] */
             assertKnownKeys("mountPageModules", opts, KEYS_PAGE_MODULES);
             var cfg = (opts || {});
             var rootScope = uiGetDocOrRoot(cfg.rootEl);
@@ -5958,7 +6073,7 @@
             return { "_ctx": ctx, "pgHex": pgHex, "slots": mountedList, "slotCount": pageMethodSlotCount.bind(wrap), "getSlot": pageMethodGetSlot.bind(wrap), "getPatchBundle": pageMethodGetBundle.bind(wrap), "audit": pageMethodAudit.bind(wrap), "unmount": pageMethodUnmount.bind(wrap) };
           }
           function wsIsTrackableControl(el) {
-            /* @dqf:L6035 [= MESH] */
+            /* @dqf:L6221 [= MESH] */
             if ((((!el) || (!el.id)) || (!el.tagName))) {
               return false;
             }
@@ -5979,11 +6094,11 @@
             return false;
           }
           function wsIsCheckboxCtrl(el) {
-            /* @dqf:L6049 [= MESH] */
+            /* @dqf:L6235 [= MESH] */
             return Boolean((((el && el.tagName) && (String(el.tagName).toLowerCase() === "input")) && (String((el.type || "")).toLowerCase() === "checkbox")));
           }
           function wsFindCtrlByIdCtx(c, id) {
-            /* @dqf:L6054 [= MESH] */
+            /* @dqf:L6240 [= MESH] */
             if (((!id) || (!c.rootScope))) {
               return null;
             }
@@ -5993,7 +6108,7 @@
             return uiDocGetById(id);
           }
           function wsReadActiveTabIdScope(rootScope) {
-            /* @dqf:L6063 [= MESH] */
+            /* @dqf:L6249 [= MESH] */
             if (((!rootScope) || ((typeof (rootScope.querySelector)) !== "function"))) {
               return "main";
             }
@@ -6001,7 +6116,7 @@
             return ((btn && btn.getAttribute("data-tab")) ? String(btn.getAttribute("data-tab")) : "main");
           }
           function wsCaptureInitialDatumScope(rootScope) {
-            /* @dqf:L6070 [= MESH] */
+            /* @dqf:L6256 [= MESH] */
             var fields = Object.create(null);
             var flags = Object.create(null);
             if ((rootScope && ((typeof (rootScope.querySelectorAll)) === "function"))) {
@@ -6021,23 +6136,23 @@
             return { "origin": [0, 0], "rev": 0, "tab": wsReadActiveTabIdScope(rootScope), "view": "studio", "fields": fields, "flags": flags };
           }
           function wsBuildDatumBound(frameIn) {
-            /* @dqf:L6093 [= MESH] */
+            /* @dqf:L6279 [= MESH] */
             return wsCaptureInitialDatumScope((this).rootScope);
           }
           function wsHeadlessNull(frameIn) {
-            /* @dqf:L6096 [= MESH] */
+            /* @dqf:L6282 [= MESH] */
             return null;
           }
           function wsHeadlessFalse(frameIn) {
-            /* @dqf:L6099 [= MESH] */
+            /* @dqf:L6285 [= MESH] */
             return false;
           }
           function wsHeadlessGetState(frameIn) {
-            /* @dqf:L6102 [= MESH] */
+            /* @dqf:L6288 [= MESH] */
             return wsCaptureInitialDatumScope((this)._rootScope);
           }
           function wsApplyTransitionCtx(c, prevState, nextState, kind) {
-            /* @dqf:L6105 [= MESH] */
+            /* @dqf:L6291 [= MESH] */
             if (((!prevState) || (!nextState))) {
               return nextState;
             }
@@ -6081,7 +6196,7 @@
             return nextState;
           }
           function wsDispatchFieldCtx(c, id, nextVal, optPrevVal) {
-            /* @dqf:L6151 [= MESH] */
+            /* @dqf:L6337 [= MESH] */
             var cur = c.store.getState();
             var k = String(id);
             if ((optPrevVal !== undefined)) {
@@ -6093,7 +6208,7 @@
             return c.store.dispatch({ "type": "SET_FIELD", "key": k, "value": String(nextVal) });
           }
           function wsDispatchFlagCtx(c, id, nextBool, optPrevBool) {
-            /* @dqf:L6160 [= MESH] */
+            /* @dqf:L6346 [= MESH] */
             var cur = c.store.getState();
             var k = String(id);
             if ((optPrevBool !== undefined)) {
@@ -6105,7 +6220,7 @@
             return c.store.dispatch({ "type": "TOGGLE_FLAG", "key": k, "value": Boolean(nextBool) });
           }
           function wsDispatchTabCtx(c, nextTab, optPrevTab) {
-            /* @dqf:L6169 [= MESH] */
+            /* @dqf:L6355 [= MESH] */
             var cur = c.store.getState();
             if ((optPrevTab !== undefined)) {
               cur.tab = String(optPrevTab);
@@ -6116,7 +6231,7 @@
             return c.store.dispatch({ "type": "SET_TAB", "tab": String(nextTab) });
           }
           function wsUndoCtx(c) {
-            /* @dqf:L6177 [= MESH] */
+            /* @dqf:L6363 [= MESH] */
             if ((!c.store.canUndo())) {
               return null;
             }
@@ -6125,7 +6240,7 @@
             return wsApplyTransitionCtx(c, before, after, "undo");
           }
           function wsRedoCtx(c) {
-            /* @dqf:L6185 [= MESH] */
+            /* @dqf:L6371 [= MESH] */
             if ((!c.store.canRedo())) {
               return null;
             }
@@ -6134,7 +6249,7 @@
             return wsApplyTransitionCtx(c, before, after, "redo");
           }
           function wsIsNativeTextTarget(el) {
-            /* @dqf:L6193 [= MESH] */
+            /* @dqf:L6379 [= MESH] */
             if (((!el) || (!el.tagName))) {
               return false;
             }
@@ -6152,7 +6267,7 @@
             return false;
           }
           function onWsSnapshotPreGesture(e) {
-            /* @dqf:L6206 [= MESH] */
+            /* @dqf:L6392 [= MESH] */
             var c = (this);
             if (c.isRestoring) {
               return;
@@ -6164,7 +6279,7 @@
             c.preGestureById[t.id] = (wsIsCheckboxCtrl(t) ? Boolean(t.checked) : String(t.value));
           }
           function onWsRootChange(e) {
-            /* @dqf:L6215 [= MESH] */
+            /* @dqf:L6401 [= MESH] */
             var c = (this);
             if (c.isRestoring) {
               return;
@@ -6183,7 +6298,7 @@
             }
           }
           function onWsRootClick(e) {
-            /* @dqf:L6228 [= MESH] */
+            /* @dqf:L6414 [= MESH] */
             var c = (this);
             if (c.isRestoring) {
               return;
@@ -6198,7 +6313,7 @@
             }
           }
           function onWsKeyDown(e) {
-            /* @dqf:L6238 [= MESH] */
+            /* @dqf:L6424 [= MESH] */
             var c = (this);
             if ((((!e) || e.altKey) || (!(e.ctrlKey || e.metaKey)))) {
               return;
@@ -6220,47 +6335,47 @@
             }
           }
           function wsMethodDispatchField(id, nextVal, optPrevVal) {
-            /* @dqf:L6257 [= MESH] */
+            /* @dqf:L6443 [= MESH] */
             return wsDispatchFieldCtx((this)._ctx, id, nextVal, optPrevVal);
           }
           function wsMethodDispatchFlag(id, nextBool, optPrevBool) {
-            /* @dqf:L6260 [= MESH] */
+            /* @dqf:L6446 [= MESH] */
             return wsDispatchFlagCtx((this)._ctx, id, nextBool, optPrevBool);
           }
           function wsMethodDispatchTab(nextTab, optPrevTab) {
-            /* @dqf:L6263 [= MESH] */
+            /* @dqf:L6449 [= MESH] */
             return wsDispatchTabCtx((this)._ctx, nextTab, optPrevTab);
           }
           function wsMethodUndo(frameIn) {
-            /* @dqf:L6266 [= MESH] */
+            /* @dqf:L6452 [= MESH] */
             return wsUndoCtx((this)._ctx);
           }
           function wsMethodRedo(frameIn) {
-            /* @dqf:L6269 [= MESH] */
+            /* @dqf:L6455 [= MESH] */
             return wsRedoCtx((this)._ctx);
           }
           function wsMethodCanUndo(frameIn) {
-            /* @dqf:L6272 [= MESH] */
+            /* @dqf:L6458 [= MESH] */
             return (this)._ctx.store.canUndo();
           }
           function wsMethodCanRedo(frameIn) {
-            /* @dqf:L6275 [= MESH] */
+            /* @dqf:L6461 [= MESH] */
             return (this)._ctx.store.canRedo();
           }
           function wsMethodHistDepth(frameIn) {
-            /* @dqf:L6278 [= MESH] */
+            /* @dqf:L6464 [= MESH] */
             return (this)._ctx.store.historyDepth();
           }
           function wsMethodRedoDepth(frameIn) {
-            /* @dqf:L6281 [= MESH] */
+            /* @dqf:L6467 [= MESH] */
             return (this)._ctx.store.redoDepth();
           }
           function wsMethodGetState(frameIn) {
-            /* @dqf:L6284 [= MESH] */
+            /* @dqf:L6470 [= MESH] */
             return (this)._ctx.store.getState();
           }
           function wsMethodDestroy(frameIn) {
-            /* @dqf:L6287 [= MESH] */
+            /* @dqf:L6473 [= MESH] */
             var c = (this)._ctx;
             if ((c.rootScope && ((typeof (c.rootScope.removeEventListener)) === "function"))) {
               c.rootScope.removeEventListener("pointerdown", c.onPre, true);
@@ -6273,7 +6388,7 @@
             }
           }
           function initWorkspaceUndo(opts) {
-            /* @dqf:L6301 [= MESH] */
+            /* @dqf:L6487 [= MESH] */
             assertKnownKeys("initWorkspaceUndo", opts, KEYS_WORKSPACE_UNDO);
             var cfg = (opts || {});
             var rootScope = uiGetDocOrRoot(cfg.rootEl);
@@ -6302,7 +6417,7 @@
             return { "_ctx": ctx, "dispatchField": wsMethodDispatchField.bind(wrap), "dispatchFlag": wsMethodDispatchFlag.bind(wrap), "dispatchTab": wsMethodDispatchTab.bind(wrap), "undo": wsMethodUndo.bind(wrap), "redo": wsMethodRedo.bind(wrap), "canUndo": wsMethodCanUndo.bind(wrap), "canRedo": wsMethodCanRedo.bind(wrap), "historyDepth": wsMethodHistDepth.bind(wrap), "redoDepth": wsMethodRedoDepth.bind(wrap), "getState": wsMethodGetState.bind(wrap), "destroy": wsMethodDestroy.bind(wrap) };
           }
           function waveSyncZoomButtonsCtx(c) {
-            /* @dqf:L6373 [= MESH] */
+            /* @dqf:L6559 [= MESH] */
             for (var i = 0; i < c.zoomBtns.length; i++) {
               var b = c.zoomBtns[i];
               if (((!b) || (!b.getAttribute))) {
@@ -6315,7 +6430,7 @@
             }
           }
           function waveRenderCtx(c, pcmL, optPcmR, optMeta) {
-            /* @dqf:L6383 [= MESH] */
+            /* @dqf:L6569 [= MESH] */
             c.lastPcmL = (pcmL || null);
             c.lastPcmR = (optPcmR || null);
             c.lastMeta = (optMeta || null);
@@ -6552,7 +6667,7 @@
             return cyc;
           }
           function waveSetZoomCtx(c, nextMode, silent) {
-            /* @dqf:L6570 [= MESH] */
+            /* @dqf:L6756 [= MESH] */
             c.zoomMode = ((((nextMode === 0) || (nextMode === 1)) || (nextMode === 2)) ? nextMode : 2);
             waveSyncZoomButtonsCtx(c);
             if (c.lastPcmL) {
@@ -6565,18 +6680,18 @@
             return c.zoomMode;
           }
           function waveCycleZoomCtx(c) {
-            /* @dqf:L6580 [= MESH] */
+            /* @dqf:L6766 [= MESH] */
             return waveSetZoomCtx(c, ((c.zoomMode + 2) % 3), false);
           }
           function onWaveZoomBtnClick(e) {
-            /* @dqf:L6583 [= MESH] */
+            /* @dqf:L6769 [= MESH] */
             var c = (this);
             var btn = ((e && e.currentTarget) ? e.currentTarget : (((e && e.target) && e.target.closest) ? e.target.closest("button[data-scopezoom]") : null));
             var z = ((btn && btn.getAttribute) ? parseInt(btn.getAttribute("data-scopezoom"), 10) : 2);
             waveSetZoomCtx(c, (Number.isNaN(z) ? 2 : z), false);
           }
           function onWaveScopeKey(e) {
-            /* @dqf:L6591 [= MESH] */
+            /* @dqf:L6777 [= MESH] */
             var c = (this);
             if ((((e.altKey || e.ctrlKey) || e.metaKey) || isEditableTarget(e.target))) {
               return;
@@ -6591,31 +6706,31 @@
             }
           }
           function waveMethodRender(pcmL, optPcmR, optMeta) {
-            /* @dqf:L6603 [= MESH] */
+            /* @dqf:L6789 [= MESH] */
             return waveRenderCtx((this)._ctx, pcmL, optPcmR, optMeta);
           }
           function waveMethodSetZoom(nextMode, silent) {
-            /* @dqf:L6606 [= MESH] */
+            /* @dqf:L6792 [= MESH] */
             return waveSetZoomCtx((this)._ctx, nextMode, Boolean(silent));
           }
           function waveMethodCycleZoom(frameIn) {
-            /* @dqf:L6609 [= MESH] */
+            /* @dqf:L6795 [= MESH] */
             return waveCycleZoomCtx((this)._ctx);
           }
           function waveMethodGetZoom(frameIn) {
-            /* @dqf:L6612 [= MESH] */
+            /* @dqf:L6798 [= MESH] */
             return (this)._ctx.zoomMode;
           }
           function waveMethodGetLast(frameIn) {
-            /* @dqf:L6615 [= MESH] */
+            /* @dqf:L6801 [= MESH] */
             return (this)._ctx.lastAnalysis;
           }
           function waveMethodGetCanvas(frameIn) {
-            /* @dqf:L6618 [= MESH] */
+            /* @dqf:L6804 [= MESH] */
             return (this)._ctx.cv;
           }
           function waveMethodUnbind(frameIn) {
-            /* @dqf:L6621 [= MESH] */
+            /* @dqf:L6807 [= MESH] */
             var c = (this)._ctx;
             for (var j = 0; j < c.zoomBtns.length; j++) {
               if ((c.zoomBtns[j] && c.zoomBtns[j].removeEventListener)) {
@@ -6627,7 +6742,7 @@
             }
           }
           function mountWaveMicroscope(opts) {
-            /* @dqf:L6632 [= MESH] */
+            /* @dqf:L6818 [= MESH] */
             assertKnownKeys("mountWaveMicroscope", opts, KEYS_WAVE_MICROSCOPE);
             var cfg = (opts || {});
             var sr = Math.max(8000, cleanZero(Math.trunc((cfg.sampleRate || 48000))));
@@ -6662,11 +6777,11 @@
             return { "_ctx": ctx, "render": waveMethodRender.bind(wrap), "setZoom": waveMethodSetZoom.bind(wrap), "cycleZoom": waveMethodCycleZoom.bind(wrap), "getZoom": waveMethodGetZoom.bind(wrap), "getLastAnalysis": waveMethodGetLast.bind(wrap), "getCanvas": waveMethodGetCanvas.bind(wrap), "unbind": waveMethodUnbind.bind(wrap) };
           }
           function transCreateHeadlessStreamStub(frameIn) {
-            /* @dqf:L6701 [= MESH] */
+            /* @dqf:L6887 [= MESH] */
             return { "isHeadless": true, "queuedAheadMs": dbgHeadlessZero, "pushSlabInt24": dbgHeadlessNoop, "stop": dbgHeadlessNoop };
           }
           function transResolveStereoFrameCtx(c) {
-            /* @dqf:L6711 [= MESH] */
+            /* @dqf:L6897 [= MESH] */
             var getFn = c.cfg.getBuffer;
             var raw = (((typeof (getFn)) === "function") ? getFn() : null);
             if ((!raw)) {
@@ -6683,7 +6798,7 @@
             return { "pcmL": pL, "pcmR": ((pR && (pR.length === pL.length)) ? pR : pL), "fileSlug": String((raw.fileSlug || "tap")), "sampleRate": Math.max(8000, cleanZero(Math.trunc((raw.sampleRate || c.sr)))) };
           }
           function transSyncLoopBtnDomCtx(c) {
-            /* @dqf:L6730 [= MESH] */
+            /* @dqf:L6916 [= MESH] */
             if ((!c.loopBtn)) {
               return;
             }
@@ -6696,14 +6811,14 @@
             }
           }
           function transEmitStateCtx(c, actionName, extra) {
-            /* @dqf:L6740 [= MESH] */
+            /* @dqf:L6926 [= MESH] */
             var stFn = c.cfg.onStateChange;
             if (((typeof (stFn)) === "function")) {
               stFn({ "action": actionName, "loopActive": c.loopActive, "slabsPushed": c.slabsPushed, "loopCursor": c.loopCursor, "extra": (extra || null) });
             }
           }
           function transNotifyHotSpliceCtx(c) {
-            /* @dqf:L6754 [= MESH] */
+            /* @dqf:L6940 [= MESH] */
             if ((((c.loopActive === 1) && c.loopCurrentL) && (c.loopCurrentL.length > 0))) {
               c.loopSpliceOldL = c.loopCurrentL;
               c.loopSpliceOldR = (c.loopCurrentR || c.loopCurrentL);
@@ -6712,7 +6827,7 @@
             }
           }
           function transStopLoopOnlyCtx(c) {
-            /* @dqf:L6764 [= MESH] */
+            /* @dqf:L6950 [= MESH] */
             c.loopActive = 0;
             if (c.loopTimerId) {
               uiClearInterval(c.loopTimerId);
@@ -6732,7 +6847,7 @@
             transSyncLoopBtnDomCtx(c);
           }
           function transStopCtx(c) {
-            /* @dqf:L6785 [= MESH] */
+            /* @dqf:L6971 [= MESH] */
             transStopLoopOnlyCtx(c);
             var isVerifyNow = (c.forceDryRun || Boolean(DQF.isVerifyPass && DQF.isVerifyPass()));
             var pcmPort = ((!isVerifyNow) ? pcmOpt.get() : null);
@@ -6742,7 +6857,7 @@
             transEmitStateCtx(c, "stop", null);
           }
           function transPumpLoopSlabsCtx(c) {
-            /* @dqf:L6796 [= MESH] */
+            /* @dqf:L6982 [= MESH] */
             if (((c.loopActive !== 1) || (!c.loopStream))) {
               return 0;
             }
@@ -6798,11 +6913,11 @@
             return c.slabsPushed;
           }
           function onTransLoopTimer(frameIn) {
-            /* @dqf:L6844 [= MESH] */
+            /* @dqf:L7030 [= MESH] */
             transPumpLoopSlabsCtx((this));
           }
           function transToggleLoopCtx(c) {
-            /* @dqf:L6847 [= MESH] */
+            /* @dqf:L7033 [= MESH] */
             if ((c.loopActive === 1)) {
               transStopLoopOnlyCtx(c);
               transEmitStateCtx(c, "loop_off", null);
@@ -6830,7 +6945,7 @@
             return 1;
           }
           function transPlayCtx(c) {
-            /* @dqf:L6876 [= MESH] */
+            /* @dqf:L7062 [= MESH] */
             if ((c.loopActive === 1)) {
               transNotifyHotSpliceCtx(c);
               transPumpLoopSlabsCtx(c);
@@ -6851,7 +6966,7 @@
             return true;
           }
           function transExportWavCtx(c, optCustomFilename) {
-            /* @dqf:L6896 [= MESH] */
+            /* @dqf:L7082 [= MESH] */
             var fr = transResolveStereoFrameCtx(c);
             if ((!fr)) {
               return "";
@@ -6872,19 +6987,19 @@
             return fn;
           }
           function onTransPlayClick(frameIn) {
-            /* @dqf:L6916 [= MESH] */
+            /* @dqf:L7102 [= MESH] */
             transPlayCtx((this));
           }
           function onTransLoopClick(frameIn) {
-            /* @dqf:L6919 [= MESH] */
+            /* @dqf:L7105 [= MESH] */
             transToggleLoopCtx((this));
           }
           function onTransStopClick(frameIn) {
-            /* @dqf:L6922 [= MESH] */
+            /* @dqf:L7108 [= MESH] */
             transStopCtx((this));
           }
           function onTransAbClick(frameIn) {
-            /* @dqf:L6925 [= MESH] */
+            /* @dqf:L7111 [= MESH] */
             var c = (this);
             var abFn = c.cfg.onAb;
             if (((typeof (abFn)) === "function")) {
@@ -6892,40 +7007,40 @@
             }
           }
           function onTransExportClick(frameIn) {
-            /* @dqf:L6932 [= MESH] */
+            /* @dqf:L7118 [= MESH] */
             transExportWavCtx((this), "");
           }
           function transMethodPlay(frameIn) {
-            /* @dqf:L6935 [= MESH] */
+            /* @dqf:L7121 [= MESH] */
             return transPlayCtx((this)._ctx);
           }
           function transMethodStop(frameIn) {
-            /* @dqf:L6938 [= MESH] */
+            /* @dqf:L7124 [= MESH] */
             transStopCtx((this)._ctx);
           }
           function transMethodToggleLoop(frameIn) {
-            /* @dqf:L6941 [= MESH] */
+            /* @dqf:L7127 [= MESH] */
             return transToggleLoopCtx((this)._ctx);
           }
           function transMethodNotifySplice(frameIn) {
-            /* @dqf:L6944 [= MESH] */
+            /* @dqf:L7130 [= MESH] */
             transNotifyHotSpliceCtx((this)._ctx);
           }
           function transMethodPumpSlabs(frameIn) {
-            /* @dqf:L6947 [= MESH] */
+            /* @dqf:L7133 [= MESH] */
             return transPumpLoopSlabsCtx((this)._ctx);
           }
           function transMethodExportWav(optCustomFilename) {
-            /* @dqf:L6950 [= MESH] */
+            /* @dqf:L7136 [= MESH] */
             return transExportWavCtx((this)._ctx, optCustomFilename);
           }
           function transMethodGetState(frameIn) {
-            /* @dqf:L6953 [= MESH] */
+            /* @dqf:L7139 [= MESH] */
             var c = (this)._ctx;
             return { "loopActive": c.loopActive, "slabsPushed": c.slabsPushed, "loopCursor": c.loopCursor, "lastExportBytes": c.lastExportBytes };
           }
           function transMethodUnbind(frameIn) {
-            /* @dqf:L6964 [= MESH] */
+            /* @dqf:L7150 [= MESH] */
             var c = (this)._ctx;
             transStopLoopOnlyCtx(c);
             if ((c.playBtn && c.playBtn.removeEventListener)) {
@@ -6945,7 +7060,7 @@
             }
           }
           function mountTransportStrip(opts) {
-            /* @dqf:L6975 [= MESH] */
+            /* @dqf:L7161 [= MESH] */
             assertKnownKeys("mountTransportStrip", opts, KEYS_TRANSPORT_STRIP);
             var cfg = (opts || {});
             var forceDryRun = Boolean(cfg.dryRun);
@@ -6995,7 +7110,7 @@
             return { "_ctx": ctx, "play": transMethodPlay.bind(wrap), "stop": transMethodStop.bind(wrap), "toggleLoop": transMethodToggleLoop.bind(wrap), "notifyHotSplice": transMethodNotifySplice.bind(wrap), "pumpLoopSlabs": transMethodPumpSlabs.bind(wrap), "exportWav": transMethodExportWav.bind(wrap), "getState": transMethodGetState.bind(wrap), "unbind": transMethodUnbind.bind(wrap) };
           }
           function proofTransportGetBuf(frameIn) {
-            /* @dqf:L7067 [= MESH] */
+            /* @dqf:L7253 [= MESH] */
             var p = (this);
             return { "pcmL": (p.useAlt ? p.altWave : p.synthWave), "pcmR": p.synthWave, "fileSlug": "test" };
           }

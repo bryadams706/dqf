@@ -222,6 +222,16 @@ VALID_ROSETTA_CLAUSES: Dict[str, str] = {
     "S77.BackwardsS20_Mod4Brake": "S77",
     "S78.ZeroFloor_L01Rotor24": "S78",
     "S79.BackwardsPsi_Unlatch": "S79",
+    "S80.SqrtPell_HenselXor": "S80",
+    "S81.NafRho_Wronskian": "S81",
+    "S82.SplitQuat_3DInert": "S82",
+    "S83.PellLL_MersenneGLV": "S83",
+    "S84.UnitCone_DropGate": "S84",
+    "S85.Straddle4D_Keystone": "S85",
+    "S86.Primorial6_Sext0x56": "S86",
+    "S87.Chiral16_Phi40Inv": "S87",
+    "S88.CubicBernstein_2Pow30": "S88",
+    "S89.LiftingPole_ShearSVF": "S89",
 }
 
 HEX_RGBA8_RE = re.compile(r"^#[0-9A-Fa-f]{8}$")
@@ -872,6 +882,7 @@ ORBIT_INTRINSICS_ARITY: Dict[str, int] = {
     "WEYL2378_REV": 2,
     "SIGN_L02": 3,
     "IN_WINDOW": 3,
+    "MUL_GROUND": 3,
     "MUL_Q10_ADD_GROUND": 3,
     "XOR_BIT_GROUND": 3,
     "CHEB_STEP_Q20": 3,
@@ -1056,6 +1067,11 @@ def eval_orbit_expr_py(node: Dict[str, Any], env: Dict[str, int], rail_max: int)
             return av[1] + ((av[0] - av[1]) // 1024)
         if fn == "PHI_REM_Q10":
             return av[1] + ((av[0] - av[1]) % 1024)
+        if fn == "MUL_GROUND":
+            prod_g = (av[0] - av[2]) * (av[1] - av[2])
+            if abs(prod_g) > MAX_SAFE_INT53:
+                raise ValueError("MUL_GROUND exceeded 53-bit ceiling")
+            return av[2] + prod_g
         if fn == "MUL_Q10_ADD_GROUND":
             prod_q10 = ((av[0] - av[2]) * 1024) + (av[1] - av[2])
             if abs(prod_q10) > MAX_SAFE_INT53:
@@ -1144,6 +1160,11 @@ def orbit_expr_interval(
         if fn == "MUL_SIGN":
             m = max(abs(ivs[1][0]), abs(ivs[1][1]))
             return (-m, m)
+        if fn == "MUL_GROUND":
+            a0, a1 = ivs[0][0] - ivs[2][1], ivs[0][1] - ivs[2][0]
+            b0, b1 = ivs[1][0] - ivs[2][1], ivs[1][1] - ivs[2][0]
+            prods = (a0 * b0, a0 * b1, a1 * b0, a1 * b1)
+            return (ivs[2][0] + min(prods), ivs[2][1] + max(prods))
         if fn in ("PARITY_DELTA", "OP_D0_L02", "CSTEM_BIT", "EVEN_DELTA", "ODD_DELTA", "IN_RAIL", "IN_WINDOW"):
             return (0, 1)
         if fn in ("OP_S_L02", "SIGN_L02"):
@@ -1216,6 +1237,8 @@ def emit_orbit_expr_js(
             return f"({a[1]} + floorDivPow2V3({a[0]} - {a[1]}, 1024))"
         if fn == "PHI_REM_Q10":
             return f"({a[1]} + euclidModV3({a[0]} - {a[1]}, 1024))"
+        if fn == "MUL_GROUND":
+            return f"({a[2]} + cleanZero(({a[0]} - {a[2]}) * ({a[1]} - {a[2]})))"
         if fn == "MUL_Q10_ADD_GROUND":
             return f"({a[2]} + ((({a[0]} - {a[2]}) * 1024) + ({a[1]} - {a[2]})))"
         if fn == "WEYL2378_FWD":
@@ -3825,7 +3848,11 @@ def resolve_chamber_tree(
     unit_id = ast["id"]
     if unit_id in ancestry:
         raise DqfCompileError(f"{ast['sourceFile']}: cyclic MOUNT_BASE ancestry detected: {' -> '.join((*ancestry, unit_id))}")
-    if expected_parent_id is not None and ast["mountBase"] != expected_parent_id:
+    if (
+        expected_parent_id is not None
+        and ast["mountBase"] != expected_parent_id
+        and not (ast["tier"] == "base" and ast["mountBase"] == "ROOT")
+    ):
         raise DqfCompileError(
             f"{ast['sourceFile']}: single-parent MOUNT_BASE violation on '{unit_id}': "
             f"declares MOUNT_BASE '{ast['mountBase']}', but is mounted inside '{expected_parent_id}'"
@@ -4908,7 +4935,12 @@ def verify_system_against_rosetta(ast: Dict[str, Any], base_dir: pathlib.Path) -
     }
 
 
-def verify_cartridge_against_rosetta(ast: Dict[str, Any], base_dir: pathlib.Path) -> Dict[str, Any]:
+def verify_cartridge_against_rosetta(
+    ast: Dict[str, Any],
+    base_dir: pathlib.Path,
+    peer_carts: Optional[Sequence[Dict[str, Any]]] = None,
+    shared_spectra: Optional[Sequence[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
     symbols = rosetta_oracle.build_rosetta_symbol_table()
     valid_sections = {r["id"] for r in symbols["ir"]["rungs"]} | {s["id"] for s in symbols["ir"]["sections"]}
     src_file = ast["sourceFile"]
@@ -5150,10 +5182,19 @@ def verify_cartridge_against_rosetta(ast: Dict[str, Any], base_dir: pathlib.Path
     # 4C. Native DQF Orbital Execution Laws & Zero-Slack Legacy DSP Ratchet (`ORB-01..09`)
     orb_receipt = enforce_orbital_cartridge_laws(ast)
 
+    # 4D. Compile-Time Cross-Port `/ wedge` & `~ spectrum` Schema Typechecker (`CLASS-65`)
+    port_type_receipt = enforce_cross_port_and_spectrum_types(
+        ast,
+        peer_carts=peer_carts,
+        shared_spectra=shared_spectra,
+    )
+
     # 5. Execute Compile-Time `! breaker` Rosetta.txt & Chamber Round-Trip Proofs
     proof_receipts: Dict[str, Any] = {}
     if orb_receipt.get("strictOrbital"):
         proof_receipts["strictOrbitalLaws"] = "ORB-01..09_CLEAN"
+    if port_type_receipt["checkedPortCalls"] > 0 or port_type_receipt["checkedSpectrumLiterals"] > 0:
+        proof_receipts["portTypeChecks"] = port_type_receipt
     if resolved_chambers:
         proof_receipts["mountedChambers"] = {al: rc["verifiedVectors"] for al, rc in resolved_chambers}
 
@@ -5286,10 +5327,10 @@ FROZEN_LEGACY_DSP_RATCHET: Dict[str, int] = {
     "dqf.drum_shell_snare_l2": 4,
     "dqf.env_s20": 6,
     "dqf.fourier_synth": 4,
-    "dqf.fx_rack": 29,
+    "dqf.fx_rack": 17,
     "dqf.guitar_arranger": 17,
     "dqf.guitar_tab": 3,
-    "dqf.guitar_waveguide": 10,
+    "dqf.guitar_waveguide": 4,
     "dqf.harmony_solo": 1,
     "dqf.kinematic_lexicon": 6,
     "dqf.l02_tape": 1,
@@ -5298,7 +5339,7 @@ FROZEN_LEGACY_DSP_RATCHET: Dict[str, int] = {
     "dqf.macro_song_form": 1,
     "dqf.midi_ji": 2,
     "dqf.music_core": 2,
-    "dqf.music_lattice": 87,
+    "dqf.music_lattice": 51,
     "dqf.nafrho": 10,
     "dqf.orbital_band_field": 1,
     "dqf.orbital_song": 34,
@@ -5307,8 +5348,8 @@ FROZEN_LEGACY_DSP_RATCHET: Dict[str, int] = {
     "dqf.poly_string_deck": 4,
     "dqf.prng_weyl": 2,
     "dqf.q64_canvas": 1,
-    "dqf.ref_amp": 9,
-    "dqf.rosetta_synth": 44,
+    "dqf.ref_amp": 1,
+    "dqf.rosetta_synth": 40,
     "dqf.s20_damper": 2,
     "dqf.s26_timber_room": 8,
     "dqf.s31_band_turnaround": 8,
@@ -5595,6 +5636,1061 @@ def enforce_orbital_cartridge_laws(ast: Dict[str, Any]) -> Dict[str, Any]:
             f"(frozen ratchet ceiling = {allowed_debt}; Subtract Before Adding!). First violation: {findings[0]}"
         )
     return {"strictOrbital": is_strict, "findings": len(findings), "ceiling": allowed_debt}
+
+
+_AUDIO_SIDE_DOOR_OP_RE = re.compile(
+    r"(?:Int24|Int16|Q10|Q14|Pcm|Stereo|Mono|^render|^synth|^process|^stepBus|^applyToneMatch|^mix)",
+    re.IGNORECASE,
+)
+_SAMPLE_LOOP_BOUND_RE = re.compile(
+    r"\b(?:nSamples|durSmp|nTot|totalSamples|slabLen|nFrames|pcmL|pcmR|railA|railB|tap1|tap2|tap3|outBuf|outL|outR)\b"
+)
+_XX1_PATCH_FN_RE = re.compile(
+    r"^(?:(encode|decode)(?:[A-Z][A-Za-z0-9_]*)?|(packPatchHex|unpackAndHealPatchHex|unpackAndHealStyleHex|healVx1Hex|deriveQuietVerseCode|deriveGaloisRightWallCode))$"
+)
+
+
+_XRAY_UNCARRIED_IIR_DIFF_RE = re.compile(
+    r"\b([A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]+\])?)\s*(?:[+\-]=\s*|(?:\=\s*\(*\s*\1\s*[+\-]\s*))\(*\s*"
+    r"(?:cleanZero\s*\(\s*)*(?:floorDivPow2V3|truncDivV3|floorDivPosV3|floorShr1|Math\.trunc)\s*\([^;\n]*-\s*\1\b"
+)
+
+
+def _expr_mentions_alias_ops(enode: Any, wedge_map: Dict[str, str]) -> Optional[str]:
+    """If expression binds `<wedgeAlias>.ops` (directly or via ternary), returns `<wedgeAlias>`."""
+    if not isinstance(enode, dict):
+        return None
+    ek = enode.get("kind")
+    if (
+        ek in ("member", "prop")
+        and enode.get("prop") == "ops"
+        and isinstance(enode.get("obj"), dict)
+        and enode["obj"].get("kind") == "var"
+        and enode["obj"].get("name") in wedge_map
+    ):
+        return str(enode["obj"]["name"])
+    for v in enode.values():
+        if isinstance(v, dict):
+            hit = _expr_mentions_alias_ops(v, wedge_map)
+            if hit:
+                return hit
+        elif isinstance(v, list):
+            for it in v:
+                if isinstance(it, dict):
+                    hit = _expr_mentions_alias_ops(it, wedge_map)
+                    if hit:
+                        return hit
+    return None
+
+
+def _expr_has_sample_bound(enode: Any, bid: str) -> bool:
+    if not isinstance(enode, dict):
+        return False
+    try:
+        js_e = emit_v3_expr_js(enode, bid)
+    except Exception:
+        return False
+    return bool(_SAMPLE_LOOP_BOUND_RE.search(js_e))
+
+
+_XX1_PATCH_PORT_IDS_CACHE: Optional[set[str]] = None
+
+
+def _get_xx1_patch_port_ids() -> set[str]:
+    global _XX1_PATCH_PORT_IDS_CACHE
+    if _XX1_PATCH_PORT_IDS_CACHE is not None:
+        return _XX1_PATCH_PORT_IDS_CACHE
+    ids: set[str] = {
+        "dqf.distortion_cartridge",
+        "dqf.fx_rack",
+        "dqf.ref_amp",
+        "dqf.fourier_synth",
+        "dqf.voice_foundry",
+        "dqf.rosetta_synth",
+        "dqf.orbital_stacked_voice",
+        "dqf.svt_bass",
+        "dqf.guitar_waveguide",
+        "dqf.tone_forge",
+        "dqf.song_producer",
+        "dqf.guitar_arranger",
+        "dqf.synchro_transmission",
+    }
+    reg_p = REPO_ROOT / "lexicons" / "dqf_code_registry.json"
+    if reg_p.is_file():
+        try:
+            reg_data = json.loads(reg_p.read_text(encoding="utf-8"))
+            for entries in (reg_data.get("packs") or {}).values():
+                if isinstance(entries, list):
+                    for ent in entries:
+                        if isinstance(ent, dict) and ent.get("brickId"):
+                            ids.add(str(ent["brickId"]))
+        except Exception:
+            pass
+    _XX1_PATCH_PORT_IDS_CACHE = ids
+    return ids
+
+
+def inspect_cartridge_wiring_xray(c_ast: Dict[str, Any]) -> Dict[str, Any]:
+    """Static AST X-Ray & Rule-14 Encode-Sieve analyzer for a single CARTRIDGE AST."""
+    bid = str(c_ast["brickId"])
+    attrs = c_ast.get("attrs", {})
+    is_strict = is_strict_orbital_cartridge(c_ast)
+    orb_rec = enforce_orbital_cartridge_laws(c_ast)
+
+    wedge_map: Dict[str, str] = {}
+    optional_ports: List[str] = []
+    required_ports: List[str] = []
+    for r_p in attrs.get("requires", []) if isinstance(attrs.get("requires"), list) else []:
+        rp_s = str(r_p)
+        if rp_s not in required_ports:
+            required_ports.append(rp_s)
+    for o_p in attrs.get("optional", []) if isinstance(attrs.get("optional"), list) else []:
+        op_s = str(o_p)
+        if op_s not in optional_ports:
+            optional_ports.append(op_s)
+
+    for w in c_ast.get("wedges", []):
+        if w.get("bindKind") == "port":
+            al = str(w["alias"])
+            tid = str(w["target"])
+            wedge_map[al] = tid
+            if w.get("optional"):
+                if tid not in optional_ports and tid not in required_ports:
+                    optional_ports.append(tid)
+            else:
+                if tid not in required_ports:
+                    required_ports.append(tid)
+
+    doc_obj = c_ast.get("doc", {}) if isinstance(c_ast.get("doc"), dict) else {}
+    wiring_obj = doc_obj.get("wiring", {}) if isinstance(doc_obj.get("wiring"), dict) else {}
+    doc_wiring_ports: List[str] = []
+    for bus in wiring_obj.get("buses", []) if isinstance(wiring_obj.get("buses"), list) else []:
+        if isinstance(bus, dict) and isinstance(bus.get("ports"), list):
+            for bp in bus["ports"]:
+                bps = str(bp)
+                if bps and bps != bid and bps not in doc_wiring_ports:
+                    doc_wiring_ports.append(bps)
+    for ch in wiring_obj.get("chains", []) if isinstance(wiring_obj.get("chains"), list) else []:
+        if isinstance(ch, dict) and isinstance(ch.get("stages"), list):
+            for stg in ch["stages"]:
+                if isinstance(stg, dict) and stg.get("port"):
+                    sps = str(stg["port"])
+                    if sps != bid and sps not in doc_wiring_ports:
+                        doc_wiring_ports.append(sps)
+    for pp in wiring_obj.get("patchPorts", []) if isinstance(wiring_obj.get("patchPorts"), list) else []:
+        if isinstance(pp, dict) and pp.get("port"):
+            pps = str(pp["port"])
+            if pps != bid and pps not in doc_wiring_ports:
+                doc_wiring_ports.append(pps)
+
+    mounted_bases: Dict[str, str] = {}
+    for mb in c_ast.get("mountedBases", []):
+        mounted_bases[str(mb["alias"])] = str(mb["path"])
+
+    pin_calls_by_port: Dict[str, Dict[str, int]] = {}
+    ops_calls_by_port: Dict[str, Dict[str, int]] = {}
+    breaker_ports_touched: set[str] = set()
+    orb09_reaches: List[Dict[str, Any]] = []
+    chamber_calls = {"stepFwd": 0, "stepRev": 0, "blockFwd": 0, "blockRev": 0}
+    base_runtime_hits: Dict[str, int] = {ba: 0 for ba in mounted_bases}
+    audio_grad_without_chamber: List[str] = []
+    sample_loop_count = 0
+    uncarried_iir_vars: List[str] = []
+    l12_gradients: List[str] = []
+
+    def _scan_scope(stmts_in: List[Dict[str, Any]], scope_name: str, is_breaker: bool, is_primary: bool) -> Tuple[int, int]:
+        nonlocal sample_loop_count
+        ops_alias_to_wedge: Dict[str, str] = {}
+        grad_xx1_ops: Dict[str, set[str]] = {}
+        local_chamber_hits = 0
+        local_sample_loops = 0
+
+        def _record_port_touch(tid: str, kind: str, method: str) -> None:
+            if is_breaker:
+                breaker_ports_touched.add(tid)
+                return
+            if kind == "pin":
+                pm = pin_calls_by_port.setdefault(tid, {})
+                pm[method] = pm.get(method, 0) + 1
+            else:
+                om = ops_calls_by_port.setdefault(tid, {})
+                om[method] = om.get(method, 0) + 1
+            mx = _XX1_PATCH_FN_RE.match(method)
+            if mx:
+                verb = mx.group(1) or mx.group(2) or method
+                if verb.startswith("decode") or verb.startswith("unpack") or verb.startswith("heal"):
+                    grad_xx1_ops.setdefault(tid, set()).add("decode")
+                elif verb.startswith("encode") or verb.startswith("pack") or verb.startswith("derive"):
+                    grad_xx1_ops.setdefault(tid, set()).add("encode")
+
+        def _walk_e(en: Any) -> None:
+            nonlocal local_chamber_hits
+            if not isinstance(en, dict):
+                return
+            ek = en.get("kind")
+            if ek == "intrinsic":
+                fn = str(en.get("fn", ""))
+                if fn in ("STEP_CHAMBER_FWD", "STEP_CHAMBER_REV", "CHAMBER_BLOCK_FWD", "CHAMBER_BLOCK_REV"):
+                    b_al = str(en["args"][0].get("alias", "")) if en.get("args") and isinstance(en["args"][0], dict) else ""
+                    if not is_breaker:
+                        local_chamber_hits += 1
+                        if b_al in base_runtime_hits:
+                            base_runtime_hits[b_al] += 1
+                        if fn == "STEP_CHAMBER_FWD":
+                            chamber_calls["stepFwd"] += 1
+                        elif fn == "STEP_CHAMBER_REV":
+                            chamber_calls["stepRev"] += 1
+                        elif fn == "CHAMBER_BLOCK_FWD":
+                            chamber_calls["blockFwd"] += 1
+                        elif fn == "CHAMBER_BLOCK_REV":
+                            chamber_calls["blockRev"] += 1
+            elif ek == "call":
+                cal = en.get("callee")
+                if isinstance(cal, dict) and cal.get("kind") in ("member", "prop"):
+                    m_nm = str(cal.get("prop", ""))
+                    obj = cal.get("obj")
+                    if isinstance(obj, dict) and obj.get("kind") == "var":
+                        v_nm = str(obj.get("name", ""))
+                        if v_nm in wedge_map:
+                            if m_nm in ("encode", "decode", "stepFwd", "stepRev", "datum"):
+                                _record_port_touch(wedge_map[v_nm], "pin", m_nm)
+                            else:
+                                _record_port_touch(wedge_map[v_nm], "ops", m_nm)
+                        elif v_nm in ops_alias_to_wedge:
+                            _record_port_touch(wedge_map[ops_alias_to_wedge[v_nm]], "ops", m_nm)
+                    elif (
+                        isinstance(obj, dict)
+                        and obj.get("kind") in ("member", "prop")
+                        and obj.get("prop") == "ops"
+                        and isinstance(obj.get("obj"), dict)
+                        and obj["obj"].get("kind") == "var"
+                        and obj["obj"].get("name") in wedge_map
+                    ):
+                        _record_port_touch(wedge_map[str(obj["obj"]["name"])], "ops", m_nm)
+            for v in en.values():
+                if isinstance(v, dict):
+                    _walk_e(v)
+                elif isinstance(v, list):
+                    for it in v:
+                        if isinstance(it, dict):
+                            _walk_e(it)
+
+        def _walk_s(slist: List[Dict[str, Any]]) -> None:
+            nonlocal sample_loop_count, local_sample_loops
+            for st in slist:
+                sk = st.get("kind")
+                if sk == "let":
+                    hit_w = _expr_mentions_alias_ops(st.get("expr"), wedge_map)
+                    if hit_w:
+                        ops_alias_to_wedge[str(st["name"])] = hit_w
+                elif sk == "for" and not is_breaker:
+                    if _expr_has_sample_bound(st.get("end"), bid):
+                        sample_loop_count += 1
+                        local_sample_loops += 1
+                elif sk == "while_bounded" and not is_breaker:
+                    if _expr_has_sample_bound(st.get("cond"), bid):
+                        sample_loop_count += 1
+                        local_sample_loops += 1
+                for sv in st.values():
+                    if isinstance(sv, list):
+                        if sv and isinstance(sv[0], dict) and sv[0].get("kind") in _ORB_STMT_KINDS:
+                            _walk_s(sv)
+                        else:
+                            for item in sv:
+                                if isinstance(item, tuple) and len(item) == 2 and isinstance(item[1], list):
+                                    _walk_s(item[1])
+                                    if isinstance(item[0], dict):
+                                        _walk_e(item[0])
+                                elif isinstance(item, dict):
+                                    _walk_e(item)
+                    elif isinstance(sv, dict):
+                        _walk_e(sv)
+
+        _walk_s(stmts_in)
+
+        if not is_breaker:
+            xx1_port_ids = _get_xx1_patch_port_ids()
+            for tid, verbs in grad_xx1_ops.items():
+                if tid == bid or tid not in xx1_port_ids:
+                    continue
+                if "decode" in verbs and "encode" in verbs:
+                    orb09_reaches.append(
+                        {"gradient": scope_name, "targetPort": tid, "kind": "ORB09_REWRITE", "ops": sorted(verbs)}
+                    )
+                elif "decode" in verbs and not is_primary and _AUDIO_SIDE_DOOR_OP_RE.search(scope_name):
+                    orb09_reaches.append(
+                        {"gradient": scope_name, "targetPort": tid, "kind": "FOREIGN_XX1_DECODE_IN_DSP", "ops": sorted(verbs)}
+                    )
+        return local_chamber_hits, local_sample_loops
+
+    wb = [0]
+    runtime_js_chunks: List[str] = []
+    unbypassed_audio_callees: set[str] = set()
+    linear_tap_callees: set[str] = set()
+    for g in c_ast.get("gradients", []):
+        gname = str(g["name"])
+        gattrs = g.get("attrs", {})
+        pr = gattrs.get("primary")
+        is_prim = bool(pr)
+        g_stmts: List[Dict[str, Any]] = []
+        for step_d in g.get("steps", []):
+            if "stmts" in step_d:
+                g_stmts.extend(step_d["stmts"])
+        pre_pins = {k: dict(v) for k, v in pin_calls_by_port.items()}
+        pre_ops = {k: dict(v) for k, v in ops_calls_by_port.items()}
+        c_hits, s_loops = _scan_scope(g_stmts, gname, is_breaker=False, is_primary=is_prim)
+        if mounted_bases and s_loops > 0 and c_hits == 0 and _AUDIO_SIDE_DOOR_OP_RE.search(gname):
+            audio_grad_without_chamber.append(gname)
+        g_js = "\n".join(emit_v3_stmts_js(g_stmts, bid, "", wb))
+        runtime_js_chunks.append(g_js)
+        has_lin_tap_token = bool(re.search(r"\b(?:tapLinear|optLinearTap|linearTap)\b", g_js))
+        for tid_p, pm_now in pin_calls_by_port.items():
+            pm_old = pre_pins.get(tid_p, {})
+            if any(m in ("stepFwd", "stepRev", "encode") and pm_now.get(m, 0) > pm_old.get(m, 0) for m in pm_now):
+                if has_lin_tap_token:
+                    linear_tap_callees.add(tid_p)
+                else:
+                    unbypassed_audio_callees.add(tid_p)
+        for tid_o, om_now in ops_calls_by_port.items():
+            om_old = pre_ops.get(tid_o, {})
+            if any(_AUDIO_SIDE_DOOR_OP_RE.search(m) and om_now.get(m, 0) > om_old.get(m, 0) for m in om_now):
+                if has_lin_tap_token:
+                    linear_tap_callees.add(tid_o)
+                else:
+                    unbypassed_audio_callees.add(tid_o)
+        if (
+            re.search(r"(?:cushionL12|applyL12|FourBandCushion|MultiStageTube|ColdClipper)", gname, re.IGNORECASE)
+            or "L12_KNEE" in g_js
+        ):
+            l12_gradients.append(gname)
+
+    for brk in c_ast.get("breakers", []):
+        b_stmts = brk.get("stmts", [])
+        _scan_scope(b_stmts, f"!{brk.get('name', 'breaker')}", is_breaker=True, is_primary=False)
+
+    full_runtime_js = "\n".join(runtime_js_chunks)
+    for m_iir in _XRAY_UNCARRIED_IIR_DIFF_RE.finditer(full_runtime_js):
+        vn = str(m_iir.group(1))
+        if vn not in uncarried_iir_vars:
+            uncarried_iir_vars.append(vn)
+    uncarried_blend_cnt = len(list(_ORB_LOSSY_IIR_BLEND_RE.finditer(full_runtime_js)))
+    uncarried_diff_cnt = len(list(_XRAY_UNCARRIED_IIR_DIFF_RE.finditer(full_runtime_js)))
+
+    total_pin_calls = sum(sum(m.values()) for m in pin_calls_by_port.values())
+    total_ops_calls = sum(sum(m.values()) for m in ops_calls_by_port.values())
+    audio_side_door_calls = 0
+    audio_side_doors: List[str] = []
+    for tid, om in sorted(ops_calls_by_port.items()):
+        for m_nm, cnt in sorted(om.items()):
+            if _AUDIO_SIDE_DOOR_OP_RE.search(m_nm):
+                audio_side_door_calls += cnt
+                audio_side_doors.append(f"{tid}.ops.{m_nm}({cnt})")
+
+    active_runtime_ports = set(pin_calls_by_port.keys()) | set(ops_calls_by_port.keys())
+    all_declared_ports: List[str] = []
+    for p_id in required_ports + optional_ports + doc_wiring_ports:
+        if p_id and p_id != bid and p_id not in all_declared_ports:
+            all_declared_ports.append(p_id)
+
+    ghost_ports: List[str] = []
+    verify_only_ports: List[str] = []
+    for p_id in all_declared_ports:
+        if p_id not in active_runtime_ports:
+            if p_id in breaker_ports_touched:
+                verify_only_ports.append(p_id)
+            else:
+                ghost_ports.append(p_id)
+
+    unused_bases = [ba for ba, cnt in sorted(base_runtime_hits.items()) if cnt == 0]
+    total_chamber_calls = sum(chamber_calls.values())
+
+    return {
+        "brickId": bid,
+        "sourceFile": pathlib.Path(str(c_ast.get("sourceFile", ""))).as_posix(),
+        "kind": str(attrs.get("kind", "stepper")),
+        "socket": str(attrs.get("socket", "")),
+        "strictOrbital": is_strict,
+        "ratchetDebt": orb_rec["findings"],
+        "ratchetCeiling": orb_rec["ceiling"],
+        "totalPinCalls": total_pin_calls,
+        "totalOpsCalls": total_ops_calls,
+        "audioSideDoorCalls": audio_side_door_calls,
+        "audioSideDoors": audio_side_doors,
+        "pinCallsByPort": pin_calls_by_port,
+        "opsCallsByPort": ops_calls_by_port,
+        "declaredPorts": all_declared_ports,
+        "ghostPorts": ghost_ports,
+        "verifyOnlyPorts": verify_only_ports,
+        "mountedBases": mounted_bases,
+        "unusedBases": unused_bases,
+        "chamberBypassGradients": audio_grad_without_chamber,
+        "chamberCalls": chamber_calls,
+        "totalChamberCalls": total_chamber_calls,
+        "sampleLoopCount": sample_loop_count,
+        "uncarriedIirCount": uncarried_diff_cnt + uncarried_blend_cnt,
+        "uncarriedIirVars": uncarried_iir_vars,
+        "orb09Reaches": orb09_reaches,
+        "l12SaturationGradients": l12_gradients,
+        "linearTapCallees": sorted(linear_tap_callees - unbypassed_audio_callees),
+    }
+
+
+def build_wiring_xray_report(sources: Optional[Sequence[pathlib.Path]] = None) -> Dict[str, Any]:
+    target_files = list(sources) if sources else sorted((REPO_ROOT / "src" / "dqf").rglob("*.cart.dqf"))
+    cart_reports: List[Dict[str, Any]] = []
+    for fp in target_files:
+        if not fp.is_file():
+            continue
+        u_ast = parse_dqf_file(fp, require_seal=True)
+        t_kind = u_ast.get("tier")
+        if t_kind == "cartridge":
+            u_ast["sourceFile"] = str(fp.relative_to(REPO_ROOT).as_posix()) if str(REPO_ROOT) in str(fp.resolve()) else str(fp)
+            cart_reports.append(inspect_cartridge_wiring_xray(u_ast))
+        elif t_kind in ("package", "edge"):
+            rel_s = str(fp.relative_to(REPO_ROOT).as_posix()) if str(REPO_ROOT) in str(fp.resolve()) else str(fp)
+            for sub_c in u_ast.get("cartridges", []):
+                sub_c["sourceFile"] = rel_s
+                cart_reports.append(inspect_cartridge_wiring_xray(sub_c))
+
+    by_id = {r["brickId"]: r for r in cart_reports}
+    double_clip_seams: List[Dict[str, str]] = []
+    for r in cart_reports:
+        if not r["l12SaturationGradients"]:
+            continue
+        lin_bypassed = set(r.get("linearTapCallees", []))
+        all_callees = set(r["pinCallsByPort"].keys()) | set(r["opsCallsByPort"].keys())
+        for callee_id in sorted(all_callees):
+            if callee_id in lin_bypassed:
+                continue
+            callee_rep = by_id.get(callee_id)
+            if callee_rep and callee_rep["l12SaturationGradients"]:
+                double_clip_seams.append(
+                    {
+                        "caller": r["brickId"],
+                        "callerL12": ",".join(r["l12SaturationGradients"][:2]),
+                        "callee": callee_id,
+                        "calleeL12": ",".join(callee_rep["l12SaturationGradients"][:2]),
+                    }
+                )
+
+    strict_cnt = sum(1 for r in cart_reports if r["strictOrbital"])
+    tot_debt = sum(r["ratchetDebt"] for r in cart_reports)
+    tot_pins = sum(r["totalPinCalls"] for r in cart_reports)
+    tot_ops = sum(r["totalOpsCalls"] for r in cart_reports)
+    tot_side = sum(r["audioSideDoorCalls"] for r in cart_reports)
+    tot_ghosts = sum(len(r["ghostPorts"]) for r in cart_reports)
+    tot_loops = sum(r["sampleLoopCount"] for r in cart_reports)
+    tot_iirs = sum(r["uncarriedIirCount"] for r in cart_reports)
+    tot_chambers = sum(r["totalChamberCalls"] for r in cart_reports)
+    tot_orb09 = sum(len(r["orb09Reaches"]) for r in cart_reports)
+
+    return {
+        "schema": "DQF-WIRING-XRAY-V1",
+        "cartridgeCount": len(cart_reports),
+        "strictOrbitalCount": strict_cnt,
+        "totalRatchetDebt": tot_debt,
+        "totalPinCalls": tot_pins,
+        "totalOpsCalls": tot_ops,
+        "totalAudioSideDoorCalls": tot_side,
+        "totalGhostPorts": tot_ghosts,
+        "totalSampleLoops": tot_loops,
+        "totalUncarriedIirs": tot_iirs,
+        "totalChamberCallSites": tot_chambers,
+        "totalOrb09Reaches": tot_orb09,
+        "doubleClipSeams": double_clip_seams,
+        "cartridges": cart_reports,
+    }
+
+
+def format_wiring_xray_text(rep: Dict[str, Any]) -> str:
+    lines = [
+        "=== DQF COMPILE-TIME SISO WIRING & CHEAT X-RAY (ORB-01..10 / Rule 14) ===",
+        (
+            f"Cartridges: {rep['cartridgeCount']} (strictOrbital={rep['strictOrbitalCount']}, legacyRatchetDebt={rep['totalRatchetDebt']}) | "
+            f"PinCalls={rep['totalPinCalls']} vs .ops={rep['totalOpsCalls']} (audioSideDoors={rep['totalAudioSideDoorCalls']}) | "
+            f"Chambers={rep['totalChamberCallSites']} vs SampleLoops={rep['totalSampleLoops']} | "
+            f"UncarriedIIRs={rep['totalUncarriedIirs']} | GhostPorts={rep['totalGhostPorts']} | XX1Reaches={rep['totalOrb09Reaches']}"
+        ),
+        "-" * 116,
+        f"{'Brick ID':<30} | {'Mode':<6} | {'Debt':>4} | {'Pin:Ops(Aud)':>14} | {'Chmb:Loop:IIR':>13} | Flags (Ghosts / Bypass / ORB-09 / L12)",
+        "-" * 116,
+    ]
+    for r in rep["cartridges"]:
+        has_signal = (
+            r["ratchetDebt"] > 0
+            or r["audioSideDoorCalls"] > 0
+            or r["ghostPorts"]
+            or r["unusedBases"]
+            or r["chamberBypassGradients"]
+            or r["orb09Reaches"]
+            or r["strictOrbital"]
+            or r["totalChamberCalls"] > 0
+        )
+        if not has_signal and rep["cartridgeCount"] > 20:
+            continue
+        mode_s = "STRICT" if r["strictOrbital"] else "LEGACY"
+        po_s = f"{r['totalPinCalls']}:{r['totalOpsCalls']}({r['audioSideDoorCalls']})"
+        cli_s = f"{r['totalChamberCalls']}:{r['sampleLoopCount']}:{r['uncarriedIirCount']}"
+        flags: List[str] = []
+        if r["ghostPorts"]:
+            flags.append("ghost=" + ",".join(r["ghostPorts"]))
+        if r["verifyOnlyPorts"]:
+            flags.append("verifyOnly=" + ",".join(r["verifyOnlyPorts"]))
+        if r["unusedBases"]:
+            flags.append("unusedBase=" + ",".join(r["unusedBases"]))
+        if r["chamberBypassGradients"]:
+            flags.append("bypassChamber=" + ",".join(r["chamberBypassGradients"]))
+        if r["orb09Reaches"]:
+            flags.append(
+                "xx1="
+                + ",".join(f"{x['gradient']}->{x['targetPort']}[{x['kind']}]" for x in r["orb09Reaches"])
+            )
+        if r["l12SaturationGradients"]:
+            flags.append("L12=" + ",".join(r["l12SaturationGradients"][:2]))
+        flag_str = " | ".join(flags) if flags else "CLEAN"
+        lines.append(f"{r['brickId']:<30} | {mode_s:<6} | {r['ratchetDebt']:>4} | {po_s:>14} | {cli_s:>13} | {flag_str}")
+    if rep["doubleClipSeams"]:
+        lines.append("-" * 116)
+        lines.append("DOUBLE-CLIPPING [L12] SEAM CANDIDATES (CLASS-31 / CLASS-66):")
+        for dc in rep["doubleClipSeams"]:
+            lines.append(f"  - {dc['caller']} ({dc['callerL12']}) <-> {dc['callee']} ({dc['calleeL12']})")
+    return "\n".join(lines)
+
+
+_BRICK_TO_DQF_PATH_CACHE: Optional[Dict[str, pathlib.Path]] = None
+_PORT_IFACE_CACHE: Dict[str, Dict[str, Any]] = {}
+_HEADER_CART_ID_RE = re.compile(r"(?:^|\n)\s*CARTRIDGE\s+([A-Za-z0-9_.-]+)")
+_HEADER_PACK_BID_RE = re.compile(r'(?:^|\n)\s*PACK\s+[A-Za-z0-9_.-]+\s*\([^)]*?\bbrickId\s*:\s*"([^"]+)"', re.DOTALL)
+
+
+def extract_brick_port_interface(
+    c_ast: Dict[str, Any],
+    shared_spectra: Optional[Sequence[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    if c_ast.get("tier") == "pack":
+        bid_p = str(c_ast.get("attrs", {}).get("brickId", ""))
+        return {
+            "brickId": bid_p,
+            "strictOrbital": False,
+            "pins": {"id", "kind", "doc", "ops", "verify", "datum", "encode", "decode"},
+            "ops": {"DATA_ID", "BUNDLE_TAG16", "PACK_TAG16", "RAW_BYTES", "PACK_BYTES", "getPayload"},
+            "pinSchemas": {},
+            "opSchemas": {},
+            "opArities": {"getPayload": 0},
+        }
+
+    bid = str(c_ast["brickId"])
+    attrs = c_ast.get("attrs", {})
+    lat = c_ast.get("lattice")
+    spectra_by_name: Dict[str, Dict[str, bool]] = {}
+    for sp_src in (list(shared_spectra or []) + list(c_ast.get("spectra", []))):
+        sp_map = {str(sf["name"]): bool(sf["required"]) for sf in sp_src.get("fields", [])}
+        sp_map.setdefault("frameTag", False)
+        spectra_by_name[str(sp_src["name"])] = sp_map
+
+    ops: set[str] = set()
+    op_schemas: Dict[str, Dict[str, bool]] = {}
+    op_arities: Dict[str, int] = {}
+
+    m_bases = c_ast.get("mountedBases", [])
+    if len(m_bases) == 1:
+        ops.update({"stepBusFwd", "stepBusRev", "stepBlockFwd", "stepBlockRev", "inspectBus"})
+    elif len(m_bases) > 1:
+        for mb in m_bases:
+            fn_slug = re.sub(r"[^a-zA-Z0-9_]", "_", str(mb["alias"]))
+            ops.add(f"chamber_{fn_slug}")
+
+    if c_ast.get("uiLayout"):
+        ops.add("UI_LAYOUT_L01")
+
+    for inc in c_ast.get("inclines", []):
+        if inc.get("export"):
+            ops.add(str(inc["name"]))
+
+    pins: set[str] = {"id", "kind", "doc", "ops", "verify", "datum"}
+    pin_schemas: Dict[str, Dict[str, bool]] = {}
+    lat_schema: Optional[Dict[str, bool]] = None
+    if lat:
+        pfx = str(lat["prefix"])
+        ops.update(
+            {
+                f"{pfx}_BASE",
+                f"{pfx}_SPAN",
+                "DATUM_CODE",
+                "PRESETS",
+                "packPatchHex",
+                "unpackAndHealPatchHex",
+                "getPresetById",
+            }
+        )
+        if attrs.get("presetAlias"):
+            ops.add(str(attrs["presetAlias"]))
+        lat_schema = {str(f["name"]): False for f in lat.get("fields", [])}
+        lat_schema["code"] = False
+        lat_schema["frameTag"] = False
+        pins.update({"encode", "decode"})
+        pin_schemas["encode"] = lat_schema
+        op_schemas["packPatchHex"] = lat_schema
+
+    for grad in c_ast.get("gradients", []):
+        gname = str(grad["name"])
+        gattrs = grad["attrs"]
+        in_schema_nm = str(gattrs.get("schema", ""))
+        g_schema = spectra_by_name.get(in_schema_nm) if in_schema_nm else None
+        raw_params = gattrs.get("params")
+        max_arity = len(raw_params) if isinstance(raw_params, list) else 1
+        if gattrs.get("export", True):
+            exp_nm = str(gattrs.get("exportAs", gname))
+            ops.add(exp_nm)
+            op_arities[exp_nm] = max_arity
+            if g_schema is not None:
+                op_schemas[exp_nm] = g_schema
+        prim_raw = gattrs.get("primary")
+        prim_list = prim_raw if isinstance(prim_raw, list) else ([prim_raw] if isinstance(prim_raw, str) else [])
+        for p_pin in prim_list:
+            if p_pin in ("datum", "encode", "decode", "stepFwd", "stepRev"):
+                pins.add(str(p_pin))
+                if g_schema is not None:
+                    pin_schemas[str(p_pin)] = g_schema
+                elif p_pin == "encode" and not in_schema_nm:
+                    pin_schemas.pop("encode", None)
+
+    if isinstance(attrs.get("extraOps"), dict):
+        for ek, ev in attrs["extraOps"].items():
+            ek_s, ev_s = str(ek), str(ev)
+            ops.add(ek_s)
+            if ev_s in op_schemas:
+                op_schemas[ek_s] = op_schemas[ev_s]
+            if ev_s in op_arities:
+                op_arities[ek_s] = op_arities[ev_s]
+
+    if attrs.get("legacySelfProp"):
+        ops.add(str(attrs["legacySelfProp"]))
+    if isinstance(attrs.get("legacyCopyBrickProps"), list):
+        for bp in attrs["legacyCopyBrickProps"]:
+            ops.add(str(bp))
+    if attrs.get("mirrorOpsOnBrick"):
+        pins.update(ops)
+    if isinstance(attrs.get("brickExtraOps"), dict):
+        for bk in attrs["brickExtraOps"].keys():
+            pins.add(str(bk))
+
+    return {
+        "brickId": bid,
+        "strictOrbital": is_strict_orbital_cartridge(c_ast),
+        "pins": pins,
+        "ops": ops,
+        "pinSchemas": pin_schemas,
+        "opSchemas": op_schemas,
+        "opArities": op_arities,
+    }
+
+
+def register_parsed_unit_port_interfaces(unit_ast: Dict[str, Any]) -> None:
+    t_kind = unit_ast.get("tier")
+    if t_kind == "pack":
+        iface = extract_brick_port_interface(unit_ast)
+        if iface["brickId"]:
+            _PORT_IFACE_CACHE[iface["brickId"]] = iface
+    elif t_kind == "cartridge":
+        iface = extract_brick_port_interface(unit_ast)
+        _PORT_IFACE_CACHE[iface["brickId"]] = iface
+    elif t_kind in ("package", "edge"):
+        sh_sp = unit_ast.get("spectra", [])
+        for c_sub in unit_ast.get("cartridges", []):
+            iface = extract_brick_port_interface(c_sub, shared_spectra=sh_sp)
+            _PORT_IFACE_CACHE[iface["brickId"]] = iface
+
+
+def _ensure_brick_to_dqf_path_index() -> Dict[str, pathlib.Path]:
+    global _BRICK_TO_DQF_PATH_CACHE
+    if _BRICK_TO_DQF_PATH_CACHE is not None:
+        return _BRICK_TO_DQF_PATH_CACHE
+    idx: Dict[str, pathlib.Path] = {}
+    dqf_root = REPO_ROOT / "src" / "dqf"
+    if dqf_root.is_dir():
+        for p in sorted(dqf_root.rglob("*.dqf")):
+            if p.name.endswith((".orbit.dqf", ".mod.dqf", ".base.dqf", ".page.dqf", ".sys.dqf", ".kernel.dqf")):
+                continue
+            txt = p.read_text(encoding="utf-8")
+            for m_c in _HEADER_CART_ID_RE.finditer(txt):
+                idx[m_c.group(1)] = p
+            for m_p in _HEADER_PACK_BID_RE.finditer(txt):
+                idx[m_p.group(1)] = p
+    _BRICK_TO_DQF_PATH_CACHE = idx
+    return idx
+
+
+def resolve_brick_port_interface(
+    target_id: str,
+    peer_ifaces: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> Optional[Dict[str, Any]]:
+    if peer_ifaces and target_id in peer_ifaces:
+        return peer_ifaces[target_id]
+    if target_id in _PORT_IFACE_CACHE:
+        return _PORT_IFACE_CACHE[target_id]
+    path_idx = _ensure_brick_to_dqf_path_index()
+    t_path = path_idx.get(target_id)
+    if t_path is None or not t_path.is_file():
+        return None
+    parsed = parse_dqf_file(t_path, require_seal=False)
+    register_parsed_unit_port_interfaces(parsed)
+    return _PORT_IFACE_CACHE.get(target_id)
+
+
+def enforce_cross_port_and_spectrum_types(
+    ast: Dict[str, Any],
+    peer_carts: Optional[Sequence[Dict[str, Any]]] = None,
+    shared_spectra: Optional[Sequence[Dict[str, Any]]] = None,
+) -> Dict[str, int]:
+    src_file = str(ast.get("sourceFile", "<memory>"))
+    bid = str(ast["brickId"])
+    is_mem_test = src_file.startswith("<test")
+
+    peer_ifaces: Dict[str, Dict[str, Any]] = {}
+    for pc in list(peer_carts or []) + [ast]:
+        p_if = extract_brick_port_interface(pc, shared_spectra=shared_spectra)
+        peer_ifaces[p_if["brickId"]] = p_if
+
+    wedge_ifaces: Dict[str, Tuple[str, bool, Optional[Dict[str, Any]]]] = {}
+    for w in ast.get("wedges", []):
+        if w.get("bindKind") != "port":
+            continue
+        al = str(w["alias"])
+        tgt = str(w["target"])
+        opt = bool(w.get("optional", False))
+        iface = resolve_brick_port_interface(tgt, peer_ifaces)
+        if iface is None and not is_mem_test:
+            raise DqfCompileError(
+                f"{src_file}:{w['line']}: [CLASS-65 UNKNOWN WEDGE PORT] / wedge '{al}' binds unknown brick '{tgt}'."
+            )
+        wedge_ifaces[al] = (tgt, opt, iface)
+
+    local_spectra: Dict[str, Dict[str, bool]] = {}
+    for sp in list(shared_spectra or []) + list(ast.get("spectra", [])):
+        sp_loc = {str(sf["name"]): bool(sf["required"]) for sf in sp.get("fields", [])}
+        sp_loc.setdefault("frameTag", False)
+        local_spectra[str(sp["name"])] = sp_loc
+    local_grad_schemas: Dict[str, Dict[str, bool]] = {}
+    local_ops_getters: Dict[str, str] = {}
+
+    def _extract_ops_wedge(en: Any, ops_aliases: Dict[str, str]) -> Optional[str]:
+        if not isinstance(en, dict):
+            return None
+        ek = en.get("kind")
+        if ek == "var":
+            return ops_aliases.get(str(en.get("name", "")))
+        if ek in ("member", "prop") and en.get("prop") == "ops":
+            obj = en.get("obj")
+            if isinstance(obj, dict) and obj.get("kind") == "var" and str(obj.get("name", "")) in wedge_ifaces:
+                return str(obj["name"])
+        if ek == "bin" and en.get("op") in ("&&", "||"):
+            r_w = _extract_ops_wedge(en.get("rhs"), ops_aliases)
+            if r_w:
+                return r_w
+            return _extract_ops_wedge(en.get("lhs"), ops_aliases)
+        if ek == "ternary":
+            t_w = _extract_ops_wedge(en.get("then"), ops_aliases)
+            f_w = _extract_ops_wedge(en.get("else"), ops_aliases)
+            if t_w and (f_w is None or f_w == t_w):
+                return t_w
+            if f_w and t_w is None:
+                return f_w
+        if ek == "call":
+            cal = en.get("callee")
+            if isinstance(cal, dict) and cal.get("kind") == "var" and not en.get("args"):
+                return local_ops_getters.get(str(cal.get("name", "")))
+        return None
+
+    for g in ast.get("gradients", []):
+        gnm = str(g["name"])
+        sch_nm = str(g["attrs"].get("schema", ""))
+        if sch_nm and sch_nm in local_spectra:
+            local_grad_schemas[gnm] = local_spectra[sch_nm]
+        raw_p = g["attrs"].get("params")
+        if isinstance(raw_p, list) and len(raw_p) == 0:
+            for st_step in g.get("steps", []):
+                stmts_g = st_step.get("stmts", [])
+                if len(stmts_g) == 1 and stmts_g[0].get("kind") == "return":
+                    w_ret = _extract_ops_wedge(stmts_g[0].get("expr"), {})
+                    if w_ret:
+                        local_ops_getters[gnm] = w_ret
+
+    counts = {"checkedPortCalls": 0, "checkedSpectrumLiterals": 0}
+
+    def _extract_obj_keysets(en: Any, var_shapes: Dict[str, List[set[str]]]) -> Optional[List[set[str]]]:
+        if not isinstance(en, dict):
+            return None
+        ek = en.get("kind")
+        if ek == "object":
+            return [{str(k) for k, _v in en.get("entries", [])}]
+        if ek == "ternary":
+            ts = _extract_obj_keysets(en.get("then"), var_shapes)
+            fs = _extract_obj_keysets(en.get("else"), var_shapes)
+            if ts is not None and fs is not None:
+                return ts + fs
+            return None
+        if ek == "var":
+            vnm = str(en.get("name", ""))
+            if vnm in var_shapes:
+                return [set(s) for s in var_shapes[vnm]]
+        return None
+
+    def _validate_spectrum_arg(
+        arg_expr: Any,
+        schema_fields: Dict[str, bool],
+        target_label: str,
+        gname: str,
+        ln: int,
+        var_shapes: Dict[str, List[set[str]]],
+    ) -> None:
+        keysets = _extract_obj_keysets(arg_expr, var_shapes)
+        if not keysets:
+            return
+        req_keys = [k for k, is_req in schema_fields.items() if is_req]
+        for ks in keysets:
+            counts["checkedSpectrumLiterals"] += 1
+            unknown = sorted(k for k in ks if k not in schema_fields)
+            if unknown:
+                raise DqfCompileError(
+                    f"{src_file}:{ln}: [CLASS-65 SPECTRUM PORT TYPECHECK] '{bid}.{gname}' passes foreign key "
+                    f"'{unknown[0]}' to '{target_label}' (allowed ~ spectrum keys: {sorted(schema_fields.keys())})."
+                )
+            missing = [rk for rk in req_keys if rk not in ks]
+            if missing:
+                raise DqfCompileError(
+                    f"{src_file}:{ln}: [CLASS-65 SPECTRUM PORT TYPECHECK] '{bid}.{gname}' omits required ~ spectrum key "
+                    f"'{missing[0]}' in call to '{target_label}'."
+                )
+
+    def _scan_expr(
+        en: Any,
+        gname: str,
+        ops_aliases: Dict[str, str],
+        var_shapes: Dict[str, List[set[str]]],
+    ) -> None:
+        if not isinstance(en, dict):
+            return
+        ek = en.get("kind")
+        ln = int(en.get("line", 0))
+
+        if ek in ("member", "prop"):
+            obj = en.get("obj")
+            prop = str(en.get("prop", ""))
+            if isinstance(obj, dict) and obj.get("kind") == "var":
+                vname = str(obj.get("name", ""))
+                if vname in wedge_ifaces:
+                    tgt, is_opt, iface = wedge_ifaces[vname]
+                    if iface is not None:
+                        allowed_pins = set(iface["pins"]) | ({"get"} if is_opt else set())
+                        if prop not in allowed_pins:
+                            raise DqfCompileError(
+                                f"{src_file}:{ln}: [CLASS-65 INVALID PORT PIN] '{bid}.{gname}' accesses '{vname}.{prop}', "
+                                f"but '{tgt}' only exposes pins {sorted(allowed_pins)}."
+                            )
+                elif vname in ops_aliases:
+                    w_al = ops_aliases[vname]
+                    tgt, _is_opt, iface = wedge_ifaces[w_al]
+                    if iface is not None and prop not in iface["ops"]:
+                        raise DqfCompileError(
+                            f"{src_file}:{ln}: [CLASS-65 DEAD PORT OPS] '{bid}.{gname}' accesses '{vname}.{prop}' "
+                            f"(alias of '{w_al}.ops'), which is not exported by '{tgt}'."
+                        )
+            elif (
+                isinstance(obj, dict)
+                and obj.get("kind") in ("member", "prop")
+                and obj.get("prop") == "ops"
+                and isinstance(obj.get("obj"), dict)
+                and obj["obj"].get("kind") == "var"
+                and str(obj["obj"].get("name", "")) in wedge_ifaces
+            ):
+                w_al = str(obj["obj"]["name"])
+                tgt, _is_opt, iface = wedge_ifaces[w_al]
+                if iface is not None and prop not in iface["ops"]:
+                    raise DqfCompileError(
+                        f"{src_file}:{ln}: [CLASS-65 DEAD PORT OPS] '{bid}.{gname}' accesses '{w_al}.ops.{prop}', "
+                        f"which is not exported by '{tgt}'."
+                    )
+
+        if ek == "call":
+            cal = en.get("callee")
+            c_args = en.get("args", [])
+            if isinstance(cal, dict):
+                ck = cal.get("kind")
+                if ck == "var":
+                    fn_nm = str(cal.get("name", ""))
+                    if fn_nm in local_grad_schemas and c_args:
+                        _validate_spectrum_arg(
+                            c_args[0], local_grad_schemas[fn_nm], f"{bid}.{fn_nm}", gname, ln, var_shapes
+                        )
+                elif ck in ("member", "prop"):
+                    prop = str(cal.get("prop", ""))
+                    obj = cal.get("obj")
+                    if isinstance(obj, dict) and obj.get("kind") == "var":
+                        vname = str(obj.get("name", ""))
+                        if vname in wedge_ifaces:
+                            tgt, _is_opt, iface = wedge_ifaces[vname]
+                            counts["checkedPortCalls"] += 1
+                            if iface is not None and prop in iface["pinSchemas"] and c_args:
+                                _validate_spectrum_arg(
+                                    c_args[0], iface["pinSchemas"][prop], f"{tgt}.{prop}", gname, ln, var_shapes
+                                )
+                        elif vname in ops_aliases:
+                            w_al = ops_aliases[vname]
+                            tgt, _is_opt, iface = wedge_ifaces[w_al]
+                            counts["checkedPortCalls"] += 1
+                            if iface is not None:
+                                if prop in iface["opArities"] and len(c_args) > iface["opArities"][prop]:
+                                    raise DqfCompileError(
+                                        f"{src_file}:{ln}: [CLASS-65 PORT ARITY MISMATCH] '{bid}.{gname}' passes "
+                                        f"{len(c_args)} args to '{tgt}.ops.{prop}' (max {iface['opArities'][prop]})."
+                                    )
+                                if prop in iface["opSchemas"] and c_args:
+                                    _validate_spectrum_arg(
+                                        c_args[0], iface["opSchemas"][prop], f"{tgt}.ops.{prop}", gname, ln, var_shapes
+                                    )
+                    elif (
+                        isinstance(obj, dict)
+                        and obj.get("kind") in ("member", "prop")
+                        and obj.get("prop") == "ops"
+                        and isinstance(obj.get("obj"), dict)
+                        and obj["obj"].get("kind") == "var"
+                        and str(obj["obj"].get("name", "")) in wedge_ifaces
+                    ):
+                        w_al = str(obj["obj"]["name"])
+                        tgt, _is_opt, iface = wedge_ifaces[w_al]
+                        counts["checkedPortCalls"] += 1
+                        if iface is not None:
+                            if prop in iface["opArities"] and len(c_args) > iface["opArities"][prop]:
+                                raise DqfCompileError(
+                                    f"{src_file}:{ln}: [CLASS-65 PORT ARITY MISMATCH] '{bid}.{gname}' passes "
+                                    f"{len(c_args)} args to '{tgt}.ops.{prop}' (max {iface['opArities'][prop]})."
+                                )
+                            if prop in iface["opSchemas"] and c_args:
+                                _validate_spectrum_arg(
+                                    c_args[0], iface["opSchemas"][prop], f"{tgt}.ops.{prop}", gname, ln, var_shapes
+                                )
+
+        for ev in en.values():
+            if isinstance(ev, dict):
+                _scan_expr(ev, gname, ops_aliases, var_shapes)
+            elif isinstance(ev, list):
+                for it in ev:
+                    if isinstance(it, dict):
+                        _scan_expr(it, gname, ops_aliases, var_shapes)
+                    elif isinstance(it, tuple) and len(it) == 2 and isinstance(it[1], dict):
+                        _scan_expr(it[1], gname, ops_aliases, var_shapes)
+
+    def _scan_stmts(
+        slist: List[Dict[str, Any]],
+        gname: str,
+        ops_aliases: Dict[str, str],
+        var_shapes: Dict[str, List[set[str]]],
+    ) -> None:
+        for st in slist:
+            sk = st.get("kind")
+            if sk == "let":
+                vnm = str(st["name"])
+                ex = st.get("expr")
+                _scan_expr(ex, gname, ops_aliases, var_shapes)
+                w_al = _extract_ops_wedge(ex, ops_aliases)
+                if w_al:
+                    ops_aliases[vnm] = w_al
+                else:
+                    ops_aliases.pop(vnm, None)
+                ks = _extract_obj_keysets(ex, var_shapes)
+                if ks is not None:
+                    var_shapes[vnm] = ks
+                else:
+                    var_shapes.pop(vnm, None)
+            elif sk == "set":
+                tgt_e = st.get("target")
+                val_e = st.get("expr")
+                _scan_expr(tgt_e, gname, ops_aliases, var_shapes)
+                _scan_expr(val_e, gname, ops_aliases, var_shapes)
+                if isinstance(tgt_e, dict):
+                    tk = tgt_e.get("kind")
+                    if tk == "var":
+                        vnm = str(tgt_e["name"])
+                        w_al = _extract_ops_wedge(val_e, ops_aliases)
+                        if w_al:
+                            ops_aliases[vnm] = w_al
+                        else:
+                            ops_aliases.pop(vnm, None)
+                        ks = _extract_obj_keysets(val_e, var_shapes)
+                        if ks is not None:
+                            var_shapes[vnm] = ks
+                        else:
+                            var_shapes.pop(vnm, None)
+                    elif tk in ("member", "prop") and isinstance(tgt_e.get("obj"), dict) and tgt_e["obj"].get("kind") == "var":
+                        root_v = str(tgt_e["obj"]["name"])
+                        if root_v in var_shapes:
+                            for s_set in var_shapes[root_v]:
+                                s_set.add(str(tgt_e.get("prop", "")))
+                    elif tk == "index" and isinstance(tgt_e.get("obj"), dict) and tgt_e["obj"].get("kind") == "var":
+                        var_shapes.pop(str(tgt_e["obj"]["name"]), None)
+            elif sk == "call_stmt":
+                _scan_expr(st.get("expr"), gname, ops_aliases, var_shapes)
+            elif sk == "if":
+                merged_branch_keys: Dict[str, set[str]] = {}
+                for c_e, b_s in st.get("branches", []):
+                    _scan_expr(c_e, gname, ops_aliases, var_shapes)
+                    b_ops = dict(ops_aliases)
+                    b_shapes = {k: [set(s) for s in v] for k, v in var_shapes.items()}
+                    _scan_stmts(b_s, gname, b_ops, b_shapes)
+                    for k_sh in list(var_shapes.keys()):
+                        if k_sh not in b_shapes:
+                            var_shapes.pop(k_sh, None)
+                        else:
+                            for s_b in b_shapes[k_sh]:
+                                merged_branch_keys.setdefault(k_sh, set()).update(s_b)
+                if st.get("elseBody") is not None:
+                    e_ops = dict(ops_aliases)
+                    e_shapes = {k: [set(s) for s in v] for k, v in var_shapes.items()}
+                    _scan_stmts(st["elseBody"], gname, e_ops, e_shapes)
+                    for k_sh in list(var_shapes.keys()):
+                        if k_sh not in e_shapes:
+                            var_shapes.pop(k_sh, None)
+                        else:
+                            for s_e in e_shapes[k_sh]:
+                                merged_branch_keys.setdefault(k_sh, set()).update(s_e)
+                for k_sh, extra_k in merged_branch_keys.items():
+                    if k_sh in var_shapes:
+                        for s_orig in var_shapes[k_sh]:
+                            s_orig.update(extra_k)
+            elif sk == "for":
+                _scan_expr(st.get("start"), gname, ops_aliases, var_shapes)
+                _scan_expr(st.get("end"), gname, ops_aliases, var_shapes)
+                if st.get("step") is not None:
+                    _scan_expr(st["step"], gname, ops_aliases, var_shapes)
+                _scan_stmts(st.get("body", []), gname, dict(ops_aliases), var_shapes)
+            elif sk == "while_bounded":
+                _scan_expr(st.get("cond"), gname, ops_aliases, var_shapes)
+                _scan_expr(st.get("cap"), gname, ops_aliases, var_shapes)
+                _scan_stmts(st.get("body", []), gname, dict(ops_aliases), var_shapes)
+            elif sk == "return" and st.get("expr") is not None:
+                _scan_expr(st["expr"], gname, ops_aliases, var_shapes)
+            elif sk == "raise":
+                _scan_expr(st.get("msg"), gname, ops_aliases, var_shapes)
+            elif sk == "assert":
+                _scan_expr(st.get("cond"), gname, ops_aliases, var_shapes)
+                _scan_expr(st.get("msg"), gname, ops_aliases, var_shapes)
+            elif sk == "try":
+                _scan_stmts(st.get("tryBody") or [], gname, dict(ops_aliases), dict(var_shapes))
+                _scan_stmts(st.get("catchBody") or [], gname, dict(ops_aliases), dict(var_shapes))
+
+    if ast.get("initStmts"):
+        _scan_stmts(ast["initStmts"], "<init>", {}, {})
+    for g in ast.get("gradients", []):
+        g_ops: Dict[str, str] = {}
+        g_shapes: Dict[str, List[set[str]]] = {}
+        for step in g.get("steps", []):
+            if "stmts" in step:
+                _scan_stmts(step["stmts"], str(g["name"]), g_ops, g_shapes)
+    if ast.get("postInitStmts"):
+        _scan_stmts(ast["postInitStmts"], "<post_init>", {}, {})
+
+    return counts
 
 
 # ============================================================================
@@ -6322,6 +7418,7 @@ EXTERN_JS_KEYWORDS: frozenset[str] = frozenset(
         "delete",
         "void",
         "this",
+        "arguments",
     }
 )
 
@@ -7034,7 +8131,10 @@ def verify_and_emit_compiled_edge(
             raise DqfCompileError(
                 f"{src_file}: EDGE '{edge_id}' PROVIDES_BRICKS {ast['providesBricks']} != compiled CARTRIDGE IDs {got_bids}"
             )
-    verified_list = [verify_cartridge_against_rosetta(c_ast, base_dir) for c_ast in carts_list]
+    verified_list = [
+        verify_cartridge_against_rosetta(c_ast, base_dir, peer_carts=carts_list, shared_spectra=ast.get("spectra", []))
+        for c_ast in carts_list
+    ]
     js_code = emit_js_from_cartridges(carts_list, verified_list, src_file, edge_shared=ast)
     receipt = {
         "mode": "compiled",
@@ -7455,8 +8555,12 @@ def compile_one_file(
             "jsCode": js_code,
         }
 
+    register_parsed_unit_port_interfaces(ast)
     carts_list = ast["cartridges"] if ast["tier"] == "package" else [ast]
-    verified_list = [verify_cartridge_against_rosetta(c_ast, resolved_path.parent) for c_ast in carts_list]
+    verified_list = [
+        verify_cartridge_against_rosetta(c_ast, resolved_path.parent, peer_carts=carts_list)
+        for c_ast in carts_list
+    ]
     js_code = emit_js_from_cartridges(carts_list, verified_list, str(resolved_path))
     out_path = resolve_output_path(resolved_path, carts_list[0], out_override)
 
@@ -7807,7 +8911,7 @@ def run_compiler_self_test() -> Dict[str, Any]:
     multi_ast = parse_dqf_text(multi_cart_src, "<test_multi>", require_seal=True)
     if multi_ast["tier"] != "package" or len(multi_ast["cartridges"]) != 2:
         raise AssertionError("Multi-CARTRIDGE parser failed to produce package AST")
-    ver_list = [verify_cartridge_against_rosetta(c, REPO_ROOT) for c in multi_ast["cartridges"]]
+    ver_list = [verify_cartridge_against_rosetta(c, REPO_ROOT, peer_carts=multi_ast["cartridges"]) for c in multi_ast["cartridges"]]
     emitted_multi_js = emit_js_from_cartridges(multi_ast["cartridges"], ver_list, "<test_multi>")
     if "DQF.bindPort(" in emitted_multi_js or 'ports.optional("zint.uleb128")' not in emitted_multi_js:
         raise AssertionError("Lazy ports.optional emission regressed to eager DQF.bindPort")
@@ -8353,13 +9457,103 @@ def run_compiler_self_test() -> Dict[str, Any]:
     if not caught_ubd:
         raise AssertionError("CLASS-65 lexical LET firewall failed to reject use-before-declaration")
 
+    # 36. CLASS-65 cross-port `/ wedge` & `~ spectrum` compile-time typechecker (Order 1)
+    port_provider_ast = parse_dqf_text(
+        'CARTRIDGE dqf.test_port_provider (layer: 1, kind: "stepper", rosetta: ["KERNEL", "S38"]) {\n'
+        '  doc { summary: "s", in: "i", out: "o", guards: ["g"] }\n'
+        '  ~ spectrum TEST_CMD (tag: "CMD") {\n'
+        '    $ becklin frameTag : str\n'
+        '    ratioNum : int[1..65536]\n'
+        '    optTrim : int[0..1024] (optional)\n'
+        "  }\n"
+        '  @ anchor datum #@(0, 0) { frameTag: "CMD", ratioNum: 1 }\n'
+        '  > gradient stepF (inParam: "cmd", schema: "TEST_CMD", tag: "CMD", primary: "stepFwd", role: "reversible_fwd") {\n'
+        '    + TORQUE { RETURN cmd; }\n'
+        "  }\n"
+        '  > gradient stepR (inParam: "cmd", schema: "TEST_CMD", tag: "CMD", primary: "stepRev", role: "reversible_rev") {\n'
+        '    + TORQUE { RETURN cmd; }\n'
+        "  }\n"
+        '  > gradient tune (params: ["cmd"], schema: "TEST_CMD", tag: "CMD", role: "diverge_view") {\n'
+        '    = MESH { RETURN cmd.ratioNum; }\n'
+        "  }\n"
+        "}\n",
+        "<test_port_provider>",
+        require_seal=False,
+    )
+    for bad_port_tag, bad_body_line, exp_tag in [
+        ("dead_ops", 'LET pOps = pPort.ops; RETURN pOps.wQ24FromRatio(1);', "DEAD PORT OPS"),
+        ("bad_pin", "RETURN pPort.encode(x);", "INVALID PORT PIN"),
+        ("foreign_key", 'LET st = { frameTag: "CMD", ratioNum: 3, bogusKey: 9 }; RETURN pPort.stepFwd(st);', "SPECTRUM PORT TYPECHECK"),
+        ("missing_req", 'RETURN pPort.ops.tune({ frameTag: "CMD" });', "SPECTRUM PORT TYPECHECK"),
+        ("excess_arity", 'RETURN pPort.ops.tune({ frameTag: "CMD", ratioNum: 2 }, 99);', "PORT ARITY MISMATCH"),
+    ]:
+        caught_pt = False
+        try:
+            caller_ast = parse_dqf_text(
+                'CARTRIDGE dqf.test_port_caller (layer: 2, kind: "codec", rosetta: ["KERNEL"]) {\n'
+                '  doc { summary: "s", in: "i", out: "o", guards: ["g"] }\n'
+                '  / wedge pPort = bind("dqf.test_port_provider")\n'
+                '  @ anchor datum #@(0, 0) 0\n'
+                '  > gradient enc (inParam: "x", primary: "encode", role: "mesh") {\n'
+                f"    = MESH {{ {bad_body_line} }}\n"
+                "  }\n"
+                '  > gradient dec (inParam: "x", primary: "decode", role: "mesh") { = MESH { RETURN x; } }\n'
+                "}\n",
+                f"<test_port_{bad_port_tag}>",
+                require_seal=False,
+            )
+            verify_cartridge_against_rosetta(caller_ast, REPO_ROOT, peer_carts=[port_provider_ast, caller_ast])
+        except DqfCompileError as exc:
+            caught_pt = exp_tag in str(exc)
+        if not caught_pt:
+            raise AssertionError(f"CLASS-65 cross-port/spectrum checker failed to reject '{bad_port_tag}' ({exp_tag})")
+
+    # 37. Compile-Time SISO Wiring & Cheat X-Ray Analyzer (Rule 14 / ORB-09..10)
+    xray_test_ast = parse_dqf_text(
+        'CARTRIDGE dqf.test_xray_probe (layer: 2, kind: "codec", requires: ["dqf.ghost_dep"], rosetta: ["KERNEL"]) {\n'
+        '  doc { summary: "s", in: "i", out: "o", guards: ["g"] }\n'
+        '  / wedge distPort = bind("dqf.distortion_cartridge")\n'
+        '  / wedge ghostPort = bind("dqf.ghost_dep")\n'
+        '  @ anchor datum #@(0, 0) 0\n'
+        '  > gradient renderAudioInt24 (params: ["nSamples", "codeIn"], role: "mesh") {\n'
+        '    = MESH {\n'
+        '      LET dOps = distPort.ops;\n'
+        '      LET cfg = dOps.decodeDist13(codeIn);\n'
+        '      LET lp = 0;\n'
+        '      FOR i IN 0 ..< nSamples {\n'
+        '        SET lp = lp + TRUNC_DIV((codeIn - lp) * 128, 1024);\n'
+        '      }\n'
+        '      RETURN lp + cfg.driveIdx;\n'
+        '    }\n'
+        '  }\n'
+        '  > gradient enc (inParam: "x", primary: "encode", role: "mesh") { = MESH { RETURN x; } }\n'
+        '  > gradient dec (inParam: "x", primary: "decode", role: "mesh") { = MESH { RETURN x; } }\n'
+        '}\n',
+        "<test_xray_probe>",
+        require_seal=False,
+    )
+    FROZEN_LEGACY_DSP_RATCHET["dqf.test_xray_probe"] = 2
+    try:
+        xr_res = inspect_cartridge_wiring_xray(xray_test_ast)
+    finally:
+        FROZEN_LEGACY_DSP_RATCHET.pop("dqf.test_xray_probe", None)
+    if (
+        "dqf.ghost_dep" not in xr_res["ghostPorts"]
+        or xr_res["sampleLoopCount"] < 1
+        or xr_res["uncarriedIirCount"] < 1
+        or not xr_res["orb09Reaches"]
+    ):
+        raise AssertionError(f"SISO Wiring X-Ray self-test failed to detect ghost/IIR/XX1 reach: {xr_res}")
+
     elapsed_ms = (time.perf_counter_ns() - t0) // 1000000
-    return {"ok": True, "checks": 35, "elapsedMs": elapsed_ms}
+    return {"ok": True, "checks": 37, "elapsedMs": elapsed_ms}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="DQF v2 4-Tier Unsigned-Rail (.dqf) AOT Compiler & Chiral16 File Healer")
     ap.add_argument("--self-test", action="store_true", help="Run compiler, orbit-bijection & Chiral16 seal self-tests")
+    ap.add_argument("--emit-wiring-xray", action="store_true", help="Emit compile-time SISO wiring, chamber duty & Rule-14 cheat X-Ray")
+    ap.add_argument("--json", action="store_true", help="Emit JSON output when combined with --emit-wiring-xray")
     sub = ap.add_subparsers(dest="cmd")
 
     p_seal = sub.add_parser("seal", help="Stamp or refresh Chiral16 1-bit self-healing SEAL footers on .dqf files")
@@ -8381,12 +9575,22 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     p_chk = sub.add_parser("check", help="Verify all .dqf SEALs, orbit bijections, base trees, and 0-byte JS sync")
     p_chk.add_argument("sources", nargs="*", help="Paths to .dqf files (defaults to all src/dqf/**/*.dqf)")
+    p_chk.add_argument("--emit-wiring-xray", action="store_true", help="Also emit compile-time SISO wiring & Rule-14 cheat X-Ray")
+    p_chk.add_argument("--json", action="store_true", help="Emit X-Ray report as JSON")
 
     args = ap.parse_args(argv)
 
     if args.self_test:
         st = run_compiler_self_test()
         print(f"[DQFC SELF-TEST PASS] {st['checks']}/{st['checks']} v2 rail, bijection & Chiral16 seal fences verified ({st['elapsedMs']} ms)")
+        return 0
+
+    if args.emit_wiring_xray and not args.cmd:
+        rep = build_wiring_xray_report()
+        if args.json:
+            print(json.dumps(rep, indent=2))
+        else:
+            print(format_wiring_xray_text(rep))
         return 0
 
     try:
@@ -8564,6 +9768,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"[DQFC CHECK PASS] {len(dqf_files)}/{len(dqf_files)} sealed .dqf unit(s) verified "
                 f"(orbits={orbit_cnt}, chambers={chamber_cnt}, cartridges={cart_cnt} 0-byte synced{pack_msg}{kern_msg}, pages={page_cnt}{sys_msg}, edges={edge_cnt}, repoJsCoverage=100%)."
             )
+            if getattr(args, "emit_wiring_xray", False):
+                src_filter = [pathlib.Path(p) for p in args.sources] if args.sources else None
+                xr_rep = build_wiring_xray_report(src_filter)
+                if getattr(args, "json", False):
+                    print(json.dumps(xr_rep, indent=2))
+                else:
+                    print(format_wiring_xray_text(xr_rep))
             return 0
 
         ap.print_help()

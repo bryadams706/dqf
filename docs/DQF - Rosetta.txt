@@ -1,4 +1,4 @@
-[_dqf 6.9 :: Self-Terminating Bidirectional Z[sqrt(2)] Codec & Primality/Factoring Specification]
+[_dqf 7.1 :: Self-Terminating Bidirectional Z[sqrt(2)] Codec & Primality/Factoring Specification]
 
 [_(a,b)*(c,d)==(a*c+2*b*d,a*d+b*c)&(a,b)~(a^2-2*b^2)&(a,b)*(-1,1)~(-N)&(-1,1)~(0.4142):*0(a,b)*(0,1)==*1(2*b,a)~(-2*N)&*0(a,b)*(2,0)==*2(2*a,2*b)~(4*N):(-1,1)*(0,1)==(2,-1)\->(-4,3)?->(10,-7)?:(3,-2)%==(10,-7)?+(-7,5)%&(1,0)==(2,-1)\+(-4,3)?+(3,-2)%==3*(3,-2)%+2*(-4,3)?==*0'(3,2)*(3,-2)%]
 [_*0(2*k,b)/(0,1)==(b,k)~(-N/2)<=>P0_inv(b,k)==(b,k)*(0,1)&a%2!=0=>s==1-2*((a<0)^(b<=0))&d_0==(a^b)&1&*1(a,b)*(-1,s)+(1,d_0)==*2(2*c,2*d)<=>Psi_d(c,d,s,d_0)==(2*c-1,2*d-d_0)*(1,s)==(a,b)&Phi_s(a,b)==(s*b-(a>>1),(s*a-b+1)>>1)&Step(a,b)=={a%2==0=>(P0,(b,a>>1))|a%2!=0=>(P_{1+(1-s)+d_0},Phi_s(a,b))}&Tape(a,b)==[op_i|->#@(0,0)]:(0.1464,0)+(0.8536,0)==(1,0)&(10,8)/(7,0)~(3.0448):(7,0)*(20,-12)==(140,-84)<(10,8)&(10,8)-(140,-84)==(-130,92)~(-28)<(0.25,0):@(-14,12),(-2,2)->(2,-1)\->(-1,1)->(4,-2),(0,1),(0,0)]
@@ -19,6 +19,7 @@ Phase *0..*7 (k*pi/4): alpha{*0,*2,*4,*6}, beta{*1,*3,*5,*7}; *(0,1) = (2b,a)[+p
 Pell (1,1)^k: (3,2)->(17,12)->(99,70); lim (-1,1) ~ 0.4142.
 Unit (1,0) = (2,-1)\[58.58% primary] + (-4,3)?[24.26% buffer] + (10,-7)?[10.05% polar] + (-7,5)%[7.11% seed];
 (3,-2)% = (10,-7)? + (-7,5)%[17.16% pilot guide]; (3,2)*(3,-2) = (1,0). Max 3 : hops/line.
+Ceilings53: (CEIL_SQ53, CEIL_B_NORM53, CEIL_MUL53) == (94906265, 67108863, 54794158) <= 2^53 - 1.
 
 [S08 :: Parity-Snap Entropy Delay (D_snap) & Nested Prime-Rung Clearing]
 [_L==len(Tape)-1&G==CRC_v2(Tape)&D_snap==L-G==Count(P1..P4):(17,4)~(257)->(-4,7)->(7,-2)~(41)->(-1,-2)~(-7)->(-1,1)->#@(0,0)&Tape(17,4)==[P2,P0,P4,P2,P3,P7]&CRC_v2==1&D_snap==4]
@@ -244,3 +245,33 @@ Unit (1,0) = (2,-1)\[58.58% primary] + (-4,3)?[24.26% buffer] + (10,-7)?[10.05% 
 
 [S79 :: Backwards Goal-to-Jam Psi Trajectory Planner & Safe 4142 bps Unlatch Ladder]
 [_L_f==2*D+floor(C/6) & K_star==L_f+isqrt53(2*L_f^2)+1 & G_pin==min(64,max(G,ceil((K_star-2*B-2*D)/3))) & B_pin==min(64,max(B,ceil((K_star-3*G_pin-2*D)/2))) & D_pil==max(1,ceil(1716*D/10000)) : Stage_3(D,B_pin,floor(C/6),G_pin,0)<->Stage_2(D_pil,B_pin,floor(C/6),G_pin,0)<->Stage_1(D_pil,B_pin,C,G_pin,0)<->Stage_0(D,B,C,G,clash) => AllRungs_0xR5_Bijective.]
+
+[S80 :: O(1) Two-Candidate Sqrt_Pell Extractor, 1-Bit XOR Hensel Lifter & Hilbert-90 Rotor]
+[_(a_1,b_1),(a_2,b_2) in Track_N & N==f_1*f_2 & gcd(f_1,f_2)==1 & (X,Y)==(a_1,b_1)*(a_2,s*b_2) & f_2|gcd(X,Y) & (A_0,B_0)==Cone(X/f_2,Y/f_2) => pi_{f_1}^2 in {(A_0,B_0),(3*A_0-4*B_0,2*A_0-3*B_0)} & Track_959=>((13,4),(3,1))_0GcdSteps : m>=2 & E_m==((a_m^2-2*b_m^2-N)>>(m+1))&1 & p_b==(m==2?(b_2&1)^1:(b_m&1)) & alpha_m==E_m^(beta_m&p_b) => ((a_m+(alpha_m<<m))^2-2*(b_m+(beta_m<<(m-1)))^2)%2^(m+2)==N%2^(m+2) : U==g*conj(g)^(-1)%N => N(U)%N==1 & (ord_p(U)|(p-1)_Split & ord_q(U)|(q+1)_Inert).]
+
+[S81 :: 2-Strand NAF_rho Bijection, Spin Fusion, Quartic Aurifeuillian Fault & Rho-Wronskian]
+[_rho==(0,1) & eps==(1,1) & Z==Sum_{d>=0}(c_d*rho^d) & c_d in {-1,0,1} & c_d*c_{d+2}==0 <=> Unique4Quad_Z2(a,b) & rho^d*eps^(k-1)+rho^(d+2)*eps^k==rho^d*eps^(k+1) : forall_X_in_Z2(X^4+rho^(4*n)==(X^2-rho^(n+1)*X+rho^(2*n))*(X^2+rho^(n+1)*X+rho^(2*n))) : D_rho(Z)==Sum_{d>=1}(d*c_d*rho^(d-1)) => W_rho(Z)==D_rho(Z)*conj(Z)-Z*conj(D_rho(Z))==(0,2*(b'*a-a'*b)) & {Z==(3,1)=>D_rho==(1,8)~(-127)&W_rho==(0,46)}.]
+
+[S82 :: 3D Conical Helix All-Sector Lift, Split-Quat M_2(Z) Isomorphism & 3D Inert Splitter]
+[_q==(x,y,z,w) in Z[i,e] & (i^2,e^2,i*e+e*i)==(-1,2,0) <=> M(q)==[[x+z-w,-y+z+w],[y+z+w,x-z+w]] in M_2(Z) & det(M(q))==x^2+y^2-2*z^2-2*w^2 : w==0 & N_3D(x,y,z)==x^2+y^2-2*z^2 => AllOddPrimes_{1,3,5,7}(z==0:5_mod_8|z_odd:3_mod_8) : |Track_N|==0 & N_3D(v_1)==N_3D(v_2)==N & IP_{2,1}==x_1*x_2+y_1*y_2-2*z_1*z_2 => gcd(|N-IP_{2,1}|,N)|(p_1,p_2) & {817:(33,4,12)&(21,-32,18)=>gcd(817-133,817)==19}.]
+
+[S83 :: Inert Pell-LL Half-Trace, Mersenne Split Sieve, Counter-Spin Stripper & Z[sqrt(2)] GLV]
+[_P_odd>=3 & M_P==2^P-1 : (a_0==2 & a_{k+1}==(2*a_k^2-1)%M_P => (a_{P-2}==0 <=> !@(M_P,0))) & (q|M_P => (2^((P+1)/2))^2%q==2 & q==2*k*P+1 in {1,7} mod 8 & M_11==23*89==N(5,1)*N(11,4)) : (D>d>=0 => (rho^D*eps^k+s*rho^d*eps^(-k))/(rho^d*eps^(-k))==rho^(D-d)*(3,2)^k+s*(1,0)) & (Track_n==(a_n,b_n) & lam==-a_n*b_n^(-1)%n => lam^2%n==2 & divRemZ2((k,0),(a_n,b_n))=>(r_0+r_1*lam)%n==k & 2*|N(r_0,r_1)|<=n).]
+
+[S84 :: Unit-Canceling Cone R_{d0}, 2^(k+3) Rim Twins, DropGate(1103) & Moire Unwinder]
+[_R_{d_0}(a,b)==P6(Psi_{+1}(a,b,d_0))==(2*a-1,2*b-d_0) => R^k(3,1)==T_{k,b}==(2^(k+1)+1,b) & (1<=b<=2^k => 0<2*b<a_ZeroP5) : L_{k,delta}==(2^(k+1)+1,2^k-delta) & M_{k,delta}==(2^(k+1)-1,2^k-delta) (1<=delta<2^k) => N(L_{k,delta})-N(M_{k,delta})==2^(k+3) : DropGate(Tape(41,17))=>{31,313,593,593,113,79,7*71} & UnwindDiag(a,b)==((a>>1)|1,(b>>1)|1)_7Mod8 & Moire(W_o,W_i)==W_o*conj(W_i)+(+-1,+-1).]
+
+[S85 :: 0x00..0x1F 4D Sector/Straddle Truth Table, Odd-Pin Keystone DAG, PLL_64 & SL_2(Z) BPSW]
+[_Straddle_X(B)==(B%2==0?3*2^(B/2-2)+3:43*2^((B-1)/2-5)+1) & Axial_C in {2,8,38,68}_QNR3_5 & Orth_4D(x_o,y in {0,2},z_c,0)==>{(0,0):1,(0,1):7,(2,0):5,(2,1):3}_mod8 : Keystone_0x10..0x1F{(7,3),(17,11),(23,5),(31,23),(41,65),(47,7),(71,59),(73,41)} & x%q^2==r_odd => (r_odd^2-2)/q in {1,7,17,23,49,103} & gcd(Q(x),q)==1 & f(x)==x^2-2=>{3->7->47->2207} : PLL_64(4*17%64==4)==[0,6,17,34,51,1,18,35,52,2..] & SL2_Lucas(A==[[P,-1],[1,0]],(P^2-4/n)==-1)=>(U_d%n==0 <=> 2*V_{d+1}%n==P*V_d%n).]
+
+[S86 :: 6-Ring Dyadic Primorial Launchpad, Outer Contact Ledger & 0x50..0x56 Constellations]
+[_W_0==30 & p_{1..6}==(7,11,13,17,19,23) & W_k==W_{k-1}*p_k => SignedRem(W_{k-1},p_k)==(+2,+1,-4,+8,-1,-8)==(+2^1,+2^0,-2^2,+2^3,-2^0,-2^3) & W_5==9699690_Palindrome10 & OuterRem{29:-12,31:-12,43:-17,47:-12,71:+24} : Quad_0x50..0x52(c+-4,c+-2)=={Pilots_4D:2*(3,-2)%,Anchor_L:(24,17),Arbor_R:(17,12),Axis:c}_Virial0 & Weyl4096==2531 : Sext_0x56(c+-8,c+-4,c+-2)==>(forall_p_in_{2,3,5,7}:p_ndiv_Sext <=> c%210==105) & Base_105==(97,101,103,107,109,113).]
+
+[S87 :: Canonical Chiral16 Syndrome, 4-Term Sub-1024b Phi_40 Inverse & Full 15-Op S71 Basis]
+[_NAF_rho(a,b)==Sum(c_d*rho^d) & m==d>>1 & (M_A,M_B)==(Sum_{2|d}(m+1)*(m+3)*c_d,Sum_{2_ndiv_d}(m+1)*(m+2)*c_d) & (a_65,b_65,a_257,b_257)==(a%65537,b%65537,a%257,b%257) & Gate_{0,odd}==(23100,(Gate*131)^((cur+1)*(op+3))) => Chiral16(a,b)==((Murmur32(CRC_v2,L_rad,M_A,M_B,a_65,b_65,(a_257<<8)|b_257,Gate)&16383)<<2)|((Count(P3,P4)&1)<<1)|(CRC_v2&1) : (1+X-X^5-X^6)*Phi_40(Y)==1-X^10 => -Phi_40(Y)^(-1)%2^(4*S+w)==X^6+X^5-X-1_(w<=6*S) : S71_Basis15==[(2,-1),(3,2),(17,12),(4,3),(6,4),(9,8),(15,8),(8,6),(12,8),(-4,3),(7,5),(6,-4),(3,-2),(10,-7),(-7,5)]_15Of15Distinct.]
+
+[S88 :: Zero-Residue 2^30 Cubic Bernstein 4-Shell Cascade & 0-Receipt Master-Flywheel Unwind]
+[_forall_v_in_[0..1024] & u==1024-v & (B_0,B_1,B_2,B_3)==(u^3,3*u^2*v,3*u*v^2,v^3) => B_0+B_1+B_2+B_3==(u+v)^3==1073741824 & (v==0=>(B_0,B_1,B_2,B_3)==(1073741824,0,0,0) & v==1024=>(B_0,B_1,B_2,B_3)==(0,0,0,1073741824)) : Seam_rise(y_prev<0 & y_0>=0)_Untouched_s0k0 => H4_{ph}(Set_{0..3},Set_{4..7}) & PenArc_Fwd<=>PenArc_Rev_0Receipt_0LSB.]
+
+[S89 :: Recursive ROSETTA-ENCODE Sieve, Staged L02 Lifting Pole & Triangular Shear Factorization]
+[_Encode(X)==Peel_L01(M_180,W_becklin,Orbit_711)&(StepRev(StepFwd(s))==s_0LSB<=>UncarriedLoss==0):e==x-lp==2^Q*e_H+e_L&e_L,r_in_[0..2^Q-1]&s==alpha*e_L+r&q_L==floor(s/2^Q)&(lp',r')==(lp+alpha*e_H+q_L,s-2^Q*q_L)<=>q_L==floor((alpha*e_L+2^Q-1-r')/2^Q)&r==2^Q*q_L+r'-alpha*e_L&lp==lp'-alpha*e_H-q_L&x==lp+e:Chain(S_1..S_n)_(det(DS_k)==+-1)<=>Unwind(S_n^(-1)..S_1^(-1))_0Snapshot&(Orbit_711(A)==Orbit_711(B)=>Collapse_Twin(A,B))->#@(0,0).]

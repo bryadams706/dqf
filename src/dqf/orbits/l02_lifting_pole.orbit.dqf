@@ -1,0 +1,17 @@
+# Atom 20: [S89] Staged L02 Q10 Lifting Pole (e = 1024*e_H + e_L, s = alpha*e_L + r, 0-Snapshot Exact Bijection)
+ORBIT dqf.orbit.l02_lifting_pole
+  RAIL        u27_mul_rail
+  POLARITY    +1
+  ROSETTA     L01 L02 S38 S89
+  DATUM       (54794158, 54794158, 54794158, 54794158)
+
+  CLAMP_IN    | Wx: u27, Wlp: u27, Wrem: u27, Wa: u27 | GROUND R
+  CLAMP_OUT   | We: u27, WlpOut: u27, WremOut: u27, WaOut: u27 | GROUND R
+
+  GUARD_FWD   LET We0 = (Wx - Wlp) + R ; LET WeH = PHI_Q_Q10(We0, R) ; LET WeL = PHI_REM_Q10(We0, R) ; LET Ws = (MUL_GROUND(Wa, WeL, R) + Wrem) - R ; LET WqL = PHI_Q_Q10(Ws, R) ; LET WdH = MUL_GROUND(Wa, WeH, R) ; LET WlpNext = ((Wlp + WdH) - R) + (WqL - R) ; IN_WINDOW(Wrem, R, R + 1023) && IN_WINDOW(Wa, R, R + 1024) && IN_RAIL(We0) && IN_RAIL(WlpNext) ELSE BREAKER FUSE
+  OP_FWD      LET We0 = (Wx - Wlp) + R ; LET WeH = PHI_Q_Q10(We0, R) ; LET WeL = PHI_REM_Q10(We0, R) ; LET Ws = (MUL_GROUND(Wa, WeL, R) + Wrem) - R ; LET WqL = PHI_Q_Q10(Ws, R) ; LET WrNext = PHI_REM_Q10(Ws, R) ; LET WdH = MUL_GROUND(Wa, WeH, R) ; We = We0 ; WlpOut = ((Wlp + WdH) - R) + (WqL - R) ; WremOut = WrNext ; WaOut = Wa
+
+  GUARD_REV   LET WeHR = PHI_Q_Q10(We, R) ; LET WeLR = PHI_REM_Q10(We, R) ; LET WpLR = MUL_GROUND(WaOut, WeLR, R) ; LET WnumR = ((WpLR + 1023) - WremOut) + R ; LET WqLR = PHI_Q_Q10(WnumR, R) ; LET WdHR = MUL_GROUND(WaOut, WeHR, R) ; LET WlpPrev = ((WlpOut - WdHR) + R) - (WqLR - R) ; LET WxPrev = (WlpPrev + We) - R ; IN_WINDOW(WremOut, R, R + 1023) && IN_WINDOW(WaOut, R, R + 1024) && IN_RAIL(WlpPrev) && IN_RAIL(WxPrev) ELSE BREAKER FUSE
+  OP_REV      LET WeHR = PHI_Q_Q10(We, R) ; LET WeLR = PHI_REM_Q10(We, R) ; LET WpLR = MUL_GROUND(WaOut, WeLR, R) ; LET WnumR = ((WpLR + 1023) - WremOut) + R ; LET WqLR = PHI_Q_Q10(WnumR, R) ; LET WrPrev = (MUL_Q10_ADD_GROUND(WqLR, WremOut, R) - WpLR) + R ; LET WdHR = MUL_GROUND(WaOut, WeHR, R) ; LET WlpPrev = ((WlpOut - WdHR) + R) - (WqLR - R) ; Wx = (WlpPrev + We) - R ; Wlp = WlpPrev ; Wrem = WrPrev ; Wa = WaOut
+  SEAL LEN:1982 | BLK:256 | CRC16:0x7B13 | F257:120 | F65537:49123 | ECC62:1chCC11oW1SX19W6WvDTk11o
+END

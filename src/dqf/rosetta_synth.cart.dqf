@@ -18,7 +18,7 @@ CARTRIDGE dqf.rosetta_synth (
   requires: ["z2.p0_quadrature", "dqf.synchro_gear_frame"],
   inPin: "xx1_spec",
   outPin: "xx1_code",
-  rosetta: ["KERNEL", "L01", "L02", "L04", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S34", "S36", "S38", "S44", "S50", "S51", "S66", "S73", "S77", "S78"]
+  rosetta: ["KERNEL", "L01", "L02", "L04", "L10_EXT_QUAD4", "L12", "L12_EXT_4BAND", "S17", "S20", "S26", "S27", "S34", "S36", "S38", "S44", "S50", "S51", "S66", "S73", "S77", "S78", "S88", "S89"]
 ) {
   doc {
     summary: "Zero-wavetable, zero-FIR native Rosetta 3-Seed hardware synthesizer (RS1 102400..106495, 0 KB LUT): [S27]+[S38] bijective symplectic rotors tuned via dqf.osc_rotor [S36] half-angle isqrt53, Chebyshev-U H1..H16 pick-to-bloom harmonics + 1:2 sub-rotor, [S20] enclosed u27_mul_rail damper, [S34]/[S26] exact rational modes, [L12_EXT_4BAND] 2426/3431/4142 bps cushion, and Line 12 Galois conjugate stereo.",
@@ -33,6 +33,8 @@ CARTRIDGE dqf.rosetta_synth (
 
   MOUNT_BASE waveChamber = "./bases/rs1_wave_chamber.base.dqf";
   MOUNT_BASE galoisBus   = "./bases/rs1_galois_chamber.base.dqf";
+  MOUNT_BASE s44Chamber  = "./bases/rs1_s44_chamber.base.dqf";
+  MOUNT_BASE svfChamber  = "./bases/s27_svf_chamber.base.dqf";
   UI_LAYOUT L01_4TAP [5858, 2426, 1005, 711] BG #050912FF FG #E2E8F0FF
 
   # lattice RS1 keyway(102400..106495, mask: 46307) {
@@ -76,6 +78,7 @@ CARTRIDGE dqf.rosetta_synth (
   / wedge rS20     = rosetta_bind(S20.Window8_Cancel)
   / wedge rS26     = rosetta_bind(S26.Combs)
   / wedge rS34     = rosetta_bind(S34.Ratios)
+  / wedge rS89     = rosetta_bind(S89.LiftingPole_ShearSVF)
 
   ^ incline SAMPLE_RATE : int[8000..192000] = 48000
   ^ incline FULL_SCALE_24 : int[1..8388607] = 8388607
@@ -163,8 +166,6 @@ CARTRIDGE dqf.rosetta_synth (
     }
   }
 
-  ^ incline RS1_WAVE_SCRATCH3 : i32Table = [0, 0, 0];
-
   > gradient stepRs1OrbitFwd (
     inParam: "stateIn",
     schema: "RS1_ORBIT_STATE_SCHEMA",
@@ -179,12 +180,9 @@ CARTRIDGE dqf.rosetta_synth (
       LET amp = CLAMP_INT(TRUNC_DIV(xy[1] * 20, ONE_Q20), -20, 20);
     }
     ? DAMPER {
-      SET RS1_WAVE_SCRATCH3[0] = stateIn.dcA;
-      SET RS1_WAVE_SCRATCH3[1] = stateIn.dcB;
-      SET RS1_WAVE_SCRATCH3[2] = amp;
-      CALL CHAMBER_BLOCK_FWD(waveChamber, RS1_WAVE_SCRATCH3, RS1_WAVE_SCRATCH3, 1);
-      LET dcNextA = RS1_WAVE_SCRATCH3[0];
-      LET dcNextB = RS1_WAVE_SCRATCH3[1];
+      LET dcOut = STEP_CHAMBER_FWD(waveChamber, [stateIn.dcA, stateIn.dcB, amp]);
+      LET dcNextA = dcOut[0];
+      LET dcNextB = dcOut[1];
       LET nextK = (stateIn.weylK + ROSETTA_S17_STEP_FWD) % ROSETTA_S17_MOD;
       LET nextW = (stateIn.wordIdx + 1) % ROSETTA_S17_WORD_LEN;
       LET nextBand = classifyPreloadBand4(computeS20PreloadBps(dcNextA, dcNextB));
@@ -213,12 +211,9 @@ CARTRIDGE dqf.rosetta_synth (
   ) {
     ? DAMPER {
       LET amp = CLAMP_INT(TRUNC_DIV(stateOut.yQ20 * 20, ONE_Q20), -20, 20);
-      SET RS1_WAVE_SCRATCH3[0] = stateOut.dcA;
-      SET RS1_WAVE_SCRATCH3[1] = stateOut.dcB;
-      SET RS1_WAVE_SCRATCH3[2] = amp;
-      CALL CHAMBER_BLOCK_REV(waveChamber, RS1_WAVE_SCRATCH3, RS1_WAVE_SCRATCH3, 1);
-      LET dcPrevA = RS1_WAVE_SCRATCH3[0];
-      LET dcPrevB = RS1_WAVE_SCRATCH3[1];
+      LET dcIn = STEP_CHAMBER_REV(waveChamber, [stateOut.dcA, stateOut.dcB, amp]);
+      LET dcPrevA = dcIn[0];
+      LET dcPrevB = dcIn[1];
       LET xyPrev = [stateOut.xQ20, stateOut.yQ20];
       CALL stepSymplecticRotorRevInto(xyPrev, stateOut.wQ20);
       LET prevK = (stateOut.weylK + ROSETTA_S17_STEP_REV) % ROSETTA_S17_MOD;
@@ -302,12 +297,10 @@ CARTRIDGE dqf.rosetta_synth (
       LET a = TRUNC_INT(dcPairIn[0] || 0);
       LET b = TRUNC_INT(dcPairIn[1] || 0);
       LET amp1 = -2 * b;
-      LET a1 = CLEAN_ZERO(4 * b - 2 * a + 3 * amp1);
-      LET b1 = CLEAN_ZERO(2 * a - 2 * b - 2 * amp1);
+      LET s1 = envPort.stepFwd({ frameTag: "ENV_S20_FRAME", dcA: a, dcB: b, amp: amp1 }).state;
       LET amp2 = -4 * (a + b);
-      LET a2 = CLEAN_ZERO(4 * b1 - 2 * a1 + 3 * amp2);
-      LET b2 = CLEAN_ZERO(2 * a1 - 2 * b1 - 2 * amp2);
-      RETURN [a2, b2];
+      LET s2 = envPort.stepFwd({ frameTag: "ENV_S20_FRAME", dcA: s1.dcA, dcB: s1.dcB, amp: amp2 }).state;
+      RETURN [CLEAN_ZERO(s2.dcA), CLEAN_ZERO(s2.dcB)];
     }
   }
 
@@ -317,16 +310,26 @@ CARTRIDGE dqf.rosetta_synth (
       LET i1 = (baseSet + 1) * 4 + orbitK;
       LET i2 = (baseSet + 2) * 4 + orbitK;
       LET i3 = (baseSet + 3) * 4 + orbitK;
-      LET d0 = arr[i0];
-      LET d1 = arr[i1];
-      LET d2 = arr[i2];
-      LET d3 = arr[i3];
-      LET s = d0 + d1 + d2 + d3;
-      LET t = tPhase & 3;
-      SET arr[i0] = CLEAN_ZERO(FLOOR_DIV_POW2(s + ((t & 3) < 2 ? 1 : 0), 2) - d0);
-      SET arr[i1] = CLEAN_ZERO(FLOOR_DIV_POW2(s + (((t + 1) & 3) < 2 ? 1 : 0), 2) - d1);
-      SET arr[i2] = CLEAN_ZERO(FLOOR_DIV_POW2(s + (((t + 2) & 3) < 2 ? 1 : 0), 2) - d2);
-      SET arr[i3] = CLEAN_ZERO(FLOOR_DIV_POW2(s + (((t + 3) & 3) < 2 ? 1 : 0), 2) - d3);
+      LET hOut = STEP_CHAMBER_FWD(s44Chamber, [arr[i0], arr[i1], arr[i2], arr[i3], tPhase & 3]);
+      SET arr[i0] = hOut[0];
+      SET arr[i1] = hOut[1];
+      SET arr[i2] = hOut[2];
+      SET arr[i3] = hOut[3];
+      RETURN arr;
+    }
+  }
+
+  > gradient stepS44SetGroupRevInto (params: ["arr", "baseSet", "orbitK", "tPhase"], role: "reversible_rev", export: false) {
+    = MESH {
+      LET i0 = (baseSet + 0) * 4 + orbitK;
+      LET i1 = (baseSet + 1) * 4 + orbitK;
+      LET i2 = (baseSet + 2) * 4 + orbitK;
+      LET i3 = (baseSet + 3) * 4 + orbitK;
+      LET hPrev = STEP_CHAMBER_REV(s44Chamber, [arr[i0], arr[i1], arr[i2], arr[i3], tPhase & 3]);
+      SET arr[i0] = hPrev[0];
+      SET arr[i1] = hPrev[1];
+      SET arr[i2] = hPrev[2];
+      SET arr[i3] = hPrev[3];
       RETURN arr;
     }
   }
@@ -443,7 +446,7 @@ CARTRIDGE dqf.rosetta_synth (
       LET penX1 = st.penX1;
       LET penY1 = st.penY1;
       LET seamPhase = st.seamPhase;
-      -- [S51] Zero-click Seam_rise on untouched Master Flywheel (s=0, k=0) drives [S44] bridge & [S80] Penning arc
+      -- [S51] Zero-click Seam_rise on untouched Master Flywheel (s=0, k=0) drives [S44] bridge & [S88] Penning arc
       IF (fired0 && yPrev0 < 0 && y[0] >= 0) {
         LET ph = seamPhase & 3;
         FOR ok IN 1..<4 {
@@ -524,11 +527,11 @@ CARTRIDGE dqf.rosetta_synth (
         LET ph = seamPhase & 3;
         FOR ok IN 1..<4 {
           IF (stNext.wBase4[ok] > 0) {
-            CALL stepS44SetGroupInto(x, 0, ok, ph);
-            CALL stepS44SetGroupInto(y, 0, ok, ph);
+            CALL stepS44SetGroupRevInto(x, 0, ok, ph);
+            CALL stepS44SetGroupRevInto(y, 0, ok, ph);
             IF (numSets == 8) {
-              CALL stepS44SetGroupInto(x, 4, ok, ph + 1);
-              CALL stepS44SetGroupInto(y, 4, ok, ph + 1);
+              CALL stepS44SetGroupRevInto(x, 4, ok, ph + 1);
+              CALL stepS44SetGroupRevInto(y, 4, ok, ph + 1);
             }
           }
         }
@@ -627,7 +630,6 @@ CARTRIDGE dqf.rosetta_synth (
     + TORQUE {
       LET coreOps = corePort.ops;
       LET prngOps = prngPort.ops;
-      LET envOps = envPort.ops;
       LET nSamples = MAX_INT(128, TRUNC_INT(nSamplesIn || 4800));
       LET outA = NEW_I32(nSamples);
       LET outB = NEW_I32(nSamples);
@@ -637,7 +639,11 @@ CARTRIDGE dqf.rosetta_synth (
       }
 
       LET cfg = opts || {};
-      LET rsSpec = cfg.rsSpec ? decodeRS1Strict(encodeRS1Strict(cfg.rsSpec)) : decodeRS1Strict(encodeRS1Strict({}));
+      LET hasOpaqueCode = (TYPEOF(cfg.rsCode12) == "number" && cfg.rsCode12 >= 102400 && cfg.rsCode12 < 106496);
+      LET rsSpec = hasOpaqueCode
+        ? decodeRS1Strict(TRUNC_INT(cfg.rsCode12))
+        : (cfg.rsSpec ? decodeRS1Strict(encodeRS1Strict(cfg.rsSpec)) : decodeRS1Strict(encodeRS1Strict({})));
+      LET isLinTapEv = BOOL_VAL(cfg.tapLinear);
       LET isPalm = BOOL_VAL(cfg.palmMute);
       LET isLegato = BOOL_VAL(!isPalm && cfg.legatoSlur);
       LET velQ10 = CLAMP_INT(cfg.velQ10 == undefined ? 920 : cfg.velQ10, 380, 1024);
@@ -870,7 +876,7 @@ CARTRIDGE dqf.rosetta_synth (
         LET rngWire = 305419896;
         LET wireBp = 0;
         LET wireLp = 0;
-        LET s20Pair = [0, 0];
+        LET s20Blk3 = NEW_I32(3);
 
         FOR si IN 0..<nSamples {
           LET curW0 = rp0.wQ20 + TRUNC_DIV(rp0.wQ20 * SHR_U32(p5Drop20, 10), 920);
@@ -893,15 +899,16 @@ CARTRIDGE dqf.rosetta_synth (
           SET sy2 = ny2;
 
           IF ((si & 7) == 0) {
-            SET s20Pair[0] = 0;
-            SET s20Pair[1] = 0;
+            SET s20Blk3[0] = 0;
+            SET s20Blk3[1] = 0;
           }
-          CALL envOps.stepS20FwdInto(s20Pair, CLAMP_INT(TRUNC_DIV(ny0 * 12, ONE_Q20), -20, 20));
+          SET s20Blk3[2] = CLAMP_INT(TRUNC_DIV(ny0 * 12, ONE_Q20), -20, 20);
+          CALL CHAMBER_BLOCK_FWD(waveChamber, s20Blk3, s20Blk3, 1);
 
           LET memA = TRUNC_DIV(ny0 * SHR_U32(bodyEnv20, 6), 16384) +
             TRUNC_DIV(ny1 * SHR_U32(overEnv20, 6) * 440, 16384 * 1024) +
             TRUNC_DIV(ny2 * SHR_U32(overEnv20, 6) * 260, 16384 * 1024) +
-            TRUNC_DIV(s20Pair[0], 64);
+            TRUNC_DIV(s20Blk3[0], 64);
           LET memB = TRUNC_DIV(nx1 * SHR_U32(overEnv20, 6) * 380, 16384 * 1024);
 
           IF (wireEnv20 > 2048) {
@@ -1034,10 +1041,12 @@ CARTRIDGE dqf.rosetta_synth (
       LET relRamp = MIN_INT(240, MAX_INT(32, TRUNC_DIV(nSamples, 16)));
       LET rngPick = 19349663;
       LET pickLp = 0;
+      LET pickRem = [0];
       LET b4Shell = [0, 0, 0, 0];
-      LET tierGain4 = NEW_I32(4);
+      LET tierGain4 = [0, 0, 0, 0];
       LET voiBoost4 = voicing == 0 ? [1024, 1180, 1260, 940] : (voicing == 1 ? [980, 1240, 1120, 820] : (voicing == 2 ? [1120, 920, 1380, 1140] : [920, 1120, 1240, 1360]));
       LET ysOct8 = NEW_I32(8);
+      LET s20StrBlk3 = NEW_I32(3);
 
       FOR i IN 0..<nSamples {
         LET slideQ10 = 1024;
@@ -1055,7 +1064,7 @@ CARTRIDGE dqf.rosetta_synth (
             CONTINUE;
           }
 
-          -- Step 4x8 / 4x4 Prime-Geared [S80] Cubic Bernstein Phonon Cascade in-place (zero per-sample allocs!)
+          -- Step 4x8 / 4x4 Prime-Geared [S88] Cubic Bernstein Phonon Cascade in-place (zero per-sample allocs!)
           LET pbs = pbStates[k];
           LET pbsR = pbs.r;
           LET pbsX = pbs.x;
@@ -1123,7 +1132,7 @@ CARTRIDGE dqf.rosetta_synth (
           }
           LET vArc10 = pbApexLatched[k] == 1 ? 1024 : CLAMP_INT(FLOOR_DIV_POW2(pbs.penY1, 1024), 0, 1024);
           CALL evalBernsteinCascade4Into(vArc10, b4Shell);
-          -- Pure [S80] Bernstein cascade: B_0 (4x canopy) & B_1 (3x bite) extinguish cleanly to 0 at v == 1024
+          -- Pure [S88] Bernstein cascade: B_0 (4x canopy) & B_1 (3x bite) extinguish cleanly to 0 at v == 1024
           SET tierGain4[0] = 820 + FLOOR_DIV_POW2(b4Shell[3], 2097152);
           SET tierGain4[1] = 320 + FLOOR_DIV_POW2(b4Shell[2], 1048576);
           SET tierGain4[2] = FLOOR_DIV_POW2(b4Shell[1], 1048576);
@@ -1218,7 +1227,7 @@ CARTRIDGE dqf.rosetta_synth (
               }
             }
 
-            -- [L01] 5858:4142 coupling: 58.58% 4x8 Prime-Geared [S80] Bernstein Cascade + 41.42% Dispersive Chebyshev Spine
+            -- [L01] 5858:4142 coupling: 58.58% 4x8 Prime-Geared [S88] Bernstein Cascade + 41.42% Dispersive Chebyshev Spine
             SET strSigA = TRUNC_DIV(octMidA * 5858 + chebA * 4142, 10000);
             SET strSigB = TRUNC_DIV(octSideB * 6800 + chebB * 3200, 10000);
           }
@@ -1247,7 +1256,7 @@ CARTRIDGE dqf.rosetta_synth (
           IF (locI < 384 && snap10 > 64 && !isLegato) {
             SET rngPick = prngPort.stepFwd(rngPick);
             LET pRaw = ((prngOps.mixU32(rngPick) & 2047) - 1024) * 512;
-            SET pickLp += TRUNC_DIV((pRaw - pickLp) * 380, 1024);
+            SET pickLp += phiCarryDivInto((pRaw - pickLp) * 380, 1024, pickRem, 0);
             LET pickClick = TRUNC_DIV((pRaw - pickLp) * snap10 * (384 - locI), 1024 * 384);
             SET strSigA += pickClick;
             SET strSigB += TRUNC_DIV(pickClick, 2);
@@ -1264,7 +1273,13 @@ CARTRIDGE dqf.rosetta_synth (
           SET snapEnv20[k] = coreOps.stepEnvQ20(snapEnv20[k], snapTauV[k]);
         }
 
-        LET outValA = TRUNC_DIV(sumA * 1820, 1024);
+        IF ((i & 7) == 0) {
+          SET s20StrBlk3[0] = 0;
+          SET s20StrBlk3[1] = 0;
+        }
+        SET s20StrBlk3[2] = CLAMP_INT(TRUNC_DIV(sumA, 262144), -20, 20);
+        CALL CHAMBER_BLOCK_FWD(waveChamber, s20StrBlk3, s20StrBlk3, 1);
+        LET outValA = TRUNC_DIV(sumA * 1820, 1024) + (isLinTapEv ? 0 : TRUNC_DIV(s20StrBlk3[0], 64));
         LET outValB = TRUNC_DIV(sumB * 1420, 1024);
         IF (i >= nSamples - relRamp) {
           LET remT = nSamples - 1 - i;
@@ -1278,10 +1293,16 @@ CARTRIDGE dqf.rosetta_synth (
     }
   }
 
-  > gradient processRosettaChain3TapInt24 (params: ["railA", "railB", "rsSpecIn"], role: "diverge_view", export: true) {
+  > gradient processRosettaChain3TapInt24 (params: ["railA", "railB", "rsSpecIn", "optLinearTap"], role: "diverge_view", export: true) {
     ? DAMPER {
       LET coreOps = corePort.ops;
       LET rs = decodeRS1Strict(encodeRS1Strict(rsSpecIn || {}));
+      LET isLinTap = BOOL_VAL(
+        optLinearTap == true ||
+        optLinearTap == 1 ||
+        (optLinearTap && TYPEOF(optLinearTap) == "object" && optLinearTap.tapLinear)
+      );
+      LET effDriveBand = isLinTap ? 0 : rs.l12DriveBand;
       LET n = railA ? railA.length : 0;
       LET tap1 = NEW_I32(n);
       LET tap2 = NEW_I32(n);
@@ -1301,12 +1322,14 @@ CARTRIDGE dqf.rosetta_synth (
       LET cabChestBp = 0;
       LET cabBoxLp = 0;
       LET cabBoxBp = 0;
-      LET cabConeLp = 0;
-      LET cabConeBp = 0;
       LET silkPole1 = 0;
       LET trackHpLp = 0;
       LET dcAcc = 0;
-      LET rem = NEW_I32(13);
+      LET rem = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      LET coneSvf8 = NEW_I32(8);
+      SET coneSvf8[6] = 322;
+      SET coneSvf8[7] = 480;
+      LET chainWave3 = NEW_I32(3);
       LET quadPhase = 0;
 
       LET bodyMode = rs.resonatorBody;
@@ -1319,7 +1342,7 @@ CARTRIDGE dqf.rosetta_synth (
         SET tap1[i] = aDry;
 
         LET driveIn = aDry;
-        IF (!isPerc && rs.l12DriveBand >= 1) {
+        IF (!isPerc && effDriveBand >= 1) {
           SET preHpLp1 += phiCarryDivInto((aDry - preHpLp1) * 28, 1024, rem, 0);
           LET hp1 = aDry - preHpLp1;
           SET preHpLp2 += phiCarryDivInto((hp1 - preHpLp2) * 24, 1024, rem, 12);
@@ -1329,11 +1352,17 @@ CARTRIDGE dqf.rosetta_synth (
           SET preMidLp = CLAMP_INT(preMidLp + phiCarryDivInto(preMidBp * 176, 1024, rem, 3), -FULL_SCALE_24, FULL_SCALE_24);
           SET driveIn = tight + TRUNC_DIV(preMidBp * 820, 1024);
         }
-        LET driven24 = applyL12FourBandCushionInt24(driveIn, rs.l12DriveBand);
+        LET driven24 = applyL12FourBandCushionInt24(driveIn, effDriveBand);
         SET tap2[i] = driven24;
 
         LET shaped = driven24;
         IF (bodyMode > 0 && rs.seedKind != 3) {
+          IF ((i & 7) == 0) {
+            SET chainWave3[0] = 0;
+            SET chainWave3[1] = 0;
+          }
+          SET chainWave3[2] = CLAMP_INT(TRUNC_DIV(driven24, 262144), -20, 20);
+          CALL CHAMBER_BLOCK_FWD(waveChamber, chainWave3, chainWave3, 1);
           LET chHp = shaped - cabChestLp - phiCarryDivInto(cabChestBp * 520, 1024, rem, 4);
           SET cabChestBp = CLAMP_INT(cabChestBp + phiCarryDivInto(chHp * 15, 1024, rem, 5), -FULL_SCALE_24, FULL_SCALE_24);
           SET cabChestLp = CLAMP_INT(cabChestLp + phiCarryDivInto(cabChestBp * 15, 1024, rem, 6), -FULL_SCALE_24, FULL_SCALE_24);
@@ -1342,9 +1371,9 @@ CARTRIDGE dqf.rosetta_synth (
           SET cabBoxBp = CLAMP_INT(cabBoxBp + phiCarryDivInto(bxHp * 62, 1024, rem, 8), -FULL_SCALE_24, FULL_SCALE_24);
           SET cabBoxLp = CLAMP_INT(cabBoxLp + phiCarryDivInto(cabBoxBp * 62, 1024, rem, 9), -FULL_SCALE_24, FULL_SCALE_24);
 
-          LET cnHp = shaped - cabConeLp - TRUNC_DIV(cabConeBp * 480, 1024);
-          SET cabConeBp = CLAMP_INT(cabConeBp + TRUNC_DIV(cnHp * 322, 1024), -FULL_SCALE_24, FULL_SCALE_24);
-          SET cabConeLp = CLAMP_INT(cabConeLp + TRUNC_DIV(cabConeBp * 322, 1024), -FULL_SCALE_24, FULL_SCALE_24);
+          SET coneSvf8[0] = shaped;
+          CALL CHAMBER_BLOCK_FWD(svfChamber, coneSvf8, coneSvf8, 1);
+          LET cabConeBp = coneSvf8[1];
 
           LET chestG = bodyMode == 2 ? 420 : 280;
           LET boxCut = bodyMode == 2 ? -560 : (bodyMode == 3 ? -240 : -380);
@@ -1352,7 +1381,8 @@ CARTRIDGE dqf.rosetta_synth (
           SET shaped = shaped +
             TRUNC_DIV(cabChestBp * chestG, 1024) +
             TRUNC_DIV(cabBoxBp * boxCut, 1024) +
-            TRUNC_DIV(cabConeBp * coneG, 1024);
+            TRUNC_DIV(cabConeBp * coneG, 1024) +
+            TRUNC_DIV(chainWave3[0], 64);
 
           SET silkPole1 += phiCarryDivInto((shaped - silkPole1) * 680, 1024, rem, 10);
           SET trackHpLp += phiCarryDivInto((silkPole1 - trackHpLp) * (isPerc ? 5 : 15), 1024, rem, 11);
@@ -1414,6 +1444,18 @@ CARTRIDGE dqf.rosetta_synth (
     }
   }
 
+  > gradient stepRosettaConeSvfFwd (params: ["vec8"], role: "reversible_fwd", export: false) {
+    + TORQUE {
+      RETURN STEP_CHAMBER_FWD(svfChamber, vec8);
+    }
+  }
+
+  > gradient stepRosettaConeSvfRev (params: ["vec8"], role: "reversible_rev", export: false) {
+    + TORQUE {
+      RETURN STEP_CHAMBER_REV(svfChamber, vec8);
+    }
+  }
+
   > gradient unmixRosettaStereoBlockInt24 (params: ["pcmL", "pcmR"], role: "reversible_rev", export: true) {
     + TORQUE {
       LET n = pcmL ? pcmL.length : 0;
@@ -1439,7 +1481,7 @@ CARTRIDGE dqf.rosetta_synth (
   ! breaker rs1_rosetta_proofs {
     prove_l12_bands_reachable: true,
     prove_s20_sliding_bijection: 512,
-    prove_chamber_roundtrip_ticks: 1000,
+    prove_chamber_roundtrip_ticks: 1024,
     runtime_checks {
       -- [1] Receipt-free 0-LSB duplex orbit stepping over 8 ticks (LATTICE 8:1 S20 window)
       LET orb0 = {
@@ -1573,7 +1615,7 @@ CARTRIDGE dqf.rosetta_synth (
         ASSERT ((chSyn.pcmL[syi] + chSyn.pcmR[syi]) == (2 * chSyn.tap3Pcm[syi]));
       }
 
-      -- [7] Sub-knee 0-LSB odd zero-crossing symmetry (223/217 kink guard), 4x8 Prime-Geared [S80] 1024-tick 0-receipt rewind, & [S77] 2-tick brake
+      -- [7] Sub-knee 0-LSB odd zero-crossing symmetry (223/217 kink guard), 4x8 Prime-Geared [S88] 1024-tick 0-receipt rewind, & [S77] 2-tick brake
       ASSERT (applyL12FourBandCushionInt24(100000, 1) == -applyL12FourBandCushionInt24(-100000, 1));
       ASSERT (applyL12FourBandCushionInt24(80000, 2) == -applyL12FourBandCushionInt24(-80000, 2));
       LET brk0 = applyS77DeadbeatBrake2Tick([31415, -27182]);
@@ -1594,7 +1636,26 @@ CARTRIDGE dqf.rosetta_synth (
       FOR pbi IN 0..<32 {
         ASSERT (pbCur.r[pbi] == pb0.r[pbi] && pbCur.x[pbi] == pb0.x[pbi] && pbCur.y[pbi] == pb0.y[pbi]);
       }
+
+      -- [8] Opaque rsCode12 + optLinearTap Band-0 linear handoff (0 ORB-09 rsCode12 mutation)
+      LET opaqueCode = encodeRS1Strict(RS1_PRESETS[0].spec);
+      LET opEv = renderRosettaSeedEventInt24([778, 1167], 512, { rsCode12: opaqueCode, tapLinear: true });
+      LET chLin = processRosettaChain3TapInt24(opEv.railA, opEv.railB, opaqueCode, 1);
+      LET chDrv = processRosettaChain3TapInt24(opEv.railA, opEv.railB, opaqueCode, 0);
+      LET linVsDrvDiff = 0;
+      FOR lci IN 0..<512 {
+        ASSERT ((chLin.pcmL[lci] + chLin.pcmR[lci]) == (2 * chLin.tap3Pcm[lci]));
+        ASSERT (chLin.tap2Pcm[lci] == chLin.tap1Pcm[lci]);
+        IF (chLin.tap2Pcm[lci] != chDrv.tap2Pcm[lci]) {
+          SET linVsDrvDiff += 1;
+        }
+      }
+      ASSERT (linVsDrvDiff >= 64);
+      LET svfInit8 = [1234567, -234567, 345678, 511, 257, 769, 322, 480];
+      LET svfOut8 = stepRosettaConeSvfFwd(svfInit8);
+      LET svfBack8 = stepRosettaConeSvfRev(svfOut8);
+      ASSERT (DEEP_EQ(svfBack8, svfInit8));
     }
   }
-  SEAL LEN:66610 | BLK:256 | CRC16:0xA3DD | F257:56 | F65537:22451 | ECC62:Gxb6QL4Dk7MJCLpG7W9F1D1Q8XCE304A4E0UE5tGbWDwaDHFAo03tQ2SI5LV8FW5EM2Px2dPGO17FJ7AYAYA4hA82rGzw0OsAE6B3NDKo7Ic87288mCUiEZS6FL6kE9GZ2tdC0oEPpDxpBluGzcGem5yU0FUE2pE9g5b7CUhEYc7Fs6MsAJK6Uo79VGinCps3zd2Y76yOAmW3wSCCgAbECDy7nv1yM3qpAcv9v659o4RZFxg62A6TwC3AD8N7iTGFECmq7WxCCh0FWGnk0n5DVsDXv5TY4Qx4Ks9X2EH092C0VwAZeGb76Fz1vuBvo5SPBJr22L1GM3MF6sf9FdA32EFk0Xh0kNAfiGk13M41Gu5ar0H6C3aFvq4ZVDAW3Zh1SKCBS73h5fb1ny7MLCep5wrDN1ApjAuo7SS60NDDb9WOF9E0OvE1D4gU5l11S4GXACTzFHmCmT5KV4Vh82zChB1LWCXKDzW0mM7eT0mz4MF2GI1yC19L0rWERw9mJ7b46zE31kBiV8xY12F0m14X1C6o58CBaT2sTEF7540EG64sM5dq5BxDcBD1qAji48BB0T5SWBowAJzBixBk5GkOAcMGiF2xiGw86dsEvJ6sE8XZ0QGDza8w29hr2oHD57AXg7rA1Jf9HL6xeBqZDwcGuK4l26P10sb6ljBql2AC0BU6W2AYNCmO1qc4CP10Z4ebCAOCPiAmP0OwDf3AON3NT3Hp9MzBxp1Du85x7jU5dFCg67V7FsG2m98wLETB8wQFNL0UBDha3nD4Hp
+  SEAL LEN:69223 | BLK:256 | CRC16:0xED05 | F257:93 | F65537:42291 | ECC62:Gxb6QL4Dk7MJ7oo0YP5Ve5HY2sNDTw4MV2owCiC8q0FCk3hGB4V4GR41xCwH42o3kM6v18PuE506rr5Lg6nM6kSB8B5QOEixFE44qa07b4L952BCOgBinF6A1kU8aS22J449ARFGx9DUs4iz7n1DuZ4Zq3Pm9v80f4CKUGVX4hm5hA8CN5svCla0o4ESADT97ar0DX8NH9Ja91pBYz3he584GAjDZK08I1Lq5hU9UB7hi1fV1Ya6FPAOv8VcFEDAOTD3w4LmCli271FANAnc1hF5Cn8jk0hJFM30n8BLt7ZvEpN2jg8dhACH38K5cC8E8Dpo7jf0cyFg00sc86r5JG6zdF4YCUT1PL2OB3DB0E645t2MD3Oy7ozErR35M3Dn8nv2nuBnFCTvGUe3EkCBy6oZ3CK0kR8LD5STAEH20r0Bf4kX65O8f08SG7Kc2d49IU45i29z4yZ6zoA8GG261US6ym6vmCK49IO2Dx3b9EMjBNR3P50Tf7QOAf3Ak02cyFCo7Lt6WL3L64SGFLB7058Ww35V0W76lj8UO207Ga1Cj58Io66k4oJ7E7C6Z7nwEItDJgCI9AeW8sG14aFqjCPbBm9AQE0EP6fhCFNEYt3n24NQFWc80uG3B3E83P62llG3j7Uz9WW66gGe80uZ6MDFTU67tFEkEKEGRh1kO2d9Eda2bWGsO8PkGJOCK60Y65BV6IECT69tVCoc4OE39rAhn6KT08SEOJ2wV1925j8GkTGkG4Av8fM7N86sQFWO7fj6pTDcUEYZFLj36y9RzAxZ7qA7HV59e19a5WY8kyAfm
 }
