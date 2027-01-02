@@ -12,7 +12,7 @@ CARTRIDGE dqf.distortion_cartridge (
   inPin: "xx1_spec",
   outPin: "xx1_code",
   legacyAlias: "distortionCartridge",
-  rosetta: ["KERNEL", "L01", "S23", "S38", "S49"]
+  rosetta: ["KERNEL", "L01", "L02", "S23", "S27", "S38", "S49", "S89"]
 ) {
   doc {
     summary: "Bijective 13-bit zero-float 2x-oversampled L01-decimated distortion cartridge (Silver Tube, Chebyshev T2+T3, Pell Octave Fuzz, Siamese Wall, Modern Lead, [S38] Zone-II' Mirror Wavefolder & [S49] v_rho 3 dB Shell Crush) with 32-bit DX1 Chiral16 1-bit self-healing patch code.",
@@ -49,6 +49,10 @@ CARTRIDGE dqf.distortion_cartridge (
     ]
   }
 
+  MOUNT_BASE poleChamber = "./bases/dx1_amp_chamber.base.dqf";
+  MOUNT_BASE svfChamber = "./bases/s27_svf_chamber.base.dqf";
+
+  / wedge rS89Dx = rosetta_bind(S89.LiftingPole_ShearSVF);
   / wedge dspPort = bind("dqf.qsp_filter");
 
   @ anchor datum #@(0, 0) {
@@ -63,6 +67,17 @@ CARTRIDGE dqf.distortion_cartridge (
   ^ incline DIST_OUT_TRIM_8 : intList = [960, 930, 895, 860, 825, 790, 755, 720];
   ^ incline DIST_MID_FQ10_4 : intList = [0, 72, 102, 138];
   ^ incline DIST_WG_DAMP_4 : intList (export: true) = [9948, 9962, 9972, 9980];
+
+  -- 180-deg Bit-Packed Microcode Tables (ORB-10 Entropy Evacuation):
+  -- DX_TOPO_VOICING_MICRO_8[topo in 0..7]: bits 0..5 preAlpha, bits 6..14 prFreq, bits 15..20 ppStep, bits 21..30 postTrimFir
+  ^ incline DX_TOPO_VOICING_MICRO_8 : intList = [2014986832, 2014986832, 2014986832, 2014986832, 1909342800, 1867396256, 2014986832, 2014986832];
+  -- DX_STAGE_MIX_MICRO_6[topo in 0..5]: topo 1..3 -> wA | (wB<<10) | (v1Mul<<20); topo 4 -> s1K | (s2K<<10) | (s3K<<20); topo 5 -> posK | (negK<<10) | (s2K<<20)
+  ^ incline DX_STAGE_MIX_MICRO_6 : intList = [0, 393609856, 425312696, 425513260, 493292020, 587889070];
+  -- DX_MUFF_TONE_MICRO_4[mf in 0..3]: lowW | (hiW<<10) | (midRestore<<20)
+  ^ incline DX_MUFF_TONE_MICRO_4 : intList = [42660580, 163287730, 283914860, 404531760];
+  -- DX_TIGHT_CUT_MICRO_4[0=warm, 1=focused, 2=muff, 3=grunge] & DX_CAB_EQ_MICRO_6[stdTh, stdPr, muffTh, muffPr, grngTh, grngPr]
+  ^ incline DX_TIGHT_CUT_MICRO_4 : intList = [280, 430, 340, 740];
+  ^ incline DX_CAB_EQ_MICRO_6 : intList = [365, 225, 440, 235, 365, 370];
 
   ^ incline DISTORTION_PRESETS_6 : table (export: true) = [
     { id: "chebyshev_sing",      title: "JCM800 39k Cold-Clipper Singing Lead",    topology: 2, driveIdx: 5, midFocus: 1, cabBody: 2, sustainComp: 2 },
@@ -133,18 +148,103 @@ CARTRIDGE dqf.distortion_cartridge (
     sustainComp: 1
   };
 
+  > gradient phiCarryDivDxInto (params: ["numIn", "denIn", "remArr", "slot"], role: "diverge_view", export: false) {
+    = MESH {
+      LET den = MAX_INT(1, TRUNC_INT(denIn || 1));
+      LET acc = TRUNC_INT(numIn || 0) + remArr[slot];
+      LET q = TRUNC_DIV(acc, den);
+      SET remArr[slot] = CLEAN_ZERO(acc - (q * den));
+      RETURN CLEAN_ZERO(q);
+    }
+  }
+
+  > gradient stepDxPoleChamberInto (params: ["xIn", "lpArr", "remArr", "slot", "poleBlk4", "alphaIn"], role: "reversible_fwd", export: false) {
+    + TORQUE {
+      SET poleBlk4[0] = CLAMP_INT(TRUNC_INT(xIn || 0), -8388607, 8388607);
+      SET poleBlk4[1] = lpArr[slot];
+      SET poleBlk4[2] = remArr[slot];
+      SET poleBlk4[3] = CLAMP_INT(TRUNC_INT(alphaIn || 0), 0, 1024);
+      CALL CHAMBER_BLOCK_FWD(poleChamber, poleBlk4, poleBlk4, 1);
+      SET lpArr[slot] = CLEAN_ZERO(poleBlk4[1]);
+      SET remArr[slot] = CLEAN_ZERO(poleBlk4[2]);
+      RETURN CLEAN_ZERO(poleBlk4[0]);
+    }
+  }
+
+  > gradient stepDxPoleChamberRevInto (params: ["eOut", "lpArr", "remArr", "slot", "poleBlk4", "alphaIn"], role: "reversible_rev", export: false) {
+    + TORQUE {
+      SET poleBlk4[0] = TRUNC_INT(eOut || 0);
+      SET poleBlk4[1] = lpArr[slot];
+      SET poleBlk4[2] = remArr[slot];
+      SET poleBlk4[3] = CLAMP_INT(TRUNC_INT(alphaIn || 0), 0, 1024);
+      CALL CHAMBER_BLOCK_REV(poleChamber, poleBlk4, poleBlk4, 1);
+      SET lpArr[slot] = CLEAN_ZERO(poleBlk4[1]);
+      SET remArr[slot] = CLEAN_ZERO(poleBlk4[2]);
+      RETURN CLEAN_ZERO(poleBlk4[0]);
+    }
+  }
+
+  > gradient stepDxSvfChamberInto (params: ["xIn", "st6", "svfBlk8", "fQ10", "qQ10"], role: "reversible_fwd", export: false) {
+    + TORQUE {
+      LET g = CLAMP_INT(TRUNC_INT(fQ10 || 0), 8, 512);
+      LET k = CLAMP_INT(TRUNC_INT(qQ10 || 0), 160, 960);
+      SET svfBlk8[0] = CLAMP_INT(TRUNC_INT(xIn || 0), -8388607, 8388607);
+      SET svfBlk8[1] = st6[0];
+      SET svfBlk8[2] = st6[1];
+      SET svfBlk8[3] = st6[2];
+      SET svfBlk8[4] = st6[3];
+      SET svfBlk8[5] = st6[4];
+      SET svfBlk8[6] = g;
+      SET svfBlk8[7] = k;
+      CALL CHAMBER_BLOCK_FWD(svfChamber, svfBlk8, svfBlk8, 1);
+      SET st6[5] = CLEAN_ZERO(svfBlk8[0]);
+      SET st6[0] = CLEAN_ZERO(svfBlk8[1]);
+      SET st6[1] = CLEAN_ZERO(svfBlk8[2]);
+      SET st6[2] = CLEAN_ZERO(svfBlk8[3]);
+      SET st6[3] = CLEAN_ZERO(svfBlk8[4]);
+      SET st6[4] = CLEAN_ZERO(svfBlk8[5]);
+      RETURN st6;
+    }
+  }
+
+  > gradient stepDxSvfChamberRevInto (params: ["hpOut", "st6", "svfBlk8", "fQ10", "qQ10"], role: "reversible_rev", export: false) {
+    + TORQUE {
+      LET g = CLAMP_INT(TRUNC_INT(fQ10 || 0), 8, 512);
+      LET k = CLAMP_INT(TRUNC_INT(qQ10 || 0), 160, 960);
+      SET svfBlk8[0] = TRUNC_INT(hpOut || 0);
+      SET svfBlk8[1] = st6[0];
+      SET svfBlk8[2] = st6[1];
+      SET svfBlk8[3] = st6[2];
+      SET svfBlk8[4] = st6[3];
+      SET svfBlk8[5] = st6[4];
+      SET svfBlk8[6] = g;
+      SET svfBlk8[7] = k;
+      CALL CHAMBER_BLOCK_REV(svfChamber, svfBlk8, svfBlk8, 1);
+      SET st6[0] = CLEAN_ZERO(svfBlk8[1]);
+      SET st6[1] = CLEAN_ZERO(svfBlk8[2]);
+      SET st6[2] = CLEAN_ZERO(svfBlk8[3]);
+      SET st6[3] = CLEAN_ZERO(svfBlk8[4]);
+      SET st6[4] = CLEAN_ZERO(svfBlk8[5]);
+      RETURN CLEAN_ZERO(svfBlk8[0]);
+    }
+  }
+
   > gradient shapeOpAmpMuff3StageQ10 (params: ["xIn", "driveQ10"], role: "diverge_view") {
     = MESH {
       LET x = TRUNC_INT(xIn || 0);
       IF (x == 0) { RETURN 0; }
+      LET mc4 = DX_STAGE_MIX_MICRO_6[4];
+      LET k1 = mc4 & 1023;
+      LET k2 = SHR_U32(mc4, 10) & 1023;
+      LET k3 = SHR_U32(mc4, 20) & 1023;
       LET g1 = MAX_INT(1900, TRUNC_DIV(driveQ10 || 12000, 2));
       LET u1 = TRUNC_DIV(x * g1, 1024);
-      LET s1 = TRUNC_DIV(u1 * 1540, 500 + ABS_INT(u1));
+      LET s1 = TRUNC_DIV(u1 * 1540, k1 + ABS_INT(u1));
       LET asym2 = TRUNC_DIV(s1 * ABS_INT(s1), 8192);
       LET u2 = TRUNC_DIV(s1 * 2950, 1024) + asym2;
-      LET s2 = TRUNC_DIV(u2 * 1580, 450 + ABS_INT(u2));
+      LET s2 = TRUNC_DIV(u2 * 1580, k2 + ABS_INT(u2));
       LET u3 = TRUNC_DIV(s2 * 2450, 1024);
-      LET s3 = TRUNC_DIV(u3 * 1500, 470 + ABS_INT(u3));
+      LET s3 = TRUNC_DIV(u3 * 1500, k3 + ABS_INT(u3));
       RETURN CLEAN_ZERO(CLAMP_INT(s3, -1460, 1460));
     }
   }
@@ -153,12 +253,16 @@ CARTRIDGE dqf.distortion_cartridge (
     = MESH {
       LET x = TRUNC_INT(xIn || 0);
       IF (x == 0) { RETURN 0; }
+      LET mc5 = DX_STAGE_MIX_MICRO_6[5];
+      LET kp = mc5 & 1023;
+      LET kn = SHR_U32(mc5, 10) & 1023;
+      LET k2g = SHR_U32(mc5, 20) & 1023;
       LET u = TRUNC_DIV(x * MAX_INT(2400, driveQ10 || 9600), 1024);
       LET s1 = u >= 0
-        ? TRUNC_DIV(u * 1560, 430 + u)
-        : TRUNC_DIV(u * 1720, 670 - u);
+        ? TRUNC_DIV(u * 1560, kp + u)
+        : TRUNC_DIV(u * 1720, kn - u);
       LET u2 = TRUNC_DIV(s1 * 1880, 1024);
-      LET s2 = TRUNC_DIV(u2 * 1520, 560 + ABS_INT(u2));
+      LET s2 = TRUNC_DIV(u2 * 1520, k2g + ABS_INT(u2));
       RETURN CLEAN_ZERO(CLAMP_INT(s2, -1460, 1460));
     }
   }
@@ -204,19 +308,27 @@ CARTRIDGE dqf.distortion_cartridge (
   > gradient stepBigMuffToneStackQ10 (params: ["acIn", "stObj", "isRight", "midFocusIn"], role: "diverge_view") {
     = MESH {
       LET mf = CLAMP_INT(midFocusIn == undefined ? 1 : TRUNC_INT(midFocusIn), 0, 3);
-      LET lowW = mf == 0 ? 740 : (mf == 1 ? 690 : (mf == 2 ? 620 : 560));
-      LET hiW = mf == 0 ? 700 : (mf == 1 ? 740 : (mf == 2 ? 780 : 810));
-      LET midRestore = 40 + mf * 115;
+      LET tWord = DX_MUFF_TONE_MICRO_4[mf];
+      LET lowW = tWord & 1023;
+      LET hiW = SHR_U32(tWord, 10) & 1023;
+      LET midRestore = SHR_U32(tWord, 20) & 1023;
+      LET stUse = (stObj && stObj.rigPoles) ? stObj : createRigState();
       IF (!isRight) {
-        SET stObj.muffLpL = stObj.muffLpL + FLOOR_DIV_POW2((acIn - stObj.muffLpL) * 62, 1024);
-        SET stObj.muffHpLpL = stObj.muffHpLpL + FLOOR_DIV_POW2((acIn - stObj.muffHpLpL) * 204, 1024);
+        CALL stepDxPoleChamberInto(acIn, stUse.rigPoles, stUse.rigRem, 4, stUse.poleBlk4, 62);
+        CALL stepDxPoleChamberInto(acIn, stUse.rigPoles, stUse.rigRem, 5, stUse.poleBlk4, 204);
+        SET stObj.muffLpL = stUse.rigPoles[4];
+        SET stObj.muffHpLpL = stUse.rigPoles[5];
         LET hpL = acIn - stObj.muffHpLpL;
-        RETURN TRUNC_DIV(stObj.muffLpL * lowW + hpL * hiW + acIn * midRestore, 1024);
+        LET sumL = (stObj.muffLpL * lowW) + (hpL * hiW) + (acIn * midRestore);
+        RETURN phiCarryDivDxInto(sumL, 1024, stUse.rigRem, 16);
       }
-      SET stObj.muffLpR = stObj.muffLpR + FLOOR_DIV_POW2((acIn - stObj.muffLpR) * 62, 1024);
-      SET stObj.muffHpLpR = stObj.muffHpLpR + FLOOR_DIV_POW2((acIn - stObj.muffHpLpR) * 204, 1024);
+      CALL stepDxPoleChamberInto(acIn, stUse.rigPoles, stUse.rigRem, 6, stUse.poleBlk4, 62);
+      CALL stepDxPoleChamberInto(acIn, stUse.rigPoles, stUse.rigRem, 7, stUse.poleBlk4, 204);
+      SET stObj.muffLpR = stUse.rigPoles[6];
+      SET stObj.muffHpLpR = stUse.rigPoles[7];
       LET hpR = acIn - stObj.muffHpLpR;
-      RETURN TRUNC_DIV(stObj.muffLpR * lowW + hpR * hiW + acIn * midRestore, 1024);
+      LET sumR = (stObj.muffLpR * lowW) + (hpR * hiW) + (acIn * midRestore);
+      RETURN phiCarryDivDxInto(sumR, 1024, stUse.rigRem, 17);
     }
   }
 
@@ -487,10 +599,14 @@ CARTRIDGE dqf.distortion_cartridge (
     = MESH {
       LET u = TRUNC_INT(uIn || 0);
       IF (u == 0 || topo == 0) { RETURN u; }
+      LET mc = DX_STAGE_MIX_MICRO_6[CLAMP_INT(topo, 1, 3)];
+      LET wA = mc & 1023;
+      LET wB = SHR_U32(mc, 10) & 1023;
       IF (topo == 1) {
         LET w1 = shapeWarmTriodeV1Q10(u);
         LET cc1 = shapeColdClipper39kQ10(u);
-        RETURN CLAMP_INT(TRUNC_DIV(w1 * 640 + cc1 * 384, 1024), -1450, 1450);
+        LET mix1 = (w1 * wA) + (cc1 * wB);
+        RETURN CLAMP_INT(TRUNC_DIV(mix1, 1024), -1450, 1450);
       }
       IF (topo == 2) {
         LET cc2 = shapeColdClipper39kQ10(u);
@@ -498,12 +614,14 @@ CARTRIDGE dqf.distortion_cartridge (
         LET v2b = uAnode >= 0
           ? TRUNC_DIV(uAnode * 1480, 780 + uAnode)
           : TRUNC_DIV(uAnode * 1260, 680 - uAnode);
-        RETURN CLAMP_INT(TRUNC_DIV(cc2 * 440 + v2b * 624, 1024), -1460, 1460);
+        LET mix2 = (cc2 * wA) + (v2b * wB);
+        RETURN CLAMP_INT(TRUNC_DIV(mix2, 1024), -1460, 1460);
       }
       LET zp = TRUNC_DIV(u * 1024, 820 + ABS_INT(u));
       LET halfOct = zp >= 0 ? zp : -FLOOR_DIV_POW2(zp, 4);
       LET core = shapeColdClipper39kQ10(u);
-      RETURN CLAMP_INT(TRUNC_DIV(halfOct * 300 + core * 820, 1024), -1520, 1520);
+      LET mix3 = (halfOct * wA) + (core * wB);
+      RETURN CLAMP_INT(TRUNC_DIV(mix3, 1024), -1520, 1520);
     }
   }
 
@@ -530,17 +648,18 @@ CARTRIDGE dqf.distortion_cartridge (
         LET effIn = topo <= 5 ? (sampleIn + negBias) : sampleIn;
         RETURN shapeNonlinearQ10(effIn, topo, drvQ10) - baseP;
       }
-      LET v1Drv = topo == 1
-        ? MAX_INT(800, TRUNC_DIV(drvQ10 * 375, 1024))
-        : MAX_INT(960, TRUNC_DIV(drvQ10 * 405, 1024));
+      LET mcT = DX_STAGE_MIX_MICRO_6[CLAMP_INT(topo, 1, 3)];
+      LET v1Mul = SHR_U32(mcT, 20) & 1023;
+      LET v1Floor = topo == 1 ? 800 : 960;
+      LET v1Drv = MAX_INT(v1Floor, TRUNC_DIV(drvQ10 * v1Mul, 1024));
       LET v1Out = shapeWarmTriodeV1Q10(TRUNC_DIV(sampleIn * v1Drv, 1024));
-      LET gsOut = 0;
+      LET gsSlot = isRight ? 3 : 2;
+      CALL stepDxPoleChamberInto(v1Out, stRig.rigPoles, stRig.rigRem, gsSlot, stRig.poleBlk4, 128);
+      LET gsOut = stRig.rigPoles[gsSlot];
       IF (!isRight) {
-        SET stRig.gsLpL = stRig.gsLpL + FLOOR_DIV_POW2((v1Out - stRig.gsLpL) * 128, 1024);
-        SET gsOut = stRig.gsLpL;
+        SET stRig.gsLpL = gsOut;
       } ELSE {
-        SET stRig.gsLpR = stRig.gsLpR + FLOOR_DIV_POW2((v1Out - stRig.gsLpR) * 128, 1024);
-        SET gsOut = stRig.gsLpR;
+        SET stRig.gsLpR = gsOut;
       }
       LET v2Gain = (topo == 1 ? 1080 : 1240) + TRUNC_DIV(drvQ10, 9);
       LET u2 = TRUNC_DIV(gsOut * v2Gain, 1024);
@@ -606,6 +725,11 @@ CARTRIDGE dqf.distortion_cartridge (
         prBpL: 0, prLpL: 0, prBpR: 0, prLpR: 0,
         cone1L: 0, cone2L: 0, cone3L: 0, cone4L: 0,
         cone1R: 0, cone2R: 0, cone3R: 0, cone4R: 0,
+        rigPoles: NEW_I32(16), rigRem: NEW_I32(18),
+        poleBlk4: NEW_I32(4), svfBlk8: NEW_I32(8),
+        midStL: NEW_I32(6), midStR: NEW_I32(6),
+        thStL: NEW_I32(6), thStR: NEW_I32(6),
+        prStL: NEW_I32(6), prStR: NEW_I32(6),
         cabRingL: NEW_I32(256), cabRingR: NEW_I32(256), cabPtr: 0
       };
     }
@@ -614,25 +738,40 @@ CARTRIDGE dqf.distortion_cartridge (
   > gradient stepStereoQ10 (params: ["stRig", "inL", "inR", "cfgIn"], role: "diverge_view") {
     = MESH {
       LET cfg = cfgIn || { topology: 2, driveIdx: 5, midFocus: 2, cabBody: 3, sustainComp: 2 };
-      IF (cfg.topology == 0) {
+      LET topoIdx = CLAMP_INT(TRUNC_INT(cfg.topology || 0), 0, 7);
+      IF (topoIdx == 0) {
         RETURN [CLEAN_ZERO(TRUNC_INT(inL)), CLEAN_ZERO(TRUNC_INT(inR))];
       }
       LET dspOps = dspPort.ops;
       LET xL = TRUNC_INT(inL || 0);
       LET xR = TRUNC_INT(inR || 0);
-      LET isMuffWall = cfg.topology == 4;
-      LET isGrungeRat = cfg.topology == 5;
-      LET preDiv = isGrungeRat ? 32 : 64;
-      SET stRig.preLpL = stRig.preLpL + FLOOR_DIV_POW2(xL - stRig.preLpL, preDiv);
-      SET stRig.preLpR = stRig.preLpR + FLOOR_DIV_POW2(xR - stRig.preLpR, preDiv);
-      LET tightCut = isGrungeRat ? 740 : (isMuffWall ? 340 : (cfg.midFocus >= 2 ? 430 : 280));
+      LET isMuffWall = topoIdx == 4;
+      LET isGrungeRat = topoIdx == 5;
+      LET vWord = DX_TOPO_VOICING_MICRO_8[topoIdx];
+      LET preAlpha = vWord & 63;
+      LET prFreq = SHR_U32(vWord, 6) & 511;
+      LET ppStep = SHR_U32(vWord, 15) & 63;
+      LET postTrimFir = SHR_U32(vWord, 21) & 1023;
+
+      CALL stepDxPoleChamberInto(xL, stRig.rigPoles, stRig.rigRem, 0, stRig.poleBlk4, preAlpha);
+      CALL stepDxPoleChamberInto(xR, stRig.rigPoles, stRig.rigRem, 1, stRig.poleBlk4, preAlpha);
+      SET stRig.preLpL = stRig.rigPoles[0];
+      SET stRig.preLpR = stRig.rigPoles[1];
+      LET tightIdx = isGrungeRat ? 3 : (isMuffWall ? 2 : (cfg.midFocus >= 2 ? 1 : 0));
+      LET tightCut = DX_TIGHT_CUT_MICRO_4[tightIdx];
       LET fL = xL - FLOOR_DIV_POW2(stRig.preLpL * tightCut, 1024);
       LET fR = xR - FLOOR_DIV_POW2(stRig.preLpR * tightCut, 1024);
       IF (cfg.midFocus > 0 && !isMuffWall) {
         LET mfQ10 = isGrungeRat ? (96 + cfg.midFocus * 22) : DIST_MID_FQ10_4[cfg.midFocus];
         LET mfDampQ10 = isGrungeRat ? 640 : 780;
-        CALL dspOps.stepSvfQ10(fL, stRig.midSvfL, mfQ10, mfDampQ10);
-        CALL dspOps.stepSvfQ10(fR, stRig.midSvfR, mfQ10 + 6, mfDampQ10);
+        CALL stepDxSvfChamberInto(fL, stRig.midStL, stRig.svfBlk8, mfQ10, mfDampQ10);
+        CALL stepDxSvfChamberInto(fR, stRig.midStR, stRig.svfBlk8, mfQ10 + 6, mfDampQ10);
+        SET stRig.midSvfL.bp = stRig.midStL[0];
+        SET stRig.midSvfL.lp = stRig.midStL[1];
+        SET stRig.midSvfL.hp = stRig.midStL[5];
+        SET stRig.midSvfR.bp = stRig.midStR[0];
+        SET stRig.midSvfR.lp = stRig.midStR[1];
+        SET stRig.midSvfR.hp = stRig.midStR[5];
         LET mBoost = (isGrungeRat ? 175 : 85) + cfg.midFocus * 52;
         SET fL = fL + FLOOR_DIV_POW2(stRig.midSvfL.bp * mBoost, 1024);
         SET fR = fR + FLOOR_DIV_POW2(stRig.midSvfR.bp * mBoost, 1024);
@@ -667,12 +806,14 @@ CARTRIDGE dqf.distortion_cartridge (
       LET m1R = gR;
       SET stRig.prevInL = gL;
       SET stRig.prevInR = gR;
-      LET y0L = stepOversampledTubeSampleQ10(m0L, false, stRig, cfg.topology, drvQ10, negBias);
-      LET y1L = stepOversampledTubeSampleQ10(m1L, false, stRig, cfg.topology, drvQ10, negBias);
-      LET y0R = stepOversampledTubeSampleQ10(m0R, true, stRig, cfg.topology, drvQ10, negBias);
-      LET y1R = stepOversampledTubeSampleQ10(m1R, true, stRig, cfg.topology, drvQ10, negBias);
-      LET decL = TRUNC_DIV(5858 * y1L + 2426 * y0L + 1005 * stRig.prevY1L + 711 * stRig.prevY0L, 10000);
-      LET decR = TRUNC_DIV(5858 * y1R + 2426 * y0R + 1005 * stRig.prevY1R + 711 * stRig.prevY0R, 10000);
+      LET y0L = stepOversampledTubeSampleQ10(m0L, false, stRig, topoIdx, drvQ10, negBias);
+      LET y1L = stepOversampledTubeSampleQ10(m1L, false, stRig, topoIdx, drvQ10, negBias);
+      LET y0R = stepOversampledTubeSampleQ10(m0R, true, stRig, topoIdx, drvQ10, negBias);
+      LET y1R = stepOversampledTubeSampleQ10(m1R, true, stRig, topoIdx, drvQ10, negBias);
+      LET decNumL = (5858 * y1L) + (2426 * y0L) + (1005 * stRig.prevY1L) + (711 * stRig.prevY0L);
+      LET decNumR = (5858 * y1R) + (2426 * y0R) + (1005 * stRig.prevY1R) + (711 * stRig.prevY0R);
+      LET decL = phiCarryDivDxInto(decNumL, 10000, stRig.rigRem, 14);
+      LET decR = phiCarryDivDxInto(decNumR, 10000, stRig.rigRem, 15);
       SET stRig.prevY0L = y0L;
       SET stRig.prevY1L = y1L;
       SET stRig.prevY0R = y0R;
@@ -703,38 +844,42 @@ CARTRIDGE dqf.distortion_cartridge (
         }
       }
       SET stRig.bPlusQ10 = FLOOR_DIV_POW2(stRig.bPlusQ16, 64);
-      LET ppDrive = (isMuffWall || isGrungeRat) ? (1080 + cfg.driveIdx * 28) : (1120 + cfg.driveIdx * 52);
+      LET ppBase = (isMuffWall || isGrungeRat) ? 1080 : 1120;
+      LET ppDrive = ppBase + cfg.driveIdx * ppStep;
       SET acL = stepPushPullPowerAmpQ10(acL, ppDrive, stRig.bPlusQ10);
       SET acR = stepPushPullPowerAmpQ10(acR, ppDrive, stRig.bPlusQ10);
       LET pwrKnee = MAX_INT(256, FLOOR_DIV_POW2(880 * stRig.bPlusQ10, 1024));
       LET pwrPeak = MAX_INT(ABS_INT(acL), ABS_INT(acR));
       LET nfbRelease10 = MIN_INT(1024, TRUNC_DIV(pwrPeak * 1024, pwrKnee + pwrPeak));
 
-      LET thHiL = acL - stRig.thLpL - FLOOR_DIV_POW2(420 * stRig.thBpL, 1024);
-      SET stRig.thBpL = stRig.thBpL + FLOOR_DIV_POW2(16 * thHiL, 1024);
-      SET stRig.thLpL = stRig.thLpL + FLOOR_DIV_POW2(16 * stRig.thBpL, 1024);
-      LET thHiR = acR - stRig.thLpR - FLOOR_DIV_POW2(420 * stRig.thBpR, 1024);
-      SET stRig.thBpR = stRig.thBpR + FLOOR_DIV_POW2(16 * thHiR, 1024);
-      SET stRig.thLpR = stRig.thLpR + FLOOR_DIV_POW2(16 * stRig.thBpR, 1024);
-      LET prFreq = isGrungeRat ? 210 : 265;
-      LET prHiL = acL - stRig.prLpL - FLOOR_DIV_POW2(660 * stRig.prBpL, 1024);
-      SET stRig.prBpL = stRig.prBpL + FLOOR_DIV_POW2(prFreq * prHiL, 1024);
-      SET stRig.prLpL = stRig.prLpL + FLOOR_DIV_POW2(prFreq * stRig.prBpL, 1024);
-      LET prHiR = acR - stRig.prLpR - FLOOR_DIV_POW2(660 * stRig.prBpR, 1024);
-      SET stRig.prBpR = stRig.prBpR + FLOOR_DIV_POW2(prFreq * prHiR, 1024);
-      SET stRig.prLpR = stRig.prLpR + FLOOR_DIV_POW2(prFreq * stRig.prBpR, 1024);
+      CALL stepDxSvfChamberInto(acL, stRig.thStL, stRig.svfBlk8, 16, 420);
+      CALL stepDxSvfChamberInto(acR, stRig.thStR, stRig.svfBlk8, 16, 420);
+      CALL stepDxSvfChamberInto(acL, stRig.prStL, stRig.svfBlk8, prFreq, 660);
+      CALL stepDxSvfChamberInto(acR, stRig.prStR, stRig.svfBlk8, prFreq, 660);
+      SET stRig.thBpL = stRig.thStL[0];
+      SET stRig.thLpL = stRig.thStL[1];
+      SET stRig.thBpR = stRig.thStR[0];
+      SET stRig.thLpR = stRig.thStR[1];
+      SET stRig.prBpL = stRig.prStL[0];
+      SET stRig.prLpL = stRig.prStL[1];
+      SET stRig.prBpR = stRig.prStR[0];
+      SET stRig.prLpR = stRig.prStR[1];
+
       LET cabCut = cfg.cabBody == 0 ? 480 : (isMuffWall ? 425 : 395);
       LET useLegacyCabEq = cfg.cabBody == 0;
-      LET basePrGain = useLegacyCabEq ? (isGrungeRat ? 370 : (isMuffWall ? 235 : 225)) : 0;
-      LET baseThGain = useLegacyCabEq ? (isMuffWall ? 440 : 365) : (isMuffWall ? 165 : 130);
+      LET eqFamily = isGrungeRat ? 4 : (isMuffWall ? 2 : 0);
+      LET basePrGain = useLegacyCabEq ? DX_CAB_EQ_MICRO_6[eqFamily + 1] : 0;
+      LET baseThGain = useLegacyCabEq ? DX_CAB_EQ_MICRO_6[eqFamily] : (isMuffWall ? 165 : 130);
       LET prGain = basePrGain > 0 ? (basePrGain + FLOOR_DIV_POW2(FLOOR_DIV_POW2(basePrGain * nfbRelease10, 1024) * 280, 1024)) : 0;
       LET thGainD = baseThGain + FLOOR_DIV_POW2(FLOOR_DIV_POW2(baseThGain * nfbRelease10, 1024) * 240, 1024);
-      LET cabInL = acL + FLOOR_DIV_POW2(stRig.thBpL * thGainD + stRig.prBpL * prGain, 1024);
-      LET cabInR = acR + FLOOR_DIV_POW2(stRig.thBpR * thGainD + stRig.prBpR * prGain, 1024);
+      LET eqSumL = (stRig.thBpL * thGainD) + (stRig.prBpL * prGain);
+      LET eqSumR = (stRig.thBpR * thGainD) + (stRig.prBpR * prGain);
+      LET cabInL = acL + FLOOR_DIV_POW2(eqSumL, 1024);
+      LET cabInR = acR + FLOOR_DIV_POW2(eqSumR, 1024);
       LET outL = 0;
       LET outR = 0;
       IF (cfg.cabBody >= 1) {
-        LET isCleanAlnicoCab = (cfg.topology == 1 && cfg.driveIdx <= 2);
+        LET isCleanAlnicoCab = (topoIdx == 1 && cfg.driveIdx <= 2);
         LET cabTapsL = isCleanAlnicoCab
           ? CAB_FIR128_CLEAN_ALNICO_Q14
           : (cfg.cabBody == 1
@@ -744,19 +889,26 @@ CARTRIDGE dqf.distortion_cartridge (
         LET sideCabIn = FLOOR_SHR1(cabInL - cabInR);
         LET firCab = convolveCabFir128Stereo(midCabIn, midCabIn, stRig.cabRingL, stRig.cabRingR, stRig.cabPtr, cabTapsL, cabTapsL);
         SET stRig.cabPtr = firCab[2];
-        SET stRig.cone1R = stRig.cone1R + FLOOR_DIV_POW2((sideCabIn - stRig.cone1R) * 410, 1024);
-        SET stRig.cone2R = stRig.cone2R + FLOOR_DIV_POW2((stRig.cone1R - stRig.cone2R) * 370, 1024);
+        CALL stepDxPoleChamberInto(sideCabIn, stRig.rigPoles, stRig.rigRem, 11, stRig.poleBlk4, 410);
+        CALL stepDxPoleChamberInto(stRig.rigPoles[11], stRig.rigPoles, stRig.rigRem, 12, stRig.poleBlk4, 370);
+        SET stRig.cone1R = stRig.rigPoles[11];
+        SET stRig.cone2R = stRig.rigPoles[12];
         LET sideCabOut = FLOOR_DIV_POW2(stRig.cone2R * 940, 1024);
-        LET postTrimFir = (isMuffWall || isGrungeRat) ? (isMuffWall ? 910 : 890) : 960;
         SET outL = TRUNC_DIV((firCab[0] + sideCabOut) * postTrimFir, 1024);
         SET outR = TRUNC_DIV((firCab[0] - sideCabOut) * postTrimFir, 1024);
       } ELSE {
-        SET stRig.cone1L = stRig.cone1L + FLOOR_DIV_POW2((cabInL - stRig.cone1L) * cabCut, 1024);
-        SET stRig.cone2L = stRig.cone2L + FLOOR_DIV_POW2((stRig.cone1L - stRig.cone2L) * cabCut, 1024);
-        SET stRig.cone1R = stRig.cone1R + FLOOR_DIV_POW2((cabInR - stRig.cone1R) * cabCut, 1024);
-        SET stRig.cone2R = stRig.cone2R + FLOOR_DIV_POW2((stRig.cone1R - stRig.cone2R) * cabCut, 1024);
-        SET stRig.cone3L = stRig.cone3L + FLOOR_DIV_POW2((stRig.cone2L - stRig.cone3L) * 490, 1024);
-        SET stRig.cone3R = stRig.cone3R + FLOOR_DIV_POW2((stRig.cone2R - stRig.cone3R) * 490, 1024);
+        CALL stepDxPoleChamberInto(cabInL, stRig.rigPoles, stRig.rigRem, 8, stRig.poleBlk4, cabCut);
+        CALL stepDxPoleChamberInto(stRig.rigPoles[8], stRig.rigPoles, stRig.rigRem, 9, stRig.poleBlk4, cabCut);
+        CALL stepDxPoleChamberInto(stRig.rigPoles[9], stRig.rigPoles, stRig.rigRem, 10, stRig.poleBlk4, 490);
+        CALL stepDxPoleChamberInto(cabInR, stRig.rigPoles, stRig.rigRem, 11, stRig.poleBlk4, cabCut);
+        CALL stepDxPoleChamberInto(stRig.rigPoles[11], stRig.rigPoles, stRig.rigRem, 12, stRig.poleBlk4, cabCut);
+        CALL stepDxPoleChamberInto(stRig.rigPoles[12], stRig.rigPoles, stRig.rigRem, 13, stRig.poleBlk4, 490);
+        SET stRig.cone1L = stRig.rigPoles[8];
+        SET stRig.cone2L = stRig.rigPoles[9];
+        SET stRig.cone3L = stRig.rigPoles[10];
+        SET stRig.cone1R = stRig.rigPoles[11];
+        SET stRig.cone2R = stRig.rigPoles[12];
+        SET stRig.cone3R = stRig.rigPoles[13];
         SET outL = stRig.cone3L;
         SET outR = stRig.cone3R;
       }
@@ -863,6 +1015,30 @@ CARTRIDGE dqf.distortion_cartridge (
       }
       ASSERT(ABS_INT(nyqV30) <= 256);
 
+      -- [S89] 32-tick 0-LSB 0-snapshot forward/reverse unwind proofs for poleChamber & svfChamber
+      LET pArrT = NEW_I32(1);
+      LET pRemT = NEW_I32(1);
+      LET pBlkT = NEW_I32(4);
+      LET svfStT = NEW_I32(6);
+      LET svfBlkT = NEW_I32(8);
+      LET xHistT = NEW_I32(32);
+      LET eHistT = NEW_I32(32);
+      LET hpHistT = NEW_I32(32);
+      FOR ti IN 0 ..< 32 {
+        LET xValT = ((ti * 271) % 1441) - 720;
+        SET xHistT[ti] = xValT;
+        SET eHistT[ti] = stepDxPoleChamberInto(xValT, pArrT, pRemT, 0, pBlkT, 204);
+        CALL stepDxSvfChamberInto(xValT, svfStT, svfBlkT, 210, 660);
+        SET hpHistT[ti] = svfStT[5];
+      }
+      FOR rti IN 0 ..< 32 {
+        LET idxR = 31 - rti;
+        LET xRecP = stepDxPoleChamberRevInto(eHistT[idxR], pArrT, pRemT, 0, pBlkT, 204);
+        LET xRecS = stepDxSvfChamberRevInto(hpHistT[idxR], svfStT, svfBlkT, 210, 660);
+        ASSERT(xRecP == xHistT[idxR] && xRecS == xHistT[idxR]);
+      }
+      ASSERT(pArrT[0] == 0 && pRemT[0] == 0 && svfStT[0] == 0 && svfStT[1] == 0 && svfStT[2] == 0 && svfStT[3] == 0 && svfStT[4] == 0);
+
       LET badCode = false;
       TRY { CALL encodeDist13(8192); } CATCH (e1) { SET badCode = e1 INSTANCEOF RangeError; }
       ASSERT(badCode);
@@ -876,5 +1052,5 @@ CARTRIDGE dqf.distortion_cartridge (
       ASSERT(badHex);
     }
   }
-  SEAL LEN:38412 | BLK:256 | CRC16:0x2858 | F257:79 | F65537:13669 | ECC62:GjF02q9AiAji7oX9Po1ng8PK6QZ9L8ENQ5mECPS3hL72Y96lFrvCnU34C5ez2DmFFeFD6Cg65UmCHiGinAdZ8ST2Ew2dx9vQBY3A3fCOt2Rg7yODiQEQcEcPAbP5xlGtF1wA3v7EvK7WR4KWB3xBErEwjBFm6XH8ec6Df17h1O2AXkEkZFjD1SaA7UGfZA6I7Qn4mpDfjEVq5d54ftBuC57oB3WFXg5XuGJw8Xx6WNBMmFoM4dhAk9CWr3Vr2wi7h80q72dHFeU3uW5846ni4rz0E78ir9MT9b571a5cuAniFFJ2OZ1nuFo78l6Ewh7zeEJUDOq7yI3hf6HpCX48taEWkB2sEFxAke2JS7n89Gc2RY1299dX7pyABfErF4bzFVO6T60hN2jO6Vs4DzDZdAtb9kQ4emB2Q3ZhC9966Z2QVEtz1Dv145GJ9Cfw8J7Fvt8Tv
+  SEAL LEN:46074 | BLK:256 | CRC16:0x196A | F257:167 | F65537:19317 | ECC62:GjF02q05g7nW4gWEkxFLzCGQB4QDWC8R3AvH7JT6IhAum7nn4ln0VP6FL8naGFu5QI5zQ1BX0wWAmf0ge5dB41V4DiAhf07SCT38Pu8hI3Mx0Fz6Mt4cdG9836s5cH7h48S00689fMDb0CFf1nB50QCgT4axAW3Fdf5BU4GkGj14igGyd8adA1T2Sq96R0O44T7DiP7Hf00G8BxF5LAuJ1dZ9SL25o5dKGcR86bBha3EN0yCFBt3jCFn12Cl2PwD1l9cy4953sdBXAFzo3OSCNKBbUALxEhQ3y06cI9yA2Eh3GyD7w5P0EE98HL1aj2dX9yM6uj85v5otCl84T6Fk14j4CEi7bO2S74pFE5y2jS63DGhh4EFAUy6fH72NGqA5iy9Ok8cK1M39KF0PG6ih5ZKGfR0EZFh782S1iZ8Re3LeGve5yw32Y03LExlFpA5gh7Xh0mNGIe8yeCpjGCT8908tR1v20Z02jk5B7AQq3t18wB9jL04TCAU2ouASJBSq14XBvwCMFBNX8iXAopBct8kOCME
 }

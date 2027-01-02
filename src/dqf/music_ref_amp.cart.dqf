@@ -15,7 +15,7 @@ CARTRIDGE dqf.ref_amp (
   installer: "install_music_ref_amp",
   inPin: "xx1_spec",
   outPin: "xx1_code",
-  rosetta: ["KERNEL", "L01", "L12", "L12_EXT_4BAND", "S20", "S23", "S27", "S36", "S38", "S49", "S50", "S51"]
+  rosetta: ["KERNEL", "L01", "L02", "L12", "L12_EXT_4BAND", "S20", "S23", "S27", "S36", "S38", "S49", "S50", "S51", "S89"]
 ) {
   doc {
     summary: "Clean-sheet single-wire 1990 half-step reference guitar chain (GW1 mono steel string -> 2x oversampled cold-clipper EL34 -> energy-normalized passive tone stack -> Wasm i64 128-tap 25W M-cone 4x12 IR) with 3-tap Seam Probe & Locked Acoustic Baseline Vault (RA1 90112..94207).",
@@ -28,6 +28,7 @@ CARTRIDGE dqf.ref_amp (
   }
 
   MOUNT_BASE cabChamber = "./bases/ra1_cab_chamber.base.dqf";
+  MOUNT_BASE svfChamberRa = "./bases/s27_svf_chamber.base.dqf";
 
   # lattice RA1 keyway(90112..94207, mask: 29483) {
     / tuningMode : u2 = 0 "Guitar Tuning" options: [[0, "0: Eb Standard (78 Hz)"], [1, "1: Drop Db (69 Hz)"], [2, "2: E Standard (82 Hz)"], [3, "3: Drop D (73 Hz)"]]
@@ -64,6 +65,7 @@ CARTRIDGE dqf.ref_amp (
   / wedge oscPortRa  = bind("dqf.osc_rotor", optional: true);
   / wedge txPort     = bind("dqf.synchro_transmission");
   / wedge rS20Ra     = rosetta_bind(S20.Window8_Cancel);
+  / wedge rS89Ra     = rosetta_bind(S89.LiftingPole_ShearSVF);
 
   @ anchor datum #@(0, 0) {
     tuningMode: 0,
@@ -100,6 +102,18 @@ CARTRIDGE dqf.ref_amp (
   ^ incline PREAMP_TRIM_Q10_8 : intList = [1780, 1480, 1240, 1060, 955, 885, 840, 805];
   ^ incline AMP_STAGE_DRIVE_Q10_8 : intList = [520, 840, 1340, 2240, 3680, 5850, 8400, 11400];
   ^ incline AMP_STAGE_TRIM_Q10_8 : intList = [1480, 1340, 1200, 1110, 1050, 1005, 965, 935];
+
+  -- 180-deg Bit-Packed Multi-Stage Preamp Microcode Tables (ORB-10 Entropy Evacuation; #90A8 Tap2/Tap3 untouched):
+  ^ incline RA_4STAGE_ALPHA_MICRO_2 : intList = [524836415, 488100380];
+  ^ incline RA_4STAGE_GAIN_MICRO_2 : intList = [509097330, 540585350];
+  ^ incline RA_4STAGE_KNEE_POS_MICRO_2 : intList = [598293080, 545813040];
+  ^ incline RA_4STAGE_KNEE_NEG_MICRO_2 : intList = [545731070, 493261270];
+  ^ incline RA_TOPO_ALPHA_MICRO_6 : intList = [0, 520, 477588970, 472340970, 302345, 340];
+  ^ incline RA_TOPO_GAIN_MICRO_6 : intList = [0, 310, 409421285, 404173285, 358760, 370];
+  ^ incline RA_TOPO_KNEE_MICRO_6 : intList = [0, 563530, 286890, 286890, 461035, 491735];
+  ^ incline RA_MUFF_TONE_MICRO_4 : intList = [126628620, 247255770, 367882910, 488499810];
+  ^ incline RA_OCTAVE_MIX_2 : intList = [799000, 778540];
+  ^ incline RA_WAH_MIX_2 : intList = [373404, 655860];
 
   ^ incline MID_CONTOUR_WEIGHTS_4 : table = [
     [1090, 810, 1160],
@@ -1534,65 +1548,146 @@ CARTRIDGE dqf.ref_amp (
     }
   }
 
-  > gradient shapeMultiStageTubeSampleInt24Ra (params: ["uGrid24", "topo", "driveQ10", "gsArr", "ampVoicing"], role: "diverge_view", export: false) {
+  > gradient stepRaSvfChamberInto (params: ["xIn", "st6", "svfBlk8", "fQ10", "qQ10"], role: "reversible_fwd", export: false) {
+    + TORQUE {
+      LET g = CLAMP_INT(TRUNC_INT(fQ10 || 0), 8, 512);
+      LET k = CLAMP_INT(TRUNC_INT(qQ10 || 0), 160, 960);
+      SET svfBlk8[0] = CLAMP_INT(TRUNC_INT(xIn || 0), -FULL_SCALE_24, FULL_SCALE_24);
+      SET svfBlk8[1] = CLAMP_INT(st6[0], -36000000, 36000000);
+      SET svfBlk8[2] = CLAMP_INT(st6[1], -36000000, 36000000);
+      SET svfBlk8[3] = st6[2];
+      SET svfBlk8[4] = st6[3];
+      SET svfBlk8[5] = st6[4];
+      SET svfBlk8[6] = g;
+      SET svfBlk8[7] = k;
+      CALL CHAMBER_BLOCK_FWD(svfChamberRa, svfBlk8, svfBlk8, 1);
+      SET st6[5] = CLEAN_ZERO(svfBlk8[0]);
+      SET st6[0] = CLEAN_ZERO(svfBlk8[1]);
+      SET st6[1] = CLEAN_ZERO(svfBlk8[2]);
+      SET st6[2] = CLEAN_ZERO(svfBlk8[3]);
+      SET st6[3] = CLEAN_ZERO(svfBlk8[4]);
+      SET st6[4] = CLEAN_ZERO(svfBlk8[5]);
+      RETURN st6;
+    }
+  }
+
+  > gradient stepRaSvfChamberRevInto (params: ["hpOut", "st6", "svfBlk8", "fQ10", "qQ10"], role: "reversible_rev", export: false) {
+    + TORQUE {
+      LET g = CLAMP_INT(TRUNC_INT(fQ10 || 0), 8, 512);
+      LET k = CLAMP_INT(TRUNC_INT(qQ10 || 0), 160, 960);
+      SET svfBlk8[0] = TRUNC_INT(hpOut || 0);
+      SET svfBlk8[1] = st6[0];
+      SET svfBlk8[2] = st6[1];
+      SET svfBlk8[3] = st6[2];
+      SET svfBlk8[4] = st6[3];
+      SET svfBlk8[5] = st6[4];
+      SET svfBlk8[6] = g;
+      SET svfBlk8[7] = k;
+      CALL CHAMBER_BLOCK_REV(svfChamberRa, svfBlk8, svfBlk8, 1);
+      SET st6[0] = CLEAN_ZERO(svfBlk8[1]);
+      SET st6[1] = CLEAN_ZERO(svfBlk8[2]);
+      SET st6[2] = CLEAN_ZERO(svfBlk8[3]);
+      SET st6[3] = CLEAN_ZERO(svfBlk8[4]);
+      SET st6[4] = CLEAN_ZERO(svfBlk8[5]);
+      RETURN CLEAN_ZERO(svfBlk8[0]);
+    }
+  }
+
+  > gradient shapeMultiStageTubeSampleInt24Ra (params: ["uGrid24", "topo", "driveQ10", "gsArr", "ampVoicing", "gsRemIn", "remBaseIn"], role: "diverge_view", export: false) {
     = MESH {
       LET u = TRUNC_INT(uGrid24 || 0);
       IF (u == 0) { RETURN 0; }
+      LET gsRem = gsRemIn || [0, 0, 0, 0, 0];
+      LET r0 = TRUNC_INT(remBaseIn || 0);
       IF ((ampVoicing == 1 || ampVoicing == 2) && topo >= 2) {
-        LET isTriple = (ampVoicing == 2);
-        LET u1 = TRUNC_DIV(u * (isTriple ? 1560 : 1480), 1024);
+        LET vIdx = ampVoicing == 2 ? 1 : 0;
+        LET aWord = RA_4STAGE_ALPHA_MICRO_2[vIdx];
+        LET gWord = RA_4STAGE_GAIN_MICRO_2[vIdx];
+        LET kpWord = RA_4STAGE_KNEE_POS_MICRO_2[vIdx];
+        LET knWord = RA_4STAGE_KNEE_NEG_MICRO_2[vIdx];
+        LET a1 = aWord & 1023;
+        LET a2 = SHR_U32(aWord, 10) & 1023;
+        LET a3 = SHR_U32(aWord, 20) & 1023;
+        LET g1 = (gWord & 1023) * 4;
+        LET g2Base = (SHR_U32(gWord, 10) & 1023) * 4;
+        LET g3Base = (SHR_U32(gWord, 20) & 1023) * 4;
+        LET k1p = (kpWord & 1023) * 1000;
+        LET k2p = (SHR_U32(kpWord, 10) & 1023) * 1000;
+        LET k3p = (SHR_U32(kpWord, 20) & 1023) * 1000;
+        LET k1n = (knWord & 1023) * 1000;
+        LET k2n = (SHR_U32(knWord, 10) & 1023) * 1000;
+        LET k3n = (SHR_U32(knWord, 20) & 1023) * 1000;
+        LET u1 = TRUNC_DIV(u * g1, 1024);
         LET v1 = u1 >= 0
-          ? TRUNC_DIV(u1 * 2980000, (isTriple ? 560000 : 600000) + u1)
-          : TRUNC_DIV(u1 * 2680000, (isTriple ? 470000 : 510000) - u1);
-        LET lp1 = gsArr[0] + TRUNC_DIV((v1 - gsArr[0]) * (isTriple ? 540 : 575), 1024);
+          ? TRUNC_DIV(u1 * 2980000, k1p + u1)
+          : TRUNC_DIV(u1 * 2680000, k1n - u1);
+        LET lp1 = gsArr[0] + phiCarryDivInto((v1 - gsArr[0]) * a1, 1024, gsRem, r0);
         SET gsArr[0] = lp1;
-        LET hpPole1 = gsArr[3] + TRUNC_DIV((lp1 - gsArr[3]) * 9, 1024);
+        LET hpPole1 = gsArr[3] + phiCarryDivInto((lp1 - gsArr[3]) * 9, 1024, gsRem, r0 + 3);
         SET gsArr[3] = hpPole1;
         LET cpl1 = lp1 - hpPole1;
-        LET u2v = TRUNC_DIV(cpl1 * ((isTriple ? 2220 : 2100) + TRUNC_DIV(driveQ10, 7)), 1024);
+        LET u2v = TRUNC_DIV(cpl1 * (g2Base + TRUNC_DIV(driveQ10, 7)), 1024);
         LET v2 = u2v >= 0
-          ? TRUNC_DIV(u2v * 3040000, (isTriple ? 540000 : 590000) + u2v)
-          : TRUNC_DIV(u2v * 2320000, (isTriple ? 420000 : 460000) - u2v);
+          ? TRUNC_DIV(u2v * 3040000, k2p + u2v)
+          : TRUNC_DIV(u2v * 2320000, k2n - u2v);
         IF (topo == 3) {
           LET zpV = TRUNC_DIV(u2v * 2740000, 760000 + ABS_INT(u2v));
           LET octV = zpV >= 0 ? zpV : -TRUNC_DIV(zpV * 3, 8);
-          SET v2 = TRUNC_DIV(v2 * 780 + octV * 280, 1024);
+          LET ow0 = RA_OCTAVE_MIX_2[0];
+          LET wOct0 = ow0 & 1023;
+          LET wMain0 = SHR_U32(ow0, 10) & 1023;
+          SET v2 = phiCarryDivInto((v2 * wMain0) + (octV * wOct0), 1024, gsRem, r0 + 4);
         }
-        LET lp2 = gsArr[1] + TRUNC_DIV((v2 - gsArr[1]) * (isTriple ? 500 : 535), 1024);
+        LET lp2 = gsArr[1] + phiCarryDivInto((v2 - gsArr[1]) * a2, 1024, gsRem, r0 + 1);
         SET gsArr[1] = lp2;
-        LET u3v = TRUNC_DIV(lp2 * ((isTriple ? 2060 : 1940) + TRUNC_DIV(driveQ10, 10)), 1024);
+        LET u3v = TRUNC_DIV(lp2 * (g3Base + TRUNC_DIV(driveQ10, 10)), 1024);
         LET v3 = u3v >= 0
-          ? TRUNC_DIV(u3v * 3080000, (isTriple ? 520000 : 570000) + u3v)
-          : TRUNC_DIV(u3v * 2880000, (isTriple ? 470000 : 520000) - u3v);
-        LET lp3 = gsArr[2] + TRUNC_DIV((v3 - gsArr[2]) * (isTriple ? 465 : 500), 1024);
+          ? TRUNC_DIV(u3v * 3080000, k3p + u3v)
+          : TRUNC_DIV(u3v * 2880000, k3n - u3v);
+        LET lp3 = gsArr[2] + phiCarryDivInto((v3 - gsArr[2]) * a3, 1024, gsRem, r0 + 2);
         SET gsArr[2] = lp3;
-        LET cfIn = TRUNC_DIV(lp3 * (isTriple ? 1660 : 1580), 1024);
+        LET cfGain4 = vIdx == 1 ? 1660 : 1580;
+        LET cfIn = TRUNC_DIV(lp3 * cfGain4, 1024);
         RETURN cfIn >= 0
           ? TRUNC_DIV(cfIn * 3100000, 650000 + cfIn)
           : TRUNC_DIV(cfIn * 2960000, 610000 - cfIn);
       }
       IF (topo == 4) {
-        LET s1 = TRUNC_DIV(u * 2680000, 940000 + ABS_INT(u));
-        LET gs1 = gsArr[0] + TRUNC_DIV((s1 - gsArr[0]) * 265, 1024);
+        LET a4 = RA_TOPO_ALPHA_MICRO_6[4];
+        LET g4 = RA_TOPO_GAIN_MICRO_6[4];
+        LET k4 = RA_TOPO_KNEE_MICRO_6[4];
+        LET a41 = a4 & 1023;
+        LET a42 = SHR_U32(a4, 10) & 1023;
+        LET g42 = (g4 & 1023) * 4;
+        LET g43 = (SHR_U32(g4, 10) & 1023) * 4;
+        LET k41 = (k4 & 2047) * 4000;
+        LET k42 = (SHR_U32(k4, 11) & 2047) * 4000;
+        LET s1 = TRUNC_DIV(u * 2680000, k41 + ABS_INT(u));
+        LET gs1 = gsArr[0] + phiCarryDivInto((s1 - gsArr[0]) * a41, 1024, gsRem, r0);
         SET gsArr[0] = gs1;
         LET gsScaled = TRUNC_DIV(gs1, 2048);
         LET asym2 = TRUNC_DIV(gsScaled * ABS_INT(gsScaled), 4) * 380;
-        LET u2 = TRUNC_DIV(gs1 * (1440 + TRUNC_DIV(driveQ10, 18)), 1024) + asym2;
-        LET s2 = TRUNC_DIV(u2 * 2760000, 900000 + ABS_INT(u2));
-        LET gs2 = gsArr[1] + TRUNC_DIV((s2 - gsArr[1]) * 295, 1024);
+        LET u2 = TRUNC_DIV(gs1 * (g42 + TRUNC_DIV(driveQ10, 18)), 1024) + asym2;
+        LET s2 = TRUNC_DIV(u2 * 2760000, k42 + ABS_INT(u2));
+        LET gs2 = gsArr[1] + phiCarryDivInto((s2 - gsArr[1]) * a42, 1024, gsRem, r0 + 1);
         SET gsArr[1] = gs2;
-        LET u3 = TRUNC_DIV(gs2 * 1400, 1024);
-        RETURN TRUNC_DIV(u3 * 2820000, 940000 + ABS_INT(u3));
+        LET u3 = TRUNC_DIV(gs2 * g43, 1024);
+        RETURN TRUNC_DIV(u3 * 2820000, k41 + ABS_INT(u3));
       }
       IF (topo == 5) {
+        LET a51 = RA_TOPO_ALPHA_MICRO_6[5] & 1023;
+        LET g52 = (RA_TOPO_GAIN_MICRO_6[5] & 1023) * 4;
+        LET k5 = RA_TOPO_KNEE_MICRO_6[5];
+        LET k5p = (k5 & 2047) * 4000;
+        LET k5n = (SHR_U32(k5, 11) & 2047) * 4000;
         LET s1r = u >= 0
-          ? TRUNC_DIV(u * 2780000, 860000 + u)
-          : TRUNC_DIV(u * 2460000, 960000 - u);
-        LET gsr = gsArr[0] + TRUNC_DIV((s1r - gsArr[0]) * 340, 1024);
+          ? TRUNC_DIV(u * 2780000, k5p + u)
+          : TRUNC_DIV(u * 2460000, k5n - u);
+        LET gsr = gsArr[0] + phiCarryDivInto((s1r - gsArr[0]) * a51, 1024, gsRem, r0);
         SET gsArr[0] = gsr;
-        LET u2r = TRUNC_DIV(gsr * (1480 + TRUNC_DIV(driveQ10, 18)), 1024);
+        LET u2r = TRUNC_DIV(gsr * (g52 + TRUNC_DIV(driveQ10, 18)), 1024);
         RETURN u2r >= 0
-          ? TRUNC_DIV(u2r * 2820000, 960000 + u2r)
+          ? TRUNC_DIV(u2r * 2820000, k5n + u2r)
           : TRUNC_DIV(u2r * 2520000, 880000 - u2r);
       }
       IF (topo == 6) {
@@ -1605,7 +1700,7 @@ CARTRIDGE dqf.ref_amp (
           : (((mag6 - wedge24) % (2 * band24)) <= band24
               ? (wedge24 - ((mag6 - wedge24) % (2 * band24)))
               : ((mag6 - wedge24) % (2 * band24)));
-        LET gs6 = gsArr[0] + TRUNC_DIV((sign6 * folded6 - gsArr[0]) * 420, 1024);
+        LET gs6 = gsArr[0] + phiCarryDivInto((sign6 * folded6 - gsArr[0]) * 420, 1024, gsRem, r0);
         SET gsArr[0] = gs6;
         RETURN CLAMP_INT(gs6, -2840000, 2840000);
       }
@@ -1620,48 +1715,60 @@ CARTRIDGE dqf.ref_amp (
         LET shell7 = cap7 >= rhoMid7 ? rhoMid7 : base7;
         RETURN CLAMP_INT(sign7 * shell7, -2840000, 2840000);
       }
-      LET v1Pos = topo == 1 ? 1320000 : 680000;
-      LET v1Neg = topo == 1 ? 1100000 : 560000;
+      LET tIdx = CLAMP_INT(topo, 1, 3);
+      LET aStd = RA_TOPO_ALPHA_MICRO_6[tIdx];
+      LET gStd = RA_TOPO_GAIN_MICRO_6[tIdx];
+      LET kStd = RA_TOPO_KNEE_MICRO_6[tIdx];
+      LET v1Pos = (kStd & 2047) * 4000;
+      LET v1Neg = (SHR_U32(kStd, 11) & 2047) * 4000;
       LET v1 = u >= 0
         ? TRUNC_DIV(u * 2880000, v1Pos + u)
         : TRUNC_DIV(u * 2480000, v1Neg - u);
-      LET gsAlpha = topo == 1 ? 520 : 490;
-      LET gs = gsArr[0] + TRUNC_DIV((v1 - gsArr[0]) * gsAlpha, 1024);
+      LET gsAlpha = aStd & 1023;
+      LET gs = gsArr[0] + phiCarryDivInto((v1 - gsArr[0]) * gsAlpha, 1024, gsRem, r0);
       SET gsArr[0] = gs;
+      LET g2Std = (gStd & 1023) * 4;
       IF (topo == 1) {
-        LET u2a = TRUNC_DIV(gs * (1240 + TRUNC_DIV(driveQ10, 20)), 1024);
+        LET u2a = TRUNC_DIV(gs * (g2Std + TRUNC_DIV(driveQ10, 20)), 1024);
         RETURN u2a >= 0
           ? TRUNC_DIV(u2a * 2800000, 1360000 + u2a)
           : TRUNC_DIV(u2a * 2460000, 1160000 - u2a);
       }
-      LET hpStd = gsArr[3] + TRUNC_DIV((gs - gsArr[3]) * 9, 1024);
+      LET aStd2 = SHR_U32(aStd, 10) & 1023;
+      LET aStd3 = SHR_U32(aStd, 20) & 1023;
+      LET g3Std = (SHR_U32(gStd, 10) & 1023) * 4;
+      LET cfStd = (SHR_U32(gStd, 20) & 1023) * 4;
+      LET hpStd = gsArr[3] + phiCarryDivInto((gs - gsArr[3]) * 9, 1024, gsRem, r0 + 3);
       SET gsArr[3] = hpStd;
-      LET u2 = TRUNC_DIV((gs - hpStd) * (1940 + TRUNC_DIV(driveQ10, 8)), 1024);
+      LET u2 = TRUNC_DIV((gs - hpStd) * (g2Std + TRUNC_DIV(driveQ10, 8)), 1024);
       LET cc = u2 >= 0
         ? TRUNC_DIV(u2 * 2980000, 680000 + u2)
         : TRUNC_DIV(u2 * 2240000, 490000 - u2);
       IF (topo == 3) {
         LET zp = TRUNC_DIV(u2 * 2680000, 780000 + ABS_INT(u2));
         LET octRect = zp >= 0 ? zp : -TRUNC_DIV(zp * 3, 8);
-        LET octMix = TRUNC_DIV(octRect * 300 + cc * 760, 1024);
-        LET gs3 = gsArr[1] + TRUNC_DIV((octMix - gsArr[1]) * 470, 1024);
+        LET ow1 = RA_OCTAVE_MIX_2[1];
+        LET wOct1 = ow1 & 1023;
+        LET wMain1 = SHR_U32(ow1, 10) & 1023;
+        LET octMix = phiCarryDivInto((octRect * wOct1) + (cc * wMain1), 1024, gsRem, r0 + 4);
+        LET gs3 = gsArr[1] + phiCarryDivInto((octMix - gsArr[1]) * aStd2, 1024, gsRem, r0 + 1);
         SET gsArr[1] = gs3;
-        LET u3o = TRUNC_DIV(gs3 * (1840 + TRUNC_DIV(driveQ10, 12)), 1024);
+        LET u3o = TRUNC_DIV(gs3 * (g3Std + TRUNC_DIV(driveQ10, 12)), 1024);
         LET v3o = TRUNC_DIV(u3o * 3040000, 620000 + ABS_INT(u3o));
-        LET gs4o = gsArr[2] + TRUNC_DIV((v3o - gsArr[2]) * 450, 1024);
+        LET gs4o = gsArr[2] + phiCarryDivInto((v3o - gsArr[2]) * aStd3, 1024, gsRem, r0 + 2);
         SET gsArr[2] = gs4o;
-        LET cfO = TRUNC_DIV(gs4o * 1540, 1024);
+        LET cfO = TRUNC_DIV(gs4o * cfStd, 1024);
         RETURN TRUNC_DIV(cfO * 3060000, 680000 + ABS_INT(cfO));
       }
-      LET gs2c = gsArr[1] + TRUNC_DIV((cc - gsArr[1]) * 475, 1024);
+      LET gs2c = gsArr[1] + phiCarryDivInto((cc - gsArr[1]) * aStd2, 1024, gsRem, r0 + 1);
       SET gsArr[1] = gs2c;
-      LET u3c = TRUNC_DIV(gs2c * (1860 + TRUNC_DIV(driveQ10, 12)), 1024);
+      LET u3c = TRUNC_DIV(gs2c * (g3Std + TRUNC_DIV(driveQ10, 12)), 1024);
       LET v3c = u3c >= 0
         ? TRUNC_DIV(u3c * 3040000, 620000 + u3c)
         : TRUNC_DIV(u3c * 2820000, 560000 - u3c);
-      LET gs3c = gsArr[2] + TRUNC_DIV((v3c - gsArr[2]) * 455, 1024);
+      LET gs3c = gsArr[2] + phiCarryDivInto((v3c - gsArr[2]) * aStd3, 1024, gsRem, r0 + 2);
       SET gsArr[2] = gs3c;
-      LET cfC = TRUNC_DIV(gs3c * 1560, 1024);
+      LET cfC = TRUNC_DIV(gs3c * cfStd, 1024);
       RETURN cfC >= 0
         ? TRUNC_DIV(cfC * 3080000, 680000 + cfC)
         : TRUNC_DIV(cfC * 2920000, 640000 - cfC);
@@ -1717,28 +1824,37 @@ CARTRIDGE dqf.ref_amp (
       LET deepLp = 0;
       LET fizzLp = 0;
       LET wahEnv24 = 0;
-      LET wahBp = 0;
-      LET wahLp = 0;
-      LET remPre = NEW_I32(9);
+      LET wahSt6 = NEW_I32(6);
+      LET wahBlk8 = NEW_I32(8);
+      LET remPre = NEW_I32(20);
       LET coreOps = corePort.ops;
+      LET wahMix0 = RA_WAH_MIX_2[0];
+      LET wWahEnv = wahMix0 & 1023;
+      LET wWahLfo = SHR_U32(wahMix0, 10) & 1023;
+      LET wahMix1 = RA_WAH_MIX_2[1];
+      LET wWahDry = wahMix1 & 1023;
+      LET wWahWet = SHR_U32(wahMix1, 10) & 1023;
+      LET muffWord = RA_MUFF_TONE_MICRO_4[midFocus];
+      LET muffLowW = muffWord & 1023;
+      LET muffHiW = SHR_U32(muffWord, 10) & 1023;
+      LET muffMidW = SHR_U32(muffWord, 20) & 1023;
 
       FOR i IN 0 ..< n {
         LET x24 = tap1Pcm[i];
         IF (wahOn) {
           LET axW = ABS_INT(x24);
           IF (axW > wahEnv24) {
-            SET wahEnv24 = wahEnv24 + TRUNC_DIV(axW - wahEnv24, 32);
+            SET wahEnv24 = wahEnv24 + phiCarryDivInto(axW - wahEnv24, 32, remPre, 11);
           } ELSE {
-            SET wahEnv24 = wahEnv24 - TRUNC_DIV(wahEnv24, 2048);
+            SET wahEnv24 = MAX_INT(0, wahEnv24 - phiCarryDivInto(wahEnv24, 2048, remPre, 11));
           }
           LET wahSweep10 = CLAMP_INT(TRUNC_DIV(wahEnv24, 1700), 0, 1024);
           LET wahLfo10 = TRUNC_DIV(sin16384Q14Ra((i * 15) & 16383) + 16384, 32);
-          LET wahPos10 = CLAMP_INT(TRUNC_DIV(wahSweep10 * 660 + wahLfo10 * 364, 1024), 0, 1024);
+          LET wahPos10 = CLAMP_INT(phiCarryDivInto((wahSweep10 * wWahEnv) + (wahLfo10 * wWahLfo), 1024, remPre, 18), 0, 1024);
           LET fWah10 = 44 + TRUNC_DIV(wahPos10 * 128, 1024);
-          LET wahHi = x24 - wahLp - TRUNC_DIV(wahBp * 460, 1024);
-          SET wahBp = CLAMP_INT(wahBp + TRUNC_DIV(wahHi * fWah10, 1024), -FULL_SCALE_24, FULL_SCALE_24);
-          SET wahLp = CLAMP_INT(wahLp + TRUNC_DIV(wahBp * fWah10, 1024), -FULL_SCALE_24, FULL_SCALE_24);
-          SET x24 = CLAMP_INT(TRUNC_DIV(x24 * 500 + wahBp * 640, 1024), -FULL_SCALE_24, FULL_SCALE_24);
+          CALL stepRaSvfChamberInto(x24, wahSt6, wahBlk8, fWah10, 460);
+          LET wahBp = wahSt6[0];
+          SET x24 = CLAMP_INT(phiCarryDivInto((x24 * wWahDry) + (wahBp * wWahWet), 1024, remPre, 19), -FULL_SCALE_24, FULL_SCALE_24);
         }
 
         SET cplLp = cplLp + phiCarryDivInto((x24 - cplLp) * hpAlpha10, 1024, remPre, 0);
@@ -1752,17 +1868,17 @@ CARTRIDGE dqf.ref_amp (
 
         LET magPre = ABS_INT(pre24);
         IF (magPre > envIn24) {
-          SET envIn24 = envIn24 + TRUNC_DIV(magPre - envIn24, 32);
+          SET envIn24 = envIn24 + phiCarryDivInto(magPre - envIn24, 32, remPre, 12);
         } ELSE {
-          SET envIn24 = envIn24 - TRUNC_DIV(envIn24, 2048);
+          SET envIn24 = MAX_INT(0, envIn24 - phiCarryDivInto(envIn24, 2048, remPre, 12));
         }
 
         LET curGrid24 = phiCarryDivInto(pre24 * driveQ10, 1024, remPre, 3);
         LET midGrid24 = TRUNC_DIV(prevGrid24 + curGrid24, 2);
         SET prevGrid24 = curGrid24;
 
-        LET cHalf24 = shapeMultiStageTubeSampleInt24Ra(midGrid24, topo, driveQ10, gsState, ampVoicing);
-        LET cFull24 = shapeMultiStageTubeSampleInt24Ra(curGrid24, topo, driveQ10, gsState, ampVoicing);
+        LET cHalf24 = shapeMultiStageTubeSampleInt24Ra(midGrid24, topo, driveQ10, gsState, ampVoicing, remPre, 13);
+        LET cFull24 = shapeMultiStageTubeSampleInt24Ra(curGrid24, topo, driveQ10, gsState, ampVoicing, remPre, 13);
         LET dec24 = phiCarryDivInto(prevPrevClip24 + 2 * cHalf24 + cFull24, 4, remPre, 4);
         SET prevPrevClip24 = cFull24;
 
@@ -1794,13 +1910,10 @@ CARTRIDGE dqf.ref_amp (
 
         LET shaped24 = 0;
         IF (topo == 4) {
-          LET lowW = midFocus == 0 ? 780 : (midFocus == 1 ? 730 : (midFocus == 2 ? 670 : 610));
-          LET hiW = midFocus == 0 ? 780 : (midFocus == 1 ? 820 : (midFocus == 2 ? 860 : 890));
-          LET midRest = 120 + midFocus * 115;
           SET muffLp = muffLp + phiCarryDivInto((centered24 - muffLp) * 58, 1024, remPre, 6);
           SET muffHpLp = muffHpLp + phiCarryDivInto((centered24 - muffHpLp) * 196, 1024, remPre, 7);
           LET muffHp = centered24 - muffHpLp;
-          LET muffRaw = phiCarryDivInto(muffLp * lowW + muffHp * hiW + centered24 * midRest, 1024, remPre, 8);
+          LET muffRaw = phiCarryDivInto((muffLp * muffLowW) + (muffHp * muffHiW) + (centered24 * muffMidW), 1024, remPre, 8);
           SET shaped24 = TRUNC_DIV(muffRaw * 1720, 1024);
         } ELSE {
           SET toneLpLow = toneLpLow + phiCarryDivInto((centered24 - toneLpLow) * 28, 1024, remPre, 6);
@@ -1810,13 +1923,13 @@ CARTRIDGE dqf.ref_amp (
           LET bHi = centered24 - toneLpMidHi;
           SET shaped24 = phiCarryDivInto(bLow * wLow + bMid * wMid + bHi * wHi, 1024, remPre, 8);
         }
-        SET deepLp = deepLp + TRUNC_DIV((shaped24 - deepLp) * 18, 1024);
+        SET deepLp = deepLp + phiCarryDivInto((shaped24 - deepLp) * 18, 1024, remPre, 9);
         LET deepBoost10 = isPalm ? 210 : (ampVoicing == 2 ? 165 : (ampVoicing == 1 ? 145 : 105));
         SET shaped24 = shaped24 + TRUNC_DIV(deepLp * deepBoost10, 1024);
         LET bloom10 = SHR_U32(fizzBloom20, 10);
         SET fizzBloom20 = coreOps.stepEnvQ20(fizzBloom20, 14500);
         LET dynFizzCut = CLAMP_INT((ampVoicing >= 1 ? 610 : 580) + TRUNC_DIV(bloom10 * 240, 1024), 560, 880);
-        SET fizzLp = fizzLp + TRUNC_DIV((shaped24 - fizzLp) * dynFizzCut, 1024);
+        SET fizzLp = fizzLp + phiCarryDivInto((shaped24 - fizzLp) * dynFizzCut, 1024, remPre, 10);
         LET warmOut24 = fizzLp;
         SET tap2[i] = CLAMP_INT(warmOut24, -FULL_SCALE_24, FULL_SCALE_24);
       }
@@ -2935,6 +3048,24 @@ CARTRIDGE dqf.ref_amp (
       }
       ASSERT((cMaxPm - cMinPm) <= 180);
 
+      -- [S89] 16-tick 0-LSB 0-snapshot forward/reverse unwind proof for svfChamberRa
+      LET raSvfSt = NEW_I32(6);
+      LET raSvfBlk = NEW_I32(8);
+      LET raXHist = NEW_I32(16);
+      LET raHpHist = NEW_I32(16);
+      FOR rsi IN 0 ..< 16 {
+        LET rxIn = ((rsi * 31337) % 1200001) - 600000;
+        SET raXHist[rsi] = rxIn;
+        CALL stepRaSvfChamberInto(rxIn, raSvfSt, raSvfBlk, 118, 460);
+        SET raHpHist[rsi] = raSvfSt[5];
+      }
+      FOR rri IN 0 ..< 16 {
+        LET rIdx = 15 - rri;
+        LET rxRec = stepRaSvfChamberRevInto(raHpHist[rIdx], raSvfSt, raSvfBlk, 118, 460);
+        ASSERT(rxRec == raXHist[rIdx]);
+      }
+      ASSERT(raSvfSt[0] == 0 && raSvfSt[1] == 0 && raSvfSt[2] == 0 && raSvfSt[3] == 0 && raSvfSt[4] == 0);
+
       -- CLASS-65/66 guards: OV1 & RS1 single-clip tapLinear handoff, live 6-string lane momentum (0 /4 crush), and panned Galois railB across panBias in {-1, 0, +1}
       IF (ovPort && ovPort.stepFwd) {
         LET ovMonoCode = ovPort.encode({ stackTopology: 1, bodyRecoil: 2, biteMoon: 3, primeGear: 1, l12Cushion: 2, stereoField: 0 });
@@ -2970,5 +3101,5 @@ CARTRIDGE dqf.ref_amp (
       }
     }
   }
-  SEAL LEN:136338 | BLK:256 | CRC16:0x2359 | F257:21 | F65537:54037 | ECC62:BKD4467H4Dw6F6H4HdG103O68lZ3d4ApK6y35goFnAEDM5kNFA5Au1FD3FtN8479BrH1396zB9jFLj1zn8YN34B1AT2iq1me3Rl5QS6C1DY34IbFZREod9VL4oNEPx7WF9g8FQj89E8Yn103GQc8rm99IGu25DPEZc7RU32OBp7E6U67M4NR2835cyDFO3j7AguFM66oOCOy5ShEgAEYN0qjC3cFIFDjF0wtGsoCluBPIDnFFgM9246pr7UJ0V65gX7nP9xm8dPGRi21m9kS72Y5Tl6pO3tG0DL34b5Uq2bU17gD532mdBt213R3NqCL58oL9ZkDwrFhKCHDGws2mhFFE3437gpCqDGUy8e1DT2Ao3BzfAoDFgS76J70P9YK76zGQJGhD6baEZT5Js33293mGCN4eG7AD4RL7FX42s0oKDZn8Y62p552wFEp0d2AO8D1lFTH1WL5MnFP89HKEDB1jCG3K8FOFF3F3s0eO281Bcc7vUDJjB7MFzU90276i4J3GXt97n8KnCXNFDpENg1UQ2uu2kz1a52AF416Egm71DGtm1u41zZ30I5IH4YxCRxG501mk6KwBzX9tgADaAabFFg0axDsl8lm3XwArm7214bb02HCxYBnl0BN7HD09SEV6EUHF8a40f0o72sJGpO9Oo6wW674Fks0nm9XlEAnDGCBBF0E4BV89p2C4k8Hd3zR92HDGjEzq2xw4Su1FrD0X7k7C3G3WjEWmAkxFErGRH5DYA5LGYOEeY7F85Db6oH8QEB5r1PM9soDjZ7lGDFoBt4AAO78BFGsAOJ4lY6KcDLCGMFGag10P4o13sx2dq6DhA4G4PT1JSCDx6IMGqw0sTCMD4YjE9hH1s1pFBah7e2EbS3412Q023lDhlBPo56DD6Q8kw8fAD9192X29f24H9Jt7Ik8O51BdEOnA44AbS4ZsBbg8MZ2jDBzpG0C208CGs5TxDMy43mAJ53cJ2i63lNGHb8po3RxEbq94O8482PbB0T5SB7AWCcN6Qr6wpBxp2Q45Xn6YlBkwAGm7oNDBN2Vt6dxEwm2PH6KSA2fCpe0umCYh1vrAXa4IGAjSAM1GTr23P1EB9AI4P2BmE97S1dUEIkBEABKFFLeCTfDAh66FAJQBUtAmaEKi3Fb2to8yp9tqGHFAy94bxGg9BTP58i0zU4niCIS9GxEJDC6w1720aYDxwGZ18Vo14N6dq4f77ll6MZ3tr2RIGkk59DAOyA7G1Bg6PJ5LR59n1yS4YJDz4G2P1pSACP2M1AUKFIjAjBGic8QH2g23P4En8GDF0Me5cF2TI0ICEEq9M23355iUE4W1bqALl7CaB69Gz85l43PZCZuAhGFCs0TMCAlAWIGcLEAsCR49Jy2eX9L0F0o8k5FjL0CjCv894B6J5BoIH18C7SGZWD98AWiGBT3C428s4TPCFV1ylAHt2sl1RZFOU1Wr7gj38Q8ON1hVEOD7Yx92j4Xc62D80Q4wlC7G3sb5wI1RnEbfCwj0Aj5DhAWs7F6FsMGNp6Dk78zGEfEPqFw46Vr2UE4Gi02925w4y3F5e0vD0gX3mG9QZEgyFjk5FjBfy4VhEKF5hG
+  SEAL LEN:142418 | BLK:256 | CRC16:0x45D1 | F257:236 | F65537:52685 | ECC62:BKD446CsQFHn6uQ51RF892BN14dEldC7B0nM7cMCbp7ac559GFS8M27Rk0pcBOQ1pA6iA1LkCEv4v7Ap07qOGwb7oOAr80o04tI7DF7rfDwn30d8FIG0JECJAWVGxQ6yA9IxCs72z1FxQGt00He97dERX5DtCn5C2mAm28Vw3D21cLBeZ4QtGe15QCArhAa585C1cY6vU4t42vA8LY2vRH1oE5Q4Ig9SqCYrEnK0UlBdHF9w4x2BlqAPj63pDXgCSpBop4Ik7by9aR5rXD4w0dWFIa2828VV3OyFHnGteGTE9PQGP90dV1qI25853yDPAEay9Fc2k3CKx4bKCMSAgHGWk0K27wy9d945VDVyCdc2ol1lmATZ9klE770C288KFMC54UF3A1cR0PM4bVAENCYMAYA79NAcuCVREXX8pf2RK5DyGBoGfSApr5B94i39GeFhG8GbCXb9V1G4d05rDfOEpu5Xu4Ez6or9ki7JCGhdA9Y2jm9Sm0jAF667UJFsY4S67aHE8a4l1E6fFMHGAL1hO8Hj37O9TZ0OQ6VyBFB5Fy7RD8TFFi5Dsn0mGDMqByt2MV9LRGXq2bPG5J7b18FDCBjGbw2rY9NY4O54vVBxvErk58813NAt60asGdKFOR5NNEzlBvv0wxG1RGSM3XqDiDAUqCmM2doF330sq5qj5EY8Tu9a7B7D4Cy2VaBEy9gHBVS1p7DYHDeC0Hh2bBFcSAJHBMu9Lw4WL39LDgdBLBAX704D5TY0THGnu7MY1YRFIhAgBBRq8W585P3x5CR39xRFdrEWlEzlFVKDNk7B0DTGEACCIiEQs25m8NvFwRGesAy28mBDe66hB0VPDWWGtmAKlGXT1Ib1PmFP44OC72q4PP8bNFri1Pr7n3FGCB51A4nF2YFWWFIh4PTAGdBXm6MhEu3Dm30ULAfR2i3F2k0wn6aN0xH0FuEs02qxAvoAuDARnBoi0fwGT6Gte0rU0CNFCZB7xFvCFWr4cUAXO6OK2nA7jLE9842CFLi8Jy64iEbkCHi7NsCIH3ywFkLAKR3gwAev2i4Ack5Ni9ny1NbAue1xQ6Af5INBmX1jj8Rv1vL3Rn5ju1929HZ2Cc62r1bc6YLDXaGMHAKZBnAGHfGv91JaEydER68Zn6A00cYBD11x65X58D41wRGOKCLgAQ0814F7a17fAI986e0rlBTW3Wk0695tV1bGEdAFmNFT1CiaBFK4W50oU49t2dYFzEAq0Fl43prDtBCTLDaH1DI45Y2EVBSF6jd5F9DpP21nA8xAohC3EAVdFod4cHFIE63d2jBG0VBAh20x9Fy7kIBbO7VY5awCWu6U59O6DTz3mGCaE2POFzI4G0FMk2tSBhu7IR5FB3gwBsG1H8DAr1DO7KFDbk2yZ2L30z7EjBBEl8hA8vo5EmByeBhs0GbDYd3xJ1ml8FwBpEAbV3EyDWoBeL4Lu5orGz4Gas5YeDJGAfB4Pk5BaBCd6nq7dn7jJ1Im4xb2s10TA9ixA1m6MsBCo7R37oc0aD2xhFaP8BW3tZBe71fq0jf9rC7Kk2CKEkUDHq9ut0edEOoDK74N77Me1pC8vj8940uLGZgE0DBVrG5B56r8fD7EvEuW6nz7aV54ZFmEB3dBiH9iU0h8FGuDeV6dA8hUE1z0tX23X3LzByR
 }
