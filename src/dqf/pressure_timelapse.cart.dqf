@@ -9,12 +9,12 @@ CARTRIDGE dqf.pressure_timelapse (
   kind: "stepper",
   out: "src/pressure_timelapse.js",
   installer: "install_pressure_timelapse",
-  requires: ["z2.p0_quadrature", "dqf.s20_damper"],
-  optional: ["wire.radix5_48", "dqf.env_persona"],
+  requires: ["wire.pack_domain_skin"],
+  optional: ["wire.radix5_48"],
   inPin: "pressure_zone_frame",
   outPin: "pressure_zone_frame",
   legacyAlias: "pressureTimelapse",
-  rosetta: ["KERNEL", "L01", "L04", "L12_EXT_4BAND", "S20", "S38", "S51", "S72", "S73"]
+  rosetta: ["KERNEL", "L01", "L04", "L12_EXT_4BAND", "S20", "S38", "S51", "S72", "S73", "S89"]
 ) {
   doc {
     summary: "Irregular-cadence [S20]+u^8 time-lapse zone pressure transducer, [S73] zero-div 4-band classifier, and L01 1716-bps flavor-pilot + reachTier habit inverter with compact 0-snapshot delta receipts.",
@@ -27,38 +27,21 @@ CARTRIDGE dqf.pressure_timelapse (
     ]
   }
 
-  / wedge z2Port  = bind("z2.p0_quadrature");
-  / wedge s20Port = bind("dqf.s20_damper");
-  / wedge r5Port  = bind("wire.radix5_48", optional: true);
-  / wedge exPort  = bind("dqf.env_persona", optional: true);
-  / wedge rL01    = rosetta_bind(L01.Unity4);
-  / wedge rS51    = rosetta_bind(S51.PenningTelescope);
-  / wedge rS72    = rosetta_bind(S72.ConjugateGaugeFold_577);
-  / wedge rS73    = rosetta_bind(S73.QuadraticL12_Direct15);
+  MOUNT_BASE s72Chamber = "./bases/s72_folded_chamber.base.dqf";
+
+  / wedge packSkin = bind("wire.pack_domain_skin");
+  / wedge r5Port   = bind("wire.radix5_48", optional: true);
+  / wedge rL01     = rosetta_bind(L01.Unity4);
+  / wedge rS51     = rosetta_bind(S51.PenningTelescope);
+  / wedge rS72     = rosetta_bind(S72.ConjugateGaugeFold_577);
+  / wedge rS73     = rosetta_bind(S73.QuadraticL12_Direct15);
+  / wedge rS89Pt   = rosetta_bind(S89.LiftingPole_ShearSVF);
 
   ^ incline MAX_COAST_TICKS : int[12..12] = 12;
   ^ incline MAX_CAP_UNITS : int[4096..4096] = 4096;
   ^ incline PILOT_BPS : int[1716..1716] (export: true) = 1716;
   ^ incline BUFFER_BPS : int[2426..2426] (export: true) = 2426;
   ^ incline BULK_BPS : int[5858..5858] (export: true) = 5858;
-
-  ^ incline FLAVOR_PILOT_LABELS_6 : strList (export: true) = [
-    "crisp-seared-edge",
-    "chili-jalapeno-heat",
-    "bright-pickled-acid",
-    "sweet-heat-glaze",
-    "savory-herb-umami",
-    "toasted-crunch"
-  ];
-
-  ^ incline BULK_CARRIER_SWAPS_6 : strList (export: true) = [
-    "sheet-pan-roasted-protein-and-root-base",
-    "charred-pepper-and-lean-skillet-bowl",
-    "citrus-slaw-and-grilled-protein-fold",
-    "spiced-honey-mustard-glazed-bake",
-    "garlic-herb-broth-and-legume-skillet",
-    "toasted-seed-and-crisp-veg-bed"
-  ];
 
   @ anchor datum #@(0, 0) {
     frameTag: "PRESSURE_ZONE_FRAME",
@@ -105,32 +88,14 @@ CARTRIDGE dqf.pressure_timelapse (
     $ becklin coastPacked : int[0..8589934592] (required)
   }
 
-  > gradient floorDiv408Pt (params: ["num"], role: "diverge_view", export: false) {
+  > gradient getTimelapsePack (params: [], role: "diverge_view", export: false) {
     = MESH {
-      LET rem = ((num % 408) + 408) % 408;
-      RETURN CLEAN_ZERO(TRUNC_DIV(num - rem, 408));
-    }
-  }
-
-  > gradient stepS20Fold1Fwd (params: ["aIn", "bIn", "ampIn"], role: "diverge_view", export: false) {
-    = MESH {
-      LET na = CLEAN_ZERO(4 * bIn - 2 * aIn + 3 * ampIn);
-      LET nb = CLEAN_ZERO(2 * aIn - 2 * bIn - 2 * ampIn);
-      LET q = CLEAN_ZERO(-floorDiv408Pt(nb + 204));
-      RETURN {
-        a: CLEAN_ZERO(na - 577 * q),
-        b: CLEAN_ZERO(nb + 408 * q),
-        amp: ampIn,
-        q: q
-      };
-    }
-  }
-
-  > gradient stepS20Fold1Rev (params: ["faIn", "fbIn", "ampIn", "qIn"], role: "diverge_view", export: false) {
-    = MESH {
-      LET na = CLEAN_ZERO(faIn + 577 * qIn);
-      LET nb = CLEAN_ZERO(fbIn - 408 * qIn);
-      RETURN [FLOOR_SHR1(na + 2 * nb + ampIn), FLOOR_SHR1(na + nb - ampIn)];
+      CALL packSkin.encode(0);
+      LET d = GET_DATA("data.domain_skin");
+      IF (!d || !d.PT_FLAVOR_PILOT_LABELS_6) {
+        RAISE_ERR("dqf.pressure_timelapse: missing PT tables in data.domain_skin Native Pack.");
+      }
+      RETURN d;
     }
   }
 
@@ -202,15 +167,15 @@ CARTRIDGE dqf.pressure_timelapse (
       LET curB = f.dcB;
       LET coastPacked = 0;
       FOR c IN 0 ..< coastCount {
-        LET cRes = stepS20Fold1Fwd(curA, curB, 0);
-        SET curA = cRes.a;
-        SET curB = cRes.b;
-        SET coastPacked = coastPacked * 8 + (cRes.q + 3);
+        LET cRes = STEP_CHAMBER_FWD(s72Chamber, [curA, curB, 0, 1]);
+        SET curA = cRes[0];
+        SET curB = cRes[1];
+        SET coastPacked = coastPacked * 8 + (cRes[3] + 3);
       }
       LET deltaLoad = loadNow - f.loadUnits;
       LET rawAmp = TRUNC_DIV((loadNow * 16) + (deltaLoad * 8), cap) - 4;
       LET usedAmp = CLAMP_INT(rawAmp, -20, 20);
-      LET actRes = stepS20Fold1Fwd(curA, curB, usedAmp);
+      LET actRes = STEP_CHAMBER_FWD(s72Chamber, [curA, curB, usedAmp, 1]);
       LET bandNow = classifyBandS73(loadNow, cap);
       RETURN {
         state: {
@@ -218,8 +183,8 @@ CARTRIDGE dqf.pressure_timelapse (
           tickCount: CLEAN_ZERO(f.tickCount + 1),
           lastDayIdx: curDay,
           cadenceDays: cad,
-          dcA: actRes.a,
-          dcB: actRes.b,
+          dcA: actRes[0],
+          dcB: actRes[1],
           band: bandNow,
           loadUnits: loadNow,
           capUnits: cap,
@@ -237,7 +202,7 @@ CARTRIDGE dqf.pressure_timelapse (
           dLoad: CLEAN_ZERO(deltaLoad),
           dCap: CLEAN_ZERO(cap - f.capUnits),
           usedAmp: usedAmp,
-          qAct: actRes.q,
+          qAct: actRes[3],
           coastCount: coastCount,
           coastPacked: coastPacked
         }
@@ -257,12 +222,12 @@ CARTRIDGE dqf.pressure_timelapse (
       IF (st.tickCount < 1) {
         RAISE_RANGE("dqf.pressure_timelapse.stepRev: tickCount is already at datum 0.");
       }
-      LET curDc = stepS20Fold1Rev(st.dcA, st.dcB, rc.usedAmp, rc.qAct);
+      LET curDc = STEP_CHAMBER_REV(s72Chamber, [st.dcA, st.dcB, rc.usedAmp, rc.qAct, 1]);
       LET remPack = rc.coastPacked;
       FOR i IN 0 ..< rc.coastCount {
         LET qCoast = (remPack % 8) - 3;
         SET remPack = TRUNC_DIV(remPack, 8);
-        SET curDc = stepS20Fold1Rev(curDc[0], curDc[1], 0, qCoast);
+        SET curDc = STEP_CHAMBER_REV(s72Chamber, [curDc[0], curDc[1], 0, qCoast, 1]);
       }
       LET prevDay = CLEAN_ZERO(st.lastDayIdx - rc.dDay);
       LET prevCad = CLEAN_ZERO(st.cadenceDays - rc.dCadence);
@@ -334,26 +299,28 @@ CARTRIDGE dqf.pressure_timelapse (
       LET fMask = rawMask & 63;
       LET tier0Friction = IS_ARRAY(s.tier0Triggers) ? s.tier0Triggers : [];
       LET tier2Assets = IS_ARRAY(s.tier2WholeStock) ? s.tier2WholeStock : [];
+      LET ptLex = getTimelapsePack();
+      LET pilotLbls = ptLex.PT_FLAVOR_PILOT_LABELS_6;
+      LET swapLbls = ptLex.PT_BULK_CARRIER_SWAPS_6;
       LET keptPilots = [];
       LET carrierSwaps = [];
       FOR b IN 0 ..< 6 {
         IF ((fMask & SHL_I32(1, b)) != 0) {
-          CALL keptPilots.push(FLAVOR_PILOT_LABELS_6[b]);
+          CALL keptPilots.push(pilotLbls[b]);
           IF (carrierSwaps.length < 2) {
-            CALL carrierSwaps.push(BULK_CARRIER_SWAPS_6[b]);
+            CALL carrierSwaps.push(swapLbls[b]);
           }
         }
       }
       IF (keptPilots.length == 0) {
-        CALL keptPilots.push(FLAVOR_PILOT_LABELS_6[0]);
-        CALL carrierSwaps.push(BULK_CARRIER_SWAPS_6[0]);
+        CALL keptPilots.push(pilotLbls[0]);
+        CALL carrierSwaps.push(swapLbls[0]);
       }
       LET demoteList = tier0Friction.slice(0, 3);
       LET promoteList = tier2Assets.slice(0, 3);
       LET wire48 = "";
-      LET r5Enc = r5Port.encode;
-      IF (TYPEOF(r5Enc) == "function") {
-        SET wire48 = r5Enc([PILOT_BPS + fMask, BUFFER_BPS + demoteList.length * 16 + promoteList.length]);
+      IF (r5Port && TYPEOF(r5Port.encode) == "function") {
+        SET wire48 = r5Port.encode([PILOT_BPS + fMask, BUFFER_BPS + demoteList.length * 16 + promoteList.length]);
       }
       RETURN {
         clash180Before: 1,
@@ -429,5 +396,5 @@ CARTRIDGE dqf.pressure_timelapse (
       RETURN true;
     }
   }
-  SEAL LEN:16875 | BLK:256 | CRC16:0x7338 | F257:32 | F65537:15883 | ECC62:Ctj9QzFhs3ZaDgzBKF5wIDx834EANbBb4Br6GoH4ApACxA3W68J2fz92sFfx9vME3IC6x4ncDSu11p2aP7gJ8kuFp2DcM48g5kHCCV5B0BAr4m0GtO2Lq5K0Amb8Vy4ewGNL522BRYAl2GbV49tGjG7KW7PEAsi2TxBf5DWl9FG7dG65qEqI4Lr1S2GfKF6722MH0F
+  SEAL LEN:15927 | BLK:256 | CRC16:0x0078 | F257:118 | F65537:249 | ECC62:Ctj9Qz8IY4fk7TK95o49ZFE3D1N7neGNF19r5AH2JvGm0Dwe82MGwbEo973G8Df7yV7v7AvvAGP1ZA3hz99A2Ts9Do0Mz7VwDsrBwCGMZ1L36Rc9xU6R51DYAZj5hkGJIGx45qU9vZ7Cm4YMEnj6a91P8GJwDyEAhD1lt8mPA8G91uH0r1Qg3SpBDWGrK
 }

@@ -1,0 +1,17 @@
+# Tier-3 Enclosing b3 Chamber: [S56]+[S75] Iso-L_rad 4-Gate Trit Funnel Chamber (R = 54794158)
+BASE dqf.base.s56_funnel_chamber
+  MOUNT_BASE    ROOT
+  RAIL          u27_mul_rail
+  POLARITY      +1
+  ROSETTA       KERNEL L02 S38 S56 S75 S89
+  DATUM         (54794158, 54794158, 54794158)
+  LATTICE       1 : 1
+
+  BULKHEAD_IN   s56_in  | Wc: u27, Wd: u27, Wtau: u27 | POLARITY +1
+  BULKHEAD_OUT  s56_out | Wa: u27, Wb: u27 | POLARITY +1
+
+  REF_ORBIT     s56 = "../orbits/s56_trit_funnel.orbit.dqf"
+
+  CLAMP_CHAIN   SELF.s56_in -> s56 -> SELF.s56_out
+  SEAL LEN:552 | BLK:256 | CRC16:0xCD2F | F257:210 | F65537:1751 | ECC62:17w3WXGGf
+END

@@ -12,10 +12,10 @@ CARTRIDGE dqf.reckless_sculptor_orbit (
   kind: "stepper",
   out: "src/reckless_sculptor.js",
   installer: "install_reckless_sculptor",
-  requires: ["z2.p0_quadrature", "dqf.prng_weyl"],
+  requires: [],
   inPin: "reckless_sculpt_frame",
   outPin: "reckless_sculpt_frame",
-  rosetta: ["KERNEL", "L01", "L12_EXT_4BAND", "S19", "S20", "S38"]
+  rosetta: ["KERNEL", "L01", "L12_EXT_4BAND", "S19", "S20", "S38", "S89"]
 ) {
   doc {
     summary: "Reversible 2-stage Keystone-Lock & [S19] 7/12 Damped-I Sculptor stepper: pins an immutable reckless spark slot while chiseling surrounding 3-bit slot nibbles toward quarter-wave bridge targets with pure XOR/delta 0-LSB receipts.",
@@ -27,11 +27,15 @@ CARTRIDGE dqf.reckless_sculptor_orbit (
     ]
   }
 
-  / wedge z2Port   = bind("z2.p0_quadrature");
-  / wedge prngPort = bind("dqf.prng_weyl");
+  MOUNT_BASE rx1Chamber = "./bases/rx1_sculpt_chamber.base.dqf";
+
+  / wedge rS19 = rosetta_bind(S19.Damped_7_12);
+  / wedge rS89 = rosetta_bind(S89.LiftingPole_ShearSVF);
 
   ^ incline RX1_ORBIT_BASE : int[126976..126976] (export: true) = 126976;
   ^ incline RX1_ORBIT_LIMIT : int[131071..131071] = 131071;
+  -- 180-deg stage chisel microcode: low 8 bits = active slotMask8 (170 odd, 255 all), bits 8..9 = minPull (3, 2, 1)
+  ^ incline CHISEL_STAGE_MICRO_3 : intList = [938, 767, 511];
 
   @ anchor datum #@(0, 0) {
     frameTag: "RECKLESS_SCULPT_FRAME",
@@ -71,17 +75,18 @@ CARTRIDGE dqf.reckless_sculptor_orbit (
         RAISE_RANGE("dqf.reckless_sculptor_orbit.stepFwd: keystoneSlot exceeds slotCount.");
       }
       IF (f.stage >= 3) {
+        LET coastOut = STEP_CHAMBER_FWD(rx1Chamber, [f.stage, f.relaxI, f.picksPacked, f.rubMask8, 0, 0, 0, 0]);
         RETURN {
           state: {
             frameTag: "RECKLESS_SCULPT_FRAME",
-            stage: f.stage,
-            relaxI: f.relaxI,
+            stage: CLEAN_ZERO(coastOut[0]),
+            relaxI: CLEAN_ZERO(coastOut[1]),
             rx1Code: f.rx1Code,
             keystoneSlot: f.keystoneSlot,
             slotCount: f.slotCount,
-            picksPacked: f.picksPacked,
+            picksPacked: CLEAN_ZERO(coastOut[2]),
             bridgePacked: f.bridgePacked,
-            rubMask8: f.rubMask8
+            rubMask8: CLEAN_ZERO(coastOut[3])
           },
           receipt: {
             frameTag: "RECKLESS_SCULPT_RECEIPT",
@@ -97,52 +102,51 @@ CARTRIDGE dqf.reckless_sculptor_orbit (
       LET dRelax = CLEAN_ZERO(f.relaxI - nextRelax);
       LET off12 = f.rx1Code - RX1_ORBIT_BASE;
       LET bridgePull = SHR_U32(off12, 6) & 3;
-      LET nextPicks = f.picksPacked;
-      LET nextRub = f.rubMask8;
+      LET targetPicks = f.picksPacked;
+      LET targetRub = f.rubMask8;
+      LET mc = CHISEL_STAGE_MICRO_3[CLAMP_INT(f.stage, 0, 2)];
+      LET minPull = SHR_U32(mc, 8) & 3;
 
       FOR s IN 0 ..< f.slotCount {
         LET bitS = SHL_I32(1, s);
         IF (s == f.keystoneSlot) {
-          SET nextRub = nextRub & (255 ^ bitS);
+          SET targetRub = targetRub & (255 ^ bitS);
           CONTINUE;
         }
         LET shift3 = s * 3;
-        LET curNib = SHR_U32(nextPicks, shift3) & 7;
+        LET curNib = SHR_U32(targetPicks, shift3) & 7;
         LET brNib = SHR_U32(f.bridgePacked, shift3) & 7;
-        LET hasRub = (nextRub & bitS) != 0;
-        LET doChisel = false;
-        IF (f.stage == 0) {
-          SET doChisel = (hasRub && ((s & 1) == 1)) || (!hasRub && bridgePull >= 3 && curNib != brNib && ((s & 1) == 1));
-        } ELIF (f.stage == 1) {
-          SET doChisel = hasRub || (bridgePull >= 2 && curNib != brNib);
-        } ELSE {
-          SET doChisel = hasRub || (bridgePull >= 1 && curNib != brNib);
-        }
+        LET hasRub = (targetRub & bitS) != 0;
+        LET doChisel = ((mc & bitS) != 0) && (hasRub || (bridgePull >= minPull && curNib != brNib));
         IF (doChisel) {
           LET clrMask = 16777215 ^ SHL_I32(7, shift3);
-          SET nextPicks = (nextPicks & clrMask) | SHL_I32(brNib, shift3);
-          SET nextRub = nextRub & (255 ^ bitS);
+          SET targetPicks = (targetPicks & clrMask) | SHL_I32(brNib, shift3);
+          SET targetRub = targetRub & (255 ^ bitS);
         }
       }
+
+      LET xorPacked = CLEAN_ZERO((f.picksPacked ^ targetPicks) & 16777215);
+      LET xorRub8 = CLEAN_ZERO((f.rubMask8 ^ targetRub) & 255);
+      LET chOut = STEP_CHAMBER_FWD(rx1Chamber, [f.stage, f.relaxI, f.picksPacked, f.rubMask8, 1, dRelax, xorPacked, xorRub8]);
 
       RETURN {
         state: {
           frameTag: "RECKLESS_SCULPT_FRAME",
-          stage: CLEAN_ZERO(f.stage + 1),
-          relaxI: nextRelax,
+          stage: CLEAN_ZERO(chOut[0]),
+          relaxI: CLEAN_ZERO(chOut[1]),
           rx1Code: f.rx1Code,
           keystoneSlot: f.keystoneSlot,
           slotCount: f.slotCount,
-          picksPacked: nextPicks,
+          picksPacked: CLEAN_ZERO(chOut[2]),
           bridgePacked: f.bridgePacked,
-          rubMask8: nextRub
+          rubMask8: CLEAN_ZERO(chOut[3])
         },
         receipt: {
           frameTag: "RECKLESS_SCULPT_RECEIPT",
           dStage: 1,
           dRelax: dRelax,
-          xorPacked: CLEAN_ZERO((f.picksPacked ^ nextPicks) & 16777215),
-          xorRub8: CLEAN_ZERO((f.rubMask8 ^ nextRub) & 255)
+          xorPacked: xorPacked,
+          xorRub8: xorRub8
         }
       };
     }
@@ -164,16 +168,17 @@ CARTRIDGE dqf.reckless_sculptor_orbit (
       IF (prevRelax < 1 || prevRelax > 4800) {
         RAISE_RANGE("dqf.reckless_sculptor_orbit.stepRev: reconstructed relaxI out of [1..4800].");
       }
+      LET chPrev = STEP_CHAMBER_REV(rx1Chamber, [st.stage, st.relaxI, st.picksPacked, st.rubMask8, rc.dStage, rc.dRelax, rc.xorPacked, rc.xorRub8]);
       RETURN {
         frameTag: "RECKLESS_SCULPT_FRAME",
-        stage: CLEAN_ZERO(st.stage - rc.dStage),
-        relaxI: prevRelax,
+        stage: CLEAN_ZERO(chPrev[0]),
+        relaxI: CLEAN_ZERO(chPrev[1]),
         rx1Code: st.rx1Code,
         keystoneSlot: st.keystoneSlot,
         slotCount: st.slotCount,
-        picksPacked: CLEAN_ZERO((st.picksPacked ^ rc.xorPacked) & 16777215),
+        picksPacked: CLEAN_ZERO(chPrev[2] & 16777215),
         bridgePacked: st.bridgePacked,
-        rubMask8: CLEAN_ZERO((st.rubMask8 ^ rc.xorRub8) & 255)
+        rubMask8: CLEAN_ZERO(chPrev[3] & 255)
       };
     }
   }
@@ -214,10 +219,10 @@ CARTRIDGE dqf.reckless_sculptor (
   out: "src/reckless_sculptor.js",
   installer: "install_reckless_sculptor",
   requires: ["z2.p0_quadrature", "dqf.prng_weyl", "dqf.reckless_sculptor_orbit"],
-  optional: ["dqf.variation_gravity"],
+  optional: [],
   inPin: "xx1_spec",
   outPin: "xx1_code",
-  rosetta: ["KERNEL", "L01", "L12_EXT_4BAND", "S17", "S19", "S23", "S38"]
+  rosetta: ["KERNEL", "L01", "L12_EXT_4BAND", "S17", "S19", "S23", "S38", "S89"]
 ) {
   doc {
     summary: "Bijective 12-bit RX1 Reckless Ignition, Keystone Sculptor, Two-Sided Quarter-Wave Bridge & #@(0, 0) Crafty Snap Cartridge (126976..131071): separates high-heat generative spark ignition from [S19] 7/12 keystone-locked chiseling, enforces [L12] two-sided ingress+egress impedance bridges, and scores datum-locked musical tension snaps.",
@@ -256,13 +261,18 @@ CARTRIDGE dqf.reckless_sculptor (
   / wedge z2Port    = bind("z2.p0_quadrature");
   / wedge prngPort  = bind("dqf.prng_weyl");
   / wedge orbitPort = bind("dqf.reckless_sculptor_orbit");
-  / wedge vxPort    = bind("dqf.variation_gravity", optional: true);
   / wedge rL01      = rosetta_bind(L01.Unity4);
 
   ^ incline CEIL_SQ53_RX : int[94906265..94906265] = 94906265;
   ^ incline LAMINAR_SEAM_CEIL_BPS : int[3431..3431] (export: true) = 3431;
   ^ incline REDLINE_SEAM_CEIL_BPS : int[4142..4142] (export: true) = 4142;
   ^ incline RELAX_HEAT_4 : intList = [600, 1200, 1800, 2400];
+  ^ incline KEYSTONE_SLOT_MICRO_4X9 : table = [
+    [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [-1, -1, -1, -1, -1, -1, -1, -1, -1],
+    [0, 0, 1, 2, 3, 4, 5, 6, 7],
+    [0, 0, 1, 1, 2, 2, 3, 3, 4]
+  ];
 
   > gradient assertSafePosIntRx (params: ["val", "label", "maxVal"], role: "diverge_view", export: false) {
     = MESH {
@@ -397,8 +407,9 @@ CARTRIDGE dqf.reckless_sculptor (
         CALL sparkScores.push(cfg.recklessHeat >= 2 ? bestSparkVal : bestSafeVal);
       }
 
-      LET ksSlot = 0;
-      IF (cfg.keystoneMode == 1) {
+      LET ksMicro = KEYSTONE_SLOT_MICRO_4X9[CLAMP_INT(cfg.keystoneMode, 0, 3)][nSlots];
+      LET ksSlot = ksMicro >= 0 ? ksMicro : 0;
+      IF (ksMicro < 0) {
         LET topSpark = -999999;
         FOR k IN 0 ..< nSlots {
           IF (sparkScores[k] > topSpark) {
@@ -406,10 +417,6 @@ CARTRIDGE dqf.reckless_sculptor (
             SET ksSlot = k;
           }
         }
-      } ELIF (cfg.keystoneMode == 2) {
-        SET ksSlot = nSlots - 1;
-      } ELIF (cfg.keystoneMode == 3) {
-        SET ksSlot = TRUNC_DIV(nSlots, 2);
       }
 
       LET ksPick = rawPicks[ksSlot];
@@ -836,5 +843,5 @@ CARTRIDGE dqf.reckless_sculptor (
       RETURN true;
     }
   }
-  SEAL LEN:34753 | BLK:256 | CRC16:0xA604 | F257:173 | F65537:33874 | ECC62:6QJ2JA8XM3A51h9AyV3zrAEZFkJ2Rj5vA4ZU57RFOIBfVFZWAJIEQn3gM9lKAI25Ts2rN35Q9Ca1Vp9se3uI3gH9CCDvqAO36KlEPCGVqBxBBoZ8bF8TcEVMGcs0QY1Eh6VC7D49HqD9I7Rc7hqFsr3UK2JsBsG2171g43UO0qs0NBCQM2tz8Tm1LMEbG9Or9iWESZBoMC7a5ar103BrT8PYC4n0OO2kRAH7GIbALmDx27Ab4Rg2rl6pC9EA2tb7te1hX4gODlJBs6Ax8DKa1EX8B3AO1EB92ILCkdGZoCkA1z16bK2rtEvnCFt3txGGX19S5am97t1nyCjv0G72nmG9i1lb96dAzw2He40w7Bs1iQ0V19zS6eH7AG0wc7wB4Ba8SN6525v16mhGrUGQ9CS2
+  SEAL LEN:35384 | BLK:256 | CRC16:0xB9E4 | F257:72 | F65537:19503 | ECC62:6QJ2JA1XHGun1Ba7Uu0srCVx1Ls13b76hFhiFsWAh19lUCqq2FH1JP5ll38ZBWjGOP92Z2Gg63m6zL7KDDVz8gq8g0GDm1FX4bQ35A5fo3Mq89qDu6AWn0GcGjx2mS2Ge4Z86gF4cu9RTEWm39l3A55VaDVy4u6FfG5qnA8m76U5sLGFz42H87QEqx8ZUDIGFvk9GxAtkEGt2jg82S0AC6FFGAI1pR1hg8l04ki3MoDQnH0xCPX5sbGnf05dFuy1fk9bf4lNB393NP0rV3L2Bn47IlFvq62j3kq8WWExXDOXEDY7HXCED3l66CBAbyBrNAj9BOL8gN35g9TV9JLCVl49XG62CYD2SO5PdFF18kBCjCCBd6451kx8zL9MjARtFGA6hw0sP19g5yj3ki5Rh1uKGsiEP421r
 }

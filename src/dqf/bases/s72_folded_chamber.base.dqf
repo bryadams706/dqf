@@ -1,0 +1,17 @@
+# Tier-3 Enclosing b3 Chamber: [S72] Line-4 u^8 = (577, -408) Folded S20 Pressure Chamber (R = 54794158)
+BASE dqf.base.s72_folded_chamber
+  MOUNT_BASE    ROOT
+  RAIL          u27_mul_rail
+  POLARITY      +1
+  ROSETTA       KERNEL L01 S20 S38 S72 S89
+  DATUM         (54794158, 54794158, 54794158, 54794158)
+  LATTICE       1 : 1
+
+  BULKHEAD_IN   s72_in  | Wa: u27, Wb: u27, Wamp: u27, WfoldEn: u27 | POLARITY +1
+  BULKHEAD_OUT  s72_out | WaOut: u27, WbOut: u27, WampOut: u27, WqOut: u27, WfoldEnOut: u27 | POLARITY +1
+
+  REF_ORBIT     s72 = "../orbits/s72_folded_s20.orbit.dqf"
+
+  CLAMP_CHAIN   SELF.s72_in -> s72 -> SELF.s72_out
+  SEAL LEN:634 | BLK:256 | CRC16:0x9A04 | F257:111 | F65537:55827 | ECC62:5uT7As8rl
+END

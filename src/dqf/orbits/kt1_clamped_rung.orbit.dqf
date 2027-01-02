@@ -1,0 +1,18 @@
+# Atom 27: [KT1] 0-Receipt Clamped-Ramp Riddle Ladder Bijection u = rung0 + clampedTicks (u' = u + 1)
+ORBIT dqf.orbit.kt1_clamped_rung
+  RAIL        u27_mul_rail
+  POLARITY    +1
+  ROSETTA     KERNEL L01 S20 S38 S89
+  DATUM       (54794158, 54794158)
+  DATUM_OUT   (54794158, 54794158)
+
+  CLAMP_IN    | Wrung: u27, Wclamp: u27 | GROUND R
+  CLAMP_OUT   | WrungOut: u27, WclampOut: u27 | GROUND R
+
+  GUARD_FWD   LET Wu = (Wrung - R) + Wclamp ; IN_WINDOW(Wrung, R, R + 3) && ((Wclamp == R) || (Wclamp > R && Wrung == (R + 3)) || (Wclamp < R && Wrung == R)) && IN_WINDOW(Wu, R - 54794150, R + 54794150) ELSE BREAKER FUSE
+  OP_FWD      LET Wu1 = ((Wrung - R) + Wclamp) + 1 ; LET Wb1 = SHR1_EXACT(1 + SIGN_L02(Wu1, R + 2, R + 1)) ; LET Wb2 = SHR1_EXACT(1 + SIGN_L02(Wu1, R + 3, R + 2)) ; LET Wb3 = SHR1_EXACT(1 + SIGN_L02(Wu1, R + 4, R + 3)) ; LET Wr0 = (Wb1 + Wb2) + Wb3 ; WrungOut = R + Wr0 ; WclampOut = Wu1 - Wr0
+
+  GUARD_REV   LET WuP = (WrungOut - R) + WclampOut ; IN_WINDOW(WrungOut, R, R + 3) && ((WclampOut == R) || (WclampOut > R && WrungOut == (R + 3)) || (WclampOut < R && WrungOut == R)) && IN_WINDOW(WuP, R - 54794149, R + 54794151) ELSE BREAKER FUSE
+  OP_REV      LET Wu0 = ((WrungOut - R) + WclampOut) - 1 ; LET Wb1R = SHR1_EXACT(1 + SIGN_L02(Wu0, R + 2, R + 1)) ; LET Wb2R = SHR1_EXACT(1 + SIGN_L02(Wu0, R + 3, R + 2)) ; LET Wb3R = SHR1_EXACT(1 + SIGN_L02(Wu0, R + 4, R + 3)) ; LET Wr0R = (Wb1R + Wb2R) + Wb3R ; Wrung = R + Wr0R ; Wclamp = Wu0 - Wr0R
+  SEAL LEN:1466 | BLK:256 | CRC16:0xA8E5 | F257:203 | F65537:61359 | ECC62:Bdb90BEapB1ZE016j5
+END

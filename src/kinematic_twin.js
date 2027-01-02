@@ -8,7 +8,7 @@
   "use strict";
 
   function install_kinematic_twin(DQF) {
-    var __DQF_AOT_SEAL__ = "SEAL16:0047464:5320:189:24111";
+    var __DQF_AOT_SEAL__ = "SEAL16:0062596:37F0:035:55939";
     var _v3 = DQF._v3;
     var cleanZero = _v3.cleanZero;
     var floorShr1 = _v3.floorShr1;
@@ -19,15 +19,14 @@
       var _registeredBrick = DQF.defineBrick({
         id: "dqf.kinematic_twin",
         kind: "duplex",
-        requires: ["z2.p0_quadrature"],
-        optional: ["dqf.bare_prose", "dqf.variation_gravity"],
+        requires: [],
         legacyAlias: "kinematicTwin",
         pins: { in: "xx1_spec", out: "xx1_code" },
         doc: {
           summary: "Bijective 12-bit KT1 Progressive 3-Clue Riddle Stepper & Two-Axis Kinematic Story/Movie Twin Matcher (45056..49151) with 32/32 1-bit Chiral16 self-healing, Rule-11 trademark-free Public-Domain Classics core index, and external optCatalog support.",
           in: "12-bit KT1 spec {circuit, vessel, castFlag, terminal, genreIdx} or reversible riddle ladder state {rung, clampedTicks, targetIdx, axisCode}",
           out: "Progressive Rung 1..4 clue cards, ranked Same-Vibe / Fresh-Skin twin matches & 32-bit KT1 patch hex",
-          rosettaRef: ["KERNEL", "L01", "L02", "S20", "S23", "S38", "S47", "S49"],
+          rosettaRef: ["KERNEL", "L01", "L02", "S20", "S23", "S38", "S47", "S49", "S89"],
           title: "12-Bit Progressive 3-Clue Riddle Stepper & Two-Axis Kinematic Story Twin Matcher (KT1)",
           specRef: "PROC-02",
           patch: {"prefix": "KT1", "base": 45056, "span": 4096, "fields": [["circuit", 3], ["vessel", 2], ["castFlag", 2], ["terminal", 2], ["genreIdx", 3]]},
@@ -36,35 +35,272 @@
         uiSpec: {"socketKind": "prose_shaper", "controls": [{"key": "circuit", "label": "L02 Circuit", "kind": "select", "min": 0, "max": 7, "def": 2, "options": ["P0: Drain", "P1: +Snap0", "P2: +Snap1", "P3: -Snap0", "P4: -Snap1", "P5: (3,-2)% Pilot", "P6: (-1,1) Clamp", "P7: #@(0,0)"]}, {"key": "vessel", "label": "Spatial Vessel", "kind": "select", "min": 0, "max": 3, "def": 3, "options": ["A: Chamber", "B: Corridor", "C: Chokepoint", "D: Open Frontier"]}, {"key": "castFlag", "label": "Cast Topology", "kind": "select", "min": 0, "max": 3, "def": 1, "options": ["0: Lone Lead", "1: Bonded Pair", "2: Tight Crew", "3: Rival Sides"]}, {"key": "terminal", "label": "L12 Terminal", "kind": "select", "min": 0, "max": 3, "def": 1, "options": ["T0: Return Peace", "T1: Resonant Lock", "T2: Charged Standoff", "T3: Clean Cutover"]}, {"key": "genreIdx", "label": "Genre Skin", "kind": "select", "min": 0, "max": 7, "def": 1, "options": ["0: Comedy", "1: Comedy-Drama", "2: Action / Thriller", "3: Sci-Fi / Horror", "4: Adventure / Heist", "5: Drama", "6: Mystery / Crime", "7: Rivalry / Martial"]}]},
         datum: function () { return {"circuit": 2, "vessel": 3, "castFlag": 1, "terminal": 1, "genreIdx": 1}; },
         create: function (ports) {
-          var z2Port = ports["z2.p0_quadrature"];
-          var _optRef_bareProsePort = null;
-          function _getOpt_bareProsePort() {
-            if (_optRef_bareProsePort !== null) return _optRef_bareProsePort;
-            _optRef_bareProsePort = ports.optional("dqf.bare_prose");
-            return _optRef_bareProsePort;
+          // --- Enclosed `BASE` Chamber `dqf.base.kt1_riddle_chamber` (alias: `riddleChamber`, rail: `u27_mul_rail`, R=54794158) ---
+          var CHAMBER_RIDDLECHAMBER_R = 54794158;
+          var CHAMBER_RIDDLECHAMBER_MAX = 109588316;
+          var CHAMBER_RIDDLECHAMBER_FUSE = 4294967295;
+          function orbFwd_riddleChamber_0_kt1(bus, inOff, outOff) {
+            var R = 54794158, RAIL_MAX = 109588316, FUSE = 4294967295;
+            var Wrung = bus[inOff + 0];
+            var Wclamp = bus[inOff + 1];
+            if (Wrung === 4294967295 || Wrung > 109588316 || Wclamp === 4294967295 || Wclamp > 109588316) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              return false;
+            }
+            var Wu = ((Wrung - R) + Wclamp);
+            if (!(((((Wrung >= R) && (Wrung <= (R + 3))) && (((Wclamp === R) || ((Wclamp > R) && (Wrung === (R + 3)))) || ((Wclamp < R) && (Wrung === R)))) && ((Wu >= (R - 54794150)) && (Wu <= (R + 54794150)))))) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              return false;
+            }
+            var Wu1 = (((Wrung - R) + Wclamp) + 1);
+            var Wb1 = cleanZero(((1 + (((((Wu1 < (R + 1)) ? 1 : 0) ^ (((R + 2) <= (R + 1)) ? 1 : 0)) !== 0) ? -1 : 1))) >> 1);
+            var Wb2 = cleanZero(((1 + (((((Wu1 < (R + 2)) ? 1 : 0) ^ (((R + 3) <= (R + 2)) ? 1 : 0)) !== 0) ? -1 : 1))) >> 1);
+            var Wb3 = cleanZero(((1 + (((((Wu1 < (R + 3)) ? 1 : 0) ^ (((R + 4) <= (R + 3)) ? 1 : 0)) !== 0) ? -1 : 1))) >> 1);
+            var Wr0 = ((Wb1 + Wb2) + Wb3);
+            var _o0 = (R + Wr0);
+            var _o1 = (Wu1 - Wr0);
+            if (_o0 < 0 || _o0 > RAIL_MAX || _o1 < 0 || _o1 > RAIL_MAX) {
+              bus[outOff + 0] = FUSE;
+              bus[outOff + 1] = FUSE;
+              return false;
+            }
+            bus[outOff + 0] = _o0;
+            bus[outOff + 1] = _o1;
+            return true;
           }
-          var bareProsePort = {
-            get: _getOpt_bareProsePort,
-            get ops() { var p = _getOpt_bareProsePort(); return p ? p.ops : null; },
-            get encode() { var p = _getOpt_bareProsePort(); return p ? p.encode : null; },
-            get decode() { var p = _getOpt_bareProsePort(); return p ? p.decode : null; },
-            get stepFwd() { var p = _getOpt_bareProsePort(); return p ? p.stepFwd : null; },
-            get stepRev() { var p = _getOpt_bareProsePort(); return p ? p.stepRev : null; }
-          };
-          var _optRef_vxPort = null;
-          function _getOpt_vxPort() {
-            if (_optRef_vxPort !== null) return _optRef_vxPort;
-            _optRef_vxPort = ports.optional("dqf.variation_gravity");
-            return _optRef_vxPort;
+          function orbRev_riddleChamber_0_kt1(bus, outOff, inOff) {
+            var R = 54794158, RAIL_MAX = 109588316, FUSE = 4294967295;
+            var WrungOut = bus[outOff + 0];
+            var WclampOut = bus[outOff + 1];
+            if (WrungOut === 4294967295 || WrungOut > 109588316 || WclampOut === 4294967295 || WclampOut > 109588316) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            var WuP = ((WrungOut - R) + WclampOut);
+            if (!(((((WrungOut >= R) && (WrungOut <= (R + 3))) && (((WclampOut === R) || ((WclampOut > R) && (WrungOut === (R + 3)))) || ((WclampOut < R) && (WrungOut === R)))) && ((WuP >= (R - 54794149)) && (WuP <= (R + 54794151)))))) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            var Wu0 = (((WrungOut - R) + WclampOut) - 1);
+            var Wb1R = cleanZero(((1 + (((((Wu0 < (R + 1)) ? 1 : 0) ^ (((R + 2) <= (R + 1)) ? 1 : 0)) !== 0) ? -1 : 1))) >> 1);
+            var Wb2R = cleanZero(((1 + (((((Wu0 < (R + 2)) ? 1 : 0) ^ (((R + 3) <= (R + 2)) ? 1 : 0)) !== 0) ? -1 : 1))) >> 1);
+            var Wb3R = cleanZero(((1 + (((((Wu0 < (R + 3)) ? 1 : 0) ^ (((R + 4) <= (R + 3)) ? 1 : 0)) !== 0) ? -1 : 1))) >> 1);
+            var Wr0R = ((Wb1R + Wb2R) + Wb3R);
+            var _i0 = (R + Wr0R);
+            var _i1 = (Wu0 - Wr0R);
+            if (_i0 < 0 || _i0 > RAIL_MAX || _i1 < 0 || _i1 > RAIL_MAX) {
+              bus[inOff + 0] = FUSE;
+              bus[inOff + 1] = FUSE;
+              return false;
+            }
+            bus[inOff + 0] = _i0;
+            bus[inOff + 1] = _i1;
+            return true;
           }
-          var vxPort = {
-            get: _getOpt_vxPort,
-            get ops() { var p = _getOpt_vxPort(); return p ? p.ops : null; },
-            get encode() { var p = _getOpt_vxPort(); return p ? p.encode : null; },
-            get decode() { var p = _getOpt_vxPort(); return p ? p.decode : null; },
-            get stepFwd() { var p = _getOpt_vxPort(); return p ? p.stepFwd : null; },
-            get stepRev() { var p = _getOpt_vxPort(); return p ? p.stepRev : null; }
-          };
+          function latchTailFuseFwd_riddleChamber(ch, fromStage) {
+            var bus = ch.bus;
+            ch.tripped = 1;
+            if (fromStage <= 1) { for (var k = 0; k < 2; k++) bus[2 + k] = 4294967295; }
+          }
+      
+          function latchHeadFuseRev_riddleChamber(ch, fromStage) {
+            var bus = ch.bus;
+            ch.tripped = 1;
+            if (fromStage >= 0) { for (var k = 0; k < 2; k++) bus[0 + k] = 4294967295; }
+          }
+      
+          function stepBusFwd_riddleChamber(ch, unsignedIn) {
+            var bus = ch.bus;
+            if (!Array.isArray(unsignedIn) || unsignedIn.length !== 2) {
+              throw new RangeError("dqf.kinematic_twin.riddleChamber.stepBusFwd: expected 2-wire array on u27_mul_rail.");
+            }
+            for (var i = 0; i < 2; i++) {
+              var v = assertSafeNonNegZeroInt(unsignedIn[i], "dqf.kinematic_twin.riddleChamber.in[" + i + "]");
+              if (v < 0 || v > 109588316) {
+                latchTailFuseFwd_riddleChamber(ch, 1);
+                throw new RangeError("dqf.kinematic_twin.riddleChamber: BULKHEAD_IN clamp rejected wire " + v + " outside [0..109588316].");
+              }
+              bus[i] = v;
+            }
+            ch.tripped = 0;
+            if (!orbFwd_riddleChamber_0_kt1(bus, 0, 2)) {
+              latchTailFuseFwd_riddleChamber(ch, 1);
+              throw new RangeError("dqf.kinematic_twin.riddleChamber: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage kt1 (OP_FWD).");
+            }
+            return [bus[2], bus[3]];
+          }
+      
+          function stepBusRev_riddleChamber(ch, unsignedOut) {
+            var bus = ch.bus;
+            if (!Array.isArray(unsignedOut) || unsignedOut.length !== 2) {
+              throw new RangeError("dqf.kinematic_twin.riddleChamber.stepBusRev: expected 2-wire array on u27_mul_rail.");
+            }
+            for (var i = 0; i < 2; i++) {
+              var v = assertSafeNonNegZeroInt(unsignedOut[i], "dqf.kinematic_twin.riddleChamber.out[" + i + "]");
+              if (v < 0 || v > 109588316) {
+                latchHeadFuseRev_riddleChamber(ch, 0);
+                throw new RangeError("dqf.kinematic_twin.riddleChamber: BULKHEAD_OUT clamp rejected wire " + v + " outside [0..109588316].");
+              }
+              bus[2 + i] = v;
+            }
+            ch.tripped = 0;
+            if (!orbRev_riddleChamber_0_kt1(bus, 2, 0)) {
+              latchHeadFuseRev_riddleChamber(ch, 0);
+              throw new RangeError("dqf.kinematic_twin.riddleChamber: [!] BREAKER fuse (0xFFFFFFFF) tripped at stage kt1 (OP_REV).");
+            }
+            return [bus[0], bus[1]];
+          }
+      
+          function stepSignedFwd_riddleChamber(ch, signedIn) {
+            if (!Array.isArray(signedIn) || signedIn.length !== 2) {
+              throw new RangeError("dqf.kinematic_twin.riddleChamber.stepSignedFwd: expected 2-element signed vector.");
+            }
+            var uIn = [];
+            for (var i = 0; i < 2; i++) {
+              var s = assertSafeNonNegZeroInt(signedIn[i], "dqf.kinematic_twin.riddleChamber.signedIn[" + i + "]");
+              if (s < -54794158 || s > 54794158) {
+                latchTailFuseFwd_riddleChamber(ch, 1);
+                throw new RangeError("dqf.kinematic_twin.riddleChamber: signed input " + s + " exceeds u27_mul_rail +-R (54794158).");
+              }
+              uIn.push(s + 54794158);
+            }
+            var uOut = stepBusFwd_riddleChamber(ch, uIn);
+            var sOut = [];
+            for (var j = 0; j < 2; j++) sOut.push(cleanZero(uOut[j] - 54794158));
+            return sOut;
+          }
+      
+          function stepSignedRev_riddleChamber(ch, signedOut) {
+            if (!Array.isArray(signedOut) || signedOut.length !== 2) {
+              throw new RangeError("dqf.kinematic_twin.riddleChamber.stepSignedRev: expected 2-element signed vector.");
+            }
+            var uOut = [];
+            for (var i = 0; i < 2; i++) {
+              var s = assertSafeNonNegZeroInt(signedOut[i], "dqf.kinematic_twin.riddleChamber.signedOut[" + i + "]");
+              if (s < -54794158 || s > 54794158) {
+                latchHeadFuseRev_riddleChamber(ch, 0);
+                throw new RangeError("dqf.kinematic_twin.riddleChamber: signed output " + s + " exceeds u27_mul_rail +-R (54794158).");
+              }
+              uOut.push(s + 54794158);
+            }
+            var uIn = stepBusRev_riddleChamber(ch, uOut);
+            var sIn = [];
+            for (var j = 0; j < 2; j++) sIn.push(cleanZero(uIn[j] - 54794158));
+            return sIn;
+          }
+      
+          function stepBlockFwd_riddleChamber(ch, inBuf, outBuf, nFrames) {
+            var bus = ch.bus;
+            var nf = assertSafeNonNegZeroInt(nFrames, "dqf.kinematic_twin.riddleChamber.stepBlockFwd.nFrames");
+            if (!(inBuf instanceof Int32Array) || !(outBuf instanceof Int32Array)) {
+              throw new TypeError("dqf.kinematic_twin.riddleChamber.stepBlockFwd: expected Int32Array inBuf and outBuf.");
+            }
+            if (nf < 0 || inBuf.length < nf * 2 || outBuf.length < nf * 2) {
+              throw new RangeError("dqf.kinematic_twin.riddleChamber.stepBlockFwd: buffer length underflow for " + nf + " frame(s).");
+            }
+            if (inBuf === outBuf && 2 !== 2 && nf > 1) {
+              throw new RangeError("dqf.kinematic_twin.riddleChamber.stepBlockFwd: in-place aliasing requires matching in/out arity (2 !== 2).");
+            }
+            var totIn = nf * 2;
+            for (var vi = 0; vi < totIn; vi++) {
+              var sv = inBuf[vi];
+              if (sv < -54794158 || sv > 54794158) {
+                latchTailFuseFwd_riddleChamber(ch, 1);
+                throw new RangeError("dqf.kinematic_twin.riddleChamber.stepBlockFwd: signed sample " + sv + " exceeds u27_mul_rail +-R (54794158).");
+              }
+            }
+            ch.tripped = 0;
+            for (var f = 0; f < nf; f++) {
+              var bIn = f * 2;
+              for (var i = 0; i < 2; i++) bus[i] = inBuf[bIn + i] + 54794158;
+              if (!orbFwd_riddleChamber_0_kt1(bus, 0, 2)) {
+                latchTailFuseFwd_riddleChamber(ch, 1);
+                throw new RangeError("dqf.kinematic_twin.riddleChamber.stepBlockFwd: [!] BREAKER fuse tripped at stage kt1 (frame " + f + ").");
+              }
+              var bOut = f * 2;
+              for (var j = 0; j < 2; j++) outBuf[bOut + j] = cleanZero(bus[2 + j] - 54794158);
+            }
+            return nf;
+          }
+      
+          function stepBlockRev_riddleChamber(ch, outBuf, inBuf, nFrames) {
+            var bus = ch.bus;
+            var nf = assertSafeNonNegZeroInt(nFrames, "dqf.kinematic_twin.riddleChamber.stepBlockRev.nFrames");
+            if (!(outBuf instanceof Int32Array) || !(inBuf instanceof Int32Array)) {
+              throw new TypeError("dqf.kinematic_twin.riddleChamber.stepBlockRev: expected Int32Array outBuf and inBuf.");
+            }
+            if (nf < 0 || outBuf.length < nf * 2 || inBuf.length < nf * 2) {
+              throw new RangeError("dqf.kinematic_twin.riddleChamber.stepBlockRev: buffer length underflow for " + nf + " frame(s).");
+            }
+            if (outBuf === inBuf && 2 !== 2 && nf > 1) {
+              throw new RangeError("dqf.kinematic_twin.riddleChamber.stepBlockRev: in-place aliasing requires matching in/out arity (2 !== 2).");
+            }
+            var totOut = nf * 2;
+            for (var vi = 0; vi < totOut; vi++) {
+              var sv = outBuf[vi];
+              if (sv < -54794158 || sv > 54794158) {
+                latchHeadFuseRev_riddleChamber(ch, 0);
+                throw new RangeError("dqf.kinematic_twin.riddleChamber.stepBlockRev: signed sample " + sv + " exceeds u27_mul_rail +-R (54794158).");
+              }
+            }
+            ch.tripped = 0;
+            for (var f = nf - 1; f >= 0; f--) {
+              var bOut = f * 2;
+              for (var i = 0; i < 2; i++) bus[2 + i] = outBuf[bOut + i] + 54794158;
+              if (!orbRev_riddleChamber_0_kt1(bus, 2, 0)) {
+                latchHeadFuseRev_riddleChamber(ch, 0);
+                throw new RangeError("dqf.kinematic_twin.riddleChamber.stepBlockRev: [!] BREAKER fuse tripped at stage kt1 (frame " + f + ").");
+              }
+              var bIn = f * 2;
+              for (var j = 0; j < 2; j++) inBuf[bIn + j] = cleanZero(bus[j] - 54794158);
+            }
+            return nf;
+          }
+      
+          function inspectBus_riddleChamber(ch) {
+            var bus = ch.bus;
+            return {
+              chamberId: "dqf.base.kt1_riddle_chamber",
+              rail: "u27_mul_rail",
+              railR: 54794158,
+              railMax: 109588316,
+              railFuse: 4294967295,
+              tripped: ch.tripped,
+              stages: [
+                  { stage: "IN", raw: [bus[0], bus[1]], delta: [(bus[0] === 4294967295 ? "BREAKER" : cleanZero(bus[0] - 54794158)), (bus[1] === 4294967295 ? "BREAKER" : cleanZero(bus[1] - 54794158))] },
+            { stage: "kt1", raw: [bus[2], bus[3]], delta: [(bus[2] === 4294967295 ? "BREAKER" : cleanZero(bus[2] - 54794158)), (bus[3] === 4294967295 ? "BREAKER" : cleanZero(bus[3] - 54794158))] }
+              ]
+            };
+          }
+      
+          function createChamber_riddleChamber() {
+            var bus = new Uint32Array(4);
+            for (var bi = 0; bi < 4; bi++) bus[bi] = 54794158;
+            return {
+              bus: bus,
+              tripped: 0,
+              stepBusFwd: pubStepBusFwd_riddleChamber,
+              stepBusRev: pubStepBusRev_riddleChamber,
+              stepSignedFwd: pubStepSignedFwd_riddleChamber,
+              stepSignedRev: pubStepSignedRev_riddleChamber,
+              stepBlockFwd: pubStepBlockFwd_riddleChamber,
+              stepBlockRev: pubStepBlockRev_riddleChamber,
+              inspectBus: pubInspectBus_riddleChamber
+            };
+          }
+          function pubStepBusFwd_riddleChamber(uIn) { return stepBusFwd_riddleChamber(chamber_riddleChamber, uIn); }
+          function pubStepBusRev_riddleChamber(uOut) { return stepBusRev_riddleChamber(chamber_riddleChamber, uOut); }
+          function pubStepSignedFwd_riddleChamber(sIn) { return stepSignedFwd_riddleChamber(chamber_riddleChamber, sIn); }
+          function pubStepSignedRev_riddleChamber(sOut) { return stepSignedRev_riddleChamber(chamber_riddleChamber, sOut); }
+          function pubStepBlockFwd_riddleChamber(inB, outB, nf) { return stepBlockFwd_riddleChamber(chamber_riddleChamber, inB, outB, nf); }
+          function pubStepBlockRev_riddleChamber(outB, inB, nf) { return stepBlockRev_riddleChamber(chamber_riddleChamber, outB, inB, nf); }
+          function pubInspectBus_riddleChamber() { return inspectBus_riddleChamber(chamber_riddleChamber); }
+          var chamber_riddleChamber = createChamber_riddleChamber();
+          var ROSETTA_L01_UNITY_BPS4 = [5858, 2426, 1005, 711];
           var ROSETTA_S47_CEIL4_53 = 562;
           function rosettaEllipticSim2Bps(a1In, b1In, a2In, b2In) {
             var a1 = Math.trunc(a1In || 0), b1 = Math.trunc(b1In || 0);
@@ -96,7 +332,9 @@
             var vb = 2 * rosettaV2Int53(b) + 1;
             return cleanZero(va < vb ? va : vb);
           }
+          /* Rosetta clause bound: S89.LiftingPole_ShearSVF */
           var CEIL_SQ53 = 94906265;
+          var KT_SCORE_WEIGHTS_14 = [1800, 700, 1500, 1400, 1300, 450, 200, 300, 12, -1800, 2200, 1900, 300, 500];
           var KT1_BASE = 45056;
           var KT1_SPAN = 4096;
           var KT1_LIMIT = 49152;
@@ -114,12 +352,12 @@
           var KT_SEVER_MOTION_MASK = 43032;
           var SEED_CATALOG = [{"id": "three_men_boat_1889", "title": "Three Men in a Boat", "year": 1889, "ktCode12": 45350, "ktHex": "KT1B12641B0", "topoMask": 44, "motions": [18, 17, 9, 2], "dcBond": 44, "dcStrain": 66, "propHint": "canvas cabin tarpaulin & stubborn tin-opener", "wikiSlug": "Three_Men_in_a_Boat"}, {"id": "war_worlds_1898", "title": "The War of the Worlds", "year": 1898, "ktCode12": 46886, "ktHex": "KT1B7264330", "topoMask": 44, "motions": [18, 17, 9, 2], "dcBond": 46, "dcStrain": 74, "propHint": "collapsed scullery wall & heat-ray cylinder", "wikiSlug": "The_War_of_the_Worlds"}, {"id": "eighty_days_1872", "title": "Around the World in Eighty Days", "year": 1872, "ktCode12": 45754, "ktHex": "KT1B2BA4099", "topoMask": 34, "motions": [3, 15, 18], "dcBond": 60, "dcStrain": 38, "propHint": "carpetbag bankroll & club reform wall-clock", "wikiSlug": "Around_the_World_in_Eighty_Days"}, {"id": "don_quixote_1605", "title": "Don Quixote", "year": 1605, "ktCode12": 45754, "ktHex": "KT1B2BA4099", "topoMask": 34, "motions": [3, 9, 15], "dcBond": 58, "dcStrain": 42, "propHint": "dented barber-basin helm & windmill sail", "wikiSlug": "Don_Quixote"}, {"id": "robin_hood_1883", "title": "The Merry Adventures of Robin Hood", "year": 1883, "ktCode12": 49012, "ktHex": "KT1BF74E50C", "topoMask": 28, "motions": [17, 2, 3], "dcBond": 30, "dcStrain": 62, "propHint": "quarterstaff footbridge & split yew arrow", "wikiSlug": "The_Merry_Adventures_of_Robin_Hood"}, {"id": "scarlet_pimpernel_1905", "title": "The Scarlet Pimpernel", "year": 1905, "ktCode12": 46209, "ktHex": "KT1B481720A", "topoMask": 13, "motions": [6, 7, 17], "dcBond": 36, "dcStrain": 72, "propHint": "wax signet blossom & disguised barricade cart", "wikiSlug": "The_Scarlet_Pimpernel"}, {"id": "importance_earnest_1895", "title": "The Importance of Being Earnest", "year": 1895, "ktCode12": 45217, "ktHex": "KT1B0A17112", "topoMask": 33, "motions": [6, 11, 15], "dcBond": 52, "dcStrain": 36, "propHint": "station cloakroom handbag & cucumber-sandwich tray", "wikiSlug": "The_Importance_of_Being_Earnest"}, {"id": "treasure_island_1883", "title": "Treasure Island", "year": 1883, "ktCode12": 47450, "ktHex": "KT1B95A4791", "topoMask": 22, "motions": [6, 3, 18], "dcBond": 26, "dcStrain": 68, "propHint": "oilskin sea-chest map & stockade blockhouse", "wikiSlug": "Treasure_Island"}, {"id": "hound_baskervilles_1902", "title": "The Hound of the Baskervilles", "year": 1902, "ktCode12": 48299, "ktHex": "KT1BCABD414", "topoMask": 19, "motions": [6, 11, 7], "dcBond": 34, "dcStrain": 70, "propHint": "missing hotel boot & mire stepping-stones", "wikiSlug": "The_Hound_of_the_Baskervilles"}, {"id": "monte_cristo_1844", "title": "The Count of Monte Cristo", "year": 1844, "ktCode12": 48037, "ktHex": "KT1BBA57651", "topoMask": 193, "motions": [14, 6, 16], "dcBond": 54, "dcStrain": 60, "propHint": "chiseled flagstone mortar & weighted canvas sack", "wikiSlug": "The_Count_of_Monte_Cristo"}, {"id": "christmas_carol_1843", "title": "A Christmas Carol", "year": 1843, "ktCode12": 47749, "ktHex": "KT1BA857689", "topoMask": 96, "motions": [5, 12, 15], "dcBond": 50, "dcStrain": 40, "propHint": "forged ledger chain & brass bedpost bell", "wikiSlug": "A_Christmas_Carol"}, {"id": "twenty_thousand_1870", "title": "Twenty Thousand Leagues Under the Sea", "year": 1870, "ktCode12": 46918, "ktHex": "KT1B7464318", "topoMask": 133, "motions": [4, 17, 16], "dcBond": 20, "dcStrain": 84, "propHint": "iron observation shutter & maelstrom skiff hatch", "wikiSlug": "Twenty_Thousand_Leagues_Under_the_Sea"}];
           function clampInt(v, lo, hi) {
-            /* @dqf:L270 [= MESH] */
+            /* @dqf:L272 [= MESH] */
             var n = cleanZero(Math.trunc((v || 0)));
             return ((n < lo) ? lo : ((n > hi) ? hi : cleanZero(n)));
           }
           function popcount8(x) {
-            /* @dqf:L276 [= MESH] */
+            /* @dqf:L278 [= MESH] */
             var m = (x & 255);
             var c = 0;
             var _wbCap_1 = 1048576, _wbCnt_1 = 0;
@@ -131,7 +369,7 @@
             return c;
           }
           function crc16Kt1(word16) {
-            /* @dqf:L287 [= MESH] */
+            /* @dqf:L289 [= MESH] */
             var crc = 65535;
             var w = (word16 & 65535);
             for (var b = 0; b < 16; b++) {
@@ -144,12 +382,12 @@
             return ((crc ^ 58731) & 65535);
           }
           function byteToHex2(bv) {
-            /* @dqf:L301 [= MESH] */
+            /* @dqf:L303 [= MESH] */
             var h = (bv & 255).toString(16).toUpperCase();
             return ((h.length < 2) ? ("0" + h) : h);
           }
           function extractCleanPatchHex8Kt(patchStr, pfxUpper) {
-            /* @dqf:L307 [= MESH] */
+            /* @dqf:L309 [= MESH] */
             var s = String((patchStr || "")).trim();
             if ((s.slice(0, 3).toUpperCase() === pfxUpper)) {
               s = s.slice(3);
@@ -164,7 +402,7 @@
             return out;
           }
           function deriveWikiSlug(slugOrTitle) {
-            /* @dqf:L323 [= MESH] */
+            /* @dqf:L325 [= MESH] */
             var raw = String((slugOrTitle || "")).trim();
             if ((!raw)) {
               return "";
@@ -199,7 +437,7 @@
             return out;
           }
           function checkKtFieldInt(s, key, defVal, maxVal) {
-            /* @dqf:L359 [= MESH] */
+            /* @dqf:L361 [= MESH] */
             if (((!Object.prototype.hasOwnProperty.call(s, key)) || (s[key] === undefined))) {
               return defVal;
             }
@@ -210,7 +448,7 @@
             return cleanZero(n);
           }
           function encodeKt12(specIn) {
-            /* @dqf:L371 [= MESH] */
+            /* @dqf:L373 [= MESH] */
             if (((typeof (specIn)) === "number")) {
               var cNum = assertSafeNonNegZeroInt(specIn, "KT1.encode");
               if (((cNum < KT1_BASE) || (cNum >= KT1_LIMIT))) {
@@ -246,12 +484,12 @@
             return cleanZero((KT1_BASE + off12));
           }
           function encodeKtFromRow(rIn) {
-            /* @dqf:L408 [= MESH] */
+            /* @dqf:L410 [= MESH] */
             var r = (rIn || {});
             return encodeKt12({ "circuit": clampInt(r.circuit, 0, 7), "vessel": clampInt(r.vessel, 0, 3), "castFlag": clampInt(r.castFlag, 0, 3), "terminal": clampInt(r.terminal, 0, 3), "genreIdx": clampInt(r.genreIdx, 0, 7) });
           }
           function decodeKt12(codeIn) {
-            /* @dqf:L420 [= MESH] */
+            /* @dqf:L422 [= MESH] */
             var c = assertSafeNonNegZeroInt(codeIn, "KT1.decode");
             if ((((c < KT1_BASE) || (c >= KT1_LIMIT)) || (c > CEIL_SQ53))) {
               throw new RangeError(("KT1 descriptor out of [45056..49151] range: " + c));
@@ -265,7 +503,7 @@
             return { "code": c, "circuit": cir, "vessel": ves, "castFlag": cst, "terminal": trm, "genreIdx": gen, "circuitCode": CIRCUIT_CODES[cir], "vesselCode": VESSEL_CODES[ves], "terminalCode": TERMINAL_CODES[trm], "genreLabel": GENRE_LABELS[gen], "castLabel": CAST_LABELS[cst], "vesselLabel": VESSEL_LABELS[ves] };
           }
           function packKt1Hex(codeOrSpec) {
-            /* @dqf:L435 [= MESH] */
+            /* @dqf:L437 [= MESH] */
             var c = ((((typeof (codeOrSpec)) === "object") && (codeOrSpec !== null)) ? encodeKt12(codeOrSpec) : cleanZero(Math.trunc(codeOrSpec)));
             if (((c < KT1_BASE) || (c >= KT1_LIMIT))) {
               throw new RangeError("packKt1Hex expects code in [45056..49151].");
@@ -274,13 +512,13 @@
             return (((("KT1" + byteToHex2(((((c) >>> 0) >>> (8)) & 255))) + byteToHex2((c & 255))) + byteToHex2(((((tag) >>> 0) >>> (8)) & 255))) + byteToHex2((tag & 255)));
           }
           function healKt1Hex__checkBuf(_ctx_healKt1Hex, b) {
-            /* @dqf:L445 [= MESH] */
+            /* @dqf:L447 [= MESH] */
             var w = (((((b[0]) | 0) << (8)) | b[1]) & 65535);
             var t = (((((b[2]) | 0) << (8)) | b[3]) & 65535);
             return (((w >= KT1_BASE) && (w < KT1_LIMIT)) && (crc16Kt1(w) === t));
           }
           function healKt1Hex(patchStr) {
-            /* @dqf:L452 [= MESH] */
+            /* @dqf:L454 [= MESH] */
             if (((typeof (patchStr)) !== "string")) {
               throw new TypeError("KT1.healKt1Hex: expected string patch wire (CLASS-39).");
             }
@@ -316,13 +554,13 @@
             return { "ok": true, "valid": 1, "healed": (healedBit >= 0), "code": validCode, "spec": dKtOk, "decoded": dKtOk, "healedBit": healedBit, "flippedBit": healedBit, "hex": packKt1Hex(validCode) };
           }
           function makeSeedEntry(id, title, year, spec, topoMask, motions, dcBond, dcStrain, propHint, wikiSlug) {
-            /* @dqf:L489 [= MESH] */
+            /* @dqf:L491 [= MESH] */
             var code12 = encodeKt12(spec);
             var slug = deriveWikiSlug((wikiSlug || title));
             return { "id": id, "title": title, "year": year, "ktCode12": code12, "ktHex": packKt1Hex(code12), "topoMask": topoMask, "motions": motions, "dcBond": dcBond, "dcStrain": dcStrain, "propHint": propHint, "wikiSlug": slug };
           }
           function parseCatalogRows(rows) {
-            /* @dqf:L496 [= MESH] */
+            /* @dqf:L498 [= MESH] */
             var out = [];
             if ((!Array.isArray(rows))) {
               return out;
@@ -339,14 +577,14 @@
             return out;
           }
           function resolveCatalog(optCatalog) {
-            /* @dqf:L514 [= MESH] */
+            /* @dqf:L516 [= MESH] */
             if ((Array.isArray(optCatalog) && (optCatalog.length > 0))) {
               return parseCatalogRows(optCatalog);
             }
             return SEED_CATALOG;
           }
           function motionBitmask18(arr) {
-            /* @dqf:L522 [= MESH] */
+            /* @dqf:L524 [= MESH] */
             if ((!Array.isArray(arr))) {
               return 0;
             }
@@ -360,7 +598,7 @@
             return mask;
           }
           function popcount32Kt(xIn) {
-            /* @dqf:L537 [= MESH] */
+            /* @dqf:L539 [= MESH] */
             var m = (xIn & 262143);
             var c = 0;
             var _wbCap_2 = 32, _wbCnt_2 = 0;
@@ -372,7 +610,7 @@
             return c;
           }
           function motionArcPolarity(arr) {
-            /* @dqf:L548 [= MESH] */
+            /* @dqf:L550 [= MESH] */
             if (((!Array.isArray(arr)) || (arr.length === 0))) {
               return 0;
             }
@@ -385,11 +623,11 @@
             return cleanZero((closePol - openPol));
           }
           function motionOverlapCount(aArr, bArr) {
-            /* @dqf:L562 [= MESH] */
+            /* @dqf:L564 [= MESH] */
             return popcount32Kt((motionBitmask18(aArr) & motionBitmask18(bArr)));
           }
           function ellipticSim2Bps(a1In, b1In, a2In, b2In) {
-            /* @dqf:L567 [= MESH] */
+            /* @dqf:L569 [= MESH] */
             var a1 = assertSafeNonNegZeroInt(a1In, "dqf.kinematic_twin.ellipticSim2Bps.a1");
             var b1 = assertSafeNonNegZeroInt(b1In, "dqf.kinematic_twin.ellipticSim2Bps.b1");
             var a2 = assertSafeNonNegZeroInt(a2In, "dqf.kinematic_twin.ellipticSim2Bps.a2");
@@ -400,7 +638,7 @@
             return rosettaEllipticSim2Bps(a1, b1, a2, b2);
           }
           function twinTensionSim2Bps(queryRec, candRec) {
-            /* @dqf:L579 [= MESH] */
+            /* @dqf:L581 [= MESH] */
             var qA = cleanZero(Math.trunc(((queryRec && (queryRec.dcStrain !== undefined)) ? queryRec.dcStrain : 50)));
             var qB = cleanZero(Math.trunc(((queryRec && (queryRec.dcBond !== undefined)) ? queryRec.dcBond : 40)));
             var cA = cleanZero(Math.trunc(((candRec && (candRec.dcStrain !== undefined)) ? candRec.dcStrain : 50)));
@@ -408,58 +646,59 @@
             return rosettaEllipticSim2Bps(qA, qB, cA, cB);
           }
           function scoreTwinPairBps(queryRec, candRec, axisMode) {
-            /* @dqf:L588 [= MESH] */
+            /* @dqf:L590 [= MESH] */
             var qCode = (((((typeof (queryRec.ktCode12)) === "number") && (queryRec.ktCode12 >= KT1_BASE)) && (queryRec.ktCode12 < KT1_LIMIT)) ? cleanZero(Math.trunc(queryRec.ktCode12)) : encodeKtFromRow(queryRec));
             var cCode = (((((typeof (candRec.ktCode12)) === "number") && (candRec.ktCode12 >= KT1_BASE)) && (candRec.ktCode12 < KT1_LIMIT)) ? cleanZero(Math.trunc(candRec.ktCode12)) : encodeKtFromRow(candRec));
             var qDec = decodeKt12(qCode);
             var cDec = decodeKt12(cCode);
+            var wKt = KT_SCORE_WEIGHTS_14;
             var kinBps = 0;
             if ((qDec.circuit === cDec.circuit)) {
-              kinBps += 1800;
+              kinBps += wKt[0];
             } else if ((Math.abs((qDec.circuit - cDec.circuit)) === 1)) {
-              kinBps += 700;
+              kinBps += wKt[1];
             }
             if ((qDec.vessel === cDec.vessel)) {
-              kinBps += 1500;
+              kinBps += wKt[2];
             }
             if ((qDec.castFlag === cDec.castFlag)) {
-              kinBps += 1400;
+              kinBps += wKt[3];
             }
             if ((qDec.terminal === cDec.terminal)) {
-              kinBps += 1300;
+              kinBps += wKt[4];
             }
             var topoOverlap = popcount8(((queryRec.topoMask || 0) & (candRec.topoMask || 0)));
-            kinBps += Math.min(900, (topoOverlap * 450));
+            kinBps += Math.min((2 * wKt[5]), (topoOverlap * wKt[5]));
             var verbHits = motionOverlapCount(queryRec.motions, candRec.motions);
-            kinBps += Math.min(600, (verbHits * 200));
+            kinBps += Math.min((3 * wKt[6]), (verbHits * wKt[6]));
             var qPol = motionArcPolarity(queryRec.motions);
             var cPol = motionArcPolarity(candRec.motions);
             if ((qPol === cPol)) {
-              kinBps += 300;
+              kinBps += wKt[7];
             } else if ((((qPol > 0) && (cPol < 0)) || ((qPol < 0) && (cPol > 0)))) {
-              kinBps -= 300;
+              kinBps -= wKt[7];
             }
             var ellBps = twinTensionSim2Bps(queryRec, candRec);
-            kinBps += cleanZero(Math.trunc(((ellBps * 300)) / 10000));
+            kinBps += cleanZero(Math.trunc(((ellBps * wKt[7])) / 10000));
             var dBond = Math.abs((cleanZero(Math.trunc(((queryRec.dcBond === undefined) ? 40 : queryRec.dcBond))) - cleanZero(Math.trunc(((candRec.dcBond === undefined) ? 40 : candRec.dcBond)))));
             var dStrain = Math.abs((cleanZero(Math.trunc(((queryRec.dcStrain === undefined) ? 50 : queryRec.dcStrain))) - cleanZero(Math.trunc(((candRec.dcStrain === undefined) ? 50 : candRec.dcStrain)))));
-            var s20Penalty = Math.min(1400, ((dBond + dStrain) * 12));
+            var s20Penalty = Math.min(1400, ((dBond + dStrain) * wKt[8]));
             kinBps = Math.max(200, (kinBps - s20Penalty));
             var sameGenre = (qDec.genreIdx === cDec.genreIdx);
             var yrGap = Math.abs((cleanZero(Math.trunc((queryRec.year || 1900))) - cleanZero(Math.trunc((candRec.year || 1900)))));
             var skinBps = 0;
             if ((axisMode === "fresh_skin")) {
-              skinBps = (sameGenre ? (-1800) : 2200);
+              skinBps = (sameGenre ? wKt[9] : wKt[10]);
             } else {
-              skinBps = (sameGenre ? 1900 : 300);
+              skinBps = (sameGenre ? wKt[11] : wKt[12]);
               if ((yrGap <= 15)) {
-                skinBps += 500;
+                skinBps += wKt[13];
               }
             }
             return clampInt((kinBps + skinBps), 0, 10000);
           }
           function rankTwins(queryOrId, axisModeIn, limitIn, optCatalog) {
-            /* @dqf:L640 [= MESH] */
+            /* @dqf:L643 [= MESH] */
             var cat = resolveCatalog(optCatalog);
             var mode = ((axisModeIn === "fresh_skin") ? "fresh_skin" : "same_vibe");
             var lim = clampInt((limitIn || 3), 1, 24);
@@ -502,7 +741,7 @@
             return out.slice(0, lim);
           }
           function fingerprintFromPassage(txObj, optMeta) {
-            /* @dqf:L682 [= MESH] */
+            /* @dqf:L685 [= MESH] */
             var tx = (txObj || {});
             var meta = (optMeta || {});
             var bp = (tx.bareProse || {});
@@ -515,13 +754,17 @@
             return { "id": String((meta.id || "live_passage")), "title": String((meta.title || "Encoded Source Passage")), "year": cleanZero(Math.trunc((meta.year || 1994))), "ktCode12": ktCode12, "ktHex": packKt1Hex(ktCode12), "topoMask": cleanZero(Math.trunc(((bp.topoMask !== undefined) ? bp.topoMask : (meta.topoMask || 2)))), "motions": ((Array.isArray(bp.motionCodes) && (bp.motionCodes.length > 0)) ? bp.motionCodes.slice(0, 5) : [3, 15, 18]), "dcBond": cleanZero(Math.trunc(((bp.dcBondCenti !== undefined) ? bp.dcBondCenti : 40))), "dcStrain": cleanZero(Math.trunc(((bp.dcStrainCenti !== undefined) ? bp.dcStrainCenti : 50))), "propHint": String(((bp.propHint || meta.propHint) || "peeled tactile anchor")), "bareText": String(((bp.text || tx.bareText) || "")), "wikiSlug": deriveWikiSlug(((meta.wikiSlug || meta.wikiUrl) || "")) };
           }
           function stepClueFwd(stateIn) {
-            /* @dqf:L696 [= MESH] */
+            /* @dqf:L699 [= MESH] */
             var st = (stateIn || { "rung": 1, "clampedTicks": 0, "targetIdx": 0, "axisCode": 0 });
             var cur = clampInt(((st.rung === undefined) ? 1 : st.rung), 1, 4);
             var clamped = cleanZero(Math.trunc((st.clampedTicks || 0)));
             var nextRung = cur;
             var nextClamped = clamped;
-            if ((clamped < 0)) {
+            if (((Math.abs(clamped) <= 54794147) && (((clamped === 0) || ((clamped > 0) && (cur === 4))) || ((clamped < 0) && (cur === 1))))) {
+              var chF = stepSignedFwd_riddleChamber(chamber_riddleChamber, [(cur - 1), clamped]);
+              nextRung = cleanZero((chF[0] + 1));
+              nextClamped = cleanZero(chF[1]);
+            } else if ((clamped < 0)) {
               nextClamped = cleanZero((clamped + 1));
             } else if ((cur < 4)) {
               nextRung = (cur + 1);
@@ -538,13 +781,17 @@
             return out;
           }
           function stepClueRev(stateIn) {
-            /* @dqf:L720 [= MESH] */
+            /* @dqf:L727 [= MESH] */
             var st = (stateIn || { "rung": 1, "clampedTicks": 0, "targetIdx": 0, "axisCode": 0 });
             var cur = clampInt(((st.rung === undefined) ? 1 : st.rung), 1, 4);
             var clamped = cleanZero(Math.trunc((st.clampedTicks || 0)));
             var prevRung = cur;
             var prevClamped = clamped;
-            if ((clamped > 0)) {
+            if (((Math.abs(clamped) <= 54794147) && (((clamped === 0) || ((clamped > 0) && (cur === 4))) || ((clamped < 0) && (cur === 1))))) {
+              var chR = stepSignedRev_riddleChamber(chamber_riddleChamber, [(cur - 1), clamped]);
+              prevRung = cleanZero((chR[0] + 1));
+              prevClamped = cleanZero(chR[1]);
+            } else if ((clamped > 0)) {
               prevClamped = cleanZero((clamped - 1));
             } else if ((cur > 1)) {
               prevRung = (cur - 1);
@@ -561,7 +808,7 @@
             return out;
           }
           function buildClueCard(entryIn, rungIn, optBareProse, optCatalog) {
-            /* @dqf:L744 [= MESH] */
+            /* @dqf:L755 [= MESH] */
             var cat = resolveCatalog(optCatalog);
             var ent = (entryIn || cat[0]);
             var rung = clampInt((rungIn || 1), 1, 4);
@@ -575,7 +822,7 @@
             return { "rung": rung, "ktHex": packKt1Hex(code12), "topologyBadge": (((((("[" + dec.circuitCode) + " | Vessel ") + dec.vesselCode) + " | ") + dec.terminalCode) + "]"), "clue1BareProse": String(((optBareProse || ent.bareText) || ((dec.vesselLabel + " \u2022 ") + dec.castLabel))), "clue2EraGenre": ((rung >= 2) ? (((((yr + " ") + dec.genreLabel) + " (") + decade) + "s)") : "Locked (Step to Rung 2)"), "clue3CastAndProp": ((rung >= 3) ? ((dec.castLabel + " \u2022 @*7 Prop: ") + String((ent.propHint || "shared anchor prop"))) : "Locked (Step to Rung 3)"), "revealedTitle": (allowReveal ? (((ent.title + " (") + yr) + ")") : "Hidden Until Rung 4"), "sourceAttribution": attrib, "sameVibeTwins": (allowReveal ? rankTwins(ent, "same_vibe", 3, cat) : []), "freshSkinTwins": (allowReveal ? rankTwins(ent, "fresh_skin", 3, cat) : []) };
           }
           function formatRiddleShareText(cardIn, modeIn) {
-            /* @dqf:L759 [= MESH] */
+            /* @dqf:L770 [= MESH] */
             var card = (cardIn || {});
             var rung = clampInt((card.rung || 1), 1, 4);
             var mode = String((modeIn || "full"));
@@ -616,7 +863,7 @@
             return blocks.join("\n\n");
           }
           function decodeKt12OrHex(codeOrHex) {
-            /* @dqf:L801 [= MESH] */
+            /* @dqf:L812 [= MESH] */
             if (((typeof (codeOrHex)) === "string")) {
               var h = healKt1Hex(codeOrHex);
               if ((!h.ok)) {
@@ -627,6 +874,12 @@
             return decodeKt12(codeOrHex);
           }
           function verifyCompiledBrick() {
+            var dChamber_riddleChamber = chamber_riddleChamber.stepBusFwd([54794158, 54794158]);
+            var bChamber_riddleChamber = chamber_riddleChamber.stepBusRev(dChamber_riddleChamber);
+            if (!DQF.deepEq(bChamber_riddleChamber, [54794158, 54794158])) return false;
+            var threwFuse_riddleChamber = false;
+            try { chamber_riddleChamber.stepBusFwd([4294967295, 54794158]); } catch (ef) { threwFuse_riddleChamber = ef instanceof RangeError; }
+            if (!threwFuse_riddleChamber || chamber_riddleChamber.inspectBus().tripped !== 1) return false;
             for (var c = KT1_BASE; c < KT1_LIMIT; c++) {
               var dec = decodeKt12(c);
               if (!((!((dec.code !== c) || (encodeKt12(dec) !== c))))) return false;
@@ -652,6 +905,14 @@
             if (!((!((cur.rung !== 4) || (cur.clampedTicks !== 3))))) return false;
             for (var b = 0; b < 6; b++) {
               cur = stepClueRev(cur);
+            }
+            if (!((!(JSON.stringify(cur) !== JSON.stringify(s1))))) return false;
+            for (var bNeg = 0; bNeg < 3; bNeg++) {
+              cur = stepClueRev(cur);
+            }
+            if (!(((cur.rung === 1) && (cur.clampedTicks === (-3))))) return false;
+            for (var fNeg = 0; fNeg < 3; fNeg++) {
+              cur = stepClueFwd(cur);
             }
             if (!((!(JSON.stringify(cur) !== JSON.stringify(s1))))) return false;
             var card1 = buildClueCard(SEED_CATALOG[0], 1, "Bare prose sample.");
@@ -705,6 +966,11 @@
             return true;
           }
           var _opsObj = {
+            stepBusFwd: pubStepBusFwd_riddleChamber,
+            stepBusRev: pubStepBusRev_riddleChamber,
+            stepBlockFwd: pubStepBlockFwd_riddleChamber,
+            stepBlockRev: pubStepBlockRev_riddleChamber,
+            inspectBus: pubInspectBus_riddleChamber,
             KT1_BASE: KT1_BASE,
             KT1_SPAN: KT1_SPAN,
             VESSEL_LABELS: VESSEL_LABELS,

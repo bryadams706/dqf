@@ -1,0 +1,18 @@
+# Atom 24: [S72] Line-4 u^8 = (577, -408) Folded S20 Pressure Damper & [S38] 0-LSB Unwinder
+ORBIT dqf.orbit.s72_folded_s20
+  RAIL        u27_mul_rail
+  POLARITY    +1
+  ROSETTA     KERNEL L01 S20 S38 S72 S89
+  DATUM       (54794158, 54794158, 54794158, 54794158)
+  DATUM_OUT   (54794158, 54794158, 54794158, 54794158, 54794158)
+
+  CLAMP_IN    | Wa: u27, Wb: u27, Wamp: u27, WfoldEn: u27 | GROUND R
+  CLAMP_OUT   | WaOut: u27, WbOut: u27, WampOut: u27, WqOut: u27, WfoldEnOut: u27 | GROUND R
+
+  GUARD_FWD   LET Wna = (((SHL2(Wb) - SHL1(Wa)) + SHL1(Wamp)) + Wamp) - SHL2(R) ; LET Wnb = (SHL1((Wa - Wb) - Wamp) + SHL1(R)) + R ; LET Wnb204 = Wnb + 204 ; LET Wmul = MUL_GROUND(R + 2570, Wnb204, R) + 1285 ; LET Wflr = PHI_Q_Q10(PHI_Q_Q10(Wmul, R), R) ; LET WnegFlr = INV_GROUND(Wflr, R) ; LET Wq = MUL_GROUND(WfoldEn, WnegFlr, R) ; LET Wq577 = MUL_GROUND(R + 577, Wq, R) ; LET Wq408 = MUL_GROUND(R + 408, Wq, R) ; LET Wa1 = (Wna - Wq577) + R ; LET Wb1 = (Wnb + Wq408) - R ; IN_WINDOW(WfoldEn, R, R + 1) && ((WfoldEn == R && IN_WINDOW(Wamp, R - 8388607, R + 8388607)) || (WfoldEn == (R + 1) && IN_WINDOW(Wamp, R - 20, R + 20) && IN_WINDOW(Wnb204, R - 2040, R + 2447))) && IN_RAIL(Wa1) && IN_RAIL(Wb1) ELSE BREAKER FUSE
+  OP_FWD      LET Wna = (((SHL2(Wb) - SHL1(Wa)) + SHL1(Wamp)) + Wamp) - SHL2(R) ; LET Wnb = (SHL1((Wa - Wb) - Wamp) + SHL1(R)) + R ; LET Wnb204 = Wnb + 204 ; LET Wmul = MUL_GROUND(R + 2570, Wnb204, R) + 1285 ; LET Wflr = PHI_Q_Q10(PHI_Q_Q10(Wmul, R), R) ; LET WnegFlr = INV_GROUND(Wflr, R) ; LET Wq = MUL_GROUND(WfoldEn, WnegFlr, R) ; LET Wq577 = MUL_GROUND(R + 577, Wq, R) ; LET Wq408 = MUL_GROUND(R + 408, Wq, R) ; WaOut = (Wna - Wq577) + R ; WbOut = (Wnb + Wq408) - R ; WampOut = Wamp ; WqOut = Wq ; WfoldEnOut = WfoldEn
+
+  GUARD_REV   LET Wq577R = MUL_GROUND(R + 577, WqOut, R) ; LET Wq408R = MUL_GROUND(R + 408, WqOut, R) ; LET WnaR = (WaOut + Wq577R) - R ; LET WnbR = (WbOut - Wq408R) + R ; LET Ws2A = ((WnaR + SHL1(WnbR)) + WampOut) - SHL1(R) ; LET Ws2B = ((WnaR + WnbR) - WampOut) + R ; IN_WINDOW(WfoldEnOut, R, R + 1) && ((WfoldEnOut == R && WqOut == R && IN_WINDOW(WampOut, R - 8388607, R + 8388607)) || (WfoldEnOut == (R + 1) && IN_WINDOW(WampOut, R - 20, R + 20) && IN_WINDOW(WqOut, R - 5, R + 5) && IN_WINDOW(WbOut, R - 204, R + 203))) && Ws2A >= 0 && Ws2B >= 0 && EVEN_DELTA(Ws2A, SHL1(R)) && EVEN_DELTA(Ws2B, SHL1(R)) && IN_RAIL(SHR1_EXACT(Ws2A)) && IN_RAIL(SHR1_EXACT(Ws2B)) ELSE BREAKER FUSE
+  OP_REV      LET Wq577R = MUL_GROUND(R + 577, WqOut, R) ; LET Wq408R = MUL_GROUND(R + 408, WqOut, R) ; LET WnaR = (WaOut + Wq577R) - R ; LET WnbR = (WbOut - Wq408R) + R ; LET Ws2A = ((WnaR + SHL1(WnbR)) + WampOut) - SHL1(R) ; LET Ws2B = ((WnaR + WnbR) - WampOut) + R ; Wa = SHR1_EXACT(Ws2A) ; Wb = SHR1_EXACT(Ws2B) ; Wamp = WampOut ; WfoldEn = WfoldEnOut
+  SEAL LEN:2782 | BLK:256 | CRC16:0x0FA4 | F257:39 | F65537:4661 | ECC62:5V83zQ4EtGtT2leCyx6LIGOLCwXCSy16L
+END

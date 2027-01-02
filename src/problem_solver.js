@@ -8,7 +8,7 @@
   "use strict";
 
   function install_problem_solver(DQF) {
-    var __DQF_AOT_SEAL__ = "SEAL16:0052908:15C4:175:44631";
+    var __DQF_AOT_SEAL__ = "SEAL16:0057430:9B12:002:03813";
     var _v3 = DQF._v3;
     var cleanZero = _v3.cleanZero;
     var truncDivV3 = _v3.truncDivV3;
@@ -21,18 +21,32 @@
         id: "dqf.problem_solver",
         kind: "codec",
         requires: ["z2.p0_quadrature"],
-        optional: ["dqf.domain_skin", "dqf.wire_ecc", "wire.radix5_48"],
+        optional: ["dqf.l02_tape", "dqf.domain_skin", "dqf.wire_ecc", "wire.radix5_48"],
         pins: { in: "force_pins", out: "z2_pair" },
         doc: {
           summary: "Dual-Thread Inversion (3:2 -> 4:3) 4-pin kinematic force extractor, 4142 bps DropGate & L12 T0..T3 solver.",
           in: "{ drive, barrier, coupling, returnGround, clash180 } 4-pin spec (or English problem text)",
           out: "48-bit 0xR5 force frame & 7-skin L12 T0..T3 engineering prescription",
-          rosettaRef: ["KERNEL", "L01", "L10", "L12", "L12_EXT_4BAND", "S20", "S68", "S73", "S79"],
+          rosettaRef: ["KERNEL", "L01", "L02", "L10", "L12", "L12_EXT_4BAND", "S20", "S68", "S73", "S79", "S84"],
           guards: ["Enforce (-1,1) == 4142 bps saturation threshold and ensure T0..T3 prescription strictly lowers post-solve preload bps."]
         },
         datum: function () { return [0, 0]; },
         create: function (ports) {
           var z2Port = ports["z2.p0_quadrature"];
+          var _optRef_l02Port = null;
+          function _getOpt_l02Port() {
+            if (_optRef_l02Port !== null) return _optRef_l02Port;
+            _optRef_l02Port = ports.optional("dqf.l02_tape");
+            return _optRef_l02Port;
+          }
+          var l02Port = {
+            get: _getOpt_l02Port,
+            get ops() { var p = _getOpt_l02Port(); return p ? p.ops : null; },
+            get encode() { var p = _getOpt_l02Port(); return p ? p.encode : null; },
+            get decode() { var p = _getOpt_l02Port(); return p ? p.decode : null; },
+            get stepFwd() { var p = _getOpt_l02Port(); return p ? p.stepFwd : null; },
+            get stepRev() { var p = _getOpt_l02Port(); return p ? p.stepRev : null; }
+          };
           var _optRef_skinPort = null;
           function _getOpt_skinPort() {
             if (_optRef_skinPort !== null) return _optRef_skinPort;
@@ -87,6 +101,7 @@
           /* Rosetta clause bound: S68.InverseL12_Sizing */
           /* Rosetta clause bound: S73.QuadraticL12_Direct15 */
           /* Rosetta clause bound: S79.BackwardsPsi_Unlatch */
+          /* Rosetta clause bound: S84.UnitCone_DropGate */
           var SILVER_CEILING_BPS = 4142;
           var CUSHION_GEAR_BPS = 3431;
           var PILOT_FULCRUM_BPS = 1716;
@@ -94,19 +109,10 @@
           var SATURATION_BPS = 7071;
           var QUAD_CONE_CEIL53 = 10355122;
           var SYM_TO_OP = {"_": 1, "#": 2, "@": 3, "/": 4, "^": 5, "~": 6, ">": 7, "!": 8, "|": 9, "$": 10, "=": 11, "+": 12, "%": 13, "?": 14, "-": 15};
-          var CLAUSE_CONJ_WORDS = {"while": 1, "whereas": 1, "but": 1, "unless": 1, "although": 1, "though": 1, "because": 1, "when": 1, "if": 1, "after": 1, "before": 1, "and": 1};
-          var NEG_CUE_WORDS = {"lack": 1, "lacks": 1, "lacking": 1, "without": 1, "no": 1, "neither": 1, "nor": 1, "cannot": 1, "cant": 1, "missing": 1, "starved": 1, "single-pipe": 1};
-          var LOCK_CUE_WORDS = {"lock": 1, "locks": 1, "locked": 1, "locking": 1, "lock-in": 1, "deadlock": 1, "contention": 1, "jam": 1, "jammed": 1, "standoff": 1, "clamp": 1, "bottleneck": 1, "blocks": 1, "blocking": 1, "blocked": 1};
-          var CONTRAST_CUE_WORDS = {"while": 1, "whereas": 1, "but": 1, "versus": 1, "vs": 1, "against": 1, "without": 1, "neither": 1, "nor": 1, "cannot": 1, "blocked": 1, "blocking": 1, "deadlock": 1, "contention": 1, "jammed": 1, "standoff": 1, "lock-in": 1, "sole-source": 1, "exclusive": 1, "all-or-nothing": 1};
-          var URGENCY_CUE_WORDS = {"ceiling": 1, "limit": 1, "limits": 1, "deadline": 1, "urgent": 1, "peak": 1, "exceeds": 1, "saturates": 1, "overheating": 1, "starving": 1, "stalling": 1, "redlining": 1, "rapidly": 1, "severe": 1};
-          var LACKS_PREFIX_WORDS = {"lack": 1, "lacks": 1, "lacking": 1, "without": 1, "no": 1, "missing": 1, "starved": 1, "single-pipe": 1};
-          var LACKS_TARGET_WORDS = {"backup": 1, "fallback": 1, "secondary": 1, "relief": 1, "exhaust": 1, "vent": 1, "bleed": 1, "bypass": 1, "drain": 1, "buffer": 1, "channel": 1, "path": 1, "rail": 1};
-          var BLEED_CUE_WORDS = {"stuck-open": 1, "breach": 1, "breached": 1, "leak": 1, "leaks": 1, "leaking": 1, "rupture": 1, "ruptured": 1, "drainage": 1, "loss-of-coolant": 1, "hemorrhage": 1};
-          var PROXY_CUE_WORDS = {"indicator": 1, "indicators": 1, "lamp": 1, "lamps": 1, "misleading": 1, "spoofed": 1, "commanded": 1, "assumed": 1, "cached": 1, "reported": 1};
-          var PREEMPT_CUE_WORDS = {"preempt": 1, "preempts": 1, "preempted": 1, "preemption": 1, "priority-inversion": 1, "inversion": 1, "medium-priority": 1};
+          var CUE_MASK10 = {"while": 9, "whereas": 9, "but": 9, "unless": 1, "although": 1, "though": 1, "because": 1, "when": 1, "if": 1, "after": 1, "before": 1, "and": 1, "lack": 34, "lacks": 34, "lacking": 34, "without": 42, "no": 34, "neither": 10, "nor": 10, "cannot": 10, "cant": 2, "missing": 34, "starved": 34, "single-pipe": 34, "lock": 4, "locks": 4, "locked": 4, "locking": 4, "lock-in": 12, "deadlock": 12, "contention": 12, "jam": 4, "jammed": 12, "standoff": 12, "clamp": 4, "bottleneck": 4, "blocks": 4, "blocking": 12, "blocked": 12, "versus": 8, "vs": 8, "against": 8, "sole-source": 8, "exclusive": 8, "all-or-nothing": 8, "ceiling": 16, "limit": 16, "limits": 16, "deadline": 16, "urgent": 16, "peak": 16, "exceeds": 16, "saturates": 16, "overheating": 16, "starving": 16, "stalling": 16, "redlining": 16, "rapidly": 16, "severe": 16, "backup": 64, "fallback": 64, "secondary": 64, "relief": 64, "exhaust": 64, "vent": 64, "bleed": 64, "bypass": 64, "drain": 64, "buffer": 64, "channel": 64, "path": 64, "rail": 64, "stuck-open": 128, "breach": 128, "breached": 128, "leak": 128, "leaks": 128, "leaking": 128, "rupture": 128, "ruptured": 128, "drainage": 128, "loss-of-coolant": 128, "hemorrhage": 128, "indicator": 256, "indicators": 256, "lamp": 256, "lamps": 256, "misleading": 256, "spoofed": 256, "commanded": 256, "assumed": 256, "cached": 256, "reported": 256, "preempt": 512, "preempts": 512, "preempted": 512, "preemption": 512, "priority-inversion": 512, "inversion": 512, "medium-priority": 512};
           var PIN_ALLOWED_KEYS = {"drive": 1, "barrier": 1, "coupling": 1, "ground": 1, "returnGround": 1, "clash180": 1, "bleedPolarity": 1, "proxyTelemetry": 1, "transitivePreempt": 1};
           function toPlainIntSolver(v) {
-            /* @dqf:L103 [= MESH] */
+            /* @dqf:L83 [= MESH] */
             if (((typeof (v)) === "number")) {
               return cleanZero(Math.trunc(v));
             }
@@ -117,7 +123,7 @@
             return (Number.isNaN(p) ? 0 : cleanZero(Math.trunc(p)));
           }
           function ratioBpsExactSolver(num, den) {
-            /* @dqf:L116 [= MESH] */
+            /* @dqf:L96 [= MESH] */
             var z2Ops = z2Port.ops;
             if ((z2Ops && ((typeof (z2Ops.ratioBps)) === "function"))) {
               return clampIntV3(z2Ops.ratioBps(Math.max(0, num), Math.max(1, den)), 0, 10000);
@@ -127,7 +133,7 @@
             return clampIntV3(truncDivV3(((n * 10000) + cleanZero(Math.trunc((d) / 2))), d), 0, 10000);
           }
           function normalizePins(raw) {
-            /* @dqf:L128 [= MESH] */
+            /* @dqf:L108 [= MESH] */
             if ((((Array.isArray(raw) && (raw.length === 2)) && (raw[0] === 0)) && (raw[1] === 0))) {
               return { "drive": 1, "barrier": 1, "coupling": 0, "ground": 1, "clash180": 0, "bleedPolarity": 0, "proxyTelemetry": 0, "transitivePreempt": 0 };
             }
@@ -136,7 +142,7 @@
             return { "drive": clampIntV3(((p.drive !== undefined) ? toPlainIntSolver(p.drive) : 16), 1, 64), "barrier": clampIntV3(((p.barrier !== undefined) ? toPlainIntSolver(p.barrier) : 16), 1, 64), "coupling": clampIntV3(((p.coupling !== undefined) ? toPlainIntSolver(p.coupling) : 12), 0, 63), "ground": clampIntV3(((gSrc !== undefined) ? toPlainIntSolver(gSrc) : 12), 1, 64), "clash180": (p.clash180 ? 1 : 0), "bleedPolarity": (p.bleedPolarity ? 1 : 0), "proxyTelemetry": (p.proxyTelemetry ? 1 : 0), "transitivePreempt": (p.transitivePreempt ? 1 : 0) };
           }
           function encodePinsPair(spec) {
-            /* @dqf:L151 [= MESH] */
+            /* @dqf:L131 [= MESH] */
             if (Array.isArray(spec)) {
               if ((spec.length !== 2)) {
                 throw new RangeError("dqf.problem_solver.encode: pair datum requires length 2");
@@ -184,7 +190,7 @@
             return [a, b];
           }
           function decodePinsPair(pair) {
-            /* @dqf:L201 [= MESH] */
+            /* @dqf:L181 [= MESH] */
             if (((!Array.isArray(pair)) || (pair.length < 2))) {
               throw new TypeError("DQF.solver.decode expects an [a, b] coordinate pair.");
             }
@@ -196,27 +202,93 @@
             var flags3 = ((((b) >>> 0) >>> (12)) & 7);
             return { "drive": (((((a) >>> 0) >>> (6)) & 63) + 1), "barrier": ((a & 63) + 1), "coupling": ((((b) >>> 0) >>> (6)) & 63), "ground": ((b & 63) + 1), "clash180": ((((a) >>> 0) >>> (12)) & 1), "bleedPolarity": (flags3 & 1), "proxyTelemetry": ((((flags3) >>> 0) >>> (1)) & 1), "transitivePreempt": ((((flags3) >>> 0) >>> (2)) & 1) };
           }
-          function isWordCharSolver(cc) {
+          function cueMask10Solver(w) {
+            /* @dqf:L209 [= MESH] */
+            return (Object.prototype.hasOwnProperty.call(CUE_MASK10, w) ? CUE_MASK10[w] : 0);
+          }
+          function gcdIntSolver(aIn, bIn) {
+            /* @dqf:L215 [= MESH] */
+            var a = Math.abs(cleanZero(Math.trunc(aIn)));
+            var b = Math.abs(cleanZero(Math.trunc(bIn)));
+            var _wbCap_1 = 128, _wbCnt_1 = 0;
+            while ((b !== 0)) {
+              if (++_wbCnt_1 > _wbCap_1) { throw new RangeError("dqf.problem_solver: WHILE_BOUNDED exceeded cap " + _wbCap_1); }
+              var t = (a % b);
+              a = b;
+              b = t;
+            }
+            return a;
+          }
+          function auditDropGateS84(pairIn) {
             /* @dqf:L229 [= MESH] */
+            if (((!Array.isArray(pairIn)) || (pairIn.length < 2))) {
+              throw new TypeError("dqf.problem_solver.auditDropGate expects an [a, b] pair.");
+            }
+            var rawA = toPlainIntSolver(pairIn[0]);
+            var rawB = toPlainIntSolver(pairIn[1]);
+            var g0 = gcdIntSolver(rawA, rawB);
+            if ((g0 <= 0)) {
+              return { "active": false, "tapeLen": 0, "basePrimitive": [0, 0], "baseAbsNorm": 0, "droppedNorms": [], "bestGateIdx": (-1), "minAbsNorm": 0, "bestPair": [0, 0] };
+            }
+            var pA = cleanZero(truncDivV3(rawA, g0));
+            var pB = cleanZero(truncDivV3(rawB, g0));
+            var baseAbsNorm = (((Math.abs(pA) <= 67108863) && (Math.abs(pB) <= 67108863)) ? Math.abs(((pA * pA) - ((2 * pB) * pB))) : 0);
+            if ((((!l02Port) || ((typeof (l02Port.encode)) !== "function")) || ((typeof (l02Port.decode)) !== "function"))) {
+              return { "active": false, "tapeLen": 0, "basePrimitive": [pA, pB], "baseAbsNorm": baseAbsNorm, "droppedNorms": [], "bestGateIdx": (-1), "minAbsNorm": baseAbsNorm, "bestPair": [pA, pB] };
+            }
+            var ops = l02Port.encode([pA, pB]);
+            var gateCount = (((Array.isArray(ops) && (ops.length > 0)) && (ops[(ops.length - 1)] === 7)) ? (ops.length - 1) : (Array.isArray(ops) ? ops.length : 0));
+            if (((gateCount <= 0) || (gateCount > 64))) {
+              return { "active": false, "tapeLen": gateCount, "basePrimitive": [pA, pB], "baseAbsNorm": baseAbsNorm, "droppedNorms": [], "bestGateIdx": (-1), "minAbsNorm": baseAbsNorm, "bestPair": [pA, pB] };
+            }
+            var droppedNorms = [];
+            var bestGateIdx = 0;
+            var minAbsNorm = (-1);
+            var bestPair = [pA, pB];
+            for (var gi = 0; gi < gateCount; gi++) {
+              var subTape = [];
+              for (var k = 0; k < ops.length; k++) {
+                if ((k !== gi)) {
+                  subTape.push(ops[k]);
+                }
+              }
+              var repPair = l02Port.decode(subTape);
+              var ra = toPlainIntSolver(repPair[0]);
+              var rb = toPlainIntSolver(repPair[1]);
+              var rg = gcdIntSolver(ra, rb);
+              var pa = ((rg > 0) ? cleanZero(truncDivV3(ra, rg)) : 0);
+              var pb = ((rg > 0) ? cleanZero(truncDivV3(rb, rg)) : 0);
+              var nAbs = (((Math.abs(pa) <= 67108863) && (Math.abs(pb) <= 67108863)) ? Math.abs(((pa * pa) - ((2 * pb) * pb))) : baseAbsNorm);
+              droppedNorms.push(nAbs);
+              if (((minAbsNorm < 0) || (nAbs < minAbsNorm))) {
+                minAbsNorm = nAbs;
+                bestGateIdx = gi;
+                bestPair = [pa, pb];
+              }
+            }
+            return { "active": true, "tapeLen": gateCount, "basePrimitive": [pA, pB], "baseAbsNorm": baseAbsNorm, "droppedNorms": droppedNorms, "bestGateIdx": bestGateIdx, "minAbsNorm": ((minAbsNorm < 0) ? baseAbsNorm : minAbsNorm), "bestPair": bestPair };
+          }
+          function isWordCharSolver(cc) {
+            /* @dqf:L293 [= MESH] */
             return ((((cc >= 97) && (cc <= 122)) || ((cc >= 48) && (cc <= 57))) || (cc === 45));
           }
           function tokenizeWordsWithSpans(txt) {
-            /* @dqf:L235 [= MESH] */
+            /* @dqf:L299 [= MESH] */
             var low = String((txt || "")).toLowerCase();
             var out = [];
             var n = low.length;
             var i = 0;
-            var _wbCap_1 = 65536, _wbCnt_1 = 0;
+            var _wbCap_2 = 65536, _wbCnt_2 = 0;
             while ((i < n)) {
-              if (++_wbCnt_1 > _wbCap_1) { throw new RangeError("dqf.problem_solver: WHILE_BOUNDED exceeded cap " + _wbCap_1); }
+              if (++_wbCnt_2 > _wbCap_2) { throw new RangeError("dqf.problem_solver: WHILE_BOUNDED exceeded cap " + _wbCap_2); }
               var cc = low.charCodeAt(i);
               if ((!isWordCharSolver(cc))) {
                 i = (i + 1);
               } else {
                 var start = i;
-                var _wbCap_2 = 4096, _wbCnt_2 = 0;
+                var _wbCap_3 = 4096, _wbCnt_3 = 0;
                 while (((i < n) && isWordCharSolver(low.charCodeAt(i)))) {
-                  if (++_wbCnt_2 > _wbCap_2) { throw new RangeError("dqf.problem_solver: WHILE_BOUNDED exceeded cap " + _wbCap_2); }
+                  if (++_wbCnt_3 > _wbCap_3) { throw new RangeError("dqf.problem_solver: WHILE_BOUNDED exceeded cap " + _wbCap_3); }
                   i = (i + 1);
                 }
                 out.push({ "w": low.slice(start, i), "start": start, "end": i });
@@ -225,15 +297,15 @@
             return out;
           }
           function splitSubClausesSolver(raw) {
-            /* @dqf:L257 [= MESH] */
+            /* @dqf:L321 [= MESH] */
             var low = String((raw || "")).toLowerCase();
             var clauses = [];
             var curWords = [];
             var n = low.length;
             var i = 0;
-            var _wbCap_3 = 65536, _wbCnt_3 = 0;
+            var _wbCap_4 = 65536, _wbCnt_4 = 0;
             while ((i < n)) {
-              if (++_wbCnt_3 > _wbCap_3) { throw new RangeError("dqf.problem_solver: WHILE_BOUNDED exceeded cap " + _wbCap_3); }
+              if (++_wbCnt_4 > _wbCap_4) { throw new RangeError("dqf.problem_solver: WHILE_BOUNDED exceeded cap " + _wbCap_4); }
               var cc = low.charCodeAt(i);
               if ((((((cc === 46) || (cc === 59)) || (cc === 44)) || (cc === 33)) || (cc === 63))) {
                 if ((curWords.length > 0)) {
@@ -245,13 +317,13 @@
                 i = (i + 1);
               } else {
                 var s0 = i;
-                var _wbCap_4 = 4096, _wbCnt_4 = 0;
+                var _wbCap_5 = 4096, _wbCnt_5 = 0;
                 while (((i < n) && isWordCharSolver(low.charCodeAt(i)))) {
-                  if (++_wbCnt_4 > _wbCap_4) { throw new RangeError("dqf.problem_solver: WHILE_BOUNDED exceeded cap " + _wbCap_4); }
+                  if (++_wbCnt_5 > _wbCap_5) { throw new RangeError("dqf.problem_solver: WHILE_BOUNDED exceeded cap " + _wbCap_5); }
                   i = (i + 1);
                 }
                 var w = low.slice(s0, i);
-                if (Object.prototype.hasOwnProperty.call(CLAUSE_CONJ_WORDS, w)) {
+                if (((cueMask10Solver(w) & 1) !== 0)) {
                   if ((curWords.length > 0)) {
                     clauses.push(curWords);
                     curWords = [];
@@ -267,11 +339,11 @@
             return clauses;
           }
           function checkLacksReturnCueSolver(raw) {
-            /* @dqf:L297 [= MESH] */
+            /* @dqf:L361 [= MESH] */
             var low = String((raw || "")).toLowerCase();
             var spans = tokenizeWordsWithSpans(low);
             for (var i = 0; i < spans.length; i++) {
-              if (Object.prototype.hasOwnProperty.call(LACKS_PREFIX_WORDS, spans[i].w)) {
+              if (((cueMask10Solver(spans[i].w) & 32) !== 0)) {
                 var pEnd = spans[i].end;
                 for (var j = (i + 1); j < spans.length; j++) {
                   var dist = (spans[j].start - pEnd);
@@ -282,7 +354,7 @@
                   if ((((between.indexOf(".") >= 0) || (between.indexOf(";") >= 0)) || (between.indexOf(",") >= 0))) {
                     break;
                   }
-                  if (Object.prototype.hasOwnProperty.call(LACKS_TARGET_WORDS, spans[j].w)) {
+                  if (((cueMask10Solver(spans[j].w) & 64) !== 0)) {
                     return true;
                   }
                 }
@@ -291,7 +363,7 @@
             return false;
           }
           function pushUniqueWord6(arr, word) {
-            /* @dqf:L323 [= MESH] */
+            /* @dqf:L387 [= MESH] */
             var clean = String((word || "")).trim();
             if (((clean && (arr.indexOf(clean) < 0)) && (arr.length < 6))) {
               arr.push(clean);
@@ -299,7 +371,7 @@
             return arr;
           }
           function extractPinsFromText(problemText) {
-            /* @dqf:L333 [= MESH] */
+            /* @dqf:L397 [= MESH] */
             var raw = String((problemText || "")).trim();
             var driveWords = [];
             var barrierWords = [];
@@ -321,7 +393,7 @@
                 var scWords = subClauses[sci];
                 var hasNegInClause = false;
                 for (var swi = 0; swi < scWords.length; swi++) {
-                  if (Object.prototype.hasOwnProperty.call(NEG_CUE_WORDS, scWords[swi])) {
+                  if (((cueMask10Solver(scWords[swi]) & 2) !== 0)) {
                     hasNegInClause = true;
                     break;
                   }
@@ -338,7 +410,7 @@
                 var phraseSpans = tokenizeWordsWithSpans(nn.src);
                 var hasLockWord = false;
                 for (var pwi = 0; pwi < phraseSpans.length; pwi++) {
-                  if (Object.prototype.hasOwnProperty.call(LOCK_CUE_WORDS, phraseSpans[pwi].w)) {
+                  if (((cueMask10Solver(phraseSpans[pwi].w) & 4) !== 0)) {
                     hasLockWord = true;
                     break;
                   }
@@ -406,20 +478,21 @@
             var preemptCues = 0;
             for (var asi = 0; asi < allSpans.length; asi++) {
               var aw = allSpans[asi].w;
+              var awMask = cueMask10Solver(aw);
               var nxtW = (((asi + 1) < allSpans.length) ? allSpans[(asi + 1)].w : "");
-              if (Object.prototype.hasOwnProperty.call(CONTRAST_CUE_WORDS, aw)) {
+              if (((awMask & 8) !== 0)) {
                 contrastCues = (contrastCues + 1);
               }
-              if (Object.prototype.hasOwnProperty.call(URGENCY_CUE_WORDS, aw)) {
+              if (((awMask & 16) !== 0)) {
                 urgencyCues = (urgencyCues + 1);
               }
-              if (((Object.prototype.hasOwnProperty.call(BLEED_CUE_WORDS, aw) || ((aw === "stuck") && (nxtW === "open"))) || ((aw === "failed") && (nxtW === "open")))) {
+              if (((((awMask & 128) !== 0) || ((aw === "stuck") && (nxtW === "open"))) || ((aw === "failed") && (nxtW === "open")))) {
                 bleedCues = (bleedCues + 1);
               }
-              if (Object.prototype.hasOwnProperty.call(PROXY_CUE_WORDS, aw)) {
+              if (((awMask & 256) !== 0)) {
                 proxyCues = (proxyCues + 1);
               }
-              if (Object.prototype.hasOwnProperty.call(PREEMPT_CUE_WORDS, aw)) {
+              if (((awMask & 512) !== 0)) {
                 preemptCues = (preemptCues + 1);
               }
             }
@@ -438,7 +511,7 @@
             return { "pins": { "drive": driveVal, "barrier": barrierVal, "coupling": couplingVal, "ground": groundVal, "clash180": clash180, "bleedPolarity": ((bleedCues > 0) ? 1 : 0), "proxyTelemetry": ((proxyCues > 0) ? 1 : 0), "transitivePreempt": ((preemptCues > 0) ? 1 : 0) }, "pinObservedMask": pinObservedMask, "proxyObserved": (proxyCues > 0), "terms": { "drive": driveWords, "barrier": barrierWords, "coupling": couplingWords, "ground": groundWords }, "transduced": tx };
           }
           function pinsFromMeasuredRatios(specIn) {
-            /* @dqf:L507 [= MESH] */
+            /* @dqf:L572 [= MESH] */
             var s = (specIn || {});
             var demand = Math.max(1, toPlainIntSolver(((s.demand !== undefined) ? s.demand : 100)));
             var capacity = Math.max(1, toPlainIntSolver(((s.capacity !== undefined) ? s.capacity : 100)));
@@ -454,7 +527,7 @@
             return { "pins": { "drive": drivePin, "barrier": barrierPin, "coupling": couplingPin, "ground": groundPin, "clash180": clashBit, "bleedPolarity": bleedBit, "proxyTelemetry": (s.proxyTelemetry ? 1 : 0), "transitivePreempt": (s.transitivePreempt ? 1 : 0) }, "pinObservedMask": 15, "terms": { "drive": [("measured:" + demand)], "barrier": [("rating:" + capacity)], "coupling": [(("lock:" + lockBps) + "bps")], "ground": [("relief:" + exhaustCap)] } };
           }
           function skinNounSolver(opId, subIdx, skinId, fallback) {
-            /* @dqf:L543 [= MESH] */
+            /* @dqf:L608 [= MESH] */
             var sk = skinPort.ops;
             if ((sk && ((typeof (sk.subGloss)) === "function"))) {
               return sk.subGloss(opId, subIdx, skinId);
@@ -462,7 +535,7 @@
             return fallback;
           }
           function skinTermSolver(termId, skinId, fallback) {
-            /* @dqf:L553 [= MESH] */
+            /* @dqf:L618 [= MESH] */
             var sk = skinPort.ops;
             if ((sk && ((typeof (sk.term)) === "function"))) {
               return sk.term(termId, skinId);
@@ -470,7 +543,7 @@
             return fallback;
           }
           function buildObservabilityProbe(maskIn, pins, skinId) {
-            /* @dqf:L563 [= MESH] */
+            /* @dqf:L628 [= MESH] */
             var mask = clampIntV3(((maskIn === undefined) ? 15 : toPlainIntSolver(maskIn)), 0, 15);
             var pinLabels4 = ["Drive", "Barrier", "Coupling", "Return"];
             var observedPins = [];
@@ -507,7 +580,7 @@
             return { "mask": mask, "fullyObserved": (mask === 15), "observedCount": observedPins.length, "observedPins": observedPins, "unobservedPins": unobservedPins, "diagnosticQuestion": question };
           }
           function evalL12BandQuadratic(loadIn, capIn) {
-            /* @dqf:L610 [= MESH] */
+            /* @dqf:L675 [= MESH] */
             var L = Math.max(0, cleanZero(Math.trunc(loadIn)));
             var K = Math.max(1, cleanZero(Math.trunc(capIn)));
             if (((K <= QUAD_CONE_CEIL53) && (L <= (6 * K)))) {
@@ -542,10 +615,9 @@
             return ((bps >= SILVER_CEILING_BPS) ? 3 : ((bps >= CUSHION_GEAR_BPS) ? 2 : ((bps >= LAMINAR_FLOOR_BPS) ? 1 : 0)));
           }
           function planBackwardsTrajectory(pinsIn) {
-            /* @dqf:L642 [= MESH] */
+            /* @dqf:L707 [= MESH] */
             var p = normalizePins(pinsIn);
             var z2Ops = z2Port.ops;
-            var r5Enc = r5Port.encode;
             var lFinal = ((p.drive * 2) + cleanZero(Math.trunc((p.coupling) / 6)));
             var kStar4142 = ((lFinal + z2Ops.isqrt53(((2 * lFinal) * lFinal))) + 1);
             var kStar2426 = (((2 * lFinal) + z2Ops.isqrt53(cleanZero(Math.trunc((((9 * lFinal) * lFinal)) / 2)))) + 1);
@@ -562,12 +634,12 @@
               var ld = ((rs.drive * 2) + ((ri <= 1) ? ((rs.coupling * 3) + (rs.clash180 ? (rs.barrier * 2) : 0)) : rs.coupling));
               var cp = ((ri === 0) ? (((rs.barrier * 2) + (rs.ground * 2)) + rs.drive) : (((rs.barrier * 2) + (rs.ground * 3)) + (rs.drive * 2)));
               var pair = encodePinsPair({ "drive": rs.drive, "barrier": rs.barrier, "coupling": rs.coupling, "ground": rs.ground, "clash180": rs.clash180, "bleedPolarity": rs.bleedPolarity, "proxyTelemetry": rs.proxyTelemetry, "transitivePreempt": rs.transitivePreempt });
-              rungs.push({ "stage": rs.stage, "code": rs.code, "pins": decodePinsPair(pair), "regPair": pair, "wire48": (((typeof (r5Enc)) === "function") ? r5Enc(pair) : ""), "preloadBps": ratioBpsExactSolver(ld, cp), "band": evalL12BandQuadratic(ld, cp) });
+              rungs.push({ "stage": rs.stage, "code": rs.code, "pins": decodePinsPair(pair), "regPair": pair, "wire48": (((typeof (r5Port.encode)) === "function") ? r5Port.encode(pair) : ""), "preloadBps": ratioBpsExactSolver(ld, cp), "band": evalL12BandQuadratic(ld, cp) });
             }
             return { "lFinal": lFinal, "kStar4142": kStar4142, "kStar2426": kStar2426, "minGround4142": gPin, "deltaGround4142": Math.max(0, (gPin - p.ground)), "minBarrier4142": bPin, "deltaBarrier4142": Math.max(0, (bPin - p.barrier)), "pilotDrive": dPilot, "rungs": rungs };
           }
           function solveProblem(inputSpec, opts) {
-            /* @dqf:L702 [? DAMPER] */
+            /* @dqf:L766 [? DAMPER] */
             var cfg = (opts || {});
             var skOps = skinPort.ops;
             var skinId = ((cfg.skin || (skOps && skOps.DEFAULT_SKIN)) || "rosetta");
@@ -589,8 +661,7 @@
             var pinObservedMask = ((cfg.pinObservedMask !== undefined) ? clampIntV3(cfg.pinObservedMask, 0, 15) : ((extracted && ((typeof (extracted.pinObservedMask)) === "number")) ? clampIntV3(extracted.pinObservedMask, 0, 15) : 15));
             var observabilityProbe = buildObservabilityProbe(pinObservedMask, pins, skinId);
             var regPair = encodePinsPair(pins);
-            var r5Enc = r5Port.encode;
-            var wire48 = (((typeof (r5Enc)) === "function") ? r5Enc(regPair) : "");
+            var wire48 = (((typeof (r5Port.encode)) === "function") ? r5Port.encode(regPair) : "");
             var z2Ops = z2Port.ops;
             var loadBefore = (pins.bleedPolarity ? (((pins.drive * 2) + (pins.ground * 2)) + (pins.coupling * 2)) : (((pins.drive * 2) + (pins.coupling * 3)) + (pins.clash180 ? (pins.barrier * 2) : 0)));
             var capBefore = (pins.bleedPolarity ? ((pins.barrier * 2) + Math.max(2, (66 - pins.ground))) : (((pins.barrier * 2) + (pins.ground * 2)) + pins.drive));
@@ -633,6 +704,7 @@
               recommendedGate = "T0";
             }
             var psiTrajectory = planBackwardsTrajectory(pins);
+            var dropGateAudit = auditDropGateS84(zBefore);
             var tGround = skinNounSolver(1, 0, skinId, "return ground");
             var tSink = skinNounSolver(10, 0, skinId, "exhaust sink");
             var tWedge = skinNounSolver(4, 0, skinId, "pilot bypass");
@@ -648,7 +720,7 @@
             var gFocus = (terms.ground.length ? (("'" + terms.ground.slice(0, 3).join(", ")) + "'") : ((tGround + " / ") + tSink));
             var steps = [{ "step": 1, "code": (pins.bleedPolarity ? "SEAL_DRAIN" : "4:3_INVERT"), "title": (pins.bleedPolarity ? (("Containment Bulkhead Seal & Physical Drain Check (" + tLock) + ")") : (("Dual-Thread Inversion & Counterfactual DropGate Probe (" + tGround) + ")")), "body": (pins.bleedPolarity ? ((((((((pins.proxyTelemetry ? "Verify physical tailpipe / actual flow directly rather than panel command status, then latch " : "Latch ") + "an upstream bulkhead breaker (") + tLock) + ") across the open drain (") + gFocus) + ") and restore controlled make-up inflow (") + dFocus) + ") instead of venting additional load.") : ((((((((((((pins.proxyTelemetry ? "Verify physical flow directly (proxy indicator flagged). " : "") + "Stop pushing ") + dFocus) + " head-on into ") + bFocus) + ". Invert onto the passive 4:3 return substrate (") + gFocus) + ") and evaluate the counterfactual DropGate constraint-removal probe on ") + cFocus) + " (removing rigid coupling sheds ") + reliefBps) + " bps of parasitic clamping load before adding parts, while norm-preserving *(3,-2) [N=+1] steps the decoupled load vector down cleanly).")) }, { "step": 2, "code": "PRELOAD_4142", "title": (((((("Preload & [S68] Setpoint Audit (" + beforeBps) + " -> ") + afterBps) + " bps vs ") + tCeiling) + ")"), "body": ((((((overCeilingBefore ? (((("Coupled load (" + beforeBps) + " bps) exceeds the 4142 bps ceiling") + (tripped135 ? ((" and trips " + tWatchdog) + (pins.transitivePreempt ? " (3-actor priority preemption)" : " (180 deg head-on channel clash)")) : "")) + ".") : ((("Coupled load (" + beforeBps) + " bps) sits inside the 4142 bps envelope") + (pins.clash180 ? " but suffers 180 deg bidirectional channel contention." : "."))) + " Subtracting rigid coupling drops preload to ") + afterBps) + " bps (") + ((bandAfter === 0) ? "Laminar Drain < 2426 bps (-4,3)?" : ((bandAfter === 1) ? "Octave-Latch Band < 3431 bps (6,-4)" : ((bandAfter === 2) ? "Squeeze-Film Cushion < 4142 bps (-1,1)" : (((("Needs +" + psiTrajectory.deltaGround4142) + " Return units (G* >= ") + psiTrajectory.minGround4142) + ")"))))) + ").") }, { "step": 3, "code": "ORTHO_1716", "title": (("90 deg Orthogonal Axis Split (+) & 1716 bps Pilot (" + tWedge) + ")"), "body": (((((("Decouple active " + dFocus) + " (0 deg rail) from validation/evacuation/recovery (") + tSink) + " on an independent 90 deg rail), and test an isolated ~17% (1716 bps) ") + tWedge) + " tranche before full cutover.") }];
             var terminals = { "T0": { "id": "T0", "title": "T0 \u2014 Return-Thread Subtraction (Drain to #@(0,0))", "summary": (((((("Unbundle " + cFocus) + " and let excess load vent directly into existing ") + gFocus) + " (") + tSink) + ") with zero new components.") }, "T1": { "id": "T1", "title": "T1 \u2014 90 deg Orthogonal Split + 1716 bps Pilot", "summary": (((("Separate " + dFocus) + " from conflicting traffic onto orthogonal channels (+) and prove throughput on a bounded ~17% (") + tWedge) + ") pilot slice first.") }, "T2": { "id": "T2", "title": "T2 \u2014 Buffered Bulkhead & Tick-3 Shear Guard", "summary": (((((("Ring-fence " + bFocus) + " behind a bounded ") + tLoop) + " cap and trip ") + tWatchdog) + " below 4142 bps while qualifying a parallel secondary rail.") }, "T3": { "id": "T3", "title": "T3 \u2014 Clean Parallel Substrate Cutover", "summary": (((((((("Current carrier around " + bFocus) + " is saturated (") + beforeBps) + " bps); stand up an unencumbered parallel ") + tGround) + " rail and cut over atomically (") + tLock) + ").") } };
-            return { "pins": pins, "pinObservedMask": pinObservedMask, "observabilityProbe": observabilityProbe, "terms": terms, "skin": skinId, "regPair": regPair, "wire48": wire48, "beforeBps": beforeBps, "afterBps": afterBps, "reliefBps": reliefBps, "overCeilingBefore": overCeilingBefore, "overCeilingAfter": overCeilingAfter, "streakBefore": streakBefore, "tripped135": tripped135, "zBefore": zBefore, "zAfter": zAfter, "normBefore": normBefore, "normAfter": normAfter, "tapsBefore": tapsBefore, "tapsAfter": tapsAfter, "bandBefore": bandBefore, "bandAfter": bandAfter, "recommendedGate": recommendedGate, "setpoints": { "kStar4142": psiTrajectory.kStar4142, "kStar2426": psiTrajectory.kStar2426, "minGround4142": psiTrajectory.minGround4142, "deltaGround4142": psiTrajectory.deltaGround4142, "pilotDrive": psiTrajectory.pilotDrive }, "psiTrajectory": psiTrajectory, "steps": steps, "terminals": terminals };
+            return { "pins": pins, "pinObservedMask": pinObservedMask, "observabilityProbe": observabilityProbe, "terms": terms, "skin": skinId, "regPair": regPair, "wire48": wire48, "beforeBps": beforeBps, "afterBps": afterBps, "reliefBps": reliefBps, "overCeilingBefore": overCeilingBefore, "overCeilingAfter": overCeilingAfter, "streakBefore": streakBefore, "tripped135": tripped135, "zBefore": zBefore, "zAfter": zAfter, "normBefore": normBefore, "normAfter": normAfter, "tapsBefore": tapsBefore, "tapsAfter": tapsAfter, "bandBefore": bandBefore, "bandAfter": bandAfter, "recommendedGate": recommendedGate, "setpoints": { "kStar4142": psiTrajectory.kStar4142, "kStar2426": psiTrajectory.kStar2426, "minGround4142": psiTrajectory.minGround4142, "deltaGround4142": psiTrajectory.deltaGround4142, "pilotDrive": psiTrajectory.pilotDrive }, "psiTrajectory": psiTrajectory, "dropGateAudit": dropGateAudit, "steps": steps, "terminals": terminals };
           }
           function verifyCompiledBrick() {
             var vectors = [{ "drive": 1, "barrier": 1, "coupling": 0, "ground": 1, "clash180": 0 }, { "drive": 28, "barrier": 36, "coupling": 42, "ground": 14, "clash180": 1 }, { "drive": 64, "barrier": 64, "coupling": 63, "ground": 64, "clash180": 1 }];
@@ -703,6 +775,12 @@
             var blackout1965 = solveProblem({ "drive": 52, "barrier": 40, "coupling": 50, "ground": 14, "clash180": 1 });
             if (!(((blackout1965.setpoints.kStar4142 === 271) && (blackout1965.setpoints.minGround4142 === 29)))) return false;
             if (!(((blackout1965.psiTrajectory.rungs.length === 4) && (blackout1965.psiTrajectory.rungs[3].band <= 2)))) return false;
+            var dg41 = auditDropGateS84([41, 17]);
+            if (dg41.active) {
+              if (!(((dg41.baseAbsNorm === 1103) && (dg41.droppedNorms.length === 7)))) return false;
+              if (!((((((((dg41.droppedNorms[0] === 31) && (dg41.droppedNorms[1] === 313)) && (dg41.droppedNorms[2] === 593)) && (dg41.droppedNorms[3] === 593)) && (dg41.droppedNorms[4] === 113)) && (dg41.droppedNorms[5] === 79)) && (dg41.droppedNorms[6] === 497)))) return false;
+              if (!(((dg41.minAbsNorm === 31) && (dg41.bestGateIdx === 0)))) return false;
+            }
             return true;
           }
           var _opsObj = {
@@ -714,6 +792,7 @@
             normalizePins: normalizePins,
             encode: encodePinsPair,
             decode: decodePinsPair,
+            auditDropGate: auditDropGateS84,
             extractPins: extractPinsFromText,
             pinsFromRatios: pinsFromMeasuredRatios,
             evalL12BandQuadratic: evalL12BandQuadratic,

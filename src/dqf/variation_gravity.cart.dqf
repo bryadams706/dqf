@@ -1,4 +1,4 @@
-CARTRIDGE dqf.variation_gravity (layer: 2, kind: "duplex", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "variationGravity", extraOps: { packPatchHex: "packVx1Hex", unpackAndHealPatchHex: "healVx1Hex" }, rosetta: ["KERNEL", "L01", "L12", "S17", "S23", "S38", "S56", "S75"]) {
+CARTRIDGE dqf.variation_gravity (layer: 2, kind: "duplex", inPin: "xx1_spec", outPin: "xx1_code", legacyAlias: "variationGravity", extraOps: { packPatchHex: "packVx1Hex", unpackAndHealPatchHex: "healVx1Hex" }, rosetta: ["KERNEL", "L01", "L02", "L12", "S17", "S23", "S38", "S56", "S75", "S89"]) {
   doc {
     title: "12-Bit Bounded-Creativity, Topological Gravity, Iso-L_rad Funnel & Prose Consonance Engine (VX1)",
     summary: "Bijective 12-bit VX1 Variation, Gravity & Consonance Brick (40960..45055): steers candidate selection via L01 [5858,2426,1005,711] gravity, blocks register/genre rubs, damps hinge-bridged spoiler spikes, synthesizes O(1) [S56]+[S75] 3^K Iso-L_rad siblings, and runs Take A..D tournaments in [2426..4142 bps].",
@@ -84,13 +84,19 @@ CARTRIDGE dqf.variation_gravity (layer: 2, kind: "duplex", inPin: "xx1_spec", ou
     ]
   }
 
-  / wedge z2Port = bind("z2.p0_quadrature");
+  MOUNT_BASE s56Chamber = "./bases/s56_funnel_chamber.base.dqf";
+
   / wedge prngPort = bind("dqf.prng_weyl");
+  / wedge rL01 = rosetta_bind(L01.Unity4);
   / wedge rS56 = rosetta_bind(S56.IsoLradTritFunnel);
   / wedge rS75 = rosetta_bind(S75.TritUnpack_RumerSpoof);
+  / wedge rS89 = rosetta_bind(S89.LiftingPole_ShearSVF);
 
   ^ incline CEIL_SQ53 : int[94906265..94906265] = 94906265;
   ^ incline CEIL_FUNNEL_SUM : int[11863283..11863283] = 11863283;
+  ^ incline CEIL_CHAMBER_SUM : int[6849270..6849270] = 6849270;
+  ^ incline CEIL_CHAMBER_R : int[54794158..54794158] = 54794158;
+  ^ incline CEIL_CHAMBER_A8 : int[54794160..54794160] = 54794160;
   ^ incline VX1_BASE : int[40960..40960] (export: true) = 40960;
   ^ incline VX1_SPAN : int[4096..4096] (export: true) = 4096;
   ^ incline VX1_LIMIT : int[45056..45056] = 45056;
@@ -99,8 +105,9 @@ CARTRIDGE dqf.variation_gravity (layer: 2, kind: "duplex", inPin: "xx1_spec", ou
   ^ incline CUSHION_TARGET_BPS : int[3431..3431] = 3431;
   ^ incline CEILING_BPS : int[4142..4142] = 4142;
   ^ incline WEYL_STRIDE_U32 : int[2654435769..2654435769] = 2654435769;
+  ^ incline L01_WEIGHTS_BPS_4 : intList = [5858, 2426, 1005, 711];
+  ^ incline CADENCE_MICRO8 : intList = [2, 16, 3, 0, 7, 24, 6, 5];
   ^ incline TAKE_LABELS_4 : strList (export: true) = ["Take A", "Take B", "Take C", "Take D"];
-  ^ incline VX_CACHE : table = { ammann: null };
   ^ incline VX1_ALLOWED_KEYS : table = {
     code: 1,
     __brickId: 1,
@@ -178,23 +185,7 @@ CARTRIDGE dqf.variation_gravity (layer: 2, kind: "duplex", inPin: "xx1_spec", ou
       IF (prngPort.ops && prngPort.ops.AMMANN_239) {
         RETURN prngPort.ops.AMMANN_239;
       }
-      IF (VX_CACHE.ammann) {
-        RETURN VX_CACHE.ammann;
-      }
-      LET word = [1];
-      FOR it IN 0 ..< 6 {
-        LET nxt = [];
-        FOR i IN 0 ..< word.length {
-          IF ((word[i] == 1)) {
-            CALL nxt.push(1, 0, 1);
-          } ELSE {
-            CALL nxt.push(1);
-          }
-        }
-        SET word = nxt;
-      }
-      SET VX_CACHE.ammann = NEW_U8(word);
-      RETURN VX_CACHE.ammann;
+      RETURN prngPort.ops.buildAmmannWord(6);
     }
   }
   > gradient checkVxFieldInt (params: ["s", "key", "defVal", "maxVal"], role: "diverge_view", export: false) {
@@ -395,6 +386,10 @@ CARTRIDGE dqf.variation_gravity (layer: 2, kind: "duplex", inPin: "xx1_spec", ou
       IF (tau < -1 || tau > 1) {
         RAISE_RANGE("dqf.variation_gravity.isoFunnelFwd: trit must be -1, 0, or 1.");
       }
+      IF ((c + d) <= CEIL_CHAMBER_SUM) {
+        LET chOut = STEP_CHAMBER_FWD(s56Chamber, [c, d, tau]);
+        RETURN [CLEAN_ZERO(chOut[0]), CLEAN_ZERO(chOut[1])];
+      }
       RETURN [CLEAN_ZERO(8 * c + 8 * d - 3 + tau), CLEAN_ZERO(4 * c + 8 * d - 2)];
     }
   }
@@ -417,11 +412,15 @@ CARTRIDGE dqf.variation_gravity (layer: 2, kind: "duplex", inPin: "xx1_spec", ou
       IF (numC < 4 || (numC % 4) != 0) {
         RAISE_RANGE("dqf.variation_gravity.isoFunnelRev: c-limb non-integral.");
       }
-      LET c = TRUNC_DIV(numC, 4);
-      LET numD = b + 2 - 4 * c;
+      LET numD = ((2 * b) - a) + tau + 1;
       IF (numD < 8 || (numD % 8) != 0) {
         RAISE_RANGE("dqf.variation_gravity.isoFunnelRev: d-limb non-integral.");
       }
+      IF (a <= CEIL_CHAMBER_R && b <= CEIL_CHAMBER_R && ((a + 3) - tau) <= CEIL_CHAMBER_A8) {
+        LET rev3 = STEP_CHAMBER_REV(s56Chamber, [a, b]);
+        RETURN { pair: [CLEAN_ZERO(rev3[0]), CLEAN_ZERO(rev3[1])], trit: CLEAN_ZERO(rev3[2]) };
+      }
+      LET c = TRUNC_DIV(numC, 4);
       LET d = TRUNC_DIV(numD, 8);
       RETURN { pair: [CLEAN_ZERO(c), CLEAN_ZERO(d)], trit: tau };
     }
@@ -490,29 +489,14 @@ CARTRIDGE dqf.variation_gravity (layer: 2, kind: "duplex", inPin: "xx1_spec", ou
   }
   > gradient preferredClausePulse (params: ["cfg", "seedU32", "beatIdx", "totalBeats"], role: "diverge_view", export: false) {
     = MESH {
-      LET m = cfg.cadenceMode;
+      LET mc = CADENCE_MICRO8[cfg.cadenceMode & 7];
+      IF ((mc & 16) != 0) {
+        LET amm = getAmmann239Vx();
+        LET aBit = (amm[(TO_U32(seedU32) + (beatIdx * 17)) % amm.length] == 1) ? 1 : 0;
+        RETURN (mc & 8) != 0 ? (aBit ^ 1) : aBit;
+      }
       LET actIdx = slotToActIdx(beatIdx, totalBeats);
-      IF ((m == 0)) {
-        RETURN ((actIdx == 1) ? 1 : 0);
-      }
-      IF ((m == 2)) {
-        RETURN ((actIdx <= 1) ? 1 : 0);
-      }
-      IF ((m == 3)) {
-        RETURN 0;
-      }
-      IF ((m == 4)) {
-        RETURN 1;
-      }
-      IF ((m == 6)) {
-        RETURN ((actIdx >= 1) ? 1 : 0);
-      }
-      IF ((m == 7)) {
-        RETURN ((actIdx == 1) ? 0 : 1);
-      }
-      LET amm = getAmmann239Vx();
-      LET aIdx = ((TO_U32(seedU32) + (beatIdx * 17)) % amm.length);
-      RETURN ((m == 5) ? ((amm[aIdx] == 1) ? 0 : 1) : ((amm[aIdx] == 1) ? 1 : 0));
+      RETURN SHR_U32(mc, actIdx) & 1;
     }
   }
   > gradient selectWeightedSlot (params: ["candidates", "contextIn", "vxCode12In", "seedU32In", "beatIdxIn"], role: "diverge_view") {
@@ -526,7 +510,7 @@ CARTRIDGE dqf.variation_gravity (layer: 2, kind: "duplex", inPin: "xx1_spec", ou
       LET totalBeats = MAX_INT((beatIdx + 1), TRUNC_INT((ctx.totalBeats || 3)));
       LET actIdx = slotToActIdx(beatIdx, totalBeats);
       LET seed = mixLocalU32(TO_U32((TO_U32(seedU32In) + IMUL32((beatIdx + 1), 1640531527))));
-      LET wL01 = ((z2Port.ops && z2Port.ops.L01_WEIGHTS_BPS) ? z2Port.ops.L01_WEIGHTS_BPS : [5858, 2426, 1005, 711]);
+      LET wL01 = L01_WEIGHTS_BPS_4;
       LET pullScale = (1 + cfg.gravityPull);
       LET wantLong = preferredClausePulse(cfg, seed, beatIdx, totalBeats);
       LET usedSigs = (IS_ARRAY(ctx.usedSigs) ? ctx.usedSigs : []);
@@ -660,7 +644,7 @@ CARTRIDGE dqf.variation_gravity (layer: 2, kind: "duplex", inPin: "xx1_spec", ou
       }
       LET clueContourBps = ((spoilerSpike > 0) ? 4800 : clampInt((peakClue + 900), 1800, 3800));
       LET cadenceBps = ((n >= 3) ? 3400 : 2400);
-      LET w = ((z2Port.ops && z2Port.ops.L01_WEIGHTS_BPS) ? z2Port.ops.L01_WEIGHTS_BPS : [5858, 2426, 1005, 711]);
+      LET w = L01_WEIGHTS_BPS_4;
       LET rawScore = TRUNC_DIV(((((noveltyBps * w[0]) + (rhythmBps * w[1])) + (clueContourBps * w[2])) + (cadenceBps * w[3])), 10000);
       IF ((spoilerSpike > 0)) {
         SET rawScore = MAX_INT(rawScore, (CEILING_BPS + 450));
@@ -871,6 +855,12 @@ CARTRIDGE dqf.variation_gravity (layer: 2, kind: "duplex", inPin: "xx1_spec", ou
         LET fImg = isoFunnelFwd([7, 5], tr);
         LET fUnw = isoFunnelRev(fImg);
         ASSERT(fUnw.pair[0] == 7 && fUnw.pair[1] == 5 && fUnw.trit == tr);
+        LET fTop = isoFunnelFwd([6849269, 1], tr);
+        LET fTopRev = isoFunnelRev(fTop);
+        ASSERT(fTopRev.pair[0] == 6849269 && fTopRev.pair[1] == 1 && fTopRev.trit == tr);
+        LET fWide = isoFunnelFwd([6849270, 2], tr);
+        LET fWideRev = isoFunnelRev(fWide);
+        ASSERT(fWideRev.pair[0] == 6849270 && fWideRev.pair[1] == 2 && fWideRev.trit == tr);
       }
       LET sib9 = expandIsoLradPool([7, 5], 2);
       ASSERT(sib9.length == 9);
@@ -903,5 +893,5 @@ CARTRIDGE dqf.variation_gravity (layer: 2, kind: "duplex", inPin: "xx1_spec", ou
       ASSERT(badNegZ);
     }
   }
-  SEAL LEN:39460 | BLK:256 | CRC16:0xBFAF | F257:72 | F65537:3249 | ECC62:9G6FuNG5S4W26s26jiEcM2186JzA1DDEX4US6C39qCG66BTn6jQ0DbA3WBOl1Ow1bA6FJ8T81rdBwN86IEQv5tU8Lz6yc8nv3ZlDWT5zN41E94DBmABrw7Ih7tu6UH1fu3fu2xZGSnEDy2kkFWN3XoEvoExfAIrFFuG4L5cG96E9ch6Gj1HH98KDPk6nu6A8A9C1tWFLd7RcDsTE1S0DmBdrFeu90UBwsGLDBGVDDU4EKAZ41Eh6YL641DOZ84ID5t5ATEMTDEKCkb5U90ZeADM97m1gRBqS1Im0DpEZo8YPCtr3aeEdPDyLD8kBMk8LA1ZC9iuCKH6vH11B2U1AfJ6Qf87PBux4GB4kuECI9nbE8Q0DrApL48k6vCGBc5YnDhw9HeAKS93U5p3CsC3wB44YDcr3ETE1S1RnDYg4dbB90FdaGYK8xa4Rl0gQ1vCDAHFnH1a894S0W03Id
+  SEAL LEN:39856 | BLK:256 | CRC16:0x08B8 | F257:253 | F65537:5501 | ECC62:BAc8S02xF2A42OM5GQ4oK2AvERD8Iq5H7CJkGet0Sf4MN0T99V28xCEnq1etGrf0H2EE04OCC2MEyvEEj19y3gL0QM6H00eP50365oG53Cs78ia40v3F0Fx5ANVDqZ7L11puGUy8mE5PSFF2FZ8AE9Ggu9ujFeE05p6ic0Y37ot9Vg1xt3QVA9UEkiFK667pDKA00t1Cf5J7Bwq0gB1rD3Ue4Bb8GHC9nBPmG439d32iA3la6Xa77N1WiFxX48qF5VFld7cNB1hFAzCffD3QBY995j6ys37gEoj75r0L78Er79X5rk04eF939Zk3D95kN8uX8Uv4vG0xD3PUDov5N6FgG7CA3GtAIjDzeAQ58cu2EGAMEEyW0cv1XfDpf3rLFpSA1K6IA1FYGAkECpE4ZG0UCQrEhk1nW3RYErH9v65Gn6TU383Do35RP0zd3ywF8p8IwAbJ8MJ2dH1E05ZF
 }

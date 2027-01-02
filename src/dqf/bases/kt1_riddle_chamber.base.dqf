@@ -1,0 +1,17 @@
+# Tier-3 Enclosing b3 Chamber: [KT1] 0-Receipt Clamped-Ramp Riddle Chamber (R = 54794158)
+BASE dqf.base.kt1_riddle_chamber
+  MOUNT_BASE    ROOT
+  RAIL          u27_mul_rail
+  POLARITY      +1
+  ROSETTA       KERNEL L01 S20 S38 S89
+  DATUM         (54794158, 54794158)
+  LATTICE       1 : 1
+
+  BULKHEAD_IN   kt1_in  | Wrung: u27, Wclamp: u27 | POLARITY +1
+  BULKHEAD_OUT  kt1_out | WrungOut: u27, WclampOut: u27 | POLARITY +1
+
+  REF_ORBIT     kt1 = "../orbits/kt1_clamped_rung.orbit.dqf"
+
+  CLAMP_CHAIN   SELF.kt1_in -> kt1 -> SELF.kt1_out
+  SEAL LEN:543 | BLK:256 | CRC16:0x523C | F257:141 | F65537:46761 | ECC62:4unCJpFhD
+END
